@@ -1,0 +1,71 @@
+{% extends "layout/indicators.html" %}
+{% block main_content %}
+<script type="text/javascript" src="/static/js/bokeh-3.6.2.min.js"></script>    
+<script type="text/javascript" src="/static/js/bokeh-widgets-3.6.2.min.js"></script>                                                                            
+<script type="text/javascript">
+    Bokeh.set_log_level("error");
+    function attention(code,obj){
+            $.ajax({
+                type : "get",
+                url : "/instock/control/attention",
+                data : {code:code,otype:obj.value},
+                dateType: "json",
+                success:function(json){
+                    if (obj.value==="1"){
+                        obj.value="0";
+                        obj.innerText="关注";
+                    }else{
+                        obj.value="1";
+                        obj.innerText="取关";
+                    }
+                }
+            });
+        }
+</script>
+
+{% if indicators_data %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <h3 class="panel-title">技术指标数据</h3>
+    </div>
+    <div class="panel-body">
+        <div class="row">
+            <div class="col-md-6">
+                <table class="table table-striped">
+                    <tr><td><strong>股票代码</strong></td><td>{{ indicators_data['code'] }}</td></tr>
+                    <tr><td><strong>股票名称</strong></td><td>{{ indicators_data['name'] }}</td></tr>
+                    <tr><td><strong>日期</strong></td><td>{{ indicators_data['date'] }}</td></tr>
+                    <tr><td><strong>收盘价</strong></td><td>{{ indicators_data['close'] }}</td></tr>
+                    <tr><td><strong>MACD</strong></td><td>{{ indicators_data['macd'] }}</td></tr>
+                    <tr><td><strong>MACD Signal</strong></td><td>{{ indicators_data['macds'] }}</td></tr>
+                    <tr><td><strong>MACD Histogram</strong></td><td>{{ indicators_data['macdh'] }}</td></tr>
+                    <tr><td><strong>KDJ K</strong></td><td>{{ indicators_data['kdjk'] }}</td></tr>
+                    <tr><td><strong>KDJ D</strong></td><td>{{ indicators_data['kdjd'] }}</td></tr>
+                    <tr><td><strong>KDJ J</strong></td><td>{{ indicators_data['kdjj'] }}</td></tr>
+                </table>
+            </div>
+            <div class="col-md-6">
+                <table class="table table-striped">
+                    <tr><td><strong>布林上轨</strong></td><td>{{ indicators_data['boll_ub'] }}</td></tr>
+                    <tr><td><strong>布林中轨</strong></td><td>{{ indicators_data['boll'] }}</td></tr>
+                    <tr><td><strong>布林下轨</strong></td><td>{{ indicators_data['boll_lb'] }}</td></tr>
+                    <tr><td><strong>RSI</strong></td><td>{{ indicators_data['rsi'] }}</td></tr>
+                    <tr><td><strong>ATR</strong></td><td>{{ indicators_data['atr'] }}</td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="alert alert-warning">
+    <strong>提示：</strong>暂无技术指标数据，请稍后再试。
+</div>
+{% end %}
+
+{% for element in comp_list %}
+<div>
+    {% raw element["div"] %}
+    {% raw element["script"] %}
+</div>
+{% end %}
+{% end %}
