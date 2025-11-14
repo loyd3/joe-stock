@@ -12,6 +12,125 @@ InStock股票系统，抓取每日股票、ETF关键数据，计算股票各种�
 
 Docker镜像：https://hub.docker.com/r/mayanghua/instock **镜像优化构建仅170M**。
 
+## 快速开始
+
+### 1. 环境要求
+- Python 3.8+
+- MySQL 5.7+ 或 MariaDB 10.3+
+- 推荐使用虚拟环境
+
+### 2. 安装步骤
+
+```bash
+# 克隆项目
+git clone https://github.com/myhhub/stock.git
+cd stock
+
+# 创建虚拟环境
+python -m venv venv
+# Windows
+venv\Scripts\activate
+# Linux/Mac
+source venv/bin/activate
+
+# 安装依赖
+pip install -r requirements.txt
+
+# 配置环境变量（可选，系统默认使用本地MySQL：127.0.0.1:3306，数据库名：stock）
+cp .env.example .env
+# 编辑 .env 文件设置数据库配置（如需要修改默认值）
+
+# 初始化数据库
+cd instock/job
+python init_job.py
+```
+
+### 3. 运行系统
+
+#### 方式一：使用主入口程序（推荐）
+
+```bash
+# 在项目根目录下直接运行
+
+# Windows
+python main.py
+# 或
+start.bat
+
+# Linux/Mac
+python3 main.py
+# 或
+./start.sh
+
+# 常用选项：
+python main.py --port 8080        # 指定端口启动
+python main.py --init-db          # 初始化数据库
+python main.py --init-db --start  # 初始化数据库并启动
+python main.py --check            # 检查系统环境
+```
+
+#### 方式二：使用原有脚本
+
+```bash
+# 启动Web服务
+cd instock/bin
+python run_web.bat  # Windows
+# 或
+bash run_web.sh     # Linux/Mac
+
+# 运行数据抓取和分析（每天17:00执行）
+python run_job.bat  # Windows
+# 或
+bash run_job.sh     # Linux/Mac
+```
+
+访问 http://localhost:9988/ 查看系统界面。
+
+## 项目结构
+
+```
+joe-stock/
+├── instock/                    # 主应用目录
+│   ├── bin/                    # 运行脚本
+│   ├── cache/                  # 缓存数据
+│   ├── config/                 # 配置文件
+│   ├── core/                   # 核心功能模块
+│   │   ├── backtest/          # 回测模块
+│   │   ├── crawling/           # 数据抓取模块
+│   │   ├── indicator/         # 指标计算模块
+│   │   ├── kline/             # K线处理模块
+│   │   ├── pattern/           # 形态识别模块
+│   │   └── strategy/          # 策略模块（11个策略）
+│   ├── export/                 # 导出文件目录
+│   ├── job/                    # 定时任务
+│   ├── lib/                    # 工具库
+│   ├── log/                    # 日志文件
+│   ├── trade/                  # 交易模块
+│   └── web/                    # Web服务
+├── docs/                       # 项目文档
+├── examples/                   # 示例代码
+├── tests/                      # 测试代码
+├── docker/                     # Docker配置
+├── supervisor/                 # Supervisor配置
+├── .env.example                # 环境变量示例
+├── requirements.txt            # 生产依赖
+├── requirements-dev.txt        # 开发依赖
+├── setup.py                    # 安装配置
+├── README.md                   # 项目说明
+├── CONTRIBUTING.md             # 贡献指南
+└── CHANGELOG.md                # 更新日志
+```
+
+## 目录
+
+- [快速开始](#快速开始)
+- [项目结构](#项目结构)
+- [功能介绍](#功能介绍)
+- [安装说明](#安装说明)
+- [使用说明](#使用说明)
+- [开发指南](#开发指南)
+- [更新日志](#更新日志)
+
 # 功能介绍
 
 ##  一：股票每日数据
@@ -97,7 +216,7 @@ VR:
 
 ## 五：策略选股
 
-内置放量上涨、停机坪、回踩年线、突破平台、放量跌停等多种选股策略，同时封装了策略模板，方便扩展实现自己的策略。
+内置放量上涨、停机坪、回踩年线、突破平台、放量跌停、N型低吸模式等多种选股策略，同时封装了策略模板，方便扩展实现自己的策略。
 
 
 ```
@@ -139,7 +258,33 @@ VR:
 10、低ATR成长
     1）必须至少上市交易250日。
     2）最近10个交易日的最高收盘价必须比最近10个交易日的最低收盘价高1.1倍。
-11、股票基本面选股
+11、N型低吸模式（震荡市的龙头战法）
+    策略逻辑：
+    1）第一天涨停（首板）
+        - 涨幅大于9.5%
+        - 必须是首板（前一天不是涨停）
+    2）第二天继续冲高（不要买）
+        - 高开或平开（开盘价不低于首板收盘价的95%）
+        - 允许小幅回调，但不能大幅下跌
+    3）第三天低开低走（洗盘，缩量）
+        - 必须低开（开盘价低于第二天收盘价的98%）
+        - 必须低走（收盘价低于开盘价，跌幅大于2%）
+        - 必须缩量：
+          * 成交量小于首板成交量的70%
+          * 成交量小于5日均量的80%
+        - 不能跌破首板开盘价（走弱信号）
+    4）第四天低开，但有资金介入，快速拉升（买入点）
+        - 必须低开（开盘价低于第三天收盘价的98%）
+        - 必须有资金介入（放量）：
+          * 成交量大于5日均量的1.2倍
+        - 必须上涨（收盘价高于开盘价，涨幅大于3%）
+        - 成交额不低于1亿（确保流动性）
+    关键判断点：
+    1）回调是否缩量
+    2）缩量后是否有资金介入（最关键）
+    3）首板后成功率较高
+    4）如果调整期跌破第一个涨停板的开盘价，则走弱
+12、股票基本面选股
     1）市盈率小于等于20，且大于0。
     2）市净率小于等于10。
     3）净资产收益率大于等于15。
@@ -500,6 +645,28 @@ docker rmi mayanghua/instock:latest library/mariadb:latest
 ### 7.自动交易
 
 目前只支持windows。参考常规安装方式,只需安装python、依赖库，**不需安装mysql、talib等**。
+
+## 开发指南
+
+### 添加自定义策略
+
+参考 [策略开发指南](docs/STRATEGY_DEVELOPMENT.md) 了解如何开发自定义选股策略。
+
+### 项目结构
+
+详细的项目结构说明请参考 [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)。
+
+### 贡献代码
+
+欢迎贡献代码！请参考 [CONTRIBUTING.md](CONTRIBUTING.md) 了解如何参与项目开发。
+
+### 部署指南
+
+生产环境部署请参考 [部署指南](docs/DEPLOYMENT.md)。
+
+## 更新日志
+
+详细更新日志请参考 [CHANGELOG.md](CHANGELOG.md)。
 
 # 特别声明
 

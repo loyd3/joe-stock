@@ -183,6 +183,23 @@ class stock_web_module_data(metaclass=singleton_type):
                     order_by=" `cdatetime` DESC"
                 )
             )
+        # 添加数据管理菜单项
+        data_mgmt = wmd.web_module_data(
+            mode="query",
+            type="系统管理",
+            ico="fa fa-cog",
+            name="数据管理",
+            table_name="data_management",
+            columns=tuple(),
+            column_names=tuple(),
+            primary_key=[],
+            is_realtime=False,
+            order_by=None
+        )
+        # 设置数据管理的URL
+        data_mgmt.url = "/instock/data/management"
+        self.data_list.append(data_mgmt)
+        
         for tmp in self.data_list:
             _data[tmp.table_name] = tmp
         self.data = _data
@@ -191,4 +208,18 @@ class stock_web_module_data(metaclass=singleton_type):
         return self.data_list
 
     def get_data(self, name):
+        if name == "data_management":
+            # 返回数据管理的虚拟数据对象
+            return wmd.web_module_data(
+                mode="query",
+                type="系统管理",
+                ico="fa fa-cog",
+                name="数据管理",
+                table_name="data_management",
+                columns=tuple(),
+                column_names=tuple(),
+                primary_key=[],
+                is_realtime=False,
+                order_by=None
+            )
         return self.data[name]

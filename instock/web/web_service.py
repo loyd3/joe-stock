@@ -25,6 +25,7 @@ import instock.lib.database as mdb
 import instock.lib.version as version
 import instock.web.dataTableHandler as dataTableHandler
 import instock.web.dataIndicatorsHandler as dataIndicatorsHandler
+import instock.web.dataManagementHandler as dataManagementHandler
 import instock.web.base as webBase
 
 __author__ = 'myh '
@@ -37,6 +38,8 @@ class Application(tornado.web.Application):
             # 设置路由
             (r"/", HomeHandler),
             (r"/instock/", HomeHandler),
+            # 功能介绍页面
+            (r"/instock/introduction", IntroductionHandler),
             # 使用datatable 展示报表数据模块。
             (r"/instock/api_data", dataTableHandler.GetStockDataHandler),
             (r"/instock/data", dataTableHandler.GetStockHtmlHandler),
@@ -44,6 +47,15 @@ class Application(tornado.web.Application):
             (r"/instock/data/indicators", dataIndicatorsHandler.GetDataIndicatorsHandler),
             # 加入关注
             (r"/instock/control/attention", dataIndicatorsHandler.SaveCollectHandler),
+            # 数据管理
+            (r"/instock/data/management", dataManagementHandler.DataManagementHandler),
+            (r"/instock/api/database/info", dataManagementHandler.GetDatabaseInfoHandler),
+            (r"/instock/api/table/data", dataManagementHandler.GetTableDataHandler),
+            (r"/instock/api/task/execute", dataManagementHandler.ExecuteTaskHandler),
+            (r"/instock/api/task/status", dataManagementHandler.GetTaskStatusHandler),
+            (r"/instock/api/data/latest", dataManagementHandler.GetLatestDataDateHandler),
+            (r"/instock/api/data/export", dataManagementHandler.ExportDataHandler),
+            (r"/instock/api/data/statistics", dataManagementHandler.GetStatisticsHandler),
         ]
         settings = dict(  # 配置
             template_path=os.path.join(os.path.dirname(__file__), "templates"),
@@ -63,6 +75,15 @@ class HomeHandler(webBase.BaseHandler, ABC):
     @gen.coroutine
     def get(self):
         self.render("index.html",
+                    stockVersion=version.__version__,
+                    leftMenu=webBase.GetLeftMenu(self.request.uri))
+
+
+# 介绍页面handler。
+class IntroductionHandler(webBase.BaseHandler, ABC):
+    @gen.coroutine
+    def get(self):
+        self.render("introduction.html",
                     stockVersion=version.__version__,
                     leftMenu=webBase.GetLeftMenu(self.request.uri))
 

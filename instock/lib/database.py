@@ -8,36 +8,36 @@ from sqlalchemy import create_engine
 from sqlalchemy.types import NVARCHAR
 from sqlalchemy import inspect
 
-__author__ = 'myh '
-__date__ = '2023/3/10 '
+# 尝试导入统一配置，如果不存在则使用旧的方式
+try:
+    from instock.lib.config import config
+    # 使用统一配置
+    db_config = config.get_db_config()
+    db_host = db_config['host']
+    db_user = db_config['user']
+    db_password = db_config['password']
+    db_database = db_config['database']
+    db_port = db_config['port']
+    db_charset = db_config['charset']
+    MYSQL_CONN_URL = config.get_mysql_conn_url()
+except ImportError:
+    # 兼容旧版本：使用环境变量获得数据库,docker -e 传递
+    __author__ = 'myh '
+    __date__ = '2023/3/10 '
+    
+    db_host = os.environ.get('db_host', os.environ.get('DB_HOST', '127.0.0.1'))
+    db_user = os.environ.get('db_user', os.environ.get('DB_USER', 'root'))
+    db_password = os.environ.get('db_password', os.environ.get('DB_PASSWORD', 'Lord2013'))
+    db_database = os.environ.get('db_database', os.environ.get('DB_DATABASE', 'stock'))
+    db_port = int(os.environ.get('db_port', os.environ.get('DB_PORT', '3306')))
+    db_charset = os.environ.get('DB_CHARSET', 'utf8mb4')
+    
+    MYSQL_CONN_URL = "mysql+pymysql://%s:%s@%s:%s/%s?charset=%s" % (
+        db_user, db_password, db_host, db_port, db_database, db_charset)
 
-db_host = "localhost"  # 数据库服务主机
-db_user = "root"  # 数据库访问用户
-db_password = "Lord2013"  # 数据库访问密码
-db_database = "instockdb"  # 数据库名称
-db_port = 3306  # 数据库服务端口
-db_charset = "utf8mb4"  # 数据库字符集
-
-# 使用环境变量获得数据库,docker -e 传递
-_db_host = os.environ.get('db_host')
-if _db_host is not None:
-    db_host = _db_host
-_db_user = os.environ.get('db_user')
-if _db_user is not None:
-    db_user = _db_user
-_db_password = os.environ.get('db_password')
-if _db_password is not None:
-    db_password = _db_password
-_db_database = os.environ.get('db_database')
-if _db_database is not None:
-    db_database = _db_database
-_db_port = os.environ.get('db_port')
-if _db_port is not None:
-    db_port = int(_db_port)
-
-MYSQL_CONN_URL = "mysql+pymysql://%s:%s@%s:%s/%s?charset=%s" % (
-    db_user, db_password, db_host, db_port, db_database, db_charset)
-logging.info(f"数据库链接信息：{ MYSQL_CONN_URL}")
+# 记录数据库连接信息（隐藏密码）
+_safe_url = MYSQL_CONN_URL.split('@')[0].split('://')[0] + '://***@' + MYSQL_CONN_URL.split('@')[1] if '@' in MYSQL_CONN_URL else '***'
+logging.info(f"数据库链接信息：{_safe_url}")
 
 MYSQL_CONN_DBAPI = {'host': db_host, 'user': db_user, 'password': db_password, 'database': db_database,
                     'charset': db_charset, 'port': db_port, 'autocommit': True}
