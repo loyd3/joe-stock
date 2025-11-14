@@ -11,6 +11,8 @@ import sys
 import argparse
 import logging
 import socket
+import subprocess
+import shutil
 from pathlib import Path
 
 # 添加项目路径到sys.path
@@ -30,6 +32,100 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _latest_mtime(target: Path) -> float:
+    latest = 0.0
+    if not target.exists():
+        return latest
+    if target.is_file():
+        return target.stat().st_mtime
+    for root, _, files in os.walk(target):
+        for filename in files:
+            fpath = Path(root) / filename
+            try:
+                latest = max(latest, fpath.stat().st_mtime)
+            except FileNotFoundError:
+                continue
+    return latest
+
+
+def ensure_frontend_assets(force_build: bool = False, skip_check: bool = False) -> bool:
+    npm_cmd = shutil.which("npm.cmd" if sys.platform == 'win32' else "npm") or shutil.which("npm")
+    if not npm_cmd:
+        logger.error("未检测到 npm，请先安装 Node.js 并确保 npm 在系统 PATH 中")
+        logger.error("可从 https://nodejs.org/ 下载 LTS 版本")
+        logger.error("安装完毕后需要重新打开终端")
+        return False
+    """确保前端构建产物存在"""
+    if skip_check:
+        logger.info("跳过前端构建检查 (--skip-frontend-check)")
+        return True
+
+    frontend_dir = project_root / "instock" / "web" / "frontend"
+    dist_entry = project_root / "instock" / "web" / "static" / "dist" / "assets" / "index.js"
+
+    if not frontend_dir.exists():
+        logger.debug("未检测到前端源码目录，跳过前端检查")
+        return True
+
+    need_build = force_build or not dist_entry.exists()
+
+    if not need_build:
+        src_mtime = _latest_mtime(frontend_dir / "src")
+        pkg_json = frontend_dir / "package.json"
+        src_mtime = max(src_mtime, _latest_mtime(pkg_json))
+        dist_mtime = _latest_mtime(dist_entry)
+        if src_mtime > dist_mtime:
+            need_build = True
+
+    if not need_build:
+        logger.info("前端资源已是最新，无需构建")
+        return True
+
+    logger.info("开始构建前端资源 (npm run build)...")
+
+    node_modules = frontend_dir / "node_modules"
+    if not node_modules.exists():
+        logger.info("未检测到 node_modules，正在执行 npm install ...")
+        result = subprocess.run(
+            [npm_cmd, "install"],
+            cwd=str(frontend_dir),
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="ignore"
+        )
+        if result.returncode != 0:
+            logger.error("npm install 失败，请确认已安装 Node.js / npm")
+            logger.error(result.stderr.strip())
+            return False
+    else:
+        logger.info("检测到 node_modules，跳过依赖安装")
+
+    result = subprocess.run(
+        [npm_cmd, "run", "build"],
+        cwd=str(frontend_dir),
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="ignore"
+    )
+    if result.returncode != 0:
+        logger.error("npm run build 失败，输出如下：")
+        logger.error(result.stderr.strip())
+        return False
+
+    if dist_entry.exists():
+        logger.info("✅ 前端构建完成")
+        return True
+
+    logger.error("构建完成但未找到 dist 产物，请检查前端项目配置")
+    return False
 
 
 def check_dependencies():
@@ -267,8 +363,10 @@ def start_web_service(port=9988, host='localhost', auto_kill=False):
         logger.info("=" * 70)
         logger.info("")
         logger.info("📌 访问地址：")
-        logger.info(f"   主页:     {main_url}")
-        logger.info(f"   数据管理: {management_url}")
+        logger.info(f"   主页:       {main_url}")
+        logger.info(f"   功能介绍:   {base_url}/instock/introduction")
+        logger.info(f"   数据管理:   {management_url}")
+        logger.info(f"   指标页面:   {base_url}/instock/indicators?code=示例代码")
         logger.info("")
         logger.info("💡 提示：")
         logger.info("   - 按 Ctrl+C 停止服务")
@@ -376,6 +474,18 @@ def main():
         help='如果端口被占用，自动关闭占用端口的进程'
     )
     
+    parser.add_argument(
+        '--build-frontend',
+        action='store_true',
+        help='强制执行 npm run build，构建最新前端资源'
+    )
+    
+    parser.add_argument(
+        '--skip-frontend-check',
+        action='store_true',
+        help='跳过前端构建检查（默认会检测 dist/assets/index.js 是否存在）'
+    )
+    
     args = parser.parse_args()
     
     # 显示欢迎信息
@@ -411,6 +521,10 @@ def main():
             if not db_ok:
                 logger.warning("数据库连接失败，但继续启动Web服务")
                 logger.warning("如果遇到数据库相关错误，请检查数据库配置")
+        
+        if not ensure_frontend_assets(force_build=args.build_frontend, skip_check=args.skip_frontend_check):
+            logger.error("前端资源检查/构建失败，终止启动")
+            sys.exit(1)
         
         start_web_service(port=args.port, host=args.host, auto_kill=args.auto_kill)
     else:

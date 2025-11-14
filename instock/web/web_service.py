@@ -42,6 +42,7 @@ class Application(tornado.web.Application):
             (r"/instock/introduction", IntroductionHandler),
             # 使用datatable 展示报表数据模块。
             (r"/instock/api_data", dataTableHandler.GetStockDataHandler),
+            (r"/instock/api/data/simple", dataTableHandler.GetStockDataSimpleHandler),
             (r"/instock/data", dataTableHandler.GetStockHtmlHandler),
             # 获得股票指标数据。
             (r"/instock/data/indicators", dataIndicatorsHandler.GetDataIndicatorsHandler),
@@ -74,18 +75,26 @@ class Application(tornado.web.Application):
 class HomeHandler(webBase.BaseHandler, ABC):
     @gen.coroutine
     def get(self):
+        left_menu = webBase.GetLeftMenu(self.request.uri)
+        left_menu_json = webBase.SerializeLeftMenu(left_menu)
+        left_menu_json_str = tornado.escape.json_encode(left_menu_json).replace("'", "\\'")
         self.render("index.html",
                     stockVersion=version.__version__,
-                    leftMenu=webBase.GetLeftMenu(self.request.uri))
+                    leftMenu=left_menu,
+                    leftMenuJson=left_menu_json_str)
 
 
 # 介绍页面handler。
 class IntroductionHandler(webBase.BaseHandler, ABC):
     @gen.coroutine
     def get(self):
+        left_menu = webBase.GetLeftMenu(self.request.uri)
+        left_menu_json = webBase.SerializeLeftMenu(left_menu)
+        left_menu_json_str = tornado.escape.json_encode(left_menu_json).replace("'", "\\'")
         self.render("introduction.html",
                     stockVersion=version.__version__,
-                    leftMenu=webBase.GetLeftMenu(self.request.uri))
+                    leftMenu=left_menu,
+                    leftMenuJson=left_menu_json_str)
 
 
 def main():

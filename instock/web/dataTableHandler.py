@@ -6,6 +6,7 @@ from abc import ABC
 from tornado import gen
 # import logging
 import datetime
+import tornado.escape
 import instock.lib.version as version
 import instock.lib.trade_time as trd
 import instock.core.singleton_stock_web_module_data as sswmd
@@ -35,9 +36,13 @@ class GetStockHtmlHandler(webBase.BaseHandler, ABC):
         else:
             date_now_str = run_date.strftime("%Y-%m-%d")
 
+        left_menu = webBase.GetLeftMenu(self.request.uri)
+        left_menu_json = webBase.SerializeLeftMenu(left_menu)
+        left_menu_json_str = tornado.escape.json_encode(left_menu_json).replace("'", "\\'")
         self.render("stock_web.html", web_module_data=web_module_data, date_now=date_now_str,
                     stockVersion=version.__version__,
-                    leftMenu=webBase.GetLeftMenu(self.request.uri))
+                    leftMenu=left_menu,
+                    leftMenuJson=left_menu_json_str)
 
 
 # 获得股票数据内容。
@@ -139,3 +144,83 @@ class GetStockDataHandler(webBase.BaseHandler, ABC):
             "data": stock_web_list
         }
         self.write(json.dumps(obj, cls=MyEncoder))
+
+
+class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
+    def get(self):
+        name = self.get_argument("table_name", default=None, strip=False)
+        if name is None:
+            name = self.get_argument("name", default=None, strip=False)
+        if name is None:
+            self.write(json.dumps({"status": "error", "message": "table_name 参数不能为空"}))
+            return
+
+        try:
+            web_module_data = sswmd.stock_web_module_data().get_data(name)
+        except KeyError:
+            self.write(json.dumps({"status": "error", "message": f"未找到表 {name}"}))
+            return
+
+        page = int(self.get_argument("page", default="1", strip=False) or 1)
+        if page < 1:
+            page = 1
+        page_size = int(self.get_argument("page_size", default="50", strip=False) or 50)
+        if page_size < 1:
+            page_size = 1
+        if page_size > 500:
+            page_size = 500
+        offset = (page - 1) * page_size
+
+        date_filter = self.get_argument("date", default=None, strip=False)
+        keyword = self.get_argument("keyword", default=None, strip=False)
+        sort_by = self.get_argument("sort_by", default=None, strip=False)
+        sort_dir = self.get_argument("sort_dir", default="desc", strip=False)
+
+        where_clauses = []
+        if date_filter:
+            safe_date = date_filter.replace("'", "''")
+            where_clauses.append(f"`date` = '{safe_date}'")
+
+        if keyword:
+            safe_keyword = keyword.replace("'", "''")
+            like_parts = []
+            for column in web_module_data.columns:
+                like_parts.append(f"`{column}` LIKE '%%{safe_keyword}%%'")
+            if like_parts:
+                where_clauses.append("(" + " OR ".join(like_parts) + ")")
+
+        where_sql = ""
+        if where_clauses:
+            where_sql = " WHERE " + " AND ".join(where_clauses)
+
+        order_sql = ""
+        if sort_by and sort_by in web_module_data.columns:
+            direction = "DESC" if sort_dir and sort_dir.lower() == "desc" else "ASC"
+            order_sql = f" ORDER BY `{sort_by}` {direction}"
+        elif web_module_data.order_by:
+            order_sql = f" ORDER BY {web_module_data.order_by}"
+
+        order_columns = ""
+        if web_module_data.order_columns is not None:
+            order_columns = f",{web_module_data.order_columns}"
+
+        sql = f"SELECT *{order_columns} FROM `{web_module_data.table_name}`{where_sql}{order_sql} LIMIT {page_size} OFFSET {offset}"
+        count_sql = f"SELECT COUNT(1) AS num FROM `{web_module_data.table_name}`{where_sql}"
+
+        stock_web_list = self.db.query(sql)
+        stock_web_size = self.db.query(count_sql)
+
+        result = {
+            "status": "success",
+            "tableName": web_module_data.table_name,
+            "displayName": web_module_data.name,
+            "columns": list(web_module_data.columns),
+            "columnNames": list(web_module_data.column_names),
+            "data": stock_web_list,
+            "total": stock_web_size[0]["num"] if stock_web_size else 0,
+            "page": page,
+            "pageSize": page_size
+        }
+
+        self.set_header('Content-Type', 'application/json;charset=UTF-8')
+        self.write(json.dumps(result, cls=MyEncoder))

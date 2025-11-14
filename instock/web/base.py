@@ -31,3 +31,30 @@ class LeftMenu:
 # 获得左菜单。
 def GetLeftMenu(url):
     return LeftMenu(url)
+
+
+def SerializeLeftMenu(left_menu):
+    serialized = []
+    for module in left_menu.leftMenuList:
+        columns = list(module.columns) if module.columns else []
+        column_names = list(module.column_names) if module.column_names else []
+        spa_path = None
+        if module.table_name:
+            if module.table_name == "data_management":
+                spa_path = "/management"
+            elif columns:
+                spa_path = f"/data/{module.table_name}"
+        serialized.append({
+            "type": module.type,
+            "icon": module.ico,
+            "name": module.name,
+            "url": getattr(module, "url", f"/instock/data?table_name={module.table_name}"),
+            "tableName": module.table_name,
+            "spaPath": spa_path,
+            "columns": columns,
+            "columnNames": column_names,
+            "isRealtime": module.is_realtime,
+            "orderColumns": module.order_columns,
+            "orderBy": module.order_by
+        })
+    return serialized

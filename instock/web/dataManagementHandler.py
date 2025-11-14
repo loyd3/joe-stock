@@ -13,6 +13,7 @@ import os.path
 import sys
 from abc import ABC
 from tornado import gen
+import tornado.escape
 import datetime
 import threading
 import time
@@ -49,8 +50,12 @@ class DataManagementHandler(webBase.BaseHandler, ABC):
     """数据管理页面Handler"""
     @gen.coroutine
     def get(self):
+        left_menu = webBase.GetLeftMenu(self.request.uri)
+        left_menu_json = webBase.SerializeLeftMenu(left_menu)
+        left_menu_json_str = tornado.escape.json_encode(left_menu_json).replace("'", "\\'")
         self.render("data_management.html",
-                    leftMenu=webBase.GetLeftMenu(self.request.uri))
+                    leftMenu=left_menu,
+                    leftMenuJson=left_menu_json_str)
 
 
 class GetDatabaseInfoHandler(webBase.BaseHandler, ABC):

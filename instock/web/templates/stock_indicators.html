@@ -1,31 +1,47 @@
 {% extends "layout/indicators.html" %}
 {% block main_content %}
-<script type="text/javascript" src="/static/js/bokeh-3.2.2.min.js"></script>
-<script type="text/javascript" src="/static/js/bokeh-widgets-3.2.2.min.js"></script>
-<script type="text/javascript">
-    Bokeh.set_log_level("error");
-    function attention(code,obj){
-            $.ajax({
-                type : "get",
-                url : "/instock/control/attention",
-                data : {code:code,otype:obj.value},
-                dateType: "json",
-                success:function(json){
-                    if (obj.value==="1"){
-                        obj.value="0";
-                        obj.innerText="关注";
-                    }else{
-                        obj.value="1";
-                        obj.innerText="取关";
-                    }
-                }
-            });
-        }
-</script>
-{% for element in comp_list %}
-<div>
-    {% raw element["div"] %}
-    {% raw element["script"] %}
+<link rel="stylesheet" href="/static/css/font-awesome.min-4.5.0.css" />
+<style>
+    #sidebar,
+    #navbar {
+        display: none !important;
+    }
+
+    .main-content,
+    .main-content-inner {
+        margin-left: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        left: 0 !important;
+    }
+
+    body {
+        background: radial-gradient(circle at top, #eef2ff 0%, #f7f9fc 40%, #eef2ff 100%);
+    }
+
+    #app {
+        min-height: calc(100vh - 80px);
+    }
+
+    .spa-fallback {
+        padding: 60px 20px;
+        text-align: center;
+        color: #475467;
+        font-size: 1.1rem;
+    }
+</style>
+
+<div class="page-content">
+    <noscript class="spa-fallback">
+        请启用浏览器 JavaScript 以加载新版 Vue3 前端。
+    </noscript>
+    <div id="app"></div>
 </div>
-{% end %}
+
+<script>
+window.__INSTOCK_LEFT_MENU__ = JSON.parse('{{ leftMenuJson }}');
+</script>
+
+<link rel="stylesheet" href="/static/dist/assets/index.css">
+<script type="module" src="/static/dist/assets/index.js"></script>
 {% end %}

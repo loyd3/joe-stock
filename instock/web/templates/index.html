@@ -3,311 +3,46 @@
 {% block main_content %}
 <link rel="stylesheet" href="/static/css/font-awesome.min-4.5.0.css" />
 <style>
-    /* 首页隐藏侧边栏 */
-    #sidebar {
-        display: none !important;
-    }
-    
-    /* 主内容区域全宽显示 */
-    .main-content {
-        margin-left: 0 !important;
-        width: 100% !important;
-        left: 0 !important;
-    }
-    
-    .main-content-inner {
-        width: 100% !important;
-        max-width: 100% !important;
-    }
-    
-    /* 隐藏侧边栏切换按钮 */
+    #sidebar,
     #navbar {
         display: none !important;
     }
-    
-    /* 基于 joe-stock-analyze 的样式设计 */
-    .dashboard-card {
-        background: rgba(255, 255, 255, 0.9);
-        border-radius: 15px;
-        border: 1px solid rgba(255, 255, 255, 0.3);
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-        backdrop-filter: blur(20px);
-        transition: all 0.3s ease;
-        margin-bottom: 20px;
-        height: 100%;
-        overflow: hidden;
+
+    .main-content,
+    .main-content-inner {
+        margin-left: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        left: 0 !important;
     }
-    .dashboard-card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
+
+    body {
+        background: radial-gradient(circle at top, #eef2ff 0%, #f7f9fc 40%, #eef2ff 100%);
     }
-    .card-icon {
-        font-size: 48px;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-        margin-bottom: 15px;
+
+    #instock-spa-root {
+        min-height: calc(100vh - 80px);
     }
-    .feature-section {
-        background: rgba(255, 255, 255, 0.95);
-        border-radius: 20px;
-        padding: 2rem;
-        margin-bottom: 1.5rem;
-        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
-        border: 1px solid rgba(255, 255, 255, 0.3);
-        backdrop-filter: blur(20px);
-    }
-    .feature-title {
-        color: #2c3e50;
-        font-weight: 600;
-        font-size: 1.2rem;
-        margin-bottom: 1rem;
-        border-left: 4px solid #667eea;
-        padding-left: 1rem;
-        font-family: 'Inter', sans-serif;
-    }
-    .quick-link {
-        display: inline-block;
-        padding: 0.75rem 1.5rem;
-        margin: 0.5rem;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        color: white;
-        border-radius: 12px;
-        text-decoration: none;
-        transition: all 0.3s ease;
-        font-weight: 600;
-        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
-        font-family: 'Inter', sans-serif;
-    }
-    .quick-link:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
-        color: white;
-        text-decoration: none;
-    }
-    .stats-card {
+
+    .spa-fallback {
+        padding: 60px 20px;
         text-align: center;
-        padding: 2rem 1.5rem;
-    }
-    .stats-number {
-        font-size: 2.5rem;
-        font-weight: 700;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-        font-family: 'Inter', sans-serif;
-    }
-    .stats-label {
-        color: #6c757d;
-        margin-top: 0.5rem;
-        font-size: 0.9rem;
-        font-weight: 500;
-        font-family: 'Inter', sans-serif;
-    }
-    
-    /* 导航菜单样式 */
-    .navigation-menu {
-        background: rgba(255, 255, 255, 0.95);
-        border-radius: 20px;
-        padding: 2rem;
-        margin-top: 3rem;
-        margin-bottom: 2rem;
-        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
-        border: 1px solid rgba(255, 255, 255, 0.3);
-        backdrop-filter: blur(20px);
-    }
-    
-    .nav-category {
-        margin-bottom: 2rem;
-    }
-    
-    .nav-category:last-child {
-        margin-bottom: 0;
-    }
-    
-    .nav-category-title {
-        color: #2c3e50;
-        font-weight: 600;
-        font-size: 1.3rem;
-        margin-bottom: 1rem;
-        padding-bottom: 0.5rem;
-        border-bottom: 2px solid #e2e8f0;
-        font-family: 'Inter', sans-serif;
-        display: flex;
-        align-items: center;
-    }
-    
-    .nav-category-title i {
-        margin-right: 0.5rem;
-        color: #667eea;
-    }
-    
-    .nav-items {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-        gap: 1rem;
-    }
-    
-    @media (max-width: 768px) {
-        .nav-items {
-            grid-template-columns: 1fr;
-        }
-    }
-    
-    .nav-item {
-        display: block;
-        padding: 1rem 1.5rem;
-        background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
-        border: 2px solid rgba(102, 126, 234, 0.2);
-        border-radius: 12px;
-        text-decoration: none;
-        color: #2c3e50;
-        transition: all 0.3s ease;
-        font-weight: 500;
-        font-family: 'Inter', sans-serif;
-    }
-    
-    .nav-item:hover {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        color: white;
-        transform: translateY(-3px);
-        box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
-        border-color: transparent;
-        text-decoration: none;
-    }
-    
-    .nav-item i {
-        margin-right: 0.5rem;
+        color: #475467;
         font-size: 1.1rem;
     }
 </style>
 
 <div class="page-content">
-    <!-- 欢迎横幅 - 基于 joe-stock-analyze 样式 -->
-    <div class="row" style="margin-bottom: 2rem;">
-        <div class="col-xs-12">
-            <div class="main-header" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 2rem; border-radius: 20px; margin-bottom: 2rem; color: white; text-align: center; box-shadow: 0 10px 40px rgba(102, 126, 234, 0.3); border: 1px solid rgba(255, 255, 255, 0.2);">
-                <h1 class="main-title" style="font-size: 2.5rem; font-weight: 700; margin-bottom: 0.5rem; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); font-family: 'Inter', sans-serif;">
-                    <i class="fa fa-line-chart"></i> InStock 股票系统
-                </h1>
-                <p class="main-subtitle" style="font-size: 1.2rem; opacity: 0.9; font-weight: 400; margin: 0; font-family: 'Inter', sans-serif;">
-                    专业的股票数据分析与选股系统 | 数据抓取 · 技术指标 · 策略选股 · 回测验证
-                </p>
-            </div>
-        </div>
-    </div>
-
-    <!-- 快速访问卡片 - 基于 joe-stock-analyze 样式 -->
-    <div class="row">
-        <div class="col-xs-12 col-sm-6 col-md-3">
-            <div class="metric-card dashboard-card" style="background: rgba(255, 255, 255, 0.9); padding: 1.5rem; border-radius: 15px; border: 1px solid rgba(255, 255, 255, 0.3); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1); backdrop-filter: blur(20px); transition: all 0.3s ease; text-align: center;">
-                <div class="card-icon">
-                    <i class="fa fa-database"></i>
-                </div>
-                <h4 style="font-size: 1rem; margin-bottom: 0.5rem; color: #2c3e50; font-weight: 600; font-family: 'Inter', sans-serif;">数据表</h4>
-                <div class="stats-number" id="total-tables" style="font-size: 2rem; font-weight: 700; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">-</div>
-            </div>
-        </div>
-        <div class="col-xs-12 col-sm-6 col-md-3">
-            <div class="metric-card dashboard-card" style="background: rgba(255, 255, 255, 0.9); padding: 1.5rem; border-radius: 15px; border: 1px solid rgba(255, 255, 255, 0.3); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1); backdrop-filter: blur(20px); transition: all 0.3s ease; text-align: center;">
-                <div class="card-icon">
-                    <i class="fa fa-bar-chart"></i>
-                </div>
-                <h4 style="font-size: 1rem; margin-bottom: 0.5rem; color: #2c3e50; font-weight: 600; font-family: 'Inter', sans-serif;">选股策略</h4>
-                <div class="stats-number" id="total-strategies" style="font-size: 2rem; font-weight: 700; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">12</div>
-            </div>
-        </div>
-        <div class="col-xs-12 col-sm-6 col-md-3">
-            <div class="metric-card dashboard-card" style="background: rgba(255, 255, 255, 0.9); padding: 1.5rem; border-radius: 15px; border: 1px solid rgba(255, 255, 255, 0.3); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1); backdrop-filter: blur(20px); transition: all 0.3s ease; text-align: center;">
-                <div class="card-icon">
-                    <i class="fa fa-calculator"></i>
-                </div>
-                <h4 style="font-size: 1rem; margin-bottom: 0.5rem; color: #2c3e50; font-weight: 600; font-family: 'Inter', sans-serif;">技术指标</h4>
-                <div class="stats-number" style="font-size: 2rem; font-weight: 700; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">32</div>
-            </div>
-        </div>
-        <div class="col-xs-12 col-sm-6 col-md-3">
-            <div class="metric-card dashboard-card" style="background: rgba(255, 255, 255, 0.9); padding: 1.5rem; border-radius: 15px; border: 1px solid rgba(255, 255, 255, 0.3); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1); backdrop-filter: blur(20px); transition: all 0.3s ease; text-align: center;">
-                <div class="card-icon">
-                    <i class="fa fa-cog"></i>
-                </div>
-                <h4 style="font-size: 1rem; margin-bottom: 0.5rem; color: #2c3e50; font-weight: 600; font-family: 'Inter', sans-serif;">数据管理</h4>
-                <div class="stats-number" style="font-size: 2rem; font-weight: 700; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">1</div>
-            </div>
-        </div>
-    </div>
-
-    <!-- 快速链接 - 基于 joe-stock-analyze 样式 -->
-    <div class="row" style="margin-bottom: 2rem;">
-        <div class="col-xs-12">
-            <div class="analysis-section" style="background: rgba(255, 255, 255, 0.95); padding: 2rem; border-radius: 20px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1); border: 1px solid rgba(255, 255, 255, 0.3); backdrop-filter: blur(20px);">
-                <h3 style="font-family: 'Inter', sans-serif; font-weight: 600; color: #2c3e50; margin-bottom: 1.5rem;">
-                    <i class="fa fa-bolt"></i> 快速访问
-                </h3>
-                <div style="display: flex; flex-wrap: wrap; gap: 1rem;">
-                    <a href="/instock/introduction" class="quick-link">
-                        <i class="fa fa-info-circle"></i> 功能介绍
-                    </a>
-                    <a href="/instock/data/management" class="quick-link">
-                        <i class="fa fa-cog"></i> 数据管理
-                    </a>
-                    <a href="/instock/data?table_name=cn_stock_spot" class="quick-link">
-                        <i class="fa fa-table"></i> 股票数据
-                    </a>
-                    <a href="/instock/data?table_name=cn_stock_indicators" class="quick-link">
-                        <i class="fa fa-line-chart"></i> 技术指标
-                    </a>
-                    <a href="/instock/data?table_name=cn_stock_strategy_enter" class="quick-link">
-                        <i class="fa fa-check-square-o"></i> 策略选股
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- 功能导航 -->
-    <div class="navigation-menu">
-        <h2 style="text-align: center; color: #2c3e50; font-weight: 700; margin-bottom: 2rem; font-family: 'Inter', sans-serif;">
-            <i class="fa fa-compass"></i> 功能导航
-        </h2>
-        {% set loopType = "" %}
-        {% set firstItem = True %}
-        {% for leftMenuTmp in leftMenu.leftMenuList %}
-            {% if leftMenuTmp.type != loopType %}
-                {% if not firstItem %}
-                    </div>
-                    </div>
-                {% end %}
-                {% set loopType = leftMenuTmp.type %}
-                {% set firstItem = False %}
-                <div class="nav-category">
-                    <div class="nav-category-title">
-                        <i class="{{ leftMenuTmp.ico }}"></i>
-                        {{ leftMenuTmp.type }}
-                    </div>
-                    <div class="nav-items">
-            {% end %}
-                        <a href="{{ leftMenuTmp.url }}" class="nav-item">
-                            <i class="{{ leftMenuTmp.ico }}"></i>
-                            {{ leftMenuTmp.name }}
-                        </a>
-        {% end %}
-                    </div>
-                </div>
-    </div>
+    <noscript class="spa-fallback">
+        请启用浏览器 JavaScript 以加载新版 Vue3 前端。
+    </noscript>
+    <div id="app"></div>
+</div>
 
 <script>
-// 加载数据库统计信息
-$(document).ready(function() {
-    $.get('/instock/api/database/info', function(data) {
-        if (data.status === 'success') {
-            $('#total-tables').text(data.table_count || '-');
-        }
-    }).fail(function() {
-        $('#total-tables').text('-');
-    });
-});
+window.__INSTOCK_LEFT_MENU__ = JSON.parse('{{ leftMenuJson }}');
 </script>
+
+<link rel="stylesheet" href="/static/dist/assets/index.css">
+<script type="module" src="/static/dist/assets/index.js"></script>
 {% end %}

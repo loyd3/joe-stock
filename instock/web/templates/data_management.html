@@ -1,406 +1,48 @@
 {% extends "layout/default.html" %}
 {% block main_content %}
-<link rel="stylesheet" href="/static/css/jquery.dataTables.min.css" />
-<script src="/static/js/jquery.dataTables.min.js"></script>
-
+<link rel="stylesheet" href="/static/css/font-awesome.min-4.5.0.css" />
 <style>
-    /* 基于 joe-stock-analyze 的样式 */
-    .dashboard-stats {
+    #sidebar,
+    #navbar {
+        display: none !important;
+    }
+
+    .main-content,
+    .main-content-inner {
+        margin-left: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        left: 0 !important;
+    }
+
+    body {
+        background: radial-gradient(circle at top, #eef2ff 0%, #f7f9fc 40%, #eef2ff 100%);
+    }
+
+    #app {
+        min-height: calc(100vh - 80px);
+    }
+
+    .spa-fallback {
+        padding: 60px 20px;
         text-align: center;
-        padding: 1.5rem;
-    }
-    .stat-value {
-        font-size: 2.5rem;
-        font-weight: 700;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-        font-family: 'Inter', sans-serif;
-    }
-    .stat-label {
-        color: #6c757d;
-        margin-top: 0.5rem;
-        font-size: 0.9rem;
-        font-weight: 500;
-        font-family: 'Inter', sans-serif;
-    }
-    .task-status-running {
-        background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%);
-        border-left: 4px solid #ffc107;
-        border-radius: 12px;
-        box-shadow: 0 4px 15px rgba(255, 234, 167, 0.3);
-    }
-    .task-status-success {
-        background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
-        border-left: 4px solid #28a745;
-        border-radius: 12px;
-        box-shadow: 0 4px 15px rgba(154, 230, 180, 0.3);
-    }
-    .task-status-failed {
-        background: linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%);
-        border-left: 4px solid #dc3545;
-        border-radius: 12px;
-        box-shadow: 0 4px 15px rgba(245, 198, 203, 0.3);
+        color: #475467;
+        font-size: 1.1rem;
     }
 </style>
 
 <div class="page-content">
-    <!-- 主标题 - 基于 joe-stock-analyze 样式 -->
-    <div class="main-header" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 2rem; border-radius: 20px; margin-bottom: 2rem; color: white; text-align: center; box-shadow: 0 10px 40px rgba(102, 126, 234, 0.3); border: 1px solid rgba(255, 255, 255, 0.2); position: relative;">
-        <a href="/" style="position: absolute; top: 1.5rem; left: 1.5rem; background: rgba(255, 255, 255, 0.2); color: white; padding: 0.75rem 1.5rem; border-radius: 12px; text-decoration: none; font-weight: 600; transition: all 0.3s ease; font-family: 'Inter', sans-serif; display: inline-flex; align-items: center; gap: 0.5rem; backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.3);" onmouseover="this.style.background='rgba(255, 255, 255, 0.3)'; this.style.transform='translateY(-2px)'; this.style.boxShadow='0 4px 12px rgba(0, 0, 0, 0.2)';" onmouseout="this.style.background='rgba(255, 255, 255, 0.2)'; this.style.transform='translateY(0)'; this.style.boxShadow='none';">
-            <i class="fa fa-home"></i> 返回首页
-        </a>
-        <h1 class="main-title" style="font-size: 2rem; font-weight: 700; margin-bottom: 0.5rem; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); font-family: 'Inter', sans-serif;">
-            <i class="fa fa-cog"></i> 数据管理
-        </h1>
-        <p class="main-subtitle" style="font-size: 1.1rem; opacity: 0.9; font-weight: 400; margin: 0; font-family: 'Inter', sans-serif;">
-            数据库管理、任务执行、数据统计
-        </p>
-    </div>
-    
-    <!-- 数据库信息卡片 -->
-    <div class="row">
-        <div class="col-xs-12 col-sm-3">
-            <div class="widget-box">
-                <div class="widget-header">
-                    <h4 class="widget-title">数据库信息</h4>
-                    <div class="widget-toolbar">
-                        <a href="#" onclick="refreshDatabaseInfo(); return false;">
-                            <i class="ace-icon fa fa-refresh"></i>
-                        </a>
-                    </div>
-                </div>
-                <div class="widget-body">
-                    <div class="widget-main">
-                        <div id="db-info">
-                            <p><i class="fa fa-spinner fa-spin"></i> 加载中...</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-        <div class="col-xs-12 col-sm-9">
-            <div class="widget-box">
-                <div class="widget-header">
-                    <h4 class="widget-title">数据表列表</h4>
-                    <div class="widget-toolbar">
-                        <button class="btn btn-sm btn-success" onclick="refreshTableList()">
-                            <i class="fa fa-refresh"></i> 刷新
-                        </button>
-                    </div>
-                </div>
-                <div class="widget-body">
-                    <div class="widget-main">
-                        <table id="table-list" class="table table-striped table-bordered table-hover">
-                            <thead>
-                                <tr>
-                                    <th>表名</th>
-                                    <th>记录数</th>
-                                    <th>大小(MB)</th>
-                                    <th>最新日期</th>
-                                    <th>操作</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <!-- 任务执行面板 -->
-    <div class="row">
-        <div class="col-xs-12">
-            <div class="widget-box">
-                <div class="widget-header">
-                    <h4 class="widget-title">数据任务执行</h4>
-                </div>
-                <div class="widget-body">
-                    <div class="widget-main">
-                        <div class="form-group">
-                            <label>任务类型：</label>
-                            <select id="task-type" class="form-control" style="width:200px;display:inline-block;">
-                                <option value="all">全部任务</option>
-                                <option value="basic">基础数据</option>
-                                <option value="basic_other">其他基础数据</option>
-                                <option value="indicators">技术指标</option>
-                                <option value="kline">K线形态</option>
-                                <option value="strategy">策略选股</option>
-                                <option value="backtest">回测数据</option>
-                            </select>
-                            <label style="margin-left:20px;">日期（可选）：</label>
-                            <input type="date" id="task-date" class="form-control" style="width:200px;display:inline-block;">
-                            <button class="btn btn-primary" onclick="executeTask()" style="margin-left:20px;">
-                                <i class="fa fa-play"></i> 执行任务
-                            </button>
-                        </div>
-                        <div id="task-status" style="margin-top:20px;"></div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <!-- 数据统计面板 -->
-    <div class="row">
-        <div class="col-xs-12">
-            <div class="widget-box">
-                <div class="widget-header">
-                    <h4 class="widget-title">数据统计</h4>
-                </div>
-                <div class="widget-body">
-                    <div class="widget-main">
-                        <div id="data-statistics">
-                            <p>点击表操作中的"统计"按钮查看详细信息</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <!-- 最新数据日期 -->
-    <div class="row">
-        <div class="col-xs-12">
-            <div class="widget-box">
-                <div class="widget-header">
-                    <h4 class="widget-title">最新数据日期</h4>
-                </div>
-                <div class="widget-body">
-                    <div class="widget-main">
-                        <div id="latest-dates">
-                            <p><i class="fa fa-spinner fa-spin"></i> 加载中...</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+    <noscript class="spa-fallback">
+        请启用浏览器 JavaScript 以加载新版 Vue3 前端。
+    </noscript>
+    <div id="app"></div>
 </div>
 
 <script>
-let taskStatusInterval = null;
-
-// 加载数据库信息
-function loadDatabaseInfo() {
-    $.get('/instock/api/database/info', function(data) {
-        if (data.status === 'success') {
-            let html = `
-                <p><strong>数据库名：</strong>stock</p>
-                <p><strong>表数量：</strong>${data.table_count}</p>
-                <p><strong>总大小：</strong>${data.db_size_mb} MB</p>
-            `;
-            $('#db-info').html(html);
-            
-            // 填充表格
-            let tbody = '';
-            data.tables.forEach(function(table) {
-                tbody += `
-                    <tr>
-                        <td>${table.table_name}</td>
-                        <td>${table.table_rows || 0}</td>
-                        <td>${table.size_mb || 0}</td>
-                        <td>${table.update_time || '-'}</td>
-                        <td>
-                            <button class="btn btn-xs btn-info" onclick="viewTableData('${table.table_name}')">
-                                <i class="fa fa-eye"></i> 查看
-                            </button>
-                            <button class="btn btn-xs btn-success" onclick="exportTable('${table.table_name}')">
-                                <i class="fa fa-download"></i> 导出
-                            </button>
-                            <button class="btn btn-xs btn-warning" onclick="getStatistics('${table.table_name}')">
-                                <i class="fa fa-bar-chart"></i> 统计
-                            </button>
-                        </td>
-                    </tr>
-                `;
-            });
-            $('#table-list tbody').html(tbody);
-        } else {
-            $('#db-info').html('<p class="text-danger">加载失败：' + (data.message || '未知错误') + '</p>');
-        }
-    }).fail(function() {
-        $('#db-info').html('<p class="text-danger">无法连接到服务器</p>');
-    });
-}
-
-// 刷新数据库信息
-function refreshDatabaseInfo() {
-    loadDatabaseInfo();
-    loadLatestDates();
-}
-
-// 刷新表列表
-function refreshTableList() {
-    loadDatabaseInfo();
-}
-
-// 查看表数据
-function viewTableData(tableName) {
-    if (tableName === 'data_management') {
-        return;
-    }
-    window.open('/instock/data?table_name=' + tableName, '_blank');
-}
-
-// 导出表数据
-function exportTable(tableName) {
-    if (confirm('确定要导出 ' + tableName + ' 的数据吗？')) {
-        $.get('/instock/api/data/export?table_name=' + tableName, function(data) {
-            if (data.status === 'success') {
-                alert('导出成功！\n文件位置：' + (data.file || 'instock/export目录'));
-            } else {
-                alert('导出失败：' + data.message);
-            }
-        }).fail(function() {
-            alert('导出请求失败，请检查网络连接');
-        });
-    }
-}
-
-// 获取统计信息
-function getStatistics(tableName) {
-    $.get('/instock/api/data/statistics?table_name=' + tableName, function(data) {
-        if (data.status === 'success') {
-            let stats = data.statistics;
-            let html = `
-                <h5>${tableName} 统计信息</h5>
-                <table class="table table-bordered">
-                    <tr><td><strong>总记录数</strong></td><td>${stats.total_records.toLocaleString()}</td></tr>
-                    <tr><td><strong>最新日期</strong></td><td>${stats.latest_date || '-'}</td></tr>
-                    <tr><td><strong>最早日期</strong></td><td>${stats.earliest_date || '-'}</td></tr>
-                    <tr><td><strong>表大小</strong></td><td>${stats.size_mb} MB</td></tr>
-                </table>
-            `;
-            $('#data-statistics').html(html);
-        } else {
-            alert('获取统计信息失败：' + data.message);
-        }
-    });
-}
-
-// 执行任务
-function executeTask() {
-    let taskType = $('#task-type').val();
-    let taskDate = $('#task-date').val();
-    
-    if (!confirm('确定要执行 ' + $('#task-type option:selected').text() + ' 任务吗？')) {
-        return;
-    }
-    
-    let params = {task_type: taskType};
-    if (taskDate) {
-        params.date = taskDate;
-    }
-    
-    $('#task-status').html('<p><i class="fa fa-spinner fa-spin"></i> 任务启动中...</p>');
-    
-    $.post('/instock/api/task/execute', params, function(data) {
-        if (data.status === 'success') {
-            let taskId = data.task_id;
-            $('#task-status').html(`
-                <div class="alert alert-info">
-                    <strong>任务已启动！</strong> 任务ID: ${taskId}
-                    <div id="task-progress" style="margin-top:10px;"></div>
-                </div>
-            `);
-            
-            // 轮询任务状态
-            if (taskStatusInterval) {
-                clearInterval(taskStatusInterval);
-            }
-            taskStatusInterval = setInterval(function() {
-                checkTaskStatus(taskId);
-            }, 2000);
-        } else {
-            $('#task-status').html('<div class="alert alert-danger">任务启动失败：' + data.message + '</div>');
-        }
-    }).fail(function() {
-        $('#task-status').html('<div class="alert alert-danger">任务启动失败：无法连接到服务器</div>');
-    });
-}
-
-// 检查任务状态
-function checkTaskStatus(taskId) {
-    $.get('/instock/api/task/status?task_id=' + taskId, function(data) {
-        let statusHtml = '';
-        let statusClass = '';
-        if (data.status === 'running') {
-            statusClass = 'task-status-running';
-            statusHtml = `
-                <div class="alert ${statusClass}" style="margin: 0;">
-                    <strong><i class="fa fa-spinner fa-spin"></i> 任务执行中...</strong><br>
-                    <small>开始时间: ${data.start_time}</small><br>
-                    <small>进度: ${data.progress}%</small><br>
-                    <small>消息: ${data.message}</small>
-                </div>
-            `;
-        } else if (data.status === 'completed') {
-            statusClass = 'task-status-success';
-            statusHtml = `
-                <div class="alert ${statusClass}" style="margin: 0;">
-                    <strong><i class="fa fa-check-circle"></i> 任务完成！</strong><br>
-                    <small>开始时间: ${data.start_time}</small><br>
-                    <small>结束时间: ${data.end_time}</small><br>
-                    <small>消息: ${data.message}</small>
-                </div>
-            `;
-            if (taskStatusInterval) {
-                clearInterval(taskStatusInterval);
-                taskStatusInterval = null;
-            }
-            // 任务完成后刷新数据库信息
-            setTimeout(function() {
-                refreshDatabaseInfo();
-                refreshTableList();
-            }, 1000);
-        } else if (data.status === 'failed') {
-            statusClass = 'task-status-failed';
-            statusHtml = `
-                <div class="alert ${statusClass}" style="margin: 0;">
-                    <strong><i class="fa fa-times-circle"></i> 任务失败！</strong><br>
-                    <small>开始时间: ${data.start_time}</small><br>
-                    <small>结束时间: ${data.end_time || '-'}</small><br>
-                    <small>错误: ${data.message || data.error || '未知错误'}</small>
-                </div>
-            `;
-            if (taskStatusInterval) {
-                clearInterval(taskStatusInterval);
-                taskStatusInterval = null;
-            }
-        }
-        $('#task-progress').html(statusHtml);
-    });
-}
-
-// 加载最新数据日期
-function loadLatestDates() {
-    $.get('/instock/api/data/latest', function(data) {
-        if (data.status === 'success') {
-            let html = '<table class="table table-bordered table-condensed"><thead><tr><th>表名</th><th>最新日期</th></tr></thead><tbody>';
-            for (let table in data.data) {
-                html += `<tr><td>${table}</td><td>${data.data[table] || '-'}</td></tr>`;
-            }
-            html += '</tbody></table>';
-            $('#latest-dates').html(html);
-        }
-    });
-}
-
-// 页面加载时初始化
-$(document).ready(function() {
-    loadDatabaseInfo();
-    loadLatestDates();
-    
-    // 每30秒自动刷新最新日期
-    setInterval(function() {
-        loadLatestDates();
-    }, 30000);
-});
+window.__INSTOCK_LEFT_MENU__ = JSON.parse('{{ leftMenuJson }}');
 </script>
 
+<link rel="stylesheet" href="/static/dist/assets/index.css">
+<script type="module" src="/static/dist/assets/index.js"></script>
 {% end %}
+
