@@ -14,8 +14,8 @@
 
 数据库配置在以下文件中：
 
-1. **`instock/lib/config.py`** - 统一配置管理（默认值）
-2. **`instock/lib/database.py`** - 数据库连接（兼容旧版本）
+1. **`joestock/lib/config.py`** - 统一配置管理（默认值）
+2. **`joestock/lib/database.py`** - 数据库连接（兼容旧版本）
 3. **`env.example`** - 环境变量示例文件
 
 ## 使用方式
@@ -26,7 +26,7 @@
 
 ```bash
 # 直接运行初始化脚本
-cd instock/job
+cd joestock/job
 python init_job.py
 ```
 
@@ -78,7 +78,7 @@ python init_job.py
 ### 1. 检查数据库连接
 
 ```python
-from instock.lib.config import config
+from joestock.lib.config import config
 print(f"数据库配置: {config.get_db_config()}")
 ```
 
@@ -161,7 +161,7 @@ FLUSH PRIVILEGES;
 
 1. 环境变量（`DB_HOST`, `DB_USER` 等）
 2. `.env` 文件（如果使用python-dotenv）
-3. `instock/lib/config.py` 中的默认值
+3. `joestock/lib/config.py` 中的默认值
 
 当前默认值：
 - `DB_HOST = '127.0.0.1'`

@@ -10,7 +10,7 @@ InStock股票系统，抓取每日股票、ETF关键数据，计算股票各种�
 
 本项目地址：https://github.com/myhhub/stock
 
-Docker镜像：https://hub.docker.com/r/mayanghua/instock **镜像优化构建仅170M**。
+Docker镜像：https://hub.docker.com/r/mayanghua/joestock **镜像优化构建仅170M**。
 
 ## 快速开始
 
@@ -41,7 +41,7 @@ cp .env.example .env
 # 编辑 .env 文件设置数据库配置（如需要修改默认值）
 
 # 初始化数据库
-cd instock/job
+cd joestock/job
 python init_job.py
 ```
 
@@ -73,7 +73,7 @@ python main.py --check            # 检查系统环境
 
 ```bash
 # 启动Web服务
-cd instock/bin
+cd joestock/bin
 python run_web.bat  # Windows
 # 或
 bash run_web.sh     # Linux/Mac
@@ -90,7 +90,7 @@ bash run_job.sh     # Linux/Mac
 
 ```
 joe-stock/
-├── instock/                    # 主应用目录
+├── joestock/                    # 主应用目录
 │   ├── bin/                    # 运行脚本
 │   ├── cache/                  # 缓存数据
 │   ├── config/                 # 配置文件
@@ -557,23 +557,23 @@ docker run -d --name InStockDbService \
 a.若按上面【1.安装数据库镜像】装的数据库，运行下面命令：
 
 ```
-docker run -dit --name InStock --link=InStockDbService \
+docker run -dit --name joestock --link=InStockDbService \
     -p 9988:9988 \
     -e db_host=InStockDbService \
-    mayanghua/instock:latest
+    mayanghua/joestock:latest
 ```
 
 b.已经有Mysql、mariadb数据库，运行下面命令：
 
 ```
-docker run -dit --name InStock \
+docker run -dit --name joestock \
     -p 9988:9988 \
     -e db_host=localhost \
     -e db_user=root \
     -e db_password=root \
     -e db_database=instockdb \
     -e db_port=3306 \
-    mayanghua/instock:latest
+    mayanghua/joestock:latest
 ```
 
 docker -e 参数说明：
@@ -597,8 +597,8 @@ db_port       # 数据库服务端口
 历史数据抓取、处理、分析、识别、回测，运行下面命令：
 
 ```
-docker exec -it InStock bash 
-cat InStock/instock/bin/run_job.sh
+docker exec -it joestock bash 
+cat joestock/joestock/bin/run_job.sh
 #查看run_job.sh注释,自己选择作业
 ------整体作业，支持批量作业------
 当前时间作业 python execute_daily_job.py
@@ -616,7 +616,7 @@ K线形态作业 klinepattern_data_daily_job.py
 第一种方法：
 python execute_daily_job.py 2023-03-01,2023-03-02
 第二种方法：
-修改run_job.sh，然后运行 bash InStock/instock/bin/run_job.sh
+修改run_job.sh，然后运行 bash joestock/joestock/bin/run_job.sh
 ```
 
 ### 5.查看日志
@@ -624,19 +624,19 @@ python execute_daily_job.py 2023-03-01,2023-03-02
 运行下面命令：
 
 ```
-docker exec -it InStock bash 
-cat InStock/instock/log/stock_execute_job.log
-cat InStock/instock/log/stock_web.log
+docker exec -it joestock bash 
+cat joestock/joestock/log/stock_execute_job.log
+cat joestock/joestock/log/stock_web.log
 ```
 
 ### 6.docker常用命令
 
 ```
-docker container stop InStock InStockDbService
+docker container stop joestock InStockDbService
 #停止容器
 docker container prune
 #回收容器
-docker rmi mayanghua/instock:latest library/mariadb:latest
+docker rmi mayanghua/joestock:latest library/mariadb:latest
 #删除镜像
 ```
 

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 """
-InStock 股票系统主入口程序
+joestock 股票系统主入口程序
 提供统一的系统启动入口，支持Web服务、数据库初始化等功能
 """
 
@@ -20,7 +20,7 @@ project_root = Path(__file__).parent.absolute()
 sys.path.insert(0, str(project_root))
 
 # 设置日志
-log_dir = project_root / "instock" / "log"
+log_dir = project_root / "joestock" / "log"
 log_dir.mkdir(parents=True, exist_ok=True)
 logging.basicConfig(
     level=logging.INFO,
@@ -62,8 +62,8 @@ def ensure_frontend_assets(force_build: bool = False, skip_check: bool = False) 
         logger.info("跳过前端构建检查 (--skip-frontend-check)")
         return True
 
-    frontend_dir = project_root / "instock" / "web" / "frontend"
-    dist_entry = project_root / "instock" / "web" / "static" / "dist" / "assets" / "index.js"
+    frontend_dir = project_root / "joestock" / "web" / "frontend"
+    dist_entry = project_root / "joestock" / "web" / "static" / "dist" / "assets" / "index.js"
 
     if not frontend_dir.exists():
         logger.debug("未检测到前端源码目录，跳过前端检查")
@@ -157,9 +157,9 @@ def check_dependencies():
 def check_database():
     """检查数据库连接"""
     try:
-        import instock.lib.database as mdb
+        import joestock.lib.database as mdb
         # 尝试连接数据库
-        from instock.lib.torndb import Connection
+        from joestock.lib.torndb import Connection
         conn = Connection(**mdb.MYSQL_CONN_TORNDB)
         conn.query("SELECT 1")
         conn.close()
@@ -177,7 +177,7 @@ def init_database():
     """初始化数据库"""
     try:
         logger.info("开始初始化数据库...")
-        from instock.job import init_job
+        from joestock.job import init_job
         init_job.main()
         logger.info("数据库初始化完成")
         return True
@@ -341,7 +341,7 @@ def start_web_service(port=9988, host='localhost', auto_kill=False):
                         logger.error(f"  3. 手动结束进程: kill -9 {pid}")
                 return False
         
-        import instock.web.web_service as ws
+        import joestock.web.web_service as ws
         import tornado.httpserver
         import tornado.ioloop
         import tornado.options
@@ -355,18 +355,18 @@ def start_web_service(port=9988, host='localhost', auto_kill=False):
         # 构建访问URL
         base_url = f"http://{host}:{port}"
         main_url = f"{base_url}/"
-        management_url = f"{base_url}/instock/data/management"
+        management_url = f"{base_url}/joestock/data/management"
         
         logger.info("")
         logger.info("=" * 70)
-        logger.info(" " * 20 + "InStock 股票系统 Web 服务已启动")
+        logger.info(" " * 20 + "joestock 股票系统 Web 服务已启动")
         logger.info("=" * 70)
         logger.info("")
         logger.info("📌 访问地址：")
         logger.info(f"   主页:       {main_url}")
-        logger.info(f"   功能介绍:   {base_url}/instock/introduction")
+        logger.info(f"   功能介绍:   {base_url}/joestock/introduction")
         logger.info(f"   数据管理:   {management_url}")
-        logger.info(f"   指标页面:   {base_url}/instock/indicators?code=示例代码")
+        logger.info(f"   指标页面:   {base_url}/joestock/indicators?code=示例代码")
         logger.info("")
         logger.info("💡 提示：")
         logger.info("   - 按 Ctrl+C 停止服务")
@@ -417,7 +417,7 @@ def start_web_service(port=9988, host='localhost', auto_kill=False):
 def main():
     """主函数"""
     parser = argparse.ArgumentParser(
-        description='InStock 股票系统主入口程序',
+        description='joestock 股票系统主入口程序',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 示例:
@@ -490,7 +490,7 @@ def main():
     
     # 显示欢迎信息
     logger.info("=" * 60)
-    logger.info("InStock 股票系统")
+    logger.info("joestock 股票系统")
     logger.info("=" * 60)
     
     # 检查依赖

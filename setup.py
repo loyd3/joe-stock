@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 """
-InStock 股票系统安装配置
+joestock 股票系统安装配置
 """
 
 from setuptools import setup, find_packages
@@ -25,7 +25,7 @@ def read_requirements():
     return []
 
 setup(
-    name='instock',
+    name='joestock',
     version='1.0.0',
     description='InStock股票系统 - 量化投资的好帮手',
     long_description=read_readme(),
@@ -50,9 +50,9 @@ setup(
     keywords='stock, trading, quantitative, investment, strategy',
     entry_points={
         'console_scripts': [
-            'instock-web=instock.web.web_service:main',
-            'instock-job=instock.job.execute_daily_job:main',
-            'instock-export=instock.job.export_results:main',
+            'joestock-web=joestock.web.web_service:main',
+            'joestock-job=joestock.job.execute_daily_job:main',
+            'joestock-export=joestock.job.export_results:main',
         ],
     },
     include_package_data=True,

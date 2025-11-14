@@ -4,7 +4,7 @@
 
 ## 策略文件结构
 
-策略文件应放在 `instock/core/strategy/` 目录下，文件名使用小写字母和下划线。
+策略文件应放在 `joestock/core/strategy/` 目录下，文件名使用小写字母和下划线。
 
 ## 策略函数签名
 
@@ -70,10 +70,10 @@ def check(code_name, data, date=None, threshold=60):
 
 ## 注册策略
 
-在 `instock/core/tablestructure.py` 中的 `TABLE_CN_STOCK_STRATEGIES` 列表中添加：
+在 `joestock/core/tablestructure.py` 中的 `TABLE_CN_STOCK_STRATEGIES` 列表中添加：
 
 ```python
-from instock.core.strategy import your_strategy
+from joestock.core.strategy import your_strategy
 
 TABLE_CN_STOCK_STRATEGIES = [
     # ... 其他策略
@@ -86,7 +86,7 @@ TABLE_CN_STOCK_STRATEGIES = [
 
 1. 运行策略选股作业：
    ```bash
-   python instock/job/strategy_data_daily_job.py
+   python joestock/job/strategy_data_daily_job.py
    ```
 
 2. 查看结果：
@@ -95,7 +95,7 @@ TABLE_CN_STOCK_STRATEGIES = [
 
 3. 回测验证：
    ```bash
-   python instock/job/backtest_data_daily_job.py
+   python joestock/job/backtest_data_daily_job.py
    ```
 
 ## 最佳实践

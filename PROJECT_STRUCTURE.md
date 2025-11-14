@@ -1,6 +1,6 @@
 # 项目结构说明
 
-本文档详细说明 InStock 股票系统的项目结构。
+本文档详细说明 joestock 股票系统的项目结构。
 
 ## 目录结构
 
@@ -16,7 +16,7 @@
 - `.env.example` - 环境变量配置示例
 - `LICENSE` - 许可证文件
 
-### instock/ - 主应用目录
+### joestock/ - 主应用目录
 
 #### bin/ - 运行脚本
 - `run_job.bat/sh` - 运行数据抓取和分析任务
@@ -157,10 +157,10 @@ DB_PORT=3306
 
 ### 统一配置模块
 
-使用 `instock/lib/config.py` 统一管理配置：
+使用 `joestock/lib/config.py` 统一管理配置：
 
 ```python
-from instock.lib.config import config
+from joestock.lib.config import config
 
 db_config = config.get_db_config()
 ```
@@ -169,20 +169,20 @@ db_config = config.get_db_config()
 
 ### 添加新策略
 
-1. 在 `instock/core/strategy/` 创建策略文件
+1. 在 `joestock/core/strategy/` 创建策略文件
 2. 实现 `check()` 函数
 3. 在 `tablestructure.py` 中注册
 4. 参考 `docs/STRATEGY_DEVELOPMENT.md`
 
 ### 添加新指标
 
-1. 在 `instock/core/indicator/calculate_indicator.py` 中添加
+1. 在 `joestock/core/indicator/calculate_indicator.py` 中添加
 2. 在 `tablestructure.py` 中定义表结构
 
 ### 添加新数据源
 
-1. 在 `instock/core/crawling/` 创建抓取模块
-2. 在 `instock/job/` 创建对应的任务文件
+1. 在 `joestock/core/crawling/` 创建抓取模块
+2. 在 `joestock/job/` 创建对应的任务文件
 
 ## 最佳实践
 

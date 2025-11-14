@@ -1,5 +1,5 @@
 #!/bin/bash
-# InStock 股票系统启动脚本 (Linux/Mac)
+# joestock 股票系统启动脚本 (Linux/Mac)
 # 使用方法: ./start.sh [选项]
 # 选项:
 #   --port 端口号    指定Web服务端口（默认9988）
@@ -7,7 +7,7 @@
 #   --check          检查系统环境
 
 echo "========================================"
-echo "InStock 股票系统启动脚本"
+echo "joestock 股票系统启动脚本"
 echo "========================================"
 echo ""
 

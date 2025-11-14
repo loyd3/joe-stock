@@ -7,17 +7,17 @@
 ### 1. 统一配置管理
 
 **新增文件：**
-- `instock/lib/config.py` - 统一配置管理模块
+- `joestock/lib/config.py` - 统一配置管理模块
 - `env.example` - 环境变量配置示例
 
 **改进：**
-- 移除 `instock/lib/database.py` 中的硬编码密码
+- 移除 `joestock/lib/database.py` 中的硬编码密码
 - 支持通过环境变量配置数据库连接
 - 提供统一的配置接口
 
 **使用方式：**
 ```python
-from instock.lib.config import config
+from joestock.lib.config import config
 db_config = config.get_db_config()
 ```
 
@@ -76,7 +76,7 @@ db_config = config.get_db_config()
 - requirements-dev.txt
 - setup.py
 
-instock/lib/：
+joestock/lib/：
 - config.py
 
 docs/：
@@ -96,7 +96,7 @@ tests/：
 ### 修改文件
 
 ```
-instock/lib/database.py：
+joestock/lib/database.py：
 - 移除硬编码密码
 - 支持统一配置模块
 - 改进日志记录（隐藏密码）
@@ -137,8 +137,8 @@ pip install -r requirements-dev.txt
 pytest tests/
 
 # 代码检查
-pylint instock/
-black instock/
+pylint joestock/
+black joestock/
 ```
 
 ### 3. 添加新策略

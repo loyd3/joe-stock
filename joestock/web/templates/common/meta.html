@@ -1,0 +1,395 @@
+{% block meta %}
+<link rel="icon" href="/static/img/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/bootstrap.min-3.4.1.css" />
+<link rel="stylesheet" href="/static/css/font-awesome.min-4.5.0.css" />
+<script src="/static/js/jquery.min-3.7.0.js"></script>
+<script type="text/javascript">
+    if('ontouchstart' in document.documentElement) document.write("<script src='/static/js/jquery.mobile.custom.min.js'>"+"<"+"/script>");
+</script>
+<script src="/static/js/bootstrap.min-3.4.1.js"></script>
+<style>
+    /* 全局样式 - 基于 joe-stock-analyze 设计 */
+    * {
+        box-sizing: border-box;
+    }
+    
+    html, body {
+        top: 0;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 100%;
+        width: 100%;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        background-attachment: fixed;
+        margin: 0;
+        padding: 0;
+    }
+    
+    /* 主容器样式 */
+    .main-container {
+        background: transparent;
+    }
+    
+    .main-content {
+        background: transparent;
+    }
+    
+    .main-content-inner {
+        background: transparent;
+        padding: 20px;
+    }
+    
+    /* 页面内容容器 */
+    .page-content {
+        background: rgba(255, 255, 255, 0.95);
+        border-radius: 20px;
+        padding: 2rem;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        backdrop-filter: blur(20px);
+        margin-bottom: 2rem;
+    }
+    
+    /* 卡片样式 */
+    .widget-box {
+        background: rgba(255, 255, 255, 0.9);
+        border-radius: 15px;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+        backdrop-filter: blur(20px);
+        transition: all 0.3s ease;
+        margin-bottom: 1.5rem;
+        overflow: hidden;
+    }
+    
+    .widget-box:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
+    }
+    
+    .widget-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 1rem 1.5rem;
+        border-bottom: none;
+    }
+    
+    .widget-title {
+        color: white;
+        font-weight: 600;
+        font-size: 1.1rem;
+        margin: 0;
+    }
+    
+    .widget-body {
+        padding: 1.5rem;
+    }
+    
+    /* 按钮样式 */
+    .btn {
+        font-family: 'Inter', sans-serif;
+        font-weight: 600;
+        border-radius: 12px;
+        padding: 0.75rem 1.5rem;
+        transition: all 0.3s ease;
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+        border: none;
+    }
+    
+    .btn-primary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+    }
+    
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+        background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+    }
+    
+    .btn-info {
+        background: linear-gradient(135deg, #17a2b8 0%, #138496 100%);
+        color: white;
+    }
+    
+    .btn-success {
+        background: linear-gradient(135deg, #28a745 0%, #218838 100%);
+        color: white;
+    }
+    
+    .btn-warning {
+        background: linear-gradient(135deg, #ffc107 0%, #e0a800 100%);
+        color: #212529;
+    }
+    
+    .btn-danger {
+        background: linear-gradient(135deg, #dc3545 0%, #c82333 100%);
+        color: white;
+    }
+    
+    .btn-default {
+        background: linear-gradient(135deg, #6c757d 0%, #5a6268 100%);
+        color: white;
+    }
+    
+    .btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+    }
+    
+    /* 输入框样式 */
+    .form-control {
+        background: rgba(255, 255, 255, 0.9);
+        border: 2px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 0.75rem 1rem;
+        font-size: 1rem;
+        transition: all 0.3s ease;
+        font-family: 'Inter', sans-serif;
+    }
+    
+    .form-control:focus {
+        border-color: #667eea;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        background: white;
+        outline: none;
+    }
+    
+    /* 表格样式 */
+    .table {
+        background: white;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+    
+    .table thead th {
+        background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%);
+        color: #2c3e50;
+        font-weight: 600;
+        border-bottom: 2px solid #dee2e6;
+    }
+    
+    /* 状态框样式 */
+    .alert {
+        border-radius: 12px;
+        border: none;
+        padding: 1.5rem;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    }
+    
+    .alert-success {
+        background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
+        border-left: 4px solid #28a745;
+        color: #155724;
+    }
+    
+    .alert-warning {
+        background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%);
+        border-left: 4px solid #ffc107;
+        color: #856404;
+    }
+    
+    .alert-danger {
+        background: linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%);
+        border-left: 4px solid #dc3545;
+        color: #721c24;
+    }
+    
+    .alert-info {
+        background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%);
+        border-left: 4px solid #17a2b8;
+        color: #0c5460;
+    }
+    
+    /* DataTables 包装器 */
+    div.dataTables_wrapper {
+        width: 100%;
+        margin: 0 auto;
+        background: white;
+        border-radius: 12px;
+        padding: 1.5rem;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    }
+    
+    /* 标题样式 */
+    h1, h2, h3, h4, h5, h6 {
+        font-family: 'Inter', sans-serif;
+        font-weight: 600;
+        color: #2c3e50;
+    }
+    
+    /* 链接样式 */
+    a {
+        color: #667eea;
+        text-decoration: none;
+        transition: color 0.3s ease;
+    }
+    
+    a:hover {
+        color: #764ba2;
+        text-decoration: none;
+    }
+    
+    /* 滚动条样式 */
+    ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+    
+    ::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 4px;
+    }
+    
+    ::-webkit-scrollbar-thumb {
+        background: #cbd5e0;
+        border-radius: 4px;
+    }
+    
+    ::-webkit-scrollbar-thumb:hover {
+        background: #a0aec0;
+    }
+    
+    /* 侧边栏样式 - 优化设计，文字更大更清晰，深色背景 */
+    #sidebar {
+        background: linear-gradient(180deg, #2c3e50 0%, #34495e 100%) !important;
+        backdrop-filter: blur(20px) !important;
+        border-right: 2px solid rgba(102, 126, 234, 0.3) !important;
+        box-shadow: 4px 0 25px rgba(0, 0, 0, 0.3) !important;
+    }
+    
+    /* 侧边栏标题样式 */
+    #sidebar .nav-list > li:first-child > a {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+        color: white !important;
+        font-size: 1.4rem !important;
+        font-weight: 700 !important;
+        padding: 1.2rem 1.5rem !important;
+        margin: 0.5rem !important;
+        border-radius: 12px !important;
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4) !important;
+    }
+    
+    #sidebar .nav-list > li:first-child > a:hover {
+        background: linear-gradient(135deg, #764ba2 0%, #667eea 100%) !important;
+        transform: translateY(-2px) !important;
+        box-shadow: 0 6px 20px rgba(102, 126, 234, 0.5) !important;
+    }
+    
+    /* 主菜单项样式 */
+    #sidebar .nav-list > li > a {
+        color: #ecf0f1 !important;
+        font-family: 'Inter', sans-serif !important;
+        font-weight: 600 !important;
+        font-size: 1.25rem !important;
+        padding: 1.1rem 1.5rem !important;
+        border-radius: 10px !important;
+        margin: 0.4rem 0.75rem !important;
+        transition: all 0.3s ease !important;
+        background: rgba(52, 73, 94, 0.5) !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2) !important;
+    }
+    
+    #sidebar .nav-list > li > a:hover {
+        background: linear-gradient(135deg, rgba(102, 126, 234, 0.3) 0%, rgba(118, 75, 162, 0.3) 100%) !important;
+        color: #ffffff !important;
+        transform: translateX(8px) !important;
+        border-color: rgba(102, 126, 234, 0.5) !important;
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3) !important;
+    }
+    
+    #sidebar .nav-list > li.active > a {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+        color: white !important;
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.5) !important;
+        border-color: transparent !important;
+        font-weight: 700 !important;
+    }
+    
+    #sidebar .nav-list > li.open > a {
+        color: #ffffff !important;
+        font-weight: 700 !important;
+        background: rgba(102, 126, 234, 0.25) !important;
+    }
+    
+    /* 子菜单样式 */
+    #sidebar .submenu {
+        background: rgba(44, 62, 80, 0.6) !important;
+        border-radius: 10px !important;
+        margin: 0.5rem 0.75rem !important;
+        padding: 0.75rem 0 !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    }
+    
+    #sidebar .submenu > li > a {
+        padding: 1rem 1.5rem 1rem 2.75rem !important;
+        color: #bdc3c7 !important;
+        font-size: 1.15rem !important;
+        font-weight: 500 !important;
+        transition: all 0.3s ease !important;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2) !important;
+    }
+    
+    #sidebar .submenu > li.active > a {
+        background: linear-gradient(135deg, rgba(102, 126, 234, 0.4) 0%, rgba(118, 75, 162, 0.4) 100%) !important;
+        color: #ffffff !important;
+        font-weight: 700 !important;
+        border-left: 4px solid #667eea !important;
+        box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3) !important;
+    }
+    
+    #sidebar .submenu > li > a:hover {
+        background: rgba(102, 126, 234, 0.25) !important;
+        color: #ffffff !important;
+        transform: translateX(5px) !important;
+        padding-left: 3rem !important;
+    }
+    
+    /* 图标样式 */
+    #sidebar .menu-icon {
+        margin-right: 0.85rem !important;
+        width: 28px !important;
+        text-align: center !important;
+        font-size: 1.3rem !important;
+    }
+    
+    #sidebar .nav-list > li:first-child .menu-icon {
+        font-size: 1.5rem !important;
+    }
+    
+    /* 箭头样式 */
+    #sidebar .arrow {
+        color: rgba(255, 255, 255, 0.6) !important;
+        font-size: 1.1rem !important;
+    }
+    
+    #sidebar .nav-list > li.open > a .arrow {
+        color: #ffffff !important;
+    }
+    
+    /* 侧边栏折叠按钮 */
+    #sidebar .sidebar-toggle {
+        background: rgba(102, 126, 234, 0.3) !important;
+        border-radius: 10px !important;
+        transition: all 0.3s ease !important;
+        border: 1px solid rgba(255, 255, 255, 0.2) !important;
+        padding: 0.5rem !important;
+    }
+    
+    #sidebar .sidebar-toggle:hover {
+        background: rgba(102, 126, 234, 0.5) !important;
+        transform: scale(1.1) !important;
+    }
+    
+    #sidebar .sidebar-toggle i {
+        color: #ffffff !important;
+        font-size: 1.1rem !important;
+    }
+</style>
+{% end %}

@@ -1,5 +1,5 @@
 @echo off
-REM InStock 股票系统启动脚本 (Windows)
+REM joestock 股票系统启动脚本 (Windows)
 REM 使用方法: start.bat [选项]
 REM 选项:
 REM   --port 端口号    指定Web服务端口（默认9988）
@@ -7,7 +7,7 @@ REM   --init-db       初始化数据库
 REM   --check          检查系统环境
 
 echo ========================================
-echo InStock 股票系统启动脚本
+echo joestock 股票系统启动脚本
 echo ========================================
 echo.
 

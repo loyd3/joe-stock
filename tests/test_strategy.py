@@ -8,7 +8,7 @@
 import unittest
 import pandas as pd
 import datetime
-from instock.core.strategy import enter, keep_increasing
+from joestock.core.strategy import enter, keep_increasing
 
 
 class TestStrategy(unittest.TestCase):

@@ -1,0 +1,390 @@
+<template>
+  <div class="introduction-view">
+    <el-card shadow="always" class="hero-card">
+      <div class="hero-content">
+        <div>
+          <p class="hero-tagline">joestock · 功能导览</p>
+          <h2>数据 + 指标 + 策略的一体化中枢</h2>
+          <p class="hero-desc">
+            joestock 通过多源数据抓取、指标计算与策略筛选，为二级市场研究提供可复用的流水线。
+            新版前端以可视化卡片呈现，使学习曲线更平滑。
+          </p>
+          <el-space wrap>
+            <el-button round @click="goHome">
+              <i class="fa fa-home" /> 返回首页
+            </el-button>
+            <el-button type="primary" round @click="goToManagement">
+              <i class="fa fa-cog" /> 数据管理
+            </el-button>
+          </el-space>
+        </div>
+        <div class="hero-badges">
+          <div class="hero-badge" v-for="badge in badges" :key="badge.label">
+            <div class="value">{{ badge.value }}</div>
+            <div class="label">{{ badge.label }}</div>
+          </div>
+        </div>
+      </div>
+    </el-card>
+
+    <el-row :gutter="24" style="margin-top: 24px">
+      <el-col :xs="24" :md="12" v-for="section in sections" :key="section.title">
+        <el-card class="intro-section" shadow="hover">
+          <template #header>
+            <div class="section-header">
+              <i :class="section.icon" />
+              <span>{{ section.title }}</span>
+            </div>
+          </template>
+          <p v-for="paragraph in section.paragraphs" :key="paragraph.slice(0, 24)">
+            {{ paragraph }}
+          </p>
+          <el-space wrap v-if="section.tags?.length">
+            <el-tag v-for="tag in section.tags" :key="tag" size="small" effect="plain">
+              {{ tag }}
+            </el-tag>
+          </el-space>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <el-row :gutter="24" style="margin-top: 24px">
+      <el-col :xs="24" :lg="12">
+        <el-card class="indicator-card" shadow="hover">
+          <template #header>
+            <div class="section-header">
+              <i class="fa fa-line-chart" />
+              <span>技术指标支持（32 项）</span>
+            </div>
+          </template>
+          <el-space wrap>
+            <el-tag v-for="indicator in indicators" :key="indicator" effect="plain">
+              {{ indicator }}
+            </el-tag>
+          </el-space>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :lg="12">
+        <el-card class="indicator-card" shadow="hover">
+          <template #header>
+            <div class="section-header">
+              <i class="fa fa-sliders" />
+              <span>买卖信号示例</span>
+            </div>
+          </template>
+          <el-collapse accordion>
+            <el-collapse-item
+              v-for="rule in signalRules"
+              :key="rule.title"
+              :title="rule.title"
+            >
+              <ul class="rule-list">
+                <li v-for="tip in rule.tips" :key="tip">{{ tip }}</li>
+              </ul>
+            </el-collapse-item>
+          </el-collapse>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <el-card class="kline-card" shadow="never">
+      <template #header>
+        <div class="section-header">
+          <i class="fa fa-bar-chart" />
+          <span>61 种 K 线形态识别（节选说明）</span>
+        </div>
+      </template>
+      <el-alert
+        type="info"
+        show-icon
+        description="识别结果以 +1 / 0 / -1 输出，对应买入、无形态、卖出信号。以下为各形态释义摘要，便于查阅。"
+      />
+      <div class="kline-content">
+        <pre>{{ klinePatterns }}</pre>
+      </div>
+    </el-card>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { useRouter } from 'vue-router';
+
+const router = useRouter();
+
+const goHome = () => router.push('/');
+const goToManagement = () => router.push('/management');
+
+const badges = [
+  { label: '日线因子', value: '10 +' },
+  { label: '技术指标', value: '32 +' },
+  { label: 'K 线形态', value: '61' }
+];
+
+const sections = [
+  {
+    title: '一：股票每日数据',
+    icon: 'fa fa-database',
+    paragraphs: [
+      '覆盖股票、ETF、行业与概念等多维度日线数据，内容包含行情、资金流、分红、龙虎榜、大宗交易等。',
+      '抓取逻辑封装为独立模块，可扩展自定义数据源并保持调度一致。'
+    ],
+    tags: ['行情采集', '资金流', '基本面', '自定义扩展']
+  },
+  {
+    title: '二：计算股票指标',
+    icon: 'fa fa-calculator',
+    paragraphs: [
+      '基于 TA-Lib 与 pandas 计算，结合自研校准保证与同花顺/通信达等平台保持一致。',
+      '内部支持批量/增量计算，并将结果透传给策略、图表与 API。'
+    ],
+    tags: ['TA-Lib', '批处理', '增量同步']
+  },
+  {
+    title: '三：指标信号与策略',
+    icon: 'fa fa-signal',
+    paragraphs: [
+      '针对 KDJ、RSI、CCI、CR、WR、VR 等指标，沉淀常见超买超卖规则以辅助择时。',
+      '结合资金面与基本面字段，形成多因子策略库，可直接用于回测与行情筛选。'
+    ],
+    tags: ['超买/超卖', '多因子', '择时参考']
+  },
+  {
+    title: '四：K 线形态识别',
+    icon: 'fa fa-bar-chart',
+    paragraphs: [
+      '自带 61 种经典烛形识别模型，支持批量标注与信号权重配置。',
+      '识别结果可作为风控、选股或自动交易系统的输入。'
+    ],
+    tags: ['烛形识别', '正/负信号', '策略联动']
+  }
+];
+
+const indicators = [
+  'MACD',
+  'KDJ',
+  'BOLL',
+  'TRIX',
+  'TRMA',
+  'CR',
+  'SMA',
+  'RSI',
+  'VR',
+  'MAVR',
+  'ROC',
+  'DMI',
+  'ADX',
+  'ADXR',
+  'WR',
+  'CCI',
+  'TR',
+  'ATR',
+  'DMA',
+  'AMA',
+  'OBV',
+  'SAR',
+  'PSY',
+  'BRAR',
+  'EMV',
+  'BIAS',
+  'TEMA',
+  'MFI',
+  'VWMA',
+  'PPO',
+  'WT',
+  'Supertrend',
+  'DPO',
+  'VHF',
+  'RVI',
+  'FI',
+  'ENE',
+  'STOCHRSI'
+];
+
+const signalRules = [
+  {
+    title: 'KDJ 指标',
+    tips: [
+      'K＞80、D＞70、J＞90：处于超买区，宜落袋为安或减仓。',
+      'K＜20、D＜30：处于超卖区，反弹概率上升，可关注低吸。'
+    ]
+  },
+  {
+    title: 'RSI 指标',
+    tips: [
+      '6 日 RSI 升破 80-90：短线见顶概率大。',
+      '6 日 RSI 跌破 20-10：短线超卖，常见企稳反弹。'
+    ]
+  },
+  {
+    title: 'CCI 指标',
+    tips: [
+      'CCI＞+100：进入非常态超买区域，易出现回落。',
+      'CCI＜-100：进入非常态超卖区域，可逢低布局。'
+    ]
+  },
+  {
+    title: 'CR / WR / VR 指标',
+    tips: [
+      'CR 下探 40 左右、WR 高于 80、VR 落在 40~70 常视为低估区。',
+      'CR 突破 160、WR 低于 20、VR 超过 160 需警惕利润回吐。'
+    ]
+  }
+];
+
+const klinePatterns = String.raw`1、两只乌鸦：长阳后两根高开阴线，提示顶部。
+2、三只乌鸦：连续三根阴线，收盘逼近低点，偏空。
+3、三内部上涨/下跌：母子线 + 长K 组合，指向反转。
+4、三线打击：三阳后忽然长阴，警示趋势结束。
+5、三外部上涨/下跌：与三内部相反，第二日吞没前一日实体。
+6、南方三星：三根实体较小的阴线，暗示下跌衰竭。
+7、三个白兵：连续三根阳线，彰显多头控盘。
+8、弃婴：跳空十字星夹在趋势顶/底，常见反转。
+9、大敌当前：三根阳线逐渐缩短，上影拉长，需谨慎。
+10、捉腰带线：低位阳柱无下影，常为企稳信号。
+11、脱离：缺口 + 长阳（或长阴）组合，宣告趋势延续。
+12、收盘缺影线：收盘价等于最高或最低，动能极强。
+13、藏婴吞没：中继十字被前后实体包裹，易出现反转。
+14、反击线：两根实体方向相反的秃线，互相抵消。
+15、乌云压顶：高开后收于前日实体下方，见顶信号。
+16、十字：开收相同，表征多空拉锯。
+17、十字星：上下影有限，趋势可能拐点。
+18、蜻蜓十字：只有长下影，底部反弹典型。
+19、吞噬模式：第二日实体完全吞没前日实体，反转力度强。
+20、十字暮星：顶端十字夹在阳阴之间，常见行情反转。
+21、暮星：上涨末端出现小实体+阴线，偏空。
+22、向上/下跳空并列阳线：缺口并列，趋势维持。
+23、墓碑十字：只有长上影，顶部转折明显。
+24、锤头：长下影小实体，底部止跌的常见形态。
+25、上吊线：与锤头相似但出现在高位，需警惕。
+26、母子线：第二日实体包在第一日之内，表示犹豫。
+27、十字孕线：母子线升级版，第二日为十字。
+28、风高浪大线：长影 + 小实体，波动加剧。
+29、陷阱：看似突破却迅速回落，趋势延续。
+30、修正陷阱：陷阱的缺口版本，强调跳空失败。
+31、家鸽：颜色相同的母子线，趋势放缓。
+32、三胞胎乌鸦：上涨中出现三根阴线，多头需小心。
+33、颈内线：低位阴阳组合，提示下跌延续。
+34、倒锤头：长上影出现在底部，需等待确认。
+35、反冲形态：两根秃线方向相反并伴随跳空。
+36、长缺影反冲：反冲形态但影线更长，信号更强。
+37、梯底：三阴之后出现倒锤头与长阳，底部结构。
+38、长脚十字：极长影线，表达市场犹豫不决。
+39、长蜡烛：大实体无影线，单日趋势极明显。
+40、光头光脚：上下无影，代表单边拉升或下挫。
+41、相同低价：连续两日收盘相同，支撑被确认。
+42、铺垫：上涨中出现短暂整理，随后继续走高。
+43、十字晨星：晨星组合中的十字版，常见底部信号。
+44、晨星：阴线 + 小实体 + 阳线，确认反弹。
+45、颈上线：下跌途中小幅反弹未及上一日低点。
+46、刺透形态：第二日阳线刺入前一日实体之上半部。
+47、黄包车夫：长腿十字的变体，实体位于振幅中点。
+48、上升/下降三法：长K + 三根小K + 再次长K，趋势延续。
+49、分离线：第二日开盘价与前一日相同并收出秃线。
+50、射击之星：高位带长上影的小实体，见顶信号。
+51、短蜡烛：实体短小，多为空档期或休整。
+52、纺锤：上下影较长的短实体，显示犹豫。
+53、停顿形态：强势拉升后的小阳，提示趋势或将暂停。
+54、条形三明治：阴阳阳组合，第三日收于第一日价格附近。
+55、探水竿：极长下影的小实体，测试支撑。
+56、跳空并列阴阳线：跳空后阳阴并列，趋势未改。
+57、插入：下跌中出现高开回吐，往往延续原趋势。
+58、三星：连续三根十字，重大变盘信号。
+59、奇特三河床：三根K线构筑底部平台。
+60、向上跳空的两只乌鸦：两根跳空阴线压制上行。
+61、向下跳空的两只乌鸦：熊市中连续跳空阴线，延续跌势。`;
+</script>
+
+<style scoped>
+.introduction-view {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.hero-card {
+  background: linear-gradient(120deg, #5d6dfc 0%, #8c4cdd 100%);
+  color: #fff;
+}
+
+.hero-content {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.hero-tagline {
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-size: 0.85rem;
+}
+
+.hero-desc {
+  opacity: 0.9;
+  line-height: 1.8;
+}
+
+.hero-badges {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hero-badge {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 16px;
+  padding: 12px 16px;
+  min-width: 120px;
+}
+
+.hero-badge .value {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.intro-section,
+.indicator-card,
+.kline-card {
+  border-radius: 20px;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+
+.intro-tag {
+  margin-top: 12px;
+}
+
+.rule-list {
+  padding-left: 18px;
+}
+
+.rule-list li {
+  line-height: 1.8;
+}
+
+.kline-content {
+  margin-top: 16px;
+  background: #0f172a;
+  color: #f8fafc;
+  border-radius: 16px;
+  padding: 20px;
+  max-height: 400px;
+  overflow: auto;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 768px) {
+  .hero-content {
+    flex-direction: column;
+  }
+}
+</style>
+

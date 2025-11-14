@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢您对 InStock 股票系统的关注！本文档将帮助您了解如何为项目做出贡献。
+感谢您对 joestock 股票系统的关注！本文档将帮助您了解如何为项目做出贡献。
 
 ## 开发环境设置
 
@@ -33,7 +33,7 @@
 
 5. **初始化数据库**
    ```bash
-   cd instock/job
+   cd joestock/job
    python init_job.py
    ```
 
@@ -46,9 +46,9 @@
 
 ## 添加新策略
 
-1. 在 `instock/core/strategy/` 目录下创建新的策略文件
+1. 在 `joestock/core/strategy/` 目录下创建新的策略文件
 2. 实现策略的 `check` 函数
-3. 在 `instock/core/tablestructure.py` 中注册策略
+3. 在 `joestock/core/tablestructure.py` 中注册策略
 4. 更新 `README.md` 添加策略说明
 
 ## 提交代码

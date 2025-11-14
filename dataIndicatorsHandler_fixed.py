@@ -4,10 +4,10 @@
 from abc import ABC
 from tornado import gen
 import logging
-import instock.core.stockfetch as stf
-import instock.core.kline.visualization as vis
-import instock.web.base as webBase
-from instock.lib.torndb import Connection
+import joestock.core.stockfetch as stf
+import joestock.core.kline.visualization as vis
+import joestock.web.base as webBase
+from joestock.lib.torndb import Connection
 
 __author__ = 'myh '
 __date__ = '2023/3/10 '
@@ -61,7 +61,7 @@ class SaveCollectHandler(webBase.BaseHandler, ABC):
     @gen.coroutine
     def get(self):
         import datetime
-        import instock.core.tablestructure as tbs
+        import joestock.core.tablestructure as tbs
         code = self.get_argument("code", default=None, strip=False)
         otype = self.get_argument("otype", default=None, strip=False)
         try:

@@ -5,7 +5,7 @@ from abc import ABC
 from tornado import gen
 import logging
 import subprocess
-import instock.web.base as webBase
+import joestock.web.base as webBase
 
 __author__ = 'myh '
 __date__ = '2023/3/10 '
@@ -21,19 +21,19 @@ class ManualDataUpdateHandler(webBase.BaseHandler, ABC):
         try:
             if update_type == "basic":
                 # 基础数据更新
-                cmd = ["python3", "/data/InStock/instock/job/basic_data_daily_job.py"]
+                cmd = ["python3", "/data/joestock/joestock/job/basic_data_daily_job.py"]
                 result["message"] = "基础数据更新已启动"
             elif update_type == "indicators":
                 # 技术指标更新
-                cmd = ["python3", "/data/InStock/instock/job/indicators_data_daily_job.py"]
+                cmd = ["python3", "/data/joestock/joestock/job/indicators_data_daily_job.py"]
                 result["message"] = "技术指标更新已启动"
             elif update_type == "strategy":
                 # 策略数据更新
-                cmd = ["python3", "/data/InStock/instock/job/strategy_data_daily_job.py"]
+                cmd = ["python3", "/data/joestock/joestock/job/strategy_data_daily_job.py"]
                 result["message"] = "策略数据更新已启动"
             elif update_type == "all":
                 # 全部数据更新
-                cmd = ["python3", "/data/InStock/instock/job/execute_daily_job.py"]
+                cmd = ["python3", "/data/joestock/joestock/job/execute_daily_job.py"]
                 result["message"] = "全部数据更新已启动"
             else:
                 result["status"] = "error"
@@ -59,7 +59,7 @@ class DataUpdateStatusHandler(webBase.BaseHandler, ABC):
     def get(self):
         try:
             # 查询数据库表的数据量
-            from instock.lib.torndb import Connection
+            from joestock.lib.torndb import Connection
             db = Connection(host='InStockDbService', database='instockdb', user='root', password='root')
             
             status = {}

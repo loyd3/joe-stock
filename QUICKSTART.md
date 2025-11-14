@@ -1,4 +1,4 @@
-# InStock 股票系统快速启动指南
+# joestock 股票系统快速启动指南
 
 ## 一、最简单的启动方式
 
@@ -36,7 +36,7 @@ python main.py --init-db
 或者：
 
 ```bash
-cd instock/job
+cd joestock/job
 python init_job.py
 ```
 
@@ -107,8 +107,8 @@ python main.py
 启动后可以访问：
 
 - **首页**: http://localhost:9988/
-- **数据管理**: http://localhost:9988/instock/data/management
-- **股票数据**: http://localhost:9988/instock/data?table_name=cn_stock_spot
+- **数据管理**: http://localhost:9988/joestock/data/management
+- **股票数据**: http://localhost:9988/joestock/data?table_name=cn_stock_spot
 
 ## 六、常见问题
 
@@ -150,10 +150,10 @@ chmod +x start.sh
 nohup python3 main.py > /dev/null 2>&1 &
 
 # 或使用 screen
-screen -S instock
+screen -S joestock
 python3 main.py
 # 按 Ctrl+A 然后 D 退出screen，服务继续运行
-# 重新连接：screen -r instock
+# 重新连接：screen -r joestock
 ```
 
 ## 九、系统要求

@@ -1,11 +1,11 @@
 #!/bin/sh
 
 rm -rf stock
-rsync -av --progress ../../stock . --exclude .git --exclude .idea --exclude *.md --exclude *.bat --exclude __pycache__ --exclude .gitignore --exclude stock/cron --exclude stock/img --exclude stock/docker --exclude instock/cache --exclude instock/log --exclude instock/test
+rsync -av --progress ../../stock . --exclude .git --exclude .idea --exclude *.md --exclude *.bat --exclude __pycache__ --exclude .gitignore --exclude stock/cron --exclude stock/img --exclude stock/docker --exclude joestock/cache --exclude joestock/log --exclude joestock/test
 rm -rf cron
 cp -r ../../stock/cron .
 
-DOCKER_NAME=mayanghua/instock
+DOCKER_NAME=mayanghua/joestock
 TAG1=$(date "+%Y%m")
 TAG2=latest
 

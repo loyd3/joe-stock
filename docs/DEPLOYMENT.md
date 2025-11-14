@@ -1,6 +1,6 @@
 # 部署指南
 
-本文档介绍如何在不同环境中部署 InStock 股票系统。
+本文档介绍如何在不同环境中部署 joestock 股票系统。
 
 ## 生产环境部署
 
@@ -31,7 +31,7 @@ cp .env.example .env
 # 编辑 .env 文件
 
 # 5. 初始化数据库
-cd instock/job
+cd joestock/job
 python init_job.py
 ```
 
@@ -57,7 +57,7 @@ supervisorctl -c supervisor/supervisord.conf status
 crontab -e
 
 # 添加以下任务（每天17:00执行数据抓取和分析）
-0 17 * * 1-5 cd /path/to/stock/instock/job && python execute_daily_job.py
+0 17 * * 1-5 cd /path/to/stock/joestock/job && python execute_daily_job.py
 ```
 
 ## Docker 部署
@@ -80,8 +80,8 @@ services:
     ports:
       - "3306:3306"
 
-  instock:
-    image: mayanghua/instock:latest
+  joestock:
+    image: mayanghua/joestock:latest
     depends_on:
       - db
     environment:
@@ -92,8 +92,8 @@ services:
     ports:
       - "9988:9988"
     volumes:
-      - ./instock/export:/data/InStock/instock/export
-      - ./instock/log:/data/InStock/instock/log
+      - ./joestock/export:/data/joestock/joestock/export
+      - ./joestock/log:/data/joestock/joestock/log
 
 volumes:
   db_data:
@@ -109,18 +109,18 @@ docker-compose up -d
 
 ```bash
 # 启动数据库
-docker run -d --name instock-db \
+docker run -d --name joestock-db \
   -e MYSQL_ROOT_PASSWORD=your_password \
   -v db_data:/var/lib/mysql \
   mariadb:latest
 
 # 启动应用
-docker run -d --name instock \
-  --link instock-db \
+docker run -d --name joestock \
+  --link joestock-db \
   -p 9988:9988 \
-  -e db_host=instock-db \
+  -e db_host=joestock-db \
   -e db_password=your_password \
-  mayanghua/instock:latest
+  mayanghua/joestock:latest
 ```
 
 ## 性能优化
@@ -143,7 +143,7 @@ docker run -d --name instock \
 ## 监控和维护
 
 1. **日志监控**
-   - 定期检查 `instock/log/` 目录下的日志文件
+   - 定期检查 `joestock/log/` 目录下的日志文件
    - 设置日志轮转，避免日志文件过大
 
 2. **数据备份**

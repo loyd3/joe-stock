@@ -7,7 +7,7 @@
     function attention(code,obj){
             $.ajax({
                 type : "get",
-                url : "/instock/control/attention",
+                url : "/joestock/control/attention",
                 data : {code:code,otype:obj.value},
                 dateType: "json",
                 success:function(json){

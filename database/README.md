@@ -1,6 +1,6 @@
 # 数据库初始化说明
 
-本文档说明如何初始化 InStock 股票系统的数据库。
+本文档说明如何初始化 joestock 股票系统的数据库。
 
 ## 数据库要求
 
@@ -26,14 +26,14 @@
 
 3. **使用Python脚本**：
    ```bash
-   cd instock/job
+   cd joestock/job
    python init_job.py
    ```
 
 ### 方式二：使用Python脚本自动创建
 
 ```bash
-cd instock/job
+cd joestock/job
 python init_job.py
 ```
 

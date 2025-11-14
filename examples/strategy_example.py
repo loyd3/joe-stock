@@ -64,7 +64,7 @@ def check(code_name, data, date=None, threshold=60):
 
 
 # 使用示例：
-# 1. 将此文件复制到 instock/core/strategy/ 目录
+# 1. 将此文件复制到 joestock/core/strategy/ 目录
 # 2. 在 tablestructure.py 中注册策略
 # 3. 运行策略选股作业进行测试
 

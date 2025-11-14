@@ -141,13 +141,13 @@ cython_debug/
 cache/
 log/
 test/
-/instock/export/
-/instock/cache/
+/joestock/export/
+/joestock/cache/
 *.xlsx
 *.csv
 
 # 配置文件（包含敏感信息）
-instock/config/trade_client.json
+joestock/config/trade_client.json
 
 # 临时文件
 *.tmp
