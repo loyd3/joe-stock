@@ -24,24 +24,68 @@ class GetDataIndicatorsHandler(webBase.BaseHandler, ABC):
         comp_list = []
         status = "success"
         message = None
+        
+        # 参数验证
+        if not code:
+            status = "error"
+            message = "代码参数不能为空"
+            if output_format == "json" or "application/json" in (self.request.headers.get("Accept", "") or ""):
+                self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                self.write(tornado.escape.json_encode({
+                    "status": "error",
+                    "message": message
+                }))
+                return
+            self.render("stock_indicators.html", comp_list=[],
+                        leftMenu=webBase.GetLeftMenu(self.request.uri))
+            return
+        
         try:
+            # 设置较长的超时时间，因为数据获取和图形生成可能需要较长时间
+            logging.info(f"开始处理指标请求: code={code}, date={date}, name={name}")
+            
+            # 使用线程池执行耗时操作，避免阻塞事件循环
+            from concurrent.futures import ThreadPoolExecutor
+            from tornado.ioloop import IOLoop
+            
+            # 如果没有 executor，创建一个
+            if not hasattr(GetDataIndicatorsHandler, '_executor'):
+                GetDataIndicatorsHandler._executor = ThreadPoolExecutor(max_workers=4)
+            
+            # 获取股票数据（在线程池中执行）
             if code.startswith(('1', '5')):
-                stock = stf.fetch_etf_hist((date, code))
+                stock = yield IOLoop.current().run_in_executor(
+                    GetDataIndicatorsHandler._executor,
+                    stf.fetch_etf_hist,
+                    (date, code)
+                )
             else:
-                stock = stf.fetch_stock_hist((date, code))
+                stock = yield IOLoop.current().run_in_executor(
+                    GetDataIndicatorsHandler._executor,
+                    stf.fetch_stock_hist,
+                    (date, code)
+                )
+            
             if stock is None:
                 status = "error"
                 message = "未找到对应数据"
             else:
-                pk = vis.get_plot_kline(code, stock, date, name)
+                # 生成图形（在线程池中执行）
+                logging.info(f"开始生成图形: code={code}")
+                pk = yield IOLoop.current().run_in_executor(
+                    GetDataIndicatorsHandler._executor,
+                    vis.get_plot_kline,
+                    code, stock, date, name
+                )
                 if pk is None:
                     status = "error"
                     message = "无法生成图形"
                 else:
                     comp_list.append(pk)
+                    logging.info(f"图形生成成功: code={code}")
 
         except Exception as e:
-            logging.error(f"dataIndicatorsHandler.GetDataIndicatorsHandler处理异常：{e}")
+            logging.error(f"dataIndicatorsHandler.GetDataIndicatorsHandler处理异常：{e}", exc_info=True)
             status = "error"
             message = str(e)
 

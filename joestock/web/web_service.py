@@ -71,20 +71,8 @@ class CustomStaticFileHandler(tornado.web.StaticFileHandler):
             logging.error(f"Static file request: request_path={self.request.path}, handler_path={path}, clean_path={clean_path}, abs_path={abs_path}, root={self.root}, exists={file_exists}")
         
         if not file_exists:
-            # 文件不存在，返回 404，但使用正确的 MIME 类型
-            self.set_status(404)
-            # 根据请求的文件类型设置正确的 Content-Type
-            if clean_path.endswith('.js') or clean_path.endswith('.mjs'):
-                self.set_header('Content-Type', 'application/javascript; charset=utf-8')
-                self.write('// 404: File not found')
-            elif clean_path.endswith('.css'):
-                self.set_header('Content-Type', 'text/css; charset=utf-8')
-                self.write('/* 404: File not found */')
-            else:
-                self.set_header('Content-Type', 'text/plain; charset=utf-8')
-                self.write('404: File not found')
-            self.finish()
-            return
+            # 文件不存在，抛出 404 错误，让 Tornado 处理
+            raise tornado.web.HTTPError(404)
         
         # 文件存在，确保设置正确的 MIME 类型
         if clean_path.endswith('.js') or clean_path.endswith('.mjs'):
@@ -164,23 +152,13 @@ class HomeHandler(webBase.BaseHandler, ABC):
         path = self.request.path
         logging.error(f"HomeHandler called: path={path}, method={self.request.method}")
         
-        # 检查是否是静态资源请求或 API 请求，如果是则返回 404（使用正确的 MIME 类型）
+        # 检查是否是静态资源请求或 API 请求，如果是则抛出 404 错误
+        # 这些请求应该被其他 handler 处理，如果到达这里说明路由配置有问题
         if path.startswith('/static/') or path.startswith('/joestock/api/') or path.startswith('/joestock/assets/'):
             # 记录被 HomeHandler 拦截的静态资源请求
             logging.error(f"HomeHandler intercepted static resource: path={path}")
-            self.set_status(404)
-            # 如果是 JavaScript 文件请求，返回正确的 MIME 类型
-            if path.endswith('.js') or path.endswith('.mjs'):
-                self.set_header('Content-Type', 'application/javascript; charset=utf-8')
-                self.write('// 404: File not found')
-            elif path.endswith('.css'):
-                self.set_header('Content-Type', 'text/css; charset=utf-8')
-                self.write('/* 404: File not found */')
-            else:
-                self.set_header('Content-Type', 'text/plain; charset=utf-8')
-                self.write('404: File not found')
-            self.finish()
-            return
+            # 抛出 404 错误，让 Tornado 的标准错误处理机制处理
+            raise tornado.web.HTTPError(404)
         
         left_menu = webBase.GetLeftMenu(self.request.uri)
         self.render("index.html",

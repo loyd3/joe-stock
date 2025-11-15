@@ -127,9 +127,13 @@ const loadScript = (src: string) =>
     }
     const script = document.createElement('script');
     script.src = src;
+    script.type = 'text/javascript';
     script.dataset.bokeh = src;
     script.onload = () => resolve();
-    script.onerror = reject;
+    script.onerror = (err) => {
+      console.error(`Failed to load script: ${src}`, err);
+      reject(new Error(`Failed to load script: ${src}`));
+    };
     document.body.appendChild(script);
   });
 
@@ -147,11 +151,44 @@ const renderComponents = async () => {
   components.value.forEach((component, index) => {
     const mount = document.getElementById(`bokeh-container-${index}`);
     if (!mount) return;
-    mount.innerHTML = component.div;
-    const script = document.createElement('script');
-    script.text = component.script;
-    document.body.appendChild(script);
-    appendedScripts.push(script);
+    
+    // 验证 component 数据格式
+    if (!component || typeof component !== 'object') {
+      console.error(`Invalid component at index ${index}:`, component);
+      mount.innerHTML = '<div class="error">组件数据格式错误</div>';
+      return;
+    }
+    
+    // 验证 script 内容，确保不是 HTML
+    if (!component.script || typeof component.script !== 'string') {
+      console.error(`Invalid script at index ${index}:`, component.script);
+      mount.innerHTML = '<div class="error">脚本数据格式错误</div>';
+      return;
+    }
+    
+    // 检查 script 是否包含 HTML 标签（可能是错误页面）
+    if (component.script.trim().startsWith('<')) {
+      console.error(`Script contains HTML at index ${index}, likely an error page`);
+      mount.innerHTML = '<div class="error">服务器返回了错误页面，请检查 API 响应</div>';
+      return;
+    }
+    
+    try {
+      // 设置 div 内容
+      if (component.div && typeof component.div === 'string') {
+        mount.innerHTML = component.div;
+      }
+      
+      // 创建并执行脚本
+      const script = document.createElement('script');
+      script.text = component.script;
+      script.type = 'text/javascript';
+      document.body.appendChild(script);
+      appendedScripts.push(script);
+    } catch (err) {
+      console.error(`Error rendering component at index ${index}:`, err);
+      mount.innerHTML = '<div class="error">渲染组件时出错</div>';
+    }
   });
 };
 
@@ -173,9 +210,21 @@ const loadComponents = async () => {
         format: 'json'
       }
     });
+    // 验证响应格式
+    if (!res || typeof res !== 'object') {
+      throw new Error('服务器返回了无效的响应格式');
+    }
+    
     if (res.status !== 'success') {
       throw new Error(res.message || '加载失败');
     }
+    
+    // 验证 components 数据
+    if (!Array.isArray(res.components)) {
+      console.error('Invalid components format:', res.components);
+      throw new Error('服务器返回的数据格式不正确');
+    }
+    
     components.value = res.components || [];
     if (!components.value.length) {
       error.value = '未返回图形数据';
@@ -183,7 +232,9 @@ const loadComponents = async () => {
       await renderComponents();
     }
   } catch (err: any) {
+    console.error('Error loading components:', err);
     error.value = err?.message || '加载失败';
+    components.value = [];
   } finally {
     loading.value = false;
   }
@@ -299,6 +350,15 @@ onBeforeUnmount(() => {
   padding: 12px;
   background: #fff;
   overflow-x: auto;
+}
+
+.error {
+  padding: 16px;
+  color: #f56c6c;
+  background: #fef0f0;
+  border: 1px solid #fbc4c4;
+  border-radius: 8px;
+  text-align: center;
 }
 </style>
 
