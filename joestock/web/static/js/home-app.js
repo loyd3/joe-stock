@@ -101,8 +101,29 @@
             const loadingStats = ref(false);
             const searchKeyword = ref('');
 
-            const menuSections = ref(groupMenu(window.__INSTOCK_LEFT_MENU__ || []));
-            const activeNav = ref(menuSections.value.map((section) => section.type));
+            const menuSections = ref([]);
+            const activeNav = ref([]);
+            
+            // 从 API 获取菜单数据
+            const fetchMenuData = async () => {
+                try {
+                    const response = await fetch('/joestock/api/menu');
+                    if (response.ok) {
+                        const data = await response.json();
+                        if (data.status === 'success' && Array.isArray(data.data)) {
+                            menuSections.value = groupMenu(data.data);
+                            activeNav.value = menuSections.value.map((section) => section.type);
+                        }
+                    }
+                } catch (error) {
+                    console.warn('Failed to fetch menu data:', error);
+                }
+            };
+            
+            // 组件挂载时获取菜单数据
+            onMounted(() => {
+                fetchMenuData();
+            });
 
             const filteredMenu = computed(() => {
                 const keyword = searchKeyword.value.trim().toLowerCase();

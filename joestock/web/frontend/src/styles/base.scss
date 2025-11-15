@@ -1,27 +1,145 @@
 @import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css');
 
+/* ---------- Base Theme & Typography ---------- */
 :root {
-  font-family: 'Inter', 'Microsoft YaHei', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont,
-    sans-serif;
-  color: #0f172a;
-  background: #eef2ff;
+  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Microsoft YaHei', sans-serif;
+  --font-size-base: 14px; /* 基础字体大小 */
+  --font-size-sm: 12px;
+  --font-size-md: 14px;
+  --font-size-lg: 16px;
+  --font-size-xl: 18px;
+  --color-bg: #f7f9fc;
+  --color-page: #eef2ff;
+  --color-surface: rgba(255,255,255,0.9);
+  --color-text: #0f172a;
+  --color-muted: #94a3b8;
+  --color-primary: #5d6dfc;
+  --color-accent: #2dd4bf;
+  --shadow-1: 0 6px 18px rgba(11,20,50,0.06);
+  --container-max: 1200px;
+  --radius: 8px;
+  --gap-sm: 8px;
+  --gap-md: 16px;
+  --gap-lg: 24px;
+}
+
+/* Dark theme support */
+[data-theme="dark"] {
+  --color-bg: #0b1220;
+  --color-page: #071025;
+  --color-surface: rgba(10,18,30,0.6);
+  --color-text: #e6eef8;
+  --color-muted: #8aa0bf;
+  --color-primary: #7c8dfc;
+  --shadow-1: 0 8px 24px rgba(2,6,23,0.6);
+}
+
+html, body, #app { height: 100%; }
+
+html {
+  font-size: var(--font-size-base); /* 设置根字体大小 */
 }
 
 body {
   margin: 0;
-  background: radial-gradient(circle at top, #eef2ff 0%, #f7f9fc 40%, #eef2ff 100%);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base); /* 基础字体大小 */
+  color: var(--color-text);
+  background: radial-gradient(circle at top, var(--color-page) 0%, var(--color-bg) 40%, var(--color-page) 100%);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-#app {
-  min-height: 100vh;
+a { color: inherit; text-decoration: none; }
+
+.page-section { margin-bottom: var(--gap-lg); }
+
+/* ---------- Layout helpers ---------- */
+* { box-sizing: border-box; }
+
+.container {
+  width: 100%;
+  max-width: var(--container-max);
+  margin-left: auto; margin-right: auto;
+  padding-left: 16px; padding-right: 16px;
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
+.card {
+  background: var(--color-surface);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--shadow-1);
 }
 
-.page-section {
-  margin-bottom: 24px;
+.muted { color: var(--color-muted); }
+
+/* Utility spacing */
+.space-sm { padding: var(--gap-sm); }
+.space-md { padding: var(--gap-md); }
+.space-lg { padding: var(--gap-lg); }
+
+/* Buttons baseline to harmonize with Element Plus */
+.btn-primary {
+  background: linear-gradient(90deg,var(--color-primary), color-mix(in srgb, var(--color-primary) 70%, black 10%));
+  color: white; border-radius: 9999px; padding: 6px 12px; border: none; cursor: pointer;
 }
+
+/* Theme variables and utilities */
+:root {
+  --color-bg: #f7f9fc;
+  --color-surface: rgba(255,255,255,0.85);
+  --color-text: #0f172a;
+  --color-muted: #94a3b8;
+  --color-primary: #5d6dfc;
+  --container-max: 1200px;
+}
+
+/* Element Plus 字体大小调整 */
+.el-button {
+  font-size: var(--font-size-md) !important;
+}
+
+.el-input__inner,
+.el-select .el-input__inner,
+.el-textarea__inner {
+  font-size: var(--font-size-md) !important;
+}
+
+.el-table {
+  font-size: var(--font-size-md) !important;
+}
+
+.el-table th,
+.el-table td {
+  font-size: var(--font-size-md) !important;
+}
+
+.el-card__header {
+  font-size: var(--font-size-lg) !important;
+}
+
+.el-menu-item,
+.el-submenu__title {
+  font-size: var(--font-size-md) !important;
+}
+
+* { box-sizing: border-box; }
+
+.container {
+  width: 100%;
+  max-width: var(--container-max);
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+.card {
+  background: var(--color-surface);
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 6px 18px rgba(11,20,50,0.06);
+}
+
+.muted { color: var(--color-muted); }
 

@@ -1,65 +1,20 @@
 <template>
-  <el-container class="app-shell">
-    <el-aside width="260px" class="app-shell__aside">
-      <div class="logo">
-        <i class="fa fa-line-chart" />
-        <span>joestock</span>
-      </div>
-      <el-menu
-        class="aside-menu"
-        :default-active="activeMenuPath"
-        background-color="transparent"
-        @select="handleMenuSelect"
-      >
-        <template v-for="section in menuSections" :key="section.type">
-          <el-menu-item-group>
-            <template #title>
-              <span class="menu-group-title">{{ section.type }}</span>
-            </template>
-            <el-menu-item
-              v-for="item in section.items"
-              :key="item.url"
-              :index="resolveMenuPath(item)"
-            >
-              <i :class="item.icon" />
-              <span>{{ item.name }}</span>
-            </el-menu-item>
-          </el-menu-item-group>
-        </template>
-      </el-menu>
-    </el-aside>
-
-    <el-container>
-      <el-header class="app-shell__header">
-        <div class="header-left">
-          <el-button text @click="reloadRoute">
-            <i class="fa fa-refresh" />
-          </el-button>
-          <h1>{{ currentRouteTitle }}</h1>
-        </div>
-        <el-space>
-          <el-button type="primary" round @click="openDocs">
-            <i class="fa fa-book" /> 文档
-          </el-button>
-        </el-space>
-      </el-header>
-      <el-main class="app-shell__main">
-        <router-view />
-      </el-main>
-    </el-container>
+  <el-container class="app-shell" direction="vertical">
+    <TheHeader :title="currentRouteTitle" @reload="reloadRoute" @open-docs="openDocs" />
+    <el-main class="app-shell__main">
+      <router-view />
+    </el-main>
   </el-container>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import type { MenuItem, MenuSection } from '@/types/menu';
-import { fetchMenuSections } from '@/api/modules/dashboard';
+import TheHeader from '@/components/TheHeader.vue';
 
 const router = useRouter();
 const route = useRoute();
 
-const menuSections = ref<MenuSection[]>([]);
 const currentRouteTitle = computed(() => route.meta.title ?? '控制台');
 
 const currentTableFromRoute = computed(
@@ -67,17 +22,60 @@ const currentTableFromRoute = computed(
 );
 
 const activeMenuPath = computed(() => {
-  if (route.path.startsWith('/data') && currentTableFromRoute.value) {
-    return `/data/${currentTableFromRoute.value}`;
-  }
+  if (route.path === '/' || route.path === '/dashboard') return '/dashboard';
+  if (route.path.startsWith('/data') && currentTableFromRoute.value) return `/data/${currentTableFromRoute.value}`;
   return route.path;
 });
 
-const resolveMenuPath = (item: MenuItem) => item.spaPath || item.url;
+// 将后端 URL 转换为 SPA 路径
+const convertUrlToSpaPath = (url: string): { path: string; query?: Record<string, string> } | null => {
+  if (!url || url.startsWith('http')) return null;
+  
+  // 处理 /joestock/data?table_name=xxx 格式
+  if (url.startsWith('/joestock/data')) {
+    const urlObj = new URL(url, window.location.origin);
+    const tableName = urlObj.searchParams.get('table_name');
+    if (tableName) {
+      return { path: `/data/${tableName}` };
+    }
+    return { path: '/data' };
+  }
+  
+  // 处理 /joestock/data/management 格式
+  if (url.startsWith('/joestock/data/management')) {
+    return { path: '/management' };
+  }
+  
+  // 处理 /joestock/introduction 格式
+  if (url.startsWith('/joestock/introduction')) {
+    return { path: '/introduction' };
+  }
+  
+  // 处理 /joestock/data/indicators 格式
+  if (url.startsWith('/joestock/data/indicators')) {
+    const urlObj = new URL(url, window.location.origin);
+    const query: Record<string, string> = {};
+    urlObj.searchParams.forEach((value, key) => {
+      query[key] = value;
+    });
+    return { path: '/indicators', query };
+  }
+  
+  // 如果已经是 SPA 路径格式（以 / 开头但不是 /joestock），直接返回
+  if (url.startsWith('/') && !url.startsWith('/joestock/')) {
+    return { path: url };
+  }
+  
+  return null;
+};
 
 const handleMenuSelect = (path: string) => {
   if (!path) return;
-  if (path.startsWith('/data') || path === '/' || path.startsWith('/indicators')) {
+  if (path === '/') {
+    router.push('/dashboard');
+    return;
+  }
+  if (path.startsWith('/data') || path === '/dashboard' || path.startsWith('/indicators') || path.startsWith('/management') || path.startsWith('/introduction')) {
     router.push(path);
     return;
   }
@@ -85,76 +83,30 @@ const handleMenuSelect = (path: string) => {
     window.open(path, '_blank');
     return;
   }
-  window.location.href = path;
+  // 尝试将后端 URL 转换为 SPA 路径
+  const spaPath = convertUrlToSpaPath(path);
+  if (spaPath) {
+    if (spaPath.query) {
+      router.push({ path: spaPath.path, query: spaPath.query });
+    } else {
+      router.push(spaPath.path);
+    }
+  } else {
+    // 如果无法转换，使用 window.location.href（作为后备方案）
+    window.location.href = path;
+  }
 };
 
 const reloadRoute = () => {
-  router.replace({ path: '/reload' }).finally(() => {
-    router.replace(route.fullPath);
-  });
+  router.replace({ path: '/reload' }).finally(() => router.replace(route.fullPath));
 };
 
-const openDocs = () => {
-  window.open('/docs/README.md', '_blank');
-};
-
-onMounted(async () => {
-  menuSections.value = await fetchMenuSections();
-});
+const openDocs = () => window.open('/docs/README.md', '_blank');
 </script>
 
 <style scoped>
 .app-shell {
-  min-height: 100vh;
-}
-
-.app-shell__aside {
-  border-right: 1px solid rgba(15, 23, 42, 0.08);
-  padding: 24px 12px;
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(10px);
-}
-
-.logo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-  font-size: 1.2rem;
-  margin-bottom: 24px;
-  color: #5d6dfc;
-}
-
-.aside-menu {
-  border-right: none;
-  background: transparent;
-}
-
-.menu-group-title {
-  font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: #94a3b8;
-}
-
-.app-shell__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 32px;
-  background: transparent;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.05);
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.header-left h1 {
-  font-size: 1.4rem;
-  margin: 0;
+  /* min-height: 100vh; */
 }
 
 .app-shell__main {
@@ -163,8 +115,8 @@ onMounted(async () => {
 }
 
 @media (max-width: 960px) {
-  .app-shell__aside {
-    display: none;
+  .app-shell__main {
+    padding: 16px;
   }
 }
 </style>

@@ -40,8 +40,21 @@ const buildSections = (items: MenuItem[]): MenuSection[] => {
   return sections;
 };
 
-const getMenuItemsFromWindow = (): MenuItem[] => {
-  return window.__INSTOCK_LEFT_MENU__ ?? [];
+const getMenuItemsFromAPI = async (): Promise<MenuItem[]> => {
+  try {
+    const response = await http.get('/api/menu');
+    if (response?.status === 'success' && Array.isArray(response.data)) {
+      return response.data;
+    }
+    // eslint-disable-next-line no-console
+    console.warn('Menu API returned invalid data:', response);
+    return [];
+  } catch (error) {
+    // 捕获所有可能的错误，确保不会影响应用运行
+    // eslint-disable-next-line no-console
+    console.warn('Error fetching menu items from API:', error instanceof Error ? error.message : String(error));
+    return [];
+  }
 };
 
 export const fetchDashboardStats = async (): Promise<Record<string, string>> => {
@@ -88,12 +101,19 @@ export const fetchTableData = async (params: TableQueryParams): Promise<TableQue
 };
 
 export const fetchMenuSections = async (): Promise<MenuSection[]> => {
-  if (cachedSections) {
+  try {
+    if (cachedSections) {
+      return cachedSections;
+    }
+    const items = await getMenuItemsFromAPI();
+    cachedSections = buildSections(items);
     return cachedSections;
+  } catch (error) {
+    // 捕获所有可能的错误，确保不会影响应用运行
+    // eslint-disable-next-line no-console
+    console.warn('Error fetching menu sections:', error instanceof Error ? error.message : String(error));
+    return [];
   }
-  const items = getMenuItemsFromWindow();
-  cachedSections = buildSections(items);
-  return cachedSections;
 };
 
 export const getModuleMeta = async (tableName: string): Promise<MenuItem | undefined> => {

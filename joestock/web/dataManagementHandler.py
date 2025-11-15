@@ -12,6 +12,7 @@ import subprocess
 import os.path
 import sys
 from abc import ABC
+from decimal import Decimal
 from tornado import gen
 import tornado.escape
 import datetime
@@ -37,6 +38,9 @@ class MyEncoder(json.JSONEncoder):
             return obj.strftime("%Y-%m-%d")
         elif isinstance(obj, datetime.datetime):
             return obj.strftime("%Y-%m-%d %H:%M:%S")
+        elif isinstance(obj, Decimal):
+            # 将 Decimal 转换为 float，保留精度
+            return float(obj)
         else:
             return json.JSONEncoder.default(self, obj)
 
@@ -51,11 +55,8 @@ class DataManagementHandler(webBase.BaseHandler, ABC):
     @gen.coroutine
     def get(self):
         left_menu = webBase.GetLeftMenu(self.request.uri)
-        left_menu_json = webBase.SerializeLeftMenu(left_menu)
-        left_menu_json_str = tornado.escape.json_encode(left_menu_json).replace("'", "\\'")
         self.render("data_management.html",
-                    leftMenu=left_menu,
-                    leftMenuJson=left_menu_json_str)
+                    leftMenu=left_menu)
 
 
 class GetDatabaseInfoHandler(webBase.BaseHandler, ABC):

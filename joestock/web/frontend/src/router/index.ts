@@ -3,6 +3,10 @@ import { createRouter, createWebHistory, RouteRecordRaw } from 'vue-router';
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
+    redirect: '/dashboard'
+  },
+  {
+    path: '/dashboard',
     name: 'dashboard',
     component: () => import('@/views/DashboardView.vue'),
     meta: { title: '控制台' }
@@ -32,6 +36,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '技术指标' }
   },
   {
+    path: '/reload',
+    name: 'reload',
+    redirect: '/dashboard',
+    meta: { title: '重新加载' }
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('@/views/NotFoundView.vue'),
@@ -40,7 +50,7 @@ const routes: RouteRecordRaw[] = [
 ];
 
 const router = createRouter({
-  history: createWebHistory('/joestock/'),
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes
 });
 

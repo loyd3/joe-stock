@@ -187,7 +187,7 @@ const handleSortChange = ({ prop, order }: { prop: string; order: string }) => {
 const refresh = () => fetchData();
 
 const exportCsv = () => {
-  window.open(`/instock/api/data/export?table_name=${currentTable.value}`, '_blank');
+  window.open(`/joestock/api/data/export?table_name=${currentTable.value}`, '_blank');
 };
 
 const openIndicator = (row: Record<string, any>) => {

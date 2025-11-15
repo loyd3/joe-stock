@@ -18,9 +18,3 @@ export interface MenuSection {
   items: MenuItem[];
 }
 
-declare global {
-  interface Window {
-    __INSTOCK_LEFT_MENU__?: MenuItem[];
-  }
-}
-

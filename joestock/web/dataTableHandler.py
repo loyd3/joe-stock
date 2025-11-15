@@ -3,6 +3,7 @@
 
 import json
 from abc import ABC
+from decimal import Decimal
 from tornado import gen
 # import logging
 import datetime
@@ -20,6 +21,11 @@ class MyEncoder(json.JSONEncoder):
     def default(self, obj):
         if isinstance(obj, datetime.date):
             return obj.strftime("%Y-%m-%d")
+        elif isinstance(obj, datetime.datetime):
+            return obj.strftime("%Y-%m-%d %H:%M:%S")
+        elif isinstance(obj, Decimal):
+            # 将 Decimal 转换为 float，保留精度
+            return float(obj)
         else:
             return json.JSONEncoder.default(self, obj)
 
@@ -37,12 +43,9 @@ class GetStockHtmlHandler(webBase.BaseHandler, ABC):
             date_now_str = run_date.strftime("%Y-%m-%d")
 
         left_menu = webBase.GetLeftMenu(self.request.uri)
-        left_menu_json = webBase.SerializeLeftMenu(left_menu)
-        left_menu_json_str = tornado.escape.json_encode(left_menu_json).replace("'", "\\'")
         self.render("stock_web.html", web_module_data=web_module_data, date_now=date_now_str,
                     stockVersion=version.__version__,
-                    leftMenu=left_menu,
-                    leftMenuJson=left_menu_json_str)
+                    leftMenu=left_menu)
 
 
 # 获得股票数据内容。
