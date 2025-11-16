@@ -9,6 +9,8 @@ export interface TableQueryParams {
   sortDir?: 'asc' | 'desc';
   keyword?: string;
   date?: string;
+  dateStart?: string;
+  dateEnd?: string;
 }
 
 export interface TableQueryResult {
@@ -74,16 +76,28 @@ export const fetchDashboardStats = async (): Promise<Record<string, string>> => 
 };
 
 export const fetchTableData = async (params: TableQueryParams): Promise<TableQueryResult> => {
+  const requestParams: any = {
+    table_name: params.tableName,
+    page: params.page,
+    page_size: params.pageSize,
+    sort_by: params.sortBy,
+    sort_dir: params.sortDir
+  };
+  
+  if (params.keyword) {
+    requestParams.keyword = params.keyword;
+  }
+  
+  // 优先使用日期范围
+  if (params.dateStart && params.dateEnd) {
+    requestParams.date_start = params.dateStart;
+    requestParams.date_end = params.dateEnd;
+  } else if (params.date) {
+    requestParams.date = params.date;
+  }
+  
   const response = await http.get('/api/data/simple', {
-    params: {
-      table_name: params.tableName,
-      page: params.page,
-      page_size: params.pageSize,
-      sort_by: params.sortBy,
-      sort_dir: params.sortDir,
-      keyword: params.keyword,
-      date: params.date
-    }
+    params: requestParams
   });
 
   if (!response || response.status !== 'success') {

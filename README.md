@@ -1,16 +1,67 @@
-**最近会发布新版本，新增功能：1.综合选股，支持各种条件组合选股；2.升级查询功能，支持任意检索。**
+# joestock 股票分析系统
+
+<div align="center">
+
+![Version](https://img.shields.io/badge/version-2.1-blue.svg)
+![Python](https://img.shields.io/badge/python-3.8+-green.svg)
+![License](https://img.shields.io/badge/license-Apache%202.0-orange.svg)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
+
+**数据抓取 · 技术指标 · 策略选股 · 回测验证 · 自动交易**
+
+[快速开始](#快速开始) | [功能介绍](#功能介绍) | [安装说明](#安装说明) | [开发指南](#开发指南) | [更新日志](#更新日志)
+
+</div>
+
+---
+
+## 📖 项目简介
+
+**joestock**（原 InStock）是一个功能完整的股票量化分析系统，通过多源数据抓取、指标计算与策略筛选，为二级市场研究提供可复用的流水线。系统支持数据抓取、技术指标计算、K线形态识别、策略选股、回测验证和自动交易等功能。
+
+### ✨ 核心特性
+
+- 📊 **多维度数据抓取**：股票、ETF、行业、概念等日线数据，包含行情、资金流、分红、龙虎榜、大宗交易等
+- 📈 **32+ 技术指标**：基于 TA-Lib 和 pandas，确保与同花顺/通信达等平台结果一致
+- 🎯 **61 种 K 线形态识别**：精准识别经典烛形，支持批量标注与信号权重配置
+- 🧠 **12+ 选股策略**：内置放量上涨、停机坪、回踩年线、突破平台、N型低吸等多种策略
+- 🔄 **策略回测验证**：对选出的股票进行回测，验证策略成功率
+- 🤖 **自动交易支持**：内置自动打新股策略，支持自定义交易策略
+- 🌐 **现代化 Web 界面**：基于 Vue 3 + Element Plus + Vite 构建，支持 PC、平板、手机
+- 🐳 **Docker 支持**：提供优化的 Docker 镜像（仅 170M），一键部署
+- ⚡ **高性能**：多线程处理，单日数据处理仅需约 4 分钟
+
+### 🛠️ 技术栈
+
+**后端**
+- Python 3.8+
+- Tornado（异步 Web 框架）
+- MySQL/MariaDB
+- TA-Lib（技术指标计算）
+- pandas、numpy（数据处理）
+- Bokeh（数据可视化）
+
+**前端**
+- Vue 3（前端框架）
+- Element Plus（UI 组件库）
+- Vite（构建工具）
+- TypeScript（类型支持）
+- Vue Router（路由管理）
+- Pinia（状态管理）
+
+### 📦 项目信息
+
+- **项目地址**：https://github.com/myhhub/stock
+- **Docker 镜像**：https://hub.docker.com/r/mayanghua/joestock（镜像优化构建仅 170M）
+- **许可证**：Apache License 2.0
+- **作者**：myh
+- **版本**：2.1
+
+### 📸 系统截图
 
 ![](img/a3.jpg)
 ![](img/a2.jpg)
 ![](img/a1.jpg)
-
-**InStock股票系统**
-
-InStock股票系统，抓取每日股票、ETF关键数据，计算股票各种指标，识别K线各种形态，内置多种选股策略，支持选股验证回测，支持自动交易，支持批量时间，运行高效，支持PC、平板、手机移动设备显示，同时提供Docker镜像方便安装，是量化投资的好帮手。
-
-本项目地址：https://github.com/myhhub/stock
-
-Docker镜像：https://hub.docker.com/r/mayanghua/joestock **镜像优化构建仅170M**。
 
 ## 快速开始
 
@@ -121,7 +172,7 @@ joe-stock/
 └── CHANGELOG.md                # 更新日志
 ```
 
-## 目录
+## 📑 目录
 
 - [快速开始](#快速开始)
 - [项目结构](#项目结构)
@@ -129,7 +180,9 @@ joe-stock/
 - [安装说明](#安装说明)
 - [使用说明](#使用说明)
 - [开发指南](#开发指南)
+- [常见问题](#常见问题)
 - [更新日志](#更新日志)
+- [许可证](#许可证)
 
 # 功能介绍
 
@@ -344,7 +397,14 @@ K线形态作业 klinepattern_data_daily_job.py
 
 ## 十一：展示采用web设计
 
-采用web设计，可视化展示结果。对展示进行封装，添加新的业务表单，只需要配置视图字典就可自动出现业务可视化界面，方便业务功能扩展。
+采用现代化 Web 设计，基于 Vue 3 + Element Plus + Vite 构建，提供响应式界面，支持 PC、平板、手机等多种设备。对展示进行封装，添加新的业务表单，只需要配置视图字典就可自动出现业务可视化界面，方便业务功能扩展。
+
+**前端特性**：
+- 单页应用（SPA）架构，流畅的用户体验
+- 组件化开发，易于维护和扩展
+- 热模块替换（HMR），开发效率高
+- 响应式设计，适配各种屏幕尺寸
+- 现代化的 UI 设计，美观易用
 
 ## 十二：运行高效
 
@@ -664,12 +724,70 @@ docker rmi mayanghua/joestock:latest library/mariadb:latest
 
 生产环境部署请参考 [部署指南](docs/DEPLOYMENT.md)。
 
+## 常见问题
+
+### Q: 系统需要什么环境？
+
+A: 需要 Python 3.8+、MySQL 5.7+ 或 MariaDB 10.3+。推荐使用虚拟环境。
+
+### Q: 如何安装 TA-Lib？
+
+A: 请参考 [安装说明](#4安装-talib) 部分，提供了 Windows 和 Anaconda 两种安装方式。
+
+### Q: 数据抓取失败怎么办？
+
+A: 检查网络连接，确保可以访问数据源。查看日志文件 `joestock/log/stock_execute_job.log` 获取详细错误信息。
+
+### Q: 如何添加自定义策略？
+
+A: 参考 [策略开发指南](docs/STRATEGY_DEVELOPMENT.md)，系统提供了策略模板，方便扩展。
+
+### Q: 支持哪些券商？
+
+A: 目前支持通用同花顺客户端和专用同花顺客户端。详情参考 [自动交易安装说明](#7安装自动交易可选)。
+
+### Q: Docker 镜像如何使用？
+
+A: 参考 [Docker 镜像安装方式](#二docker镜像安装方式) 部分。
+
+### Q: 如何查看系统日志？
+
+A: 日志文件位于 `joestock/log/` 目录：
+- `stock_execute_job.log`：数据抓取、处理、分析日志
+- `stock_web.log`：Web 服务日志
+- `stock_trade.log`：交易服务日志
+
+### Q: 前端如何开发？
+
+A: 进入 `joestock/web/frontend/` 目录，运行 `npm install` 安装依赖，然后运行 `npm run dev` 启动开发服务器。
+
 ## 更新日志
 
 详细更新日志请参考 [CHANGELOG.md](CHANGELOG.md)。
 
-# 特别声明
+## 许可证
 
-本系统参考了shidenggui、pythonstock、sngyai。
+本项目采用 [Apache License 2.0](LICENSE) 许可证。
 
-股市有风险投资需谨慎，本系统只能用于学习、股票分析，投资盈亏概不负责。
+## 特别声明
+
+本系统参考了 shidenggui、pythonstock、sngyai 等项目。
+
+**⚠️ 风险提示**：股市有风险，投资需谨慎。本系统仅供学习、股票分析使用，投资盈亏概不负责。
+
+## 贡献
+
+欢迎贡献代码！请参考 [CONTRIBUTING.md](CONTRIBUTING.md) 了解如何参与项目开发。
+
+## 相关文档
+
+- [快速启动指南](QUICKSTART.md)
+- [项目结构说明](PROJECT_STRUCTURE.md)
+- [策略开发指南](docs/STRATEGY_DEVELOPMENT.md)
+- [部署指南](docs/DEPLOYMENT.md)
+- [数据库配置](database/README.md)
+- [优化总结](docs/OPTIMIZATION_SUMMARY.md)
+
+## 致谢
+
+感谢所有为项目做出贡献的开发者和用户！

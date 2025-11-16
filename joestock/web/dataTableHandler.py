@@ -175,22 +175,68 @@ class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
         offset = (page - 1) * page_size
 
         date_filter = self.get_argument("date", default=None, strip=False)
+        date_start = self.get_argument("date_start", default=None, strip=False)
+        date_end = self.get_argument("date_end", default=None, strip=False)
         keyword = self.get_argument("keyword", default=None, strip=False)
         sort_by = self.get_argument("sort_by", default=None, strip=False)
         sort_dir = self.get_argument("sort_dir", default="desc", strip=False)
 
         where_clauses = []
-        if date_filter:
+        # 优先使用日期范围，如果没有则使用单个日期
+        if date_start and date_end:
+            safe_date_start = date_start.replace("'", "''")
+            safe_date_end = date_end.replace("'", "''")
+            where_clauses.append(f"`date` >= '{safe_date_start}' AND `date` <= '{safe_date_end}'")
+        elif date_filter:
             safe_date = date_filter.replace("'", "''")
             where_clauses.append(f"`date` = '{safe_date}'")
+        elif date_start:
+            safe_date_start = date_start.replace("'", "''")
+            where_clauses.append(f"`date` >= '{safe_date_start}'")
+        elif date_end:
+            safe_date_end = date_end.replace("'", "''")
+            where_clauses.append(f"`date` <= '{safe_date_end}'")
 
         if keyword:
             safe_keyword = keyword.replace("'", "''")
             like_parts = []
-            for column in web_module_data.columns:
-                like_parts.append(f"`{column}` LIKE '%%{safe_keyword}%%'")
+            # 检查是否有特定字段搜索（如 code:xxx 或 name:xxx）
+            keyword_parts = safe_keyword.split()
+            specific_searches = {}
+            general_keywords = []
+            
+            for part in keyword_parts:
+                if ':' in part:
+                    field, value = part.split(':', 1)
+                    if field.lower() in ['code', 'name']:
+                        if field.lower() not in specific_searches:
+                            specific_searches[field.lower()] = []
+                        specific_searches[field.lower()].append(value)
+                    else:
+                        general_keywords.append(part)
+                else:
+                    general_keywords.append(part)
+            
+            # 处理特定字段搜索
+            for field, values in specific_searches.items():
+                if field in web_module_data.columns:
+                    field_likes = []
+                    for val in values:
+                        field_likes.append(f"`{field}` LIKE '%%{val}%%'")
+                    if field_likes:
+                        where_clauses.append("(" + " OR ".join(field_likes) + ")")
+            
+            # 处理通用关键词搜索
+            if general_keywords:
+                for kw in general_keywords:
+                    kw_likes = []
+                    for column in web_module_data.columns:
+                        kw_likes.append(f"`{column}` LIKE '%%{kw}%%'")
+                    if kw_likes:
+                        like_parts.append("(" + " OR ".join(kw_likes) + ")")
+            
             if like_parts:
-                where_clauses.append("(" + " OR ".join(like_parts) + ")")
+                where_clauses.append("(" + " AND ".join(like_parts) + ")")
 
         where_sql = ""
         if where_clauses:

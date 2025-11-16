@@ -82,17 +82,36 @@ class GetDatabaseInfoHandler(webBase.BaseHandler, ABC):
             """
             db_size = self.db.query(db_size_sql)
             
+            # 处理可能的 None 值
+            db_size_mb = 0
+            if db_size and len(db_size) > 0 and db_size[0].get("db_size_mb") is not None:
+                db_size_mb = float(db_size[0]["db_size_mb"])
+            
+            # 确保表数据格式正确，处理字段名大小写问题
+            # Row 对象继承自 dict，可以直接转换为字典
+            formatted_tables = []
+            if tables:
+                for table in tables:
+                    # 将 Row 对象转换为普通字典，并确保字段名为小写
+                    table_dict = {}
+                    # Row 继承自 dict，支持 items() 方法
+                    for key, value in table.items():
+                        # 确保键名是小写，统一字段名格式
+                        table_dict[key.lower()] = value
+                    formatted_tables.append(table_dict)
+            
             result = {
                 "status": "success",
-                "tables": tables,
-                "db_size_mb": db_size[0]["db_size_mb"] if db_size else 0,
-                "table_count": len(tables)
+                "tables": formatted_tables,
+                "db_size_mb": db_size_mb,
+                "table_count": len(formatted_tables)
             }
             self.set_header('Content-Type', 'application/json;charset=UTF-8')
-            self.write(json.dumps(result, cls=MyEncoder))
+            self.write(json.dumps(result, cls=MyEncoder, ensure_ascii=False))
         except Exception as e:
-            logging.error(f"GetDatabaseInfoHandler处理异常：{e}")
-            self.write(json.dumps({"status": "error", "message": str(e)}))
+            logging.error(f"GetDatabaseInfoHandler处理异常：{e}", exc_info=True)
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False))
 
 
 class GetTableDataHandler(webBase.BaseHandler, ABC):
@@ -109,9 +128,24 @@ class GetTableDataHandler(webBase.BaseHandler, ABC):
                 return
             
             # 检查表是否存在
-            if not mdb.checkTableIsExist(table_name):
-                self.write(json.dumps({"status": "error", "message": f"表 {table_name} 不存在"}))
-                return
+            table_exists = False
+            try:
+                table_exists = mdb.checkTableIsExist(table_name)
+            except Exception as e:
+                logging.warning(f"检查表 {table_name} 是否存在时出错: {e}")
+            
+            # 如果检查函数说表不存在，尝试直接查询表来验证
+            if not table_exists:
+                try:
+                    test_sql = f"SELECT 1 FROM `{table_name}` LIMIT 1"
+                    self.db.query(test_sql)
+                    table_exists = True
+                    logging.info(f"表 {table_name} 存在，但 checkTableIsExist 返回 False")
+                except Exception as e:
+                    # 表确实不存在
+                    self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                    self.write(json.dumps({"status": "error", "message": f"表 {table_name} 不存在或无法访问: {str(e)}"}, ensure_ascii=False))
+                    return
             
             # 构建查询SQL
             where_clause = ""
@@ -127,16 +161,17 @@ class GetTableDataHandler(webBase.BaseHandler, ABC):
             
             result = {
                 "status": "success",
-                "data": data,
+                "data": data or [],
                 "total": total,
                 "limit": limit,
                 "offset": offset
             }
             self.set_header('Content-Type', 'application/json;charset=UTF-8')
-            self.write(json.dumps(result, cls=MyEncoder))
+            self.write(json.dumps(result, cls=MyEncoder, ensure_ascii=False))
         except Exception as e:
-            logging.error(f"GetTableDataHandler处理异常：{e}")
-            self.write(json.dumps({"status": "error", "message": str(e)}))
+            logging.error(f"GetTableDataHandler处理异常：{e}", exc_info=True)
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False))
 
 
 class ExecuteTaskHandler(webBase.BaseHandler, ABC):
@@ -233,10 +268,11 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
                 "message": "任务已启动"
             }
             self.set_header('Content-Type', 'application/json;charset=UTF-8')
-            self.write(json.dumps(result))
+            self.write(json.dumps(result, ensure_ascii=False))
         except Exception as e:
-            logging.error(f"ExecuteTaskHandler处理异常：{e}")
-            self.write(json.dumps({"status": "error", "message": str(e)}))
+            logging.error(f"ExecuteTaskHandler处理异常：{e}", exc_info=True)
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False))
 
 
 class GetTaskStatusHandler(webBase.BaseHandler, ABC):
@@ -256,10 +292,11 @@ class GetTaskStatusHandler(webBase.BaseHandler, ABC):
                 })
             
             self.set_header('Content-Type', 'application/json;charset=UTF-8')
-            self.write(json.dumps(task_status, cls=MyEncoder))
+            self.write(json.dumps(task_status, cls=MyEncoder, ensure_ascii=False))
         except Exception as e:
-            logging.error(f"GetTaskStatusHandler处理异常：{e}")
-            self.write(json.dumps({"status": "error", "message": str(e)}))
+            logging.error(f"GetTaskStatusHandler处理异常：{e}", exc_info=True)
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False))
 
 
 class GetLatestDataDateHandler(webBase.BaseHandler, ABC):
@@ -278,11 +315,12 @@ class GetLatestDataDateHandler(webBase.BaseHandler, ABC):
                 result = self.db.query(sql)
                 latest_date = result[0]["latest_date"] if result and result[0]["latest_date"] else None
                 
+                self.set_header('Content-Type', 'application/json;charset=UTF-8')
                 self.write(json.dumps({
                     "status": "success",
                     "table_name": table_name,
                     "latest_date": latest_date.strftime("%Y-%m-%d") if latest_date else None
-                }, cls=MyEncoder))
+                }, cls=MyEncoder, ensure_ascii=False))
             else:
                 # 获取所有表的最新日期
                 tables = [
@@ -301,18 +339,21 @@ class GetLatestDataDateHandler(webBase.BaseHandler, ABC):
                             query_result = self.db.query(sql)
                             latest_date = query_result[0]["latest_date"] if query_result and query_result[0]["latest_date"] else None
                             result[table] = latest_date.strftime("%Y-%m-%d") if latest_date else None
-                        except:
+                        except Exception as ex:
+                            logging.warning(f"获取表 {table} 最新日期失败: {ex}")
                             result[table] = None
                     else:
                         result[table] = None
                 
+                self.set_header('Content-Type', 'application/json;charset=UTF-8')
                 self.write(json.dumps({
                     "status": "success",
                     "data": result
-                }, cls=MyEncoder))
+                }, cls=MyEncoder, ensure_ascii=False))
         except Exception as e:
-            logging.error(f"GetLatestDataDateHandler处理异常：{e}")
-            self.write(json.dumps({"status": "error", "message": str(e)}))
+            logging.error(f"GetLatestDataDateHandler处理异常：{e}", exc_info=True)
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False))
 
 
 class ExportDataHandler(webBase.BaseHandler, ABC):
@@ -323,30 +364,49 @@ class ExportDataHandler(webBase.BaseHandler, ABC):
             date = self.get_argument("date", default=None, strip=False)
             
             if not table_name:
-                self.write(json.dumps({"status": "error", "message": "表名不能为空"}))
+                self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                self.write(json.dumps({"status": "error", "message": "表名不能为空"}, ensure_ascii=False))
                 return
             
-            # 调用导出功能
-            try:
-                from joestock.job.export_results import export_strategies
-            except ImportError:
-                self.write(json.dumps({"status": "error", "message": "导出模块导入失败"}))
-                return
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
             
             if table_name == "all_strategies":
                 # 导出所有策略
-                days_back = int(self.get_argument("days_back", default="30", strip=False))
-                output_base = None
-                export_strategies(output_base=output_base, days_back=days_back)
-                self.write(json.dumps({
-                    "status": "success",
-                    "message": "策略数据导出成功，请查看 export 目录"
-                }))
+                try:
+                    from joestock.job.export_results import export_strategies
+                    days_back = int(self.get_argument("days_back", default="30", strip=False))
+                    output_base = None
+                    export_strategies(output_base=output_base, days_back=days_back)
+                    self.write(json.dumps({
+                        "status": "success",
+                        "message": "策略数据导出成功，请查看 export 目录"
+                    }, ensure_ascii=False))
+                except ImportError as e:
+                    logging.error(f"导出模块导入失败: {e}")
+                    self.write(json.dumps({"status": "error", "message": "导出模块导入失败"}, ensure_ascii=False))
+                except Exception as e:
+                    logging.error(f"导出策略数据失败: {e}", exc_info=True)
+                    self.write(json.dumps({"status": "error", "message": f"导出失败: {str(e)}"}, ensure_ascii=False))
             else:
-                # 导出单个表 - 简化实现
-                if not mdb.checkTableIsExist(table_name):
-                    self.write(json.dumps({"status": "error", "message": f"表 {table_name} 不存在"}))
-                    return
+                # 导出单个表
+                # 先检查表是否存在，如果不存在则尝试直接查询（可能表存在但检查函数有问题）
+                table_exists = False
+                try:
+                    table_exists = mdb.checkTableIsExist(table_name)
+                except Exception as e:
+                    logging.warning(f"检查表 {table_name} 是否存在时出错: {e}")
+                
+                # 如果检查函数说表不存在，尝试直接查询表来验证
+                if not table_exists:
+                    try:
+                        test_sql = f"SELECT 1 FROM `{table_name}` LIMIT 1"
+                        self.db.query(test_sql)
+                        table_exists = True
+                        logging.info(f"表 {table_name} 存在，但 checkTableIsExist 返回 False")
+                    except Exception as e:
+                        # 表确实不存在
+                        self.write(json.dumps({"status": "error", "message": f"表 {table_name} 不存在或无法访问"}, ensure_ascii=False))
+                        return
                 
                 # 使用导出策略功能导出单个表
                 try:
@@ -356,8 +416,8 @@ class ExportDataHandler(webBase.BaseHandler, ABC):
                     import os
                     
                     df = fetch_table_to_df(table_name, limit=None, date_only=False)
-                    if df.empty:
-                        self.write(json.dumps({"status": "error", "message": "表中没有数据"}))
+                    if df is None or df.empty:
+                        self.write(json.dumps({"status": "error", "message": "表中没有数据或数据获取失败"}, ensure_ascii=False))
                         return
                     
                     # 创建导出目录
@@ -372,13 +432,17 @@ class ExportDataHandler(webBase.BaseHandler, ABC):
                         "status": "success",
                         "message": f"表 {table_name} 数据导出成功",
                         "file": output_file
-                    }))
+                    }, ensure_ascii=False))
+                except ImportError as e:
+                    logging.error(f"导出模块导入失败: {e}")
+                    self.write(json.dumps({"status": "error", "message": "导出模块导入失败，请检查依赖"}, ensure_ascii=False))
                 except Exception as e:
-                    logging.error(f"导出表数据失败: {e}")
-                    self.write(json.dumps({"status": "error", "message": f"导出失败: {str(e)}"}))
+                    logging.error(f"导出表数据失败: {e}", exc_info=True)
+                    self.write(json.dumps({"status": "error", "message": f"导出失败: {str(e)}"}, ensure_ascii=False))
         except Exception as e:
-            logging.error(f"ExportDataHandler处理异常：{e}")
-            self.write(json.dumps({"status": "error", "message": str(e)}))
+            logging.error(f"ExportDataHandler处理异常：{e}", exc_info=True)
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False))
 
 
 class GetStatisticsHandler(webBase.BaseHandler, ABC):
@@ -387,49 +451,140 @@ class GetStatisticsHandler(webBase.BaseHandler, ABC):
         try:
             table_name = self.get_argument("table_name", default=None, strip=False)
             
-            if not table_name or not mdb.checkTableIsExist(table_name):
-                self.write(json.dumps({"status": "error", "message": "表不存在"}))
+            if not table_name:
+                self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                self.write(json.dumps({"status": "error", "message": "表名不能为空"}, ensure_ascii=False))
                 return
+            
+            # 检查表是否存在
+            table_exists = False
+            try:
+                table_exists = mdb.checkTableIsExist(table_name)
+            except Exception as e:
+                logging.warning(f"检查表 {table_name} 是否存在时出错: {e}")
+            
+            # 如果检查函数说表不存在，尝试直接查询表来验证
+            if not table_exists:
+                try:
+                    test_sql = f"SELECT 1 FROM `{table_name}` LIMIT 1"
+                    self.db.query(test_sql)
+                    table_exists = True
+                    logging.info(f"表 {table_name} 存在，但 checkTableIsExist 返回 False")
+                except Exception as e:
+                    # 表确实不存在
+                    self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                    self.write(json.dumps({"status": "error", "message": f"表 {table_name} 不存在或无法访问: {str(e)}"}, ensure_ascii=False))
+                    return
             
             # 获取表统计信息
             stats = {}
             
             # 总记录数
-            count_sql = f"SELECT COUNT(*) as total FROM `{table_name}`"
-            count_result = self.db.query(count_sql)
-            stats["total_records"] = count_result[0]["total"] if count_result else 0
-            
-            # 最新日期
             try:
-                latest_sql = f"SELECT MAX(`date`) as latest_date FROM `{table_name}`"
-                latest_result = self.db.query(latest_sql)
-                stats["latest_date"] = latest_result[0]["latest_date"].strftime("%Y-%m-%d") if latest_result and latest_result[0]["latest_date"] else None
-            except:
+                count_sql = f"SELECT COUNT(*) as total FROM `{table_name}`"
+                count_result = self.db.query(count_sql)
+                if count_result and len(count_result) > 0:
+                    # 处理 Row 对象，确保能正确获取值
+                    total = count_result[0].get("total") if hasattr(count_result[0], 'get') else count_result[0]["total"]
+                    stats["total_records"] = int(total) if total is not None else 0
+                else:
+                    stats["total_records"] = 0
+            except Exception as e:
+                logging.warning(f"获取表 {table_name} 总记录数失败: {e}")
+                stats["total_records"] = 0
+            
+            # 检查表是否有 date 字段
+            has_date_field = False
+            try:
+                # 检查表结构，看是否有 date 字段
+                desc_sql = f"DESCRIBE `{table_name}`"
+                desc_result = self.db.query(desc_sql)
+                if desc_result:
+                    for field in desc_result:
+                        # 处理字段名大小写问题
+                        field_dict = {}
+                        if isinstance(field, dict):
+                            for key, value in field.items():
+                                field_dict[key.lower()] = value
+                        else:
+                            for key in field.keys():
+                                field_dict[key.lower()] = field[key]
+                        
+                        field_name = field_dict.get("field", "")
+                        if field_name and field_name.lower() == 'date':
+                            has_date_field = True
+                            break
+            except Exception as e:
+                logging.warning(f"检查表 {table_name} 字段失败: {e}")
+            
+            # 最新日期（仅当表有 date 字段时）
+            if has_date_field:
+                try:
+                    latest_sql = f"SELECT MAX(`date`) as latest_date FROM `{table_name}`"
+                    latest_result = self.db.query(latest_sql)
+                    if latest_result and len(latest_result) > 0:
+                        latest_date = latest_result[0].get("latest_date") if hasattr(latest_result[0], 'get') else latest_result[0]["latest_date"]
+                        if latest_date:
+                            if isinstance(latest_date, (datetime.date, datetime.datetime)):
+                                stats["latest_date"] = latest_date.strftime("%Y-%m-%d")
+                            else:
+                                stats["latest_date"] = str(latest_date)
+                        else:
+                            stats["latest_date"] = None
+                    else:
+                        stats["latest_date"] = None
+                except Exception as e:
+                    logging.warning(f"获取表 {table_name} 最新日期失败: {e}")
+                    stats["latest_date"] = None
+            else:
                 stats["latest_date"] = None
             
-            # 最早日期
-            try:
-                earliest_sql = f"SELECT MIN(`date`) as earliest_date FROM `{table_name}`"
-                earliest_result = self.db.query(earliest_sql)
-                stats["earliest_date"] = earliest_result[0]["earliest_date"].strftime("%Y-%m-%d") if earliest_result and earliest_result[0]["earliest_date"] else None
-            except:
+            # 最早日期（仅当表有 date 字段时）
+            if has_date_field:
+                try:
+                    earliest_sql = f"SELECT MIN(`date`) as earliest_date FROM `{table_name}`"
+                    earliest_result = self.db.query(earliest_sql)
+                    if earliest_result and len(earliest_result) > 0:
+                        earliest_date = earliest_result[0].get("earliest_date") if hasattr(earliest_result[0], 'get') else earliest_result[0]["earliest_date"]
+                        if earliest_date:
+                            if isinstance(earliest_date, (datetime.date, datetime.datetime)):
+                                stats["earliest_date"] = earliest_date.strftime("%Y-%m-%d")
+                            else:
+                                stats["earliest_date"] = str(earliest_date)
+                        else:
+                            stats["earliest_date"] = None
+                    else:
+                        stats["earliest_date"] = None
+                except Exception as e:
+                    logging.warning(f"获取表 {table_name} 最早日期失败: {e}")
+                    stats["earliest_date"] = None
+            else:
                 stats["earliest_date"] = None
             
             # 表大小
-            size_sql = f"""
-                SELECT ROUND(((data_length + index_length) / 1024 / 1024), 2) AS size_mb
-                FROM information_schema.tables 
-                WHERE table_schema = DATABASE() AND table_name = '{table_name}'
-            """
-            size_result = self.db.query(size_sql)
-            stats["size_mb"] = size_result[0]["size_mb"] if size_result else 0
+            try:
+                size_sql = f"""
+                    SELECT ROUND(((data_length + index_length) / 1024 / 1024), 2) AS size_mb
+                    FROM information_schema.tables 
+                    WHERE table_schema = DATABASE() AND table_name = '{table_name}'
+                """
+                size_result = self.db.query(size_sql)
+                if size_result and len(size_result) > 0:
+                    size_mb = size_result[0].get("size_mb") if hasattr(size_result[0], 'get') else size_result[0]["size_mb"]
+                    stats["size_mb"] = float(size_mb) if size_mb is not None else 0
+                else:
+                    stats["size_mb"] = 0
+            except Exception as e:
+                logging.warning(f"获取表 {table_name} 大小失败: {e}")
+                stats["size_mb"] = 0
             
             self.set_header('Content-Type', 'application/json;charset=UTF-8')
             self.write(json.dumps({
                 "status": "success",
                 "statistics": stats
-            }, cls=MyEncoder))
+            }, cls=MyEncoder, ensure_ascii=False))
         except Exception as e:
-            logging.error(f"GetStatisticsHandler处理异常：{e}")
-            self.write(json.dumps({"status": "error", "message": str(e)}))
+            logging.error(f"GetStatisticsHandler处理异常：{e}", exc_info=True)
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False))
 

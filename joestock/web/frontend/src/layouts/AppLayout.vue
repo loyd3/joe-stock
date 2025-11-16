@@ -1,6 +1,6 @@
 <template>
   <el-container class="app-shell" direction="vertical">
-    <TheHeader :title="currentRouteTitle" @reload="reloadRoute" @open-docs="openDocs" />
+    <TheHeader :title="currentRouteTitle" @reload="reloadRoute" />
     <el-main class="app-shell__main">
       <router-view />
     </el-main>
@@ -100,8 +100,6 @@ const handleMenuSelect = (path: string) => {
 const reloadRoute = () => {
   router.replace({ path: '/reload' }).finally(() => router.replace(route.fullPath));
 };
-
-const openDocs = () => window.open('/docs/README.md', '_blank');
 </script>
 
 <style scoped>

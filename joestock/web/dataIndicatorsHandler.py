@@ -4,10 +4,12 @@
 from abc import ABC
 from tornado import gen
 import logging
+import json
 import tornado.escape
 import joestock.core.stockfetch as stf
 import joestock.core.kline.visualization as vis
 import joestock.web.base as webBase
+import pandas as pd
 
 __author__ = 'myh '
 __date__ = '2023/3/10 '
@@ -53,6 +55,7 @@ class GetDataIndicatorsHandler(webBase.BaseHandler, ABC):
                 GetDataIndicatorsHandler._executor = ThreadPoolExecutor(max_workers=4)
             
             # 获取股票数据（在线程池中执行）
+            logging.info(f"开始获取股票数据: code={code}, date={date}, 类型={'ETF' if code.startswith(('1', '5')) else '股票'}")
             if code.startswith(('1', '5')):
                 stock = yield IOLoop.current().run_in_executor(
                     GetDataIndicatorsHandler._executor,
@@ -66,44 +69,96 @@ class GetDataIndicatorsHandler(webBase.BaseHandler, ABC):
                     (date, code)
                 )
             
+            # 详细记录数据获取结果
             if stock is None:
-                status = "error"
-                message = "未找到对应数据"
+                logging.warning(f"数据获取返回 None: code={code}, date={date}")
+            elif hasattr(stock, 'empty') and stock.empty:
+                logging.warning(f"数据获取返回空 DataFrame: code={code}, date={date}")
             else:
-                # 生成图形（在线程池中执行）
-                logging.info(f"开始生成图形: code={code}")
-                pk = yield IOLoop.current().run_in_executor(
+                logging.info(f"数据获取成功: code={code}, 数据行数={len(stock.index) if hasattr(stock, 'index') else 'N/A'}, 列数={len(stock.columns) if hasattr(stock, 'columns') else 'N/A'}")
+                if hasattr(stock, 'columns'):
+                    logging.debug(f"数据列名: {list(stock.columns)}")
+                if hasattr(stock, 'index') and len(stock.index) > 0:
+                    logging.debug(f"数据日期范围: 最早={stock.index[0] if hasattr(stock, 'index') else 'N/A'}, 最晚={stock.index[-1] if hasattr(stock, 'index') else 'N/A'}")
+            
+            if stock is None or (hasattr(stock, 'empty') and stock.empty):
+                status = "error"
+                message = f"未找到股票代码 {code} 的数据"
+                if date:
+                    message += f"（日期：{date}）"
+                message += "，请检查代码是否正确或尝试其他日期"
+                logging.warning(f"未找到数据: code={code}, date={date}")
+            else:
+                # 获取指标数据（在线程池中执行）
+                logging.info(f"开始获取指标数据: code={code}, 数据行数={len(stock.index) if hasattr(stock, 'index') else 'N/A'}")
+                indicator_data = yield IOLoop.current().run_in_executor(
                     GetDataIndicatorsHandler._executor,
-                    vis.get_plot_kline,
+                    vis.get_indicator_data,
                     code, stock, date, name
                 )
-                if pk is None:
+                
+                # 详细记录数据获取结果
+                if indicator_data is None:
+                    logging.warning(f"get_indicator_data 返回 None: code={code}")
                     status = "error"
-                    message = "无法生成图形"
+                    message = "数据获取成功，但无法生成指标数据，请稍后重试"
+                elif not isinstance(indicator_data, dict):
+                    logging.error(f"get_indicator_data 返回的数据类型错误: {type(indicator_data)}, 期望 dict")
+                    status = "error"
+                    message = "数据生成失败：返回数据格式错误"
+                elif 'kline' not in indicator_data or 'dates' not in indicator_data:
+                    logging.error(f"get_indicator_data 返回的数据缺少必要字段: {indicator_data.keys() if isinstance(indicator_data, dict) else 'N/A'}")
+                    status = "error"
+                    message = "数据生成失败：返回数据缺少必要字段"
                 else:
-                    comp_list.append(pk)
-                    logging.info(f"图形生成成功: code={code}")
+                    comp_list.append(indicator_data)
+                    logging.info(f"指标数据生成成功: code={code}, 数据点数量={len(indicator_data.get('dates', []))}, 指标数量={len(indicator_data.get('indicators', []))}")
 
         except Exception as e:
             logging.error(f"dataIndicatorsHandler.GetDataIndicatorsHandler处理异常：{e}", exc_info=True)
             status = "error"
-            message = str(e)
+            message = f"处理请求时发生错误：{str(e)}"
+            # 如果是常见错误，提供更友好的提示
+            error_str = str(e).lower()
+            if 'timeout' in error_str or 'timed out' in error_str:
+                message = "请求超时，请稍后重试"
+            elif 'connection' in error_str or 'network' in error_str:
+                message = "网络连接错误，请检查网络连接"
+            elif 'not found' in error_str or '不存在' in error_str:
+                message = f"未找到股票代码 {code} 的数据，请检查代码是否正确"
 
         if output_format == "json" or "application/json" in (self.request.headers.get("Accept", "") or ""):
             self.set_header('Content-Type', 'application/json;charset=UTF-8')
             if status == "success":
-                self.write(tornado.escape.json_encode({
+                # 记录返回的数据结构信息
+                logging.info(f"返回成功响应: code={code}, data数量={len(comp_list)}")
+                if comp_list:
+                    for i, data in enumerate(comp_list):
+                        logging.debug(f"Data {i}: 数据点数量={len(data.get('dates', []))}, 指标数量={len(data.get('indicators', []))}")
+                
+                response_data = {
                     "status": "success",
-                    "components": comp_list,
+                    "data": comp_list[0] if comp_list else None,
                     "code": code,
                     "date": date,
                     "name": name
-                }))
+                }
+                try:
+                    json_response = json.dumps(response_data, ensure_ascii=False, default=str)
+                    logging.debug(f"JSON响应长度: {len(json_response)}")
+                    self.write(json_response)
+                except Exception as e:
+                    logging.error(f"JSON序列化失败: {e}", exc_info=True)
+                    self.write(json.dumps({
+                        "status": "error",
+                        "message": f"数据序列化失败: {str(e)}"
+                    }, ensure_ascii=False))
             else:
-                self.write(tornado.escape.json_encode({
+                logging.warning(f"返回错误响应: code={code}, message={message}")
+                self.write(json.dumps({
                     "status": "error",
                     "message": message or "加载失败"
-                }))
+                }, ensure_ascii=False))
             return
 
         self.render("stock_indicators.html", comp_list=comp_list,

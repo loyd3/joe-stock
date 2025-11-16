@@ -11,11 +11,6 @@
       <h1 class="page-title">{{ title }}</h1>
     </div>
 
-    <el-space>
-      <el-button type="primary" round @click="$emit('open-docs')">
-        <i class="fa fa-book" /> 文档
-      </el-button>
-    </el-space>
   </el-header>
 </template>
 

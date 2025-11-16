@@ -156,15 +156,21 @@ def update_db_from_df(data, table_name, where):
 
 # 检查表是否存在
 def checkTableIsExist(tableName):
-    with get_connection() as conn:
-        with conn.cursor() as db:
-            db.execute("""
-                SELECT COUNT(*)
-                FROM information_schema.tables
-                WHERE table_name = '{0}'
-                """.format(tableName.replace('\'', '\'\'')))
-            if db.fetchone()[0] == 1:
-                return True
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as db:
+                # 指定数据库名称，确保在当前数据库中查找
+                db.execute("""
+                    SELECT COUNT(*)
+                    FROM information_schema.tables
+                    WHERE table_schema = DATABASE()
+                    AND table_name = %s
+                """, (tableName,))
+                result = db.fetchone()
+                if result and result[0] == 1:
+                    return True
+    except Exception as e:
+        logging.error(f"checkTableIsExist 检查表 {tableName} 时出错: {e}")
     return False
 
 

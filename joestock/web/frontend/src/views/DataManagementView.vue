@@ -10,8 +10,8 @@
           </p>
         </div>
         <el-space wrap>
-          <el-statistic title="表数量" :value="dbInfo?.table_count ?? '-'" />
-          <el-statistic title="库大小(MB)" :value="dbInfo?.db_size_mb ?? '-'" />
+          <el-statistic title="表数量" :value="formatNumber(dbInfo?.table_count)" />
+          <el-statistic title="库大小(MB)" :value="formatNumber(dbInfo?.db_size_mb)" />
         </el-space>
       </div>
     </el-card>
@@ -36,7 +36,7 @@
               {{ dbInfo?.table_count ?? '-' }}
             </el-descriptions-item>
             <el-descriptions-item label="总大小(MB)">
-              {{ dbInfo?.db_size_mb ?? '-' }}
+              {{ formatNumber(dbInfo?.db_size_mb) }}
             </el-descriptions-item>
           </el-descriptions>
         </el-card>
@@ -92,7 +92,7 @@
         </el-table-column>
         <el-table-column prop="size_mb" label="大小(MB)" width="110">
           <template #default="{ row }">
-            {{ row.size_mb ?? '-' }}
+            {{ formatNumber(row.size_mb) }}
           </template>
         </el-table-column>
         <el-table-column prop="update_time" label="更新时间" width="150">
@@ -166,7 +166,7 @@
           <el-empty v-if="!statistics" description="点击表格中的“统计”查看详情" />
           <el-descriptions v-else :title="statistics.table" :column="1" border>
             <el-descriptions-item label="总记录数">
-              {{ statistics.total_records?.toLocaleString?.() ?? statistics.total_records }}
+              {{ formatNumber(statistics.total_records) }}
             </el-descriptions-item>
             <el-descriptions-item label="最新日期">
               {{ statistics.latest_date ?? '-' }}
@@ -175,7 +175,7 @@
               {{ statistics.earliest_date ?? '-' }}
             </el-descriptions-item>
             <el-descriptions-item label="表大小(MB)">
-              {{ statistics.size_mb ?? '-' }}
+              {{ formatNumber(statistics.size_mb) }}
             </el-descriptions-item>
           </el-descriptions>
         </el-card>
@@ -215,6 +215,40 @@ interface TaskStatus {
 }
 
 const router = useRouter();
+
+// 格式化数字，最多保留两位小数
+const formatNumber = (value: unknown): string => {
+  if (value === null || value === undefined || value === '') {
+    return '-';
+  }
+  
+  // 如果是字符串，尝试转换为数字
+  if (typeof value === 'string') {
+    // 如果是日期字符串，直接返回
+    if (/^\d{4}-\d{2}-\d{2}/.test(value)) {
+      return value;
+    }
+    // 尝试转换为数字
+    const num = parseFloat(value);
+    if (isNaN(num)) {
+      return value; // 无法转换为数字，返回原值
+    }
+    value = num;
+  }
+  
+  // 如果是数字
+  if (typeof value === 'number') {
+    // 如果是整数，直接返回
+    if (Number.isInteger(value)) {
+      return value.toString();
+    }
+    // 如果是小数，保留最多两位小数，去除末尾的0
+    return parseFloat(value.toFixed(2)).toString();
+  }
+  
+  // 其他类型直接返回字符串
+  return String(value);
+};
 
 const dbInfo = ref<{ table_count: number; db_size_mb: number }>();
 const tables = ref<TableInfo[]>([]);

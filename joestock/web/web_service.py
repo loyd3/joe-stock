@@ -94,6 +94,9 @@ class Application(tornado.web.Application):
         if os.path.exists(dist_assets_path):
             logging.error(f"Files in dist_assets_path: {os.listdir(dist_assets_path)[:10]}")
         
+        # 文档路径
+        docs_path = os.path.join(cpath, "docs")
+        
         handlers = [
             # Vite 编译后的资源文件 - 必须放在最前面
             # 处理 /joestock/assets/ 路径（Vite base: '/joestock/'）
@@ -105,6 +108,10 @@ class Application(tornado.web.Application):
             (r"/static/(.*)", CustomStaticFileHandler, {
                 "path": static_path,
                 "default_filename": "index.html"
+            }),
+            # 文档文件处理
+            (r"/docs/(.*)", DocsHandler, {
+                "path": docs_path
             }),
             # 设置路由
             (r"/", HomeHandler),
@@ -164,6 +171,73 @@ class HomeHandler(webBase.BaseHandler, ABC):
         self.render("index.html",
                     stockVersion=version.__version__,
                     leftMenu=left_menu)
+
+
+# 文档处理器
+class DocsHandler(tornado.web.StaticFileHandler):
+    """处理文档文件的请求，支持 markdown 文件"""
+    
+    def initialize(self, path, default_filename=None):
+        """初始化文档处理器"""
+        super().initialize(path, default_filename)
+        self.docs_path = path
+        logging.error(f"DocsHandler initialized: path={path}")
+    
+    def get_content_type(self):
+        """根据文件扩展名返回正确的 MIME 类型"""
+        path = self.absolute_path or self.path
+        if path:
+            if path.endswith('.md') or path.endswith('.markdown'):
+                return 'text/markdown; charset=utf-8'
+            elif path.endswith('.html') or path.endswith('.htm'):
+                return 'text/html; charset=utf-8'
+            elif path.endswith('.txt'):
+                return 'text/plain; charset=utf-8'
+        return super().get_content_type()
+    
+    @gen.coroutine
+    def get(self, path, include_body=True):
+        """处理文档文件请求"""
+        # 清理路径
+        clean_path = path.split('?')[0].split('#')[0]
+        
+        # 安全检查：防止路径遍历攻击
+        if '..' in clean_path:
+            logging.error(f"Path traversal attempt detected: {clean_path}")
+            raise tornado.web.HTTPError(403, "Forbidden")
+        
+        # 获取绝对路径
+        abs_path = self.get_absolute_path(self.docs_path, clean_path)
+        
+        # 检查文件是否存在
+        if not abs_path or not os.path.exists(abs_path) or not os.path.isfile(abs_path):
+            logging.error(f"Document not found: {clean_path}, abs_path={abs_path}")
+            raise tornado.web.HTTPError(404, "Document not found")
+        
+        # 确保文件在文档目录内（防止路径遍历）
+        try:
+            abs_path = os.path.abspath(abs_path)
+            docs_abs = os.path.abspath(self.docs_path)
+            # 规范化路径，确保比较准确
+            abs_path_norm = os.path.normpath(abs_path)
+            docs_abs_norm = os.path.normpath(docs_abs)
+            if not abs_path_norm.startswith(docs_abs_norm):
+                logging.error(f"Path outside docs directory: {abs_path_norm}, docs_dir={docs_abs_norm}")
+                raise tornado.web.HTTPError(403, "Forbidden")
+        except Exception as e:
+            logging.error(f"Path validation error: {e}")
+            raise tornado.web.HTTPError(403, "Forbidden")
+        
+        # 设置正确的 MIME 类型
+        if clean_path.endswith('.md') or clean_path.endswith('.markdown'):
+            self.set_header('Content-Type', 'text/markdown; charset=utf-8')
+        elif clean_path.endswith('.html') or clean_path.endswith('.htm'):
+            self.set_header('Content-Type', 'text/html; charset=utf-8')
+        elif clean_path.endswith('.txt'):
+            self.set_header('Content-Type', 'text/plain; charset=utf-8')
+        
+        # 调用父类方法
+        yield super().get(clean_path, include_body)
 
 
 # 菜单数据 API handler
