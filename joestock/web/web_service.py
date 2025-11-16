@@ -27,6 +27,7 @@ import joestock.lib.version as version
 import joestock.web.dataTableHandler as dataTableHandler
 import joestock.web.dataIndicatorsHandler as dataIndicatorsHandler
 import joestock.web.dataManagementHandler as dataManagementHandler
+import joestock.web.aiAnalysisHandler as aiAnalysisHandler
 import joestock.web.base as webBase
 
 __author__ = 'myh '
@@ -135,6 +136,9 @@ class Application(tornado.web.Application):
             (r"/joestock/api/data/statistics", dataManagementHandler.GetStatisticsHandler),
             # 菜单数据 API
             (r"/joestock/api/menu", MenuHandler),
+            # AI 分析 API
+            (r"/joestock/api/ai/analysis", aiAnalysisHandler.AIAnalysisHandler),
+            (r"/joestock/api/ai/status", aiAnalysisHandler.GetAIAnalysisStatusHandler),
             # SPA 前端路由通配 - 必须放在最后，处理所有前端路由
             (r"/joestock/.*", HomeHandler),
         ]

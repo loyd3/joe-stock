@@ -57,4 +57,20 @@ def SerializeLeftMenu(left_menu):
             "orderColumns": module.order_columns,
             "orderBy": module.order_by
         })
+    
+    # 添加 AI 分析菜单项
+    serialized.append({
+        "type": "AI分析",
+        "icon": "fa fa-brain",
+        "name": "AI 智能分析",
+        "url": "/joestock/ai-analysis",
+        "tableName": None,
+        "spaPath": "/ai-analysis",
+        "columns": [],
+        "columnNames": [],
+        "isRealtime": False,
+        "orderColumns": None,
+        "orderBy": None
+    })
+    
     return serialized
