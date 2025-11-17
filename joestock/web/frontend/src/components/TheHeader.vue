@@ -10,14 +10,30 @@
       </el-button>
       <h1 class="page-title">{{ title }}</h1>
     </div>
-
+    <div class="header-right">
+      <el-button
+        type="primary"
+        text
+        @click="handleSettingsClick"
+        class="settings-btn"
+      >
+        <i class="fa fa-cog" />
+        <span class="settings-text">设置</span>
+      </el-button>
+    </div>
   </el-header>
 </template>
 
 <script setup lang="ts">
 import { defineProps } from 'vue';
+import { useRouter } from 'vue-router';
 
 const props = defineProps<{ title?: string }>();
+const router = useRouter();
+
+const handleSettingsClick = () => {
+  router.push('/ai-config');
+};
 </script>
 
 <style scoped>
@@ -33,6 +49,8 @@ const props = defineProps<{ title?: string }>();
 
 .header-left { display: flex; align-items: center; gap: 12px; }
 
+.header-right { display: flex; align-items: center; gap: 12px; }
+
 .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--color-primary); }
 
 .logo i { font-size: 1.1rem; }
@@ -41,8 +59,36 @@ const props = defineProps<{ title?: string }>();
 
 .page-title { font-size: 1.2rem; margin: 0; font-weight: 600; }
 
+.settings-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  transition: all 0.3s ease;
+}
+
+.settings-btn:hover {
+  background: rgba(99, 102, 241, 0.1);
+  color: var(--color-primary);
+}
+
+.settings-btn i {
+  font-size: 1rem;
+}
+
+.settings-text {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
 /* compact header on small screens */
 @media (max-width: 720px) {
   .page-title { display: none; }
+  .settings-text { display: none; }
+  .settings-btn {
+    padding: 8px;
+    min-width: auto;
+  }
 }
 </style>

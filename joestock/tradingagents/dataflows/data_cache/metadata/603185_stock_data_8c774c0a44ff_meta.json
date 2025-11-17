@@ -1,0 +1,12 @@
+{
+  "symbol": "603185",
+  "data_type": "stock_data",
+  "market_type": "china",
+  "start_date": null,
+  "end_date": null,
+  "data_source": "tushare",
+  "file_path": "D:\\projects\\TradingAgents\\tradingagents\\dataflows\\data_cache\\china_stocks\\603185_stock_data_8c774c0a44ff.csv",
+  "file_format": "csv",
+  "content_length": 1817,
+  "cached_at": "2025-11-07T23:14:39.469667"
+}

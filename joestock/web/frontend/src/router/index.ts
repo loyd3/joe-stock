@@ -42,6 +42,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'AI 智能分析' }
   },
   {
+    path: '/ai-config',
+    name: 'ai-config',
+    component: () => import('@/views/AIConfigView.vue'),
+    meta: { title: 'AI 配置管理' }
+  },
+  {
     path: '/reload',
     name: 'reload',
     redirect: '/dashboard',

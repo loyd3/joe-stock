@@ -73,4 +73,6 @@ def SerializeLeftMenu(left_menu):
         "orderBy": None
     })
     
+    # 注意：AI 配置管理入口已移至右上角设置按钮，不再在侧边栏菜单中显示
+    
     return serialized

@@ -538,6 +538,19 @@ def get_field_types(cols):
     return data
 
 
+# AI 分析配置表
+TABLE_AI_CONFIG = {'name': 'ai_config', 'cn': 'AI分析配置',
+                   'columns': {'id': {'type': SmallInteger, 'cn': 'ID', 'size': 50},
+                               'config_key': {'type': NVARCHAR(100), 'cn': '配置键', 'size': 150},
+                               'config_value': {'type': NVARCHAR(65535), 'cn': '配置值', 'size': 500},
+                               'config_type': {'type': NVARCHAR(50), 'cn': '配置类型', 'size': 100},
+                               'description': {'type': NVARCHAR(200), 'cn': '描述', 'size': 200},
+                               'category': {'type': NVARCHAR(50), 'cn': '分类', 'size': 100},
+                               'is_active': {'type': BIT, 'cn': '是否启用', 'size': 60},
+                               'created_at': {'type': DATETIME, 'cn': '创建时间', 'size': 150},
+                               'updated_at': {'type': DATETIME, 'cn': '更新时间', 'size': 150}}}
+
+
 def get_field_type_name(col_type):
     if col_type == DATE:
         return "datetime"

@@ -4,14 +4,20 @@ beautifulsoup4==4.13.5
 bokeh==3.8.0
 ConfigParser==7.2.0
 cryptography==46.0.1
-docutils==0.22.1
+docutils>=0.20,<0.22
 easytrader==0.23.7
 filelock==3.19.1
 HTMLParser==0.0.2
 ipython==8.12.3
 ipywidgets==8.1.7
-jnius==1.1.0
-keyring==25.6.0
+# jnius - 注意：jnius 1.1.0 与 Python 3.11+ 不兼容（使用了 Python 2 的 long 类型）
+# Windows 上通常不需要 jnius，easytrader 在 Windows 上不依赖它
+# 如果确实需要（Linux 服务器），可以：
+#   1. 使用 Python 3.10 或更早版本
+#   2. 或者等待 jnius 更新版本（目前最新只有 1.1.0，不支持 Python 3.11）
+# 建议：在 Windows 上保持注释状态，不影响项目功能
+# jnius==1.1.0
+keyring>=25.6.0
 Logbook==1.8.2
 numpy==2.3.3
 pandas==2.3.2
@@ -22,12 +28,80 @@ pymysql==1.1.2
 pyOpenSSL==25.3.0
 python_dateutil==2.9.0.post0
 redis==6.4.0
-Sphinx==8.2.3
+Sphinx>=8.2.3
 SQLAlchemy==2.0.43
-ta_lib==0.6.7
+# TA_Lib - Windows 安装说明：
+# 方法1（推荐）：使用预编译 wheel 文件
+#   1. 访问 https://www.lfd.uci.edu/~gohlke/pythonlibs/#ta-lib
+#   2. 下载对应 Python 版本和系统架构的 .whl 文件（如 TA_Lib-0.4.28-cp311-cp311-win_amd64.whl）
+#   3. 执行: pip install 下载的文件名.whl
+#
+# 方法2：使用 conda（如果使用 conda 环境）
+#   conda install -c conda-forge ta-lib
+#
+# 方法3：手动安装 C 库（复杂，不推荐）
+#   1. 下载 ta-lib C 库: https://sourceforge.net/projects/ta-lib/files/ta-lib/0.4.0/
+#   2. 解压到 C:\ta-lib
+#   3. 设置环境变量 TA_LIBRARY_PATH=C:\ta-lib\c\lib 和 TA_INCLUDE_PATH=C:\ta-lib\c\include
+#   4. pip install TA-Lib
+#
+# 如果以上方法都失败，可以暂时注释掉下面这行，但会影响技术指标计算功能
+# ta_lib==0.6.7
 thread==2.0.5
 tornado==6.5.2
 tqdm==4.67.1
 urllib3_secure_extra==0.1.0
-xmlrpclib
+# xmlrpclib - Python 3 中已重命名为 xmlrpc.client，是标准库的一部分，无需安装
+# 如果代码中使用 xmlrpclib，需要改为: from xmlrpc.client import ...
 openpyxl==3.1.2
+
+# ==================== AI 分析功能依赖 ====================
+# LangChain 核心框架（添加版本上限以避免依赖冲突）
+langchain>=0.3.0,<0.4.0
+langchain-core>=0.3.0,<0.4.0
+langchain-openai>=0.3.23,<0.4.0
+langchain-anthropic>=0.3.15,<0.4.0
+langchain-google-genai>=2.1.5,<3.0.0
+langgraph>=0.4.8,<0.5.0
+langgraph-prebuilt==0.2.0
+
+# LLM API 客户端
+openai>=1.0.0,<2.0.0
+dashscope>=1.20.0,<2.0.0
+# google-generativeai - 已包含在 langchain-google-genai 中，不需要单独安装
+# 如果直接使用 google-generativeai，可以安装，但会与 langchain-google-genai 冲突
+# google-generativeai>=0.8.0,<1.0.0
+
+# 数据源
+yfinance>=0.2.63,<1.0.0
+akshare>=1.16.98,<2.0.0
+tushare>=1.4.21,<2.0.0
+finnhub-python>=2.4.23,<3.0.0
+feedparser>=6.0.11,<7.0.0
+praw>=7.8.1,<8.0.0
+
+# 向量数据库（用于记忆功能）
+chromadb>=1.0.12,<2.0.0
+
+# 工具库
+python-dotenv>=1.0.0,<2.0.0
+requests>=2.32.4,<3.0.0
+
+# ==================== 可选依赖（增强功能）====================
+# 类型提示（pandas-stubs 需要，已安装 pandas-stubs 时建议安装）
+types-pytz>=2022.1.1
+
+# AI/ML 增强功能（可选，用于新闻语义过滤等增强功能）
+# 注意：这些包较大（torch 约 2GB），如果不需要增强功能可以注释掉
+# 代码中已有 try-except 处理，未安装时会自动跳过增强功能
+# sentence-transformers>=2.2.0  # 用于语义相似度计算
+# torch>=2.0.0  # PyTorch，sentence-transformers 的依赖
+# transformers>=4.30.0  # Hugging Face transformers
+
+# Google AI 增强功能（可选）
+# 注意：项目使用 langchain-google-genai，不需要单独安装这些
+# google-genai>=0.1.0  # Google AI SDK（如果直接使用，不通过 langchain）
+# google-generativeai>=0.8.0  # 与 langchain-google-genai 冲突，已移除
+
+# Web 框架（可选，如果使用 streamlit 界面）
+# streamlit-cookies-manager>=0.2.0  # Streamlit cookie 管理
