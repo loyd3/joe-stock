@@ -11,6 +11,7 @@
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 20px;
   box-shadow: 0 10px 40px rgba(102, 126, 234, 0.3);
+  position: relative;
 }
 
 .hero-banner :deep(.el-card) {
@@ -54,6 +55,34 @@
   line-height: 1.6;
   font-weight: 400;
   font-family: 'Inter', sans-serif;
+}
+
+/* 数据获取按钮 */
+.data-fetch-button-wrapper {
+  position: absolute;
+  top: 1.5rem;
+  right: 1.5rem;
+  z-index: 10;
+}
+
+.data-fetch-button {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border: 2px solid rgba(255, 255, 255, 0.3) !important;
+  color: #667eea !important;
+  font-weight: 600 !important;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2) !important;
+  transition: all 0.3s ease !important;
+  backdrop-filter: blur(10px) !important;
+}
+
+.data-fetch-button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 1) !important;
+  transform: translateY(-2px) !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3) !important;
+}
+
+.data-fetch-button i {
+  margin-right: 0.5rem;
 }
 
 /* 统计卡片区域 */
@@ -222,9 +251,117 @@
   margin-right: 0.5rem;
 }
 
+/* 数据获取状态弹窗 */
+.data-fetch-dialog :deep(.el-dialog) {
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.data-fetch-dialog :deep(.el-dialog__header) {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 1.5rem 2rem;
+  margin: 0;
+}
+
+.data-fetch-dialog :deep(.el-dialog__title) {
+  color: white;
+  font-weight: 600;
+  font-size: 1.2rem;
+}
+
+.data-fetch-dialog :deep(.el-dialog__headerbtn .el-dialog__close) {
+  color: white;
+  font-size: 1.2rem;
+}
+
+.data-fetch-dialog :deep(.el-dialog__body) {
+  padding: 2rem;
+}
+
+.dialog-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 1rem 0;
+}
+
+.status-icon-wrapper {
+  margin-bottom: 1.5rem;
+}
+
+.status-icon {
+  font-size: 4rem;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.7;
+    transform: scale(1.1);
+  }
+}
+
+.status-icon.success {
+  color: #67c23a;
+  animation: none;
+}
+
+.status-icon.error {
+  color: #f56c6c;
+  animation: none;
+}
+
+.status-icon.loading {
+  color: #667eea;
+}
+
+.status-message {
+  width: 100%;
+}
+
+.status-title {
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: #2c3e50;
+  margin: 0 0 1rem 0;
+}
+
+.status-detail {
+  font-size: 1rem;
+  color: #606266;
+  margin: 0 0 1.5rem 0;
+  line-height: 1.6;
+  min-height: 3rem;
+}
+
+.status-progress {
+  width: 100%;
+  margin-top: 1rem;
+}
+
+.status-progress :deep(.el-progress) {
+  width: 100%;
+}
+
+.status-progress :deep(.el-progress-bar__outer) {
+  background-color: #e4e7ed;
+  border-radius: 10px;
+}
+
+.status-progress :deep(.el-progress-bar__inner) {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 10px;
+}
+
 /* 功能导航卡片 */
 .navigation-card {
-  margin-top: 3rem;
+  margin-top: 2rem;
   margin-bottom: 2rem;
   background: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(255, 255, 255, 0.3);
@@ -368,6 +505,16 @@
 
   .banner-subtitle {
     font-size: 0.9rem;
+  }
+
+  .data-fetch-button-wrapper {
+    position: static;
+    margin-top: 1rem;
+    text-align: center;
+  }
+
+  .data-fetch-button {
+    width: 100%;
   }
 
   .stat-content {

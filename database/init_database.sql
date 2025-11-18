@@ -1012,6 +1012,32 @@ CREATE TABLE IF NOT EXISTS `cn_stock_strategy_low_atr` LIKE `cn_stock_strategy_e
 CREATE TABLE IF NOT EXISTS `cn_stock_strategy_n_shape_low_buy` LIKE `cn_stock_strategy_enter`;
 
 -- ============================================
+-- 28. AI股票分析结果表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `cn_stock_ai_analysis` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `code` VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
+  `date` DATE NOT NULL,
+  `market_type` VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
+  `llm_provider` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
+  `llm_model` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
+  `research_depth` SMALLINT NULL DEFAULT NULL,
+  `analysts` VARCHAR(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
+  `decision_action` VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
+  `decision_confidence` DOUBLE NULL DEFAULT NULL,
+  `decision_reasoning` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
+  `analysis_result` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
+  `stock_data` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_code`(`code`) USING BTREE,
+  INDEX `idx_date`(`date`) USING BTREE,
+  INDEX `idx_code_date`(`code`, `date`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=Dynamic;
+
+-- ============================================
 -- 初始化完成
 -- ============================================
 -- 数据库和所有表已创建完成

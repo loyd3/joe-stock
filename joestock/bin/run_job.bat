@@ -21,12 +21,12 @@ echo ------正在执行作业中，请等待------
 ::python execute_daily_job.py 2022-01-10,2022-02-14,2022-03-14,2022-04-11,2022-05-10,2022-06-13,2022-07-04,2022-08-08,2022-09-05,2022-10-11,2022-11-14,2022-12-05
 :: python execute_daily_job.py 2022-05-18 2022-05-25
 python execute_daily_job.py
-if %ERRORLEVEL% EQU 0 (
-	echo execute_daily_job.py completed successfully, exporting results...
-	REM prepend project root to sys.path and call exporter.main()
-	python -c "import sys,os; sys.path.insert(0, os.path.abspath(os.path.join(os.getcwd(),'..','..'))); import joestock.job.export_results as er; er.main()"
-) else (
-	echo execute_daily_job.py failed with ERRORLEVEL %ERRORLEVEL%, skipping export.
-)
+::if %ERRORLEVEL% EQU 0 (
+::	echo execute_daily_job.py completed successfully, exporting results...
+::	REM prepend project root to sys.path and call exporter.main()
+::	python -c "import sys,os; sys.path.insert(0, os.path.abspath(os.path.join(os.getcwd(),'..','..'))); import joestock.job.export_results as er; er.main()"
+::) else (
+::	echo execute_daily_job.py failed with ERRORLEVEL %ERRORLEVEL%, skipping export.
+::)
 pause
 exit

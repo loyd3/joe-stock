@@ -178,11 +178,30 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
     """执行数据任务"""
     def post(self):
         try:
-            task_type = self.get_argument("task_type", default=None, strip=False)
-            date_param = self.get_argument("date", default=None, strip=False)
+            # 支持 JSON 请求体和表单数据两种方式
+            task_type = None
+            date_param = None
+            
+            # 检查 Content-Type，如果是 JSON 则解析请求体
+            content_type = self.request.headers.get("Content-Type", "")
+            if "application/json" in content_type:
+                try:
+                    data = json.loads(self.request.body.decode('utf-8'))
+                    task_type = data.get("task_type")
+                    date_param = data.get("date")
+                except (json.JSONDecodeError, UnicodeDecodeError) as e:
+                    logging.error(f"解析JSON请求体失败: {e}")
+                    self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                    self.write(json.dumps({"status": "error", "message": "JSON格式错误"}, ensure_ascii=False))
+                    return
+            else:
+                # 表单数据方式
+                task_type = self.get_argument("task_type", default=None, strip=False)
+                date_param = self.get_argument("date", default=None, strip=False)
             
             if not task_type:
-                self.write(json.dumps({"status": "error", "message": "任务类型不能为空"}))
+                self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                self.write(json.dumps({"status": "error", "message": "任务类型不能为空"}, ensure_ascii=False))
                 return
             
             # 生成任务ID
@@ -228,27 +247,108 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
                         stdout=subprocess.PIPE,
                         stderr=subprocess.PIPE,
                         cwd=os.path.join(cpath, "joestock", "job"),
-                        text=True
+                        text=True,
+                        encoding='utf-8',
+                        errors='replace'  # 遇到无法解码的字符时替换为占位符，避免崩溃
                     )
                     
                     stdout, stderr = process.communicate()
                     
                     with _task_lock:
+                        output_text = stdout if stdout else ""
+                        error_text = stderr if stderr else ""
+                        
+                        # 判断是否为真正的错误（而非警告）
+                        def is_real_error(text):
+                            """判断文本中是否包含真正的错误，而非警告"""
+                            if not text or not text.strip():
+                                return False
+                            
+                            text_lower = text.lower()
+                            
+                            # 忽略常见的警告信息模式
+                            warning_patterns = [
+                                "userwarning",
+                                "pkg_resources is deprecated",
+                                "exception ignored in",
+                                "__del__",
+                                "attributerror: 'nonetype'",
+                                "mr_free_context"
+                            ]
+                            
+                            # 真正的错误关键词
+                            error_keywords = [
+                                "traceback (most recent call last)",
+                                "raise ",
+                                "error:",
+                                "exception:",
+                                "任务执行失败",
+                                "处理异常"
+                            ]
+                            
+                            # 检查文本是否只包含警告信息
+                            has_warning_pattern = any(pattern in text_lower for pattern in warning_patterns)
+                            
+                            # 检查是否有真正的错误关键词（不在警告上下文中）
+                            has_real_error_keyword = False
+                            for keyword in error_keywords:
+                                if keyword.lower() in text_lower:
+                                    keyword_pos = text_lower.find(keyword.lower())
+                                    # 检查前后200字符的上下文
+                                    start = max(0, keyword_pos - 200)
+                                    end = min(len(text), keyword_pos + len(keyword) + 200)
+                                    context = text[start:end].lower()
+                                    
+                                    # 如果错误关键词不在警告上下文中，认为是真正的错误
+                                    is_in_warning_context = any(
+                                        pattern in context for pattern in warning_patterns
+                                    )
+                                    
+                                    if not is_in_warning_context:
+                                        has_real_error_keyword = True
+                                        break
+                            
+                            # 如果只有警告模式，没有真正的错误关键词，不算错误
+                            if has_warning_pattern and not has_real_error_keyword:
+                                return False
+                            
+                            # 如果有真正的错误关键词，返回True
+                            return has_real_error_keyword
+                        
                         if process.returncode == 0:
-                            _task_status[task_id] = {
-                                "status": "completed",
-                                "end_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                                "progress": 100,
-                                "message": "任务执行成功",
-                                "output": stdout
-                            }
+                            # 返回码为0，检查是否有真正的错误（排除警告）
+                            has_real_error = is_real_error(error_text) or is_real_error(output_text)
+                            
+                            if has_real_error:
+                                # 有真正的错误，标记为失败
+                                _task_status[task_id] = {
+                                    "status": "failed",
+                                    "end_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                                    "progress": 100,
+                                    "message": "任务执行失败（检测到错误）",
+                                    "error": error_text or output_text,
+                                    "output": output_text
+                                }
+                            else:
+                                # 返回码为0且没有真正的错误，认为成功（警告信息单独记录）
+                                _task_status[task_id] = {
+                                    "status": "completed",
+                                    "end_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                                    "progress": 100,
+                                    "message": "任务执行成功",
+                                    "output": output_text,
+                                    "warnings": error_text if error_text else None  # 将警告信息单独记录，不影响成功判断
+                                }
                         else:
+                            # 返回码非0，肯定是失败
+                            error_msg = error_text if error_text else (output_text if output_text else f"任务执行失败，返回码: {process.returncode}")
                             _task_status[task_id] = {
                                 "status": "failed",
                                 "end_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                                 "progress": 100,
                                 "message": "任务执行失败",
-                                "error": stderr
+                                "error": error_msg,
+                                "output": output_text
                             }
                 except Exception as e:
                     with _task_lock:

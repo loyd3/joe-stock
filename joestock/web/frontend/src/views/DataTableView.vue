@@ -88,6 +88,7 @@
           :prop="column.prop"
           :label="column.label"
           :min-width="column.minWidth"
+          :fixed="column.fixed"
           sortable="custom"
           show-overflow-tooltip
         >
@@ -186,8 +187,8 @@ const pagination = reactive({
 });
 
 const sort = reactive({
-  prop: '',
-  order: ''
+  prop: '',  // 初始为空，在 ensureModuleMeta 中根据表结构设置
+  order: ''  // 初始为空，在 ensureModuleMeta 中根据表结构设置
 });
 
 const filters = reactive({
@@ -248,16 +249,50 @@ const tableColumns = computed(() => {
   if (!moduleInfo.value?.columns) {
     return [];
   }
-  return moduleInfo.value.columns.map((prop, index) => {
+  
+  // 需要固定的列：date、code、name
+  const fixedColumns = ['date', 'code', 'name'];
+  
+  // 分离固定列和其他列
+  const fixedCols: Array<{ prop: string; index: number }> = [];
+  const otherCols: Array<{ prop: string; index: number }> = [];
+  
+  moduleInfo.value.columns.forEach((prop, index) => {
+    if (fixedColumns.includes(prop.toLowerCase())) {
+      fixedCols.push({ prop, index });
+    } else {
+      otherCols.push({ prop, index });
+    }
+  });
+  
+  // 按照固定列顺序排序：date -> code -> name
+  const fixedOrder = ['date', 'code', 'name'];
+  fixedCols.sort((a, b) => {
+    const aIndex = fixedOrder.indexOf(a.prop.toLowerCase());
+    const bIndex = fixedOrder.indexOf(b.prop.toLowerCase());
+    if (aIndex === -1 && bIndex === -1) return 0;
+    if (aIndex === -1) return 1;
+    if (bIndex === -1) return -1;
+    return aIndex - bIndex;
+  });
+  
+  // 合并列：固定列在前，其他列在后
+  const allCols = [...fixedCols, ...otherCols];
+  
+  return allCols.map(({ prop, index }) => {
     const label = moduleInfo.value?.columnNames?.[index] ?? prop;
     // 根据列名长度和实际数据内容计算宽度
     const calculatedWidth = calculateColumnWidth(prop, label, rows.value);
+    
+    // 判断是否为固定列
+    const isFixed = fixedColumns.includes(prop.toLowerCase());
     
     return {
       prop,
       label,
       minWidth: calculatedWidth,
-      width: undefined // 不设置固定宽度，让表格自适应
+      width: undefined, // 不设置固定宽度，让表格自适应
+      fixed: isFixed ? 'left' : false // 固定列固定在左侧
     };
   });
 });
@@ -266,6 +301,18 @@ const tableDisplayName = computed(() => moduleInfo.value?.name ?? currentTable.v
 
 const ensureModuleMeta = async () => {
   moduleInfo.value = await getModuleMeta(currentTable.value);
+  
+  // 如果表有 date 字段，且当前没有设置排序，则默认按 date 倒序排序
+  if (moduleInfo.value?.columns && moduleInfo.value.columns.includes('date')) {
+    if (!sort.prop || sort.prop === '') {
+      sort.prop = 'date';
+      sort.order = 'descending';
+    }
+  } else if (sort.prop === 'date') {
+    // 如果表没有 date 字段，但排序设置为 date，则清除排序
+    sort.prop = '';
+    sort.order = '';
+  }
 };
 
 const fetchData = async () => {
@@ -376,6 +423,9 @@ watch(
       filters.dateRange = null;
       filters.code = '';
       filters.name = '';
+      // 重置排序，让 ensureModuleMeta 根据新表结构设置默认排序
+      sort.prop = '';
+      sort.order = '';
       fetchData();
     }
   }

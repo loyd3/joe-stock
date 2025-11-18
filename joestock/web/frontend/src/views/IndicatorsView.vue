@@ -4,44 +4,26 @@
       <template #header>
         <div class="section-header">
           <span>技术指标 / K 线展示</span>
-          <el-tag type="info" effect="plain">
-            数据来源：/joestock/data/indicators
-          </el-tag>
+          <div class="header-actions">
+            <el-button
+              type="primary"
+              :disabled="!params.code"
+              @click="goToAIAnalysis"
+            >
+              <i class="fa fa-brain" /> 分析
+            </el-button>
+            <el-button
+              type="warning"
+              :disabled="!params.code"
+              :loading="attentionLoading"
+              @click="toggleAttention"
+            >
+              <i class="fa" :class="isAttention ? 'fa-star' : 'fa-star-o'" />
+              {{ isAttention ? '取关' : '关注' }}
+            </el-button>
+          </div>
         </div>
       </template>
-      <el-form label-width="70px" :inline="true" class="query-form">
-        <el-form-item label="代码">
-          <el-input v-model="query.code" placeholder="如 600519" />
-        </el-form-item>
-        <el-form-item label="日期">
-          <el-date-picker
-            v-model="query.date"
-            type="date"
-            value-format="YYYY-MM-DD"
-            placeholder="可选"
-          />
-        </el-form-item>
-        <el-form-item label="名称">
-          <el-input v-model="query.name" placeholder="可选" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="loading" @click="applyQuery">
-            <i class="fa fa-search" /> 载入
-          </el-button>
-          <el-button @click="resetQuery">重置</el-button>
-        </el-form-item>
-        <el-form-item>
-          <el-button
-            type="warning"
-            :disabled="!params.code"
-            :loading="attentionLoading"
-            @click="toggleAttention"
-          >
-            <i class="fa" :class="isAttention ? 'fa-star' : 'fa-star-o'" />
-            {{ isAttention ? '取关' : '关注' }}
-          </el-button>
-        </el-form-item>
-      </el-form>
       <el-descriptions :column="3" border size="small">
         <el-descriptions-item label="代码">{{ params.code || '-' }}</el-descriptions-item>
         <el-descriptions-item label="名称">{{ params.name || '-' }}</el-descriptions-item>
@@ -58,7 +40,7 @@
           </el-button>
         </div>
       </template>
-      <el-empty v-if="!params.code && !loading" description="请输入代码并点击载入" />
+      <el-empty v-if="!params.code && !loading" description="请从数据表中选择股票查看技术指标" />
       <el-skeleton v-else-if="loading" :rows="6" animated />
       <el-alert
         v-else-if="error"
@@ -199,8 +181,6 @@ const params = reactive({
   date: (route.query.date as string) || '',
   name: (route.query.name as string) || ''
 });
-
-const query = reactive({ ...params });
 const chartData = ref<ChartData | null>(null);
 const loading = ref(false);
 const attentionLoading = ref(false);
@@ -664,31 +644,24 @@ const syncParamsFromRoute = () => {
   params.code = (route.query.code as string) || '';
   params.date = (route.query.date as string) || '';
   params.name = (route.query.name as string) || '';
-  query.code = params.code;
-  query.date = params.date;
-  query.name = params.name;
   isAttention.value = false;
 };
 
-const applyQuery = () => {
-  if (!query.code) {
-    ElMessage.warning('请输入代码');
+const goToAIAnalysis = () => {
+  if (!params.code) {
+    ElMessage.warning('请先选择股票');
     return;
   }
+  
+  // 跳转到AI分析页面，并传递当前股票信息
   router.push({
-    path: '/indicators',
+    path: '/ai-analysis',
     query: {
-      code: query.code,
-      ...(query.date ? { date: query.date } : {}),
-      ...(query.name ? { name: query.name } : {})
+      code: params.code,
+      ...(params.date ? { date: params.date } : {}),
+      ...(params.name ? { name: params.name } : {})
     }
   });
-};
-
-const resetQuery = () => {
-  query.code = '';
-  query.date = '';
-  query.name = '';
 };
 
 const toggleAttention = async () => {
@@ -748,6 +721,12 @@ onMounted(() => {
   justify-content: space-between;
   gap: 12px;
   font-weight: 600;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .query-form {

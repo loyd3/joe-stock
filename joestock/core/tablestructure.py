@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-from sqlalchemy import DATE, NVARCHAR, FLOAT, BIGINT, SmallInteger, DATETIME
+from sqlalchemy import DATE, NVARCHAR, FLOAT, BIGINT, SmallInteger, DATETIME, TEXT
 from sqlalchemy.dialects.mysql import BIT
 import talib as tl
 from joestock.core.strategy import enter
@@ -549,6 +549,27 @@ TABLE_AI_CONFIG = {'name': 'ai_config', 'cn': 'AI分析配置',
                                'is_active': {'type': BIT, 'cn': '是否启用', 'size': 60},
                                'created_at': {'type': DATETIME, 'cn': '创建时间', 'size': 150},
                                'updated_at': {'type': DATETIME, 'cn': '更新时间', 'size': 150}}}
+
+# AI 分析结果表
+TABLE_CN_STOCK_AI_ANALYSIS = {'name': 'cn_stock_ai_analysis', 'cn': 'AI股票分析结果',
+                              'columns': {
+                                  'id': {'type': BIGINT, 'cn': 'ID', 'size': 80},
+                                  'code': {'type': NVARCHAR(20), 'cn': '股票代码', 'size': 80},
+                                  'name': {'type': NVARCHAR(100), 'cn': '股票名称', 'size': 120},
+                                  'date': {'type': DATE, 'cn': '分析日期', 'size': 100},
+                                  'market_type': {'type': NVARCHAR(20), 'cn': '市场类型', 'size': 80},
+                                  'llm_provider': {'type': NVARCHAR(50), 'cn': 'LLM提供商', 'size': 100},
+                                  'llm_model': {'type': NVARCHAR(100), 'cn': 'LLM模型', 'size': 120},
+                                  'research_depth': {'type': SmallInteger, 'cn': '研究深度', 'size': 80},
+                                  'analysts': {'type': NVARCHAR(200), 'cn': '分析师列表', 'size': 150},
+                                  'decision_action': {'type': NVARCHAR(20), 'cn': '决策操作', 'size': 80},
+                                  'decision_confidence': {'type': FLOAT, 'cn': '决策信心度', 'size': 100},
+                                  'decision_reasoning': {'type': TEXT, 'cn': '决策理由', 'size': 0},
+                                  'analysis_result': {'type': TEXT, 'cn': '完整分析结果', 'size': 0},
+                                  'stock_data': {'type': TEXT, 'cn': '股票数据信息', 'size': 0},
+                                  'created_at': {'type': DATETIME, 'cn': '创建时间', 'size': 150},
+                                  'updated_at': {'type': DATETIME, 'cn': '更新时间', 'size': 150}
+                              }}
 
 
 def get_field_type_name(col_type):

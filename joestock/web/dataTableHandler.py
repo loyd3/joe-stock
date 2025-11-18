@@ -248,6 +248,10 @@ class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
             order_sql = f" ORDER BY `{sort_by}` {direction}"
         elif web_module_data.order_by:
             order_sql = f" ORDER BY {web_module_data.order_by}"
+        else:
+            # 如果没有指定排序，默认按 date 字段倒序排序（最新时间在前）
+            if 'date' in web_module_data.columns:
+                order_sql = " ORDER BY `date` DESC"
 
         order_columns = ""
         if web_module_data.order_columns is not None:

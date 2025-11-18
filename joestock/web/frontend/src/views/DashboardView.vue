@@ -30,33 +30,12 @@
       </el-col>
     </el-row>
 
-    <!-- 快速链接 -->
-    <el-card shadow="hover" class="quick-links-card">
-      <template #header>
-        <div class="card-header">
-          <i class="fa fa-bolt"></i>
-          <span>快速访问</span>
-        </div>
-      </template>
-      <el-space wrap>
-        <el-button
-          v-for="link in quickLinks"
-          :key="link.path"
-          type="primary"
-          @click="goTo(link.path)"
-        >
-          <i :class="link.icon"></i>
-          {{ link.label }}
-        </el-button>
-      </el-space>
-    </el-card>
-
-    <!-- 功能导航 -->
+    <!-- 页面导航 -->
     <el-card shadow="hover" class="navigation-card" v-if="menuSections.length > 0">
       <template #header>
         <div class="card-header">
           <i class="fa fa-compass"></i>
-          <span>功能导航</span>
+          <span>页面导航</span>
         </div>
       </template>
       <div
@@ -107,22 +86,6 @@ const heroStats = ref([
 ]);
 
 const menuSections = ref<MenuSection[]>([]);
-
-const quickLinks = [
-  { label: '功能介绍', path: '/introduction', icon: 'fa fa-info-circle' },
-  { label: '数据管理', path: '/management', icon: 'fa fa-cog' },
-  { label: '股票数据', path: '/data/cn_stock_spot', icon: 'fa fa-table' },
-  { label: '技术指标', path: '/indicators?code=600519', icon: 'fa fa-line-chart' },
-  { label: '策略选股', path: '/data/cn_stock_strategy_enter', icon: 'fa fa-check-square-o' }
-];
-
-const goTo = (path: string) => {
-  if (path.startsWith('http')) {
-    window.open(path, '_blank');
-    return;
-  }
-  router.push(path);
-};
 
 // 将后端 URL 转换为 SPA 路径
 const convertUrlToSpaPath = (url: string): { path: string; query?: Record<string, string> } | null => {

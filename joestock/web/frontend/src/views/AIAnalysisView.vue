@@ -19,9 +19,6 @@
         <div class="card-header">
           <i class="fa fa-cog"></i>
           <span>分析配置</span>
-          <el-tag type="info" effect="plain" class="data-source-tag">
-            数据来源：/joestock/api/ai/analysis
-          </el-tag>
         </div>
       </template>
       
@@ -360,9 +357,19 @@
       <el-card shadow="hover" class="reports-card" v-if="Object.keys(analysisReports).length > 0" id="analysis-reports">
         <template #header>
           <div class="card-header">
-            <i class="fa fa-file-text-o"></i>
-            <span>详细分析报告</span>
-            <el-badge :value="Object.keys(analysisReports).length" class="report-badge" />
+            <div class="card-header-left">
+              <i class="fa fa-file-text-o"></i>
+              <span>详细分析报告</span>
+              <el-badge :value="Object.keys(analysisReports).length" class="report-badge" />
+            </div>
+            <el-button
+              type="primary"
+              size="small"
+              @click="exportAnalysis"
+              class="export-btn"
+            >
+              <i class="fa fa-download"></i> 导出
+            </el-button>
           </div>
         </template>
         <el-tabs v-model="activeTab" type="card" class="report-tabs" tab-position="top">
@@ -408,8 +415,8 @@ const query = reactive({
   name: '',
   date: '',
   marketType: 'A股',
-  llmProvider: 'dashscope',
-  llmModel: 'qwen-plus',
+  llmProvider: 'deepseek',
+  llmModel: 'deepseek-chat',
   researchDepth: 3,
   analysts: ['market', 'social', 'news', 'fundamentals']
 });
@@ -483,9 +490,15 @@ const analysisReports = computed(() => {
     Object.assign(reports, state.plans);
   }
   
-  // 3. 提取辩论内容（debates）
+  // 3. 提取辩论内容（debates），但排除 investment_debate 和 risk_debate
   if (state.debates) {
-    Object.assign(reports, state.debates);
+    const filteredDebates: Record<string, any> = {};
+    for (const [key, value] of Object.entries(state.debates)) {
+      if (key !== 'investment_debate' && key !== 'risk_debate') {
+        filteredDebates[key] = value;
+      }
+    }
+    Object.assign(reports, filteredDebates);
   }
   
   // 兼容旧格式：如果没有新格式，尝试从 raw_state 提取
@@ -500,35 +513,21 @@ const analysisReports = computed(() => {
     if (rawState.risk_assessment) reports.risk_assessment = rawState.risk_assessment;
     if (rawState.investment_plan) reports.investment_plan = rawState.investment_plan;
     
-    // 处理辩论状态
-    if (rawState.investment_debate_state) {
-      const debate = rawState.investment_debate_state;
-      if (debate.bull_history || debate.bear_history || debate.judge_decision) {
-        reports.investment_debate = {
-          bull: debate.bull_history,
-          bear: debate.bear_history,
-          judge: debate.judge_decision
-        };
-      }
-    }
-    
-    if (rawState.risk_debate_state) {
-      const riskDebate = rawState.risk_debate_state;
-      if (riskDebate.risky_history || riskDebate.safe_history || riskDebate.neutral_history || riskDebate.judge_decision) {
-        reports.risk_debate = {
-          risky: riskDebate.risky_history,
-          safe: riskDebate.safe_history,
-          neutral: riskDebate.neutral_history,
-          judge: riskDebate.judge_decision
-        };
-      }
-    }
+    // 不处理 investment_debate_state 和 risk_debate_state（已移除）
     
     if (rawState.trader_investment_plan) reports.trader_plan = rawState.trader_investment_plan;
     if (rawState.final_trade_decision) reports.final_decision = rawState.final_trade_decision;
   }
   
-  return reports;
+  // 过滤掉 investment_debate 和 risk_debate
+  const filteredReports: Record<string, any> = {};
+  for (const [key, value] of Object.entries(reports)) {
+    if (key !== 'investment_debate' && key !== 'risk_debate') {
+      filteredReports[key] = value;
+    }
+  }
+  
+  return filteredReports;
 });
 
 const getReportTitle = (key: string, report?: any): string => {
@@ -951,13 +950,71 @@ const resetQuery = () => {
   query.name = '';
   query.date = '';
   query.marketType = 'A股';
-  query.llmProvider = 'dashscope';
+  query.llmProvider = 'deepseek';
+  query.llmModel = 'deepseek-chat';
   query.researchDepth = 3;
   query.analysts = ['market', 'social', 'news', 'fundamentals'];
   analysisResult.value = null;
   error.value = '';
   activeTab.value = '';
   ElMessage.success('已重置所有配置');
+};
+
+// 导出分析结果
+const exportAnalysis = () => {
+  if (!analysisResult.value || analysisResult.value.status !== 'success') {
+    ElMessage.warning('没有可导出的分析结果');
+    return;
+  }
+  
+  try {
+    // 构建导出内容
+    const exportData = {
+      stock: {
+        code: query.code,
+        name: query.name,
+        date: query.date,
+        marketType: query.marketType
+      },
+      analysis: {
+        llmProvider: query.llmProvider,
+        llmModel: query.llmModel,
+        researchDepth: query.researchDepth,
+        analysts: query.analysts,
+        timestamp: new Date().toISOString()
+      },
+      decision: analysisResult.value.decision,
+      reports: analysisReports.value
+    };
+    
+    // 转换为 JSON 字符串
+    const jsonContent = JSON.stringify(exportData, null, 2);
+    
+    // 创建 Blob 对象
+    const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8' });
+    
+    // 创建下载链接
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    
+    // 生成文件名
+    const fileName = `AI分析_${query.code || 'stock'}_${query.date || new Date().toISOString().split('T')[0]}.json`;
+    link.download = fileName;
+    
+    // 触发下载
+    document.body.appendChild(link);
+    link.click();
+    
+    // 清理
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    
+    ElMessage.success('导出成功');
+  } catch (error) {
+    console.error('导出失败:', error);
+    ElMessage.error('导出失败，请重试');
+  }
 };
 
 const scrollToResults = () => {
@@ -1046,6 +1103,13 @@ const scrollToResults = () => {
   font-family: 'Inter', sans-serif;
   border-left: 4px solid #667eea;
   padding-left: 1rem;
+  justify-content: space-between;
+}
+
+.card-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .card-header i {
@@ -1830,6 +1894,10 @@ const scrollToResults = () => {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   border: 2px solid #fff;
   font-weight: 600;
+}
+
+.export-btn {
+  margin-left: auto;
 }
 
 .report-content {

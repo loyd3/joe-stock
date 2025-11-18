@@ -25,11 +25,15 @@ def save_nph_stock_spot_data(date, before=True):
         return
     # 股票列表
     try:
+        logging.info(f"开始获取股票实时行情数据，日期: {date}")
         data = stock_data(date).get_data()
         if data is None or len(data.index) == 0:
+            logging.warning(f"股票实时行情数据为空，日期: {date}")
             return
 
         table_name = tbs.TABLE_CN_STOCK_SPOT['name']
+        logging.info(f"准备插入数据到表 {table_name}，共 {len(data)} 行")
+        
         # 删除老数据。
         if mdb.checkTableIsExist(table_name):
             del_sql = f"DELETE FROM `{table_name}` where `date` = '{date}'"
@@ -38,9 +42,16 @@ def save_nph_stock_spot_data(date, before=True):
         else:
             cols_type = tbs.get_field_types(tbs.TABLE_CN_STOCK_SPOT['columns'])
 
-        mdb.insert_db_from_df(data, table_name, cols_type, False, "`date`,`code`")
+        result = mdb.insert_db_from_df(data, table_name, cols_type, False, "`date`,`code`")
+        if result:
+            logging.info(f"成功插入 {len(data)} 行数据到表 {table_name}")
+        else:
+            logging.error(f"插入数据到表 {table_name} 失败")
+            raise Exception(f"插入数据到表 {table_name} 失败")
     except Exception as e:
-        logging.error(f"basic_data_daily_job.save_stock_spot_data处理异常：{e}")
+        error_msg = f"basic_data_daily_job.save_stock_spot_data处理异常：{str(e)}"
+        logging.error(error_msg, exc_info=True)
+        raise
 
 
 # 基金实时行情数据。
@@ -49,11 +60,15 @@ def save_nph_etf_spot_data(date, before=True):
         return
     # 股票列表
     try:
+        logging.info(f"开始获取基金实时行情数据，日期: {date}")
         data = stf.fetch_etfs(date)
         if data is None or len(data.index) == 0:
+            logging.warning(f"基金实时行情数据为空，日期: {date}")
             return
 
         table_name = tbs.TABLE_CN_ETF_SPOT['name']
+        logging.info(f"准备插入数据到表 {table_name}，共 {len(data)} 行")
+        
         # 删除老数据。
         if mdb.checkTableIsExist(table_name):
             del_sql = f"DELETE FROM `{table_name}` where `date` = '{date}'"
@@ -62,9 +77,16 @@ def save_nph_etf_spot_data(date, before=True):
         else:
             cols_type = tbs.get_field_types(tbs.TABLE_CN_ETF_SPOT['columns'])
 
-        mdb.insert_db_from_df(data, table_name, cols_type, False, "`date`,`code`")
+        result = mdb.insert_db_from_df(data, table_name, cols_type, False, "`date`,`code`")
+        if result:
+            logging.info(f"成功插入 {len(data)} 行数据到表 {table_name}")
+        else:
+            logging.error(f"插入数据到表 {table_name} 失败")
+            raise Exception(f"插入数据到表 {table_name} 失败")
     except Exception as e:
-        logging.error(f"basic_data_daily_job.save_nph_etf_spot_data处理异常：{e}")
+        error_msg = f"basic_data_daily_job.save_nph_etf_spot_data处理异常：{str(e)}"
+        logging.error(error_msg, exc_info=True)
+        raise
 
 
 

@@ -137,3 +137,17 @@ export const getModuleMeta = async (tableName: string): Promise<MenuItem | undef
   return moduleMap[tableName];
 };
 
+export const executeDataFetch = async (): Promise<{ status: string; task_id: string; message: string }> => {
+  const response = await http.post('/api/task/execute', {
+    task_type: 'all'
+  });
+  return response;
+};
+
+export const fetchTaskStatus = async (taskId: string): Promise<any> => {
+  const response = await http.get('/api/task/status', {
+    params: { task_id: taskId }
+  });
+  return response;
+};
+

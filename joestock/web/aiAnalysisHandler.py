@@ -14,6 +14,8 @@ from tornado.ioloop import IOLoop
 import tornado.escape
 
 import joestock.web.base as webBase
+import joestock.lib.database as mdb
+import joestock.core.tablestructure as tbs
 
 __author__ = 'myh'
 __date__ = '2025/11/16'
@@ -357,6 +359,24 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                     "date": date
                 }
             
+            # 如果分析成功，保存到数据库
+            if result.get('status') == 'success':
+                try:
+                    self._save_analysis_to_db(
+                        code=code,
+                        name=name,
+                        date=date,
+                        market_type=market_type,
+                        llm_provider=llm_provider,
+                        llm_model=llm_model,
+                        research_depth=research_depth,
+                        analysts=analysts,
+                        result=result
+                    )
+                except Exception as e:
+                    # 保存失败不影响分析结果返回
+                    logging.warning(f"保存AI分析结果到数据库失败: {e}", exc_info=True)
+            
             # 使用项目统一的JSON编码方式
             try:
                 json_response = json.dumps(result, ensure_ascii=False, default=str)
@@ -373,6 +393,68 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 }
                 self.write(tornado.escape.json_encode(error_response))
                 self.finish()
+    
+    def _save_analysis_to_db(self, code, name, date, market_type, llm_provider, llm_model, 
+                             research_depth, analysts, result):
+        """保存分析结果到数据库"""
+        try:
+            # 获取股票数据信息（从数据库获取）
+            stock_data_info = {}
+            try:
+                # 尝试从数据库获取股票基础数据
+                if date and code:
+                    stock_sql = f"SELECT * FROM `cn_stock_spot` WHERE `code` = '{code}' AND `date` = '{date}' LIMIT 1"
+                    stock_data = self.db.query(stock_sql)
+                    if stock_data:
+                        stock_data_info = stock_data[0] if isinstance(stock_data, list) else stock_data
+            except Exception as e:
+                logging.warning(f"获取股票数据失败: {e}")
+            
+            # 准备插入数据
+            decision = result.get('decision', {})
+            analysis_result_json = json.dumps(result, ensure_ascii=False, default=str)
+            stock_data_json = json.dumps(stock_data_info, ensure_ascii=False, default=str)
+            
+            # 处理日期
+            if not date:
+                from datetime import datetime
+                date = datetime.now().strftime('%Y-%m-%d')
+            
+            # 检查是否已存在相同记录（根据 code 和 date）
+            check_sql = "SELECT id FROM cn_stock_ai_analysis WHERE code = %s AND date = %s"
+            existing = self.db.query(check_sql, [code, date])
+            
+            if existing:
+                # 更新现有记录
+                update_sql = """UPDATE cn_stock_ai_analysis SET
+                    name = %s, market_type = %s, llm_provider = %s, llm_model = %s,
+                    research_depth = %s, analysts = %s, decision_action = %s,
+                    decision_confidence = %s, decision_reasoning = %s,
+                    analysis_result = %s, stock_data = %s, updated_at = NOW()
+                    WHERE code = %s AND date = %s"""
+                self.db.execute(update_sql, 
+                    name or '', market_type or '', llm_provider or '', llm_model or '',
+                    research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
+                    decision.get('action', ''), decision.get('confidence', 0),
+                    decision.get('reasoning', ''), analysis_result_json, stock_data_json,
+                    code, date)
+                logging.info(f"更新AI分析结果: code={code}, date={date}")
+            else:
+                # 插入新记录
+                insert_sql = """INSERT INTO cn_stock_ai_analysis 
+                    (code, name, date, market_type, llm_provider, llm_model, research_depth,
+                     analysts, decision_action, decision_confidence, decision_reasoning,
+                     analysis_result, stock_data, created_at, updated_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())"""
+                self.db.execute(insert_sql,
+                    code, name or '', date, market_type or '', llm_provider or '', llm_model or '',
+                    research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
+                    decision.get('action', ''), decision.get('confidence', 0),
+                    decision.get('reasoning', ''), analysis_result_json, stock_data_json)
+                logging.info(f"保存AI分析结果: code={code}, date={date}")
+        except Exception as e:
+            logging.error(f"保存AI分析结果到数据库失败: {e}", exc_info=True)
+            raise
             
         except Exception as e:
             logging.error(f"AIAnalysisHandler 处理异常：{e}", exc_info=True)

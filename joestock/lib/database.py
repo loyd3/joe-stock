@@ -57,11 +57,30 @@ def engine_to_db(to_db):
 
 
 # DB Api -数据库连接对象connection
-def get_connection():
-    try:
-        return pymysql.connect(**MYSQL_CONN_DBAPI)
-    except Exception as e:
-        logging.error(f"database.conn_not_cursor处理异常：{MYSQL_CONN_DBAPI}{e}")
+def get_connection(retry_count=3, retry_delay=1):
+    """
+    获取数据库连接，支持重试机制
+    
+    Args:
+        retry_count: 重试次数
+        retry_delay: 重试延迟（秒）
+    
+    Returns:
+        pymysql.connection: 数据库连接对象，失败返回None
+    """
+    import time
+    for attempt in range(retry_count):
+        try:
+            conn = pymysql.connect(**MYSQL_CONN_DBAPI)
+            # 测试连接是否有效
+            conn.ping(reconnect=True)
+            return conn
+        except Exception as e:
+            if attempt < retry_count - 1:
+                logging.warning(f"数据库连接失败（尝试 {attempt + 1}/{retry_count}）: {str(e)}，{retry_delay}秒后重试...")
+                time.sleep(retry_delay)
+            else:
+                logging.error(f"数据库连接失败（已重试 {retry_count} 次）: {str(e)}", exc_info=True)
     return None
 
 
@@ -73,44 +92,102 @@ def insert_db_from_df(data, table_name, cols_type, write_index, primary_keys, in
 
 # 增加一个插入到其他数据库的方法。
 def insert_other_db_from_df(to_db, data, table_name, cols_type, write_index, primary_keys, indexs=None):
+    """
+    插入数据到数据库表
+    
+    Args:
+        to_db: 目标数据库名，None表示使用默认数据库
+        data: pandas DataFrame，要插入的数据
+        table_name: 表名
+        cols_type: 列类型字典
+        write_index: 是否写入索引
+        primary_keys: 主键字段
+        indexs: 索引字段
+    
+    Returns:
+        bool: 是否成功插入
+    """
+    if data is None or data.empty:
+        logging.warning(f"数据为空，跳过插入表 {table_name}")
+        return False
+    
     # 定义engine
-    if to_db is None:
-        engine_mysql = engine()
-    else:
-        engine_mysql = engine_to_db(to_db)
+    try:
+        if to_db is None:
+            engine_mysql = engine()
+        else:
+            engine_mysql = engine_to_db(to_db)
+    except Exception as e:
+        logging.error(f"创建数据库引擎失败：{table_name}表 - {str(e)}", exc_info=True)
+        raise
+    
     # 使用 http://docs.sqlalchemy.org/en/latest/core/reflection.html
     # 使用检查检查数据库表是否有主键。
-    ipt = inspect(engine_mysql)
+    try:
+        ipt = inspect(engine_mysql)
+    except Exception as e:
+        logging.error(f"检查数据库表结构失败：{table_name}表 - {str(e)}", exc_info=True)
+        raise
+    
     col_name_list = data.columns.tolist()
     # 如果有索引，把索引增加到varchar上面。
     if write_index:
         # 插入到第一个位置：
         col_name_list.insert(0, data.index.name)
+    
+    # 插入数据
     try:
+        row_count = len(data)
+        logging.info(f"开始插入数据到表 {table_name}，共 {row_count} 行")
+        
         if cols_type is None:
             data.to_sql(name=table_name, con=engine_mysql, schema=to_db, if_exists='append',
-                        index=write_index, )
+                        index=write_index, chunksize=1000, method='multi')
         elif not cols_type:
             data.to_sql(name=table_name, con=engine_mysql, schema=to_db, if_exists='append',
-                        dtype={col_name: NVARCHAR(255) for col_name in col_name_list}, index=write_index, )
+                        dtype={col_name: NVARCHAR(255) for col_name in col_name_list}, 
+                        index=write_index, chunksize=1000, method='multi')
         else:
             data.to_sql(name=table_name, con=engine_mysql, schema=to_db, if_exists='append',
-                        dtype=cols_type, index=write_index, )
+                        dtype=cols_type, index=write_index, chunksize=1000, method='multi')
+        
+        logging.info(f"成功插入 {row_count} 行数据到表 {table_name}")
+        return True
     except Exception as e:
-        logging.error(f"database.insert_other_db_from_df处理异常：{table_name}表{e}")
+        error_msg = f"插入数据到表 {table_name} 失败: {str(e)}"
+        logging.error(error_msg, exc_info=True)
+        # 不直接抛出异常，记录错误后继续
+        return False
 
     # 判断是否存在主键
-    if not ipt.get_pk_constraint(table_name)['constrained_columns']:
-        try:
-            # 执行数据库插入数据。
-            with get_connection() as conn:
-                with conn.cursor() as db:
-                    db.execute(f'ALTER TABLE `{table_name}` ADD PRIMARY KEY ({primary_keys});')
-                    if indexs is not None:
-                        for k in indexs:
-                            db.execute(f'ALTER TABLE `{table_name}` ADD INDEX IN{k}({indexs[k]});')
-        except Exception as e:
-            logging.error(f"database.insert_other_db_from_df处理异常：{table_name}表{e}")
+    try:
+        pk_constraint = ipt.get_pk_constraint(table_name)
+        if not pk_constraint.get('constrained_columns'):
+            try:
+                # 执行数据库插入数据。
+                conn = get_connection()
+                if conn is None:
+                    logging.error(f"无法获取数据库连接，跳过创建主键：{table_name}表")
+                else:
+                    try:
+                        with conn.cursor() as db:
+                            db.execute(f'ALTER TABLE `{table_name}` ADD PRIMARY KEY ({primary_keys});')
+                            logging.info(f"成功为表 {table_name} 添加主键: {primary_keys}")
+                            if indexs is not None:
+                                for k in indexs:
+                                    db.execute(f'ALTER TABLE `{table_name}` ADD INDEX IN{k}({indexs[k]});')
+                                    logging.info(f"成功为表 {table_name} 添加索引: {k}")
+                        conn.commit()
+                    finally:
+                        conn.close()
+            except Exception as e:
+                # 主键可能已存在，这是正常的
+                if "Duplicate key name" in str(e) or "Multiple primary key defined" in str(e):
+                    logging.info(f"表 {table_name} 的主键已存在，跳过创建")
+                else:
+                    logging.warning(f"为表 {table_name} 创建主键/索引时出错: {str(e)}")
+    except Exception as e:
+        logging.warning(f"检查表 {table_name} 主键时出错: {str(e)}")
 
 
 # 更新数据
@@ -176,12 +253,33 @@ def checkTableIsExist(tableName):
 
 # 增删改数据
 def executeSql(sql, params=()):
-    with get_connection() as conn:
+    """
+    执行SQL语句（增删改）
+    
+    Args:
+        sql: SQL语句
+        params: 参数元组
+    
+    Returns:
+        bool: 是否执行成功
+    """
+    conn = get_connection()
+    if conn is None:
+        logging.error(f"无法获取数据库连接，执行SQL失败: {sql[:100]}...")
+        return False
+    
+    try:
         with conn.cursor() as db:
             try:
                 db.execute(sql, params)
+                conn.commit()
+                return True
             except Exception as e:
-                logging.error(f"database.executeSql处理异常：{sql}{e}")
+                conn.rollback()
+                logging.error(f"database.executeSql处理异常：{sql[:100]}... - {str(e)}", exc_info=True)
+                return False
+    finally:
+        conn.close()
 
 
 # 查询数据

@@ -11,6 +11,8 @@ import tornado.httpserver
 import tornado.ioloop
 import tornado.options
 import tornado.web
+import threading
+import subprocess
 
 # 在项目运行时，临时将项目路径添加到环境变量
 cpath_current = os.path.dirname(os.path.dirname(__file__))
@@ -277,6 +279,33 @@ class MenuHandler(webBase.BaseHandler, ABC):
             }))
 
 
+def _start_data_fetch_job():
+    """在后台线程中启动数据获取任务"""
+    try:
+        # 延迟5秒后执行，确保服务完全启动
+        import time
+        time.sleep(5)
+        
+        script_path = os.path.join(cpath, "joestock", "job", "execute_daily_job.py")
+        logging.info(f"项目启动：开始执行数据获取任务: {script_path}")
+        
+        # 在后台执行任务，不阻塞主线程
+        process = subprocess.Popen(
+            [sys.executable, script_path],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=os.path.join(cpath, "joestock", "job"),
+            text=True,
+            encoding='utf-8',
+            errors='replace'  # 遇到无法解码的字符时替换为占位符，避免崩溃
+        )
+        
+        # 不等待进程完成，让它后台运行
+        logging.info(f"数据获取任务已在后台启动，进程ID: {process.pid}")
+    except Exception as e:
+        logging.error(f"启动数据获取任务失败: {e}", exc_info=True)
+
+
 def main():
     # tornado.options.parse_command_line()
     tornado.options.options.logging = None
@@ -287,6 +316,11 @@ def main():
 
     print(f"服务已启动，web地址 : http://localhost:{port}/")
     logging.error(f"服务已启动，web地址 : http://localhost:{port}/")
+    
+    # 在后台线程中启动数据获取任务
+    data_fetch_thread = threading.Thread(target=_start_data_fetch_job, daemon=True)
+    data_fetch_thread.start()
+    logging.info("数据获取任务线程已启动")
 
     tornado.ioloop.IOLoop.current().start()
 
