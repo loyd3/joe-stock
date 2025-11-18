@@ -673,13 +673,25 @@ def get_YFin_data_window(
     before = date_obj - relativedelta(days=look_back_days)
     start_date = before.strftime("%Y-%m-%d")
 
-    # read in data
-    data = pd.read_csv(
-        os.path.join(
-            DATA_DIR,
-            f"market_data/price_data/{symbol}-YFin-data-2015-01-01-2025-03-25.csv",
-        )
+    # 检查文件是否存在
+    file_path = os.path.join(
+        DATA_DIR,
+        f"market_data/price_data/{symbol}-YFin-data-2015-01-01-2025-03-25.csv",
     )
+    
+    if not os.path.exists(file_path):
+        raise Exception(
+            f"Get_YFin_Data_Window: 本地数据文件不存在 ({file_path})。"
+            f"请使用 get_stock_market_data_unified 工具获取 {symbol} 的市场数据。"
+        )
+    
+    # read in data
+    try:
+        data = pd.read_csv(file_path)
+    except Exception as e:
+        raise Exception(
+            f"Get_YFin_Data_Window: 读取数据文件失败 ({file_path}): {str(e)}"
+        )
 
     # Extract just the date part for comparison
     data["DateOnly"] = data["Date"].str[:10]
@@ -754,13 +766,29 @@ def get_YFin_data(
     start_date: Annotated[str, "Start date in yyyy-mm-dd format"],
     end_date: Annotated[str, "End date in yyyy-mm-dd format"],
 ) -> str:
-    # read in data
-    data = pd.read_csv(
-        os.path.join(
-            DATA_DIR,
-            f"market_data/price_data/{symbol}-YFin-data-2015-01-01-2025-03-25.csv",
-        )
+    # 检查文件是否存在
+    file_path = os.path.join(
+        DATA_DIR,
+        f"market_data/price_data/{symbol}-YFin-data-2015-01-01-2025-03-25.csv",
     )
+    
+    if not os.path.exists(file_path):
+        # 文件不存在，尝试使用在线数据源
+        try:
+            return get_YFin_data_online(symbol, start_date, end_date)
+        except Exception as e:
+            raise Exception(
+                f"Get_YFin_Data: 本地数据文件不存在 ({file_path})，且在线获取失败: {str(e)}。"
+                f"请使用 get_stock_market_data_unified 工具获取 {symbol} 的市场数据。"
+            )
+    
+    # read in data
+    try:
+        data = pd.read_csv(file_path)
+    except Exception as e:
+        raise Exception(
+            f"Get_YFin_Data: 读取数据文件失败 ({file_path}): {str(e)}"
+        )
 
     if end_date > "2025-03-25":
         raise Exception(

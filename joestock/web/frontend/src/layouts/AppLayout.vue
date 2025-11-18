@@ -75,7 +75,7 @@ const handleMenuSelect = (path: string) => {
     router.push('/dashboard');
     return;
   }
-  if (path.startsWith('/data') || path === '/dashboard' || path.startsWith('/indicators') || path.startsWith('/management') || path.startsWith('/introduction')) {
+  if (path.startsWith('/data') || path === '/dashboard' || path.startsWith('/indicators') || path.startsWith('/management') || path.startsWith('/introduction') || path.startsWith('/favorites') || path.startsWith('/ai-analysis') || path.startsWith('/ai-config')) {
     router.push(path);
     return;
   }

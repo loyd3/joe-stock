@@ -448,5 +448,925 @@
     "cost": 0.002016,
     "session_id": "deepseek_2459",
     "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:30:17.335529",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 743,
+    "output_tokens": 61,
+    "cost": 0.001211,
+    "session_id": "deepseek_4808",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:31:04.605676",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 256,
+    "output_tokens": 1076,
+    "cost": 0.003371,
+    "session_id": "deepseek_7790",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:31:07.573898",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 783,
+    "output_tokens": 54,
+    "cost": 0.001247,
+    "session_id": "deepseek_8904",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:31:41.157160",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 877,
+    "output_tokens": 716,
+    "cost": 0.003233,
+    "session_id": "deepseek_9952",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:31:43.961538",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 857,
+    "output_tokens": 48,
+    "cost": 0.001334,
+    "session_id": "deepseek_2288",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:31:47.908325",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 792,
+    "output_tokens": 75,
+    "cost": 0.001319,
+    "session_id": "deepseek_1108",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:32:19.339637",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1790,
+    "output_tokens": 702,
+    "cost": 0.004472,
+    "session_id": "deepseek_726",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:32:55.779914",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1065,
+    "output_tokens": 776,
+    "cost": 0.003664,
+    "session_id": "deepseek_6490",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:33:39.681943",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 2872,
+    "output_tokens": 943,
+    "cost": 0.006661,
+    "session_id": "deepseek_7112",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:34:32.661363",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 4768,
+    "output_tokens": 1151,
+    "cost": 0.009898,
+    "session_id": "deepseek_3137",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:35:33.197802",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 5022,
+    "output_tokens": 1287,
+    "cost": 0.010634,
+    "session_id": "deepseek_3839",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:35:49.889491",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1837,
+    "output_tokens": 355,
+    "cost": 0.003566,
+    "session_id": "deepseek_6576",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:36:09.719364",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 3219,
+    "output_tokens": 400,
+    "cost": 0.005627,
+    "session_id": "deepseek_3515",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:36:31.038723",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 4018,
+    "output_tokens": 431,
+    "cost": 0.006832,
+    "session_id": "deepseek_7188",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:36:51.715834",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 4853,
+    "output_tokens": 404,
+    "cost": 0.007925,
+    "session_id": "deepseek_562",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:37:46.232116",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 2796,
+    "output_tokens": 1237,
+    "cost": 0.007378,
+    "session_id": "deepseek_7740",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:37:50.140070",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1495,
+    "output_tokens": 68,
+    "cost": 0.002283,
+    "session_id": "deepseek_3527",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:48:26.601757",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 743,
+    "output_tokens": 61,
+    "cost": 0.001211,
+    "session_id": "deepseek_906",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:49:13.617678",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 256,
+    "output_tokens": 1051,
+    "cost": 0.003301,
+    "session_id": "deepseek_7130",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:49:17.706648",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 792,
+    "output_tokens": 75,
+    "cost": 0.001319,
+    "session_id": "deepseek_9610",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:49:49.643528",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1790,
+    "output_tokens": 697,
+    "cost": 0.004458,
+    "session_id": "deepseek_9612",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:50:27.408809",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1065,
+    "output_tokens": 840,
+    "cost": 0.003843,
+    "session_id": "deepseek_9384",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:51:19.322591",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 2175,
+    "output_tokens": 1155,
+    "cost": 0.006279,
+    "session_id": "deepseek_5386",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:52:18.832635",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 4495,
+    "output_tokens": 1244,
+    "cost": 0.009776,
+    "session_id": "deepseek_6876",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:53:03.313151",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 4630,
+    "output_tokens": 938,
+    "cost": 0.009108,
+    "session_id": "deepseek_4272",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:53:21.773021",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1488,
+    "output_tokens": 412,
+    "cost": 0.003237,
+    "session_id": "deepseek_3058",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:53:46.322956",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 2579,
+    "output_tokens": 476,
+    "cost": 0.004943,
+    "session_id": "deepseek_308",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:54:07.060594",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 3530,
+    "output_tokens": 412,
+    "cost": 0.006096,
+    "session_id": "deepseek_2329",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:54:26.991705",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 4327,
+    "output_tokens": 402,
+    "cost": 0.007183,
+    "session_id": "deepseek_1683",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:55:19.158611",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 2502,
+    "output_tokens": 1145,
+    "cost": 0.006709,
+    "session_id": "deepseek_3950",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T15:55:23.660223",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1403,
+    "output_tokens": 79,
+    "cost": 0.002185,
+    "session_id": "deepseek_763",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:22:37.799070",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 743,
+    "output_tokens": 61,
+    "cost": 0.001211,
+    "session_id": "deepseek_6617",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:23:40.451823",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 357,
+    "output_tokens": 1416,
+    "cost": 0.004465,
+    "session_id": "deepseek_6322",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:23:44.345935",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 792,
+    "output_tokens": 75,
+    "cost": 0.001319,
+    "session_id": "deepseek_7703",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:24:15.223673",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1891,
+    "output_tokens": 659,
+    "cost": 0.004493,
+    "session_id": "deepseek_2066",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:24:51.245059",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1166,
+    "output_tokens": 760,
+    "cost": 0.00376,
+    "session_id": "deepseek_8078",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:25:26.139394",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 2461,
+    "output_tokens": 741,
+    "cost": 0.00552,
+    "session_id": "deepseek_5158",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:25:59.877314",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 3953,
+    "output_tokens": 700,
+    "cost": 0.007494,
+    "session_id": "deepseek_5594",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:26:52.094639",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 3958,
+    "output_tokens": 1145,
+    "cost": 0.008747,
+    "session_id": "deepseek_84",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:27:11.493035",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1695,
+    "output_tokens": 428,
+    "cost": 0.003571,
+    "session_id": "deepseek_6445",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:27:28.822583",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 2881,
+    "output_tokens": 348,
+    "cost": 0.005008,
+    "session_id": "deepseek_1362",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:27:47.513377",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 3576,
+    "output_tokens": 362,
+    "cost": 0.00602,
+    "session_id": "deepseek_9984",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:28:05.032746",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 4273,
+    "output_tokens": 370,
+    "cost": 0.007018,
+    "session_id": "deepseek_5311",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:28:55.608497",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 2499,
+    "output_tokens": 1128,
+    "cost": 0.006657,
+    "session_id": "deepseek_4518",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:29:00.128631",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1386,
+    "output_tokens": 87,
+    "cost": 0.002184,
+    "session_id": "deepseek_2450",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:34:19.729763",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 743,
+    "output_tokens": 66,
+    "cost": 0.001225,
+    "session_id": "deepseek_8380",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:35:23.475076",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 364,
+    "output_tokens": 1554,
+    "cost": 0.004861,
+    "session_id": "deepseek_6815",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:35:27.003306",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 783,
+    "output_tokens": 54,
+    "cost": 0.001247,
+    "session_id": "deepseek_3985",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:35:50.726950",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 877,
+    "output_tokens": 580,
+    "cost": 0.002852,
+    "session_id": "deepseek_5518",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:35:53.949043",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 857,
+    "output_tokens": 50,
+    "cost": 0.00134,
+    "session_id": "deepseek_6161",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:35:57.519577",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 792,
+    "output_tokens": 58,
+    "cost": 0.001271,
+    "session_id": "deepseek_2698",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:37:01.711896",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 992,
+    "output_tokens": 65,
+    "cost": 0.001571,
+    "session_id": "deepseek_2080",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:37:46.470117",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 244,
+    "output_tokens": 1184,
+    "cost": 0.003657,
+    "session_id": "deepseek_4392",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:37:49.336497",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 984,
+    "output_tokens": 54,
+    "cost": 0.001529,
+    "session_id": "deepseek_2080",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:37:51.706761",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1077,
+    "output_tokens": 41,
+    "cost": 0.001623,
+    "session_id": "deepseek_4668",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:38:22.951067",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1141,
+    "output_tokens": 769,
+    "cost": 0.003751,
+    "session_id": "deepseek_5085",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T16:38:25.809816",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 857,
+    "output_tokens": 50,
+    "cost": 0.00134,
+    "session_id": "deepseek_9691",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:50:07.127644",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 743,
+    "output_tokens": 62,
+    "cost": 0.001214,
+    "session_id": "deepseek_1007",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:51:16.828719",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 360,
+    "output_tokens": 1684,
+    "cost": 0.005219,
+    "session_id": "deepseek_3363",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:51:19.706631",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 783,
+    "output_tokens": 54,
+    "cost": 0.001247,
+    "session_id": "deepseek_2594",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:51:45.364429",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 877,
+    "output_tokens": 639,
+    "cost": 0.003017,
+    "session_id": "deepseek_1085",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:51:48.272414",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 857,
+    "output_tokens": 50,
+    "cost": 0.00134,
+    "session_id": "deepseek_8386",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:51:51.132862",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 792,
+    "output_tokens": 58,
+    "cost": 0.001271,
+    "session_id": "deepseek_1128",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:52:23.442302",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1869,
+    "output_tokens": 674,
+    "cost": 0.004504,
+    "session_id": "deepseek_8122",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:53:01.155249",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1161,
+    "output_tokens": 832,
+    "cost": 0.003955,
+    "session_id": "deepseek_6323",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:53:45.577439",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 3462,
+    "output_tokens": 1159,
+    "cost": 0.008092,
+    "session_id": "deepseek_3875",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:54:30.985288",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 5790,
+    "output_tokens": 1193,
+    "cost": 0.011446,
+    "session_id": "deepseek_3753",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:55:08.311525",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 5870,
+    "output_tokens": 939,
+    "cost": 0.010847,
+    "session_id": "deepseek_6875",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:55:23.470257",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1488,
+    "output_tokens": 404,
+    "cost": 0.003214,
+    "session_id": "deepseek_8669",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:55:38.325265",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 3858,
+    "output_tokens": 314,
+    "cost": 0.00628,
+    "session_id": "deepseek_8972",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:55:53.847486",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 4485,
+    "output_tokens": 370,
+    "cost": 0.007315,
+    "session_id": "deepseek_2178",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:56:09.562004",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 5198,
+    "output_tokens": 368,
+    "cost": 0.008308,
+    "session_id": "deepseek_5834",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:56:53.233855",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 2264,
+    "output_tokens": 1158,
+    "cost": 0.006412,
+    "session_id": "deepseek_1320",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T17:56:57.253565",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1416,
+    "output_tokens": 96,
+    "cost": 0.002251,
+    "session_id": "deepseek_7082",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:16:14.375997",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 743,
+    "output_tokens": 62,
+    "cost": 0.001214,
+    "session_id": "deepseek_5730",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:28:27.329586",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 743,
+    "output_tokens": 62,
+    "cost": 0.001214,
+    "session_id": "deepseek_6271",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:29:26.651272",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 360,
+    "output_tokens": 1536,
+    "cost": 0.004805,
+    "session_id": "deepseek_8252",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:29:29.404296",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 783,
+    "output_tokens": 54,
+    "cost": 0.001247,
+    "session_id": "deepseek_7218",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:29:54.428651",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 877,
+    "output_tokens": 670,
+    "cost": 0.003104,
+    "session_id": "deepseek_9516",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:29:56.895887",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 857,
+    "output_tokens": 46,
+    "cost": 0.001329,
+    "session_id": "deepseek_3159",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:29:59.840703",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 792,
+    "output_tokens": 58,
+    "cost": 0.001271,
+    "session_id": "deepseek_7457",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:30:26.064555",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1869,
+    "output_tokens": 670,
+    "cost": 0.004493,
+    "session_id": "deepseek_5494",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:30:58.342032",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1161,
+    "output_tokens": 806,
+    "cost": 0.003882,
+    "session_id": "deepseek_8150",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:31:39.267120",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 3315,
+    "output_tokens": 1023,
+    "cost": 0.007505,
+    "session_id": "deepseek_8564",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:32:27.727673",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 5371,
+    "output_tokens": 1193,
+    "cost": 0.01086,
+    "session_id": "deepseek_487",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:33:08.444214",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 5587,
+    "output_tokens": 1007,
+    "cost": 0.010641,
+    "session_id": "deepseek_2998",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:33:22.545555",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1557,
+    "output_tokens": 345,
+    "cost": 0.003146,
+    "session_id": "deepseek_8892",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:33:39.791940",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 3652,
+    "output_tokens": 387,
+    "cost": 0.006196,
+    "session_id": "deepseek_4868",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:33:56.823123",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 4425,
+    "output_tokens": 389,
+    "cost": 0.007284,
+    "session_id": "deepseek_1160",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:34:10.448871",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 5176,
+    "output_tokens": 315,
+    "cost": 0.008128,
+    "session_id": "deepseek_9794",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:34:45.230900",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 2372,
+    "output_tokens": 872,
+    "cost": 0.005762,
+    "session_id": "deepseek_2835",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-18T18:34:49.344638",
+    "provider": "deepseek",
+    "model_name": "deepseek-chat",
+    "input_tokens": 1130,
+    "output_tokens": 95,
+    "cost": 0.001848,
+    "session_id": "deepseek_9905",
+    "analysis_type": "stock_analysis"
   }
 ]

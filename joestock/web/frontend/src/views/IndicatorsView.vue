@@ -13,13 +13,13 @@
               <i class="fa fa-brain" /> 分析
             </el-button>
             <el-button
-              type="warning"
+              :type="isAttention ? 'success' : 'warning'"
               :disabled="!params.code"
               :loading="attentionLoading"
               @click="toggleAttention"
             >
               <i class="fa" :class="isAttention ? 'fa-star' : 'fa-star-o'" />
-              {{ isAttention ? '取关' : '关注' }}
+              {{ isAttention ? '已收藏' : '收藏' }}
             </el-button>
           </div>
         </div>
@@ -548,7 +548,10 @@ const getIndicatorOption = (indicator: IndicatorData) => {
   return toRaw(option);
 };
 
+// 在加载组件时也检查收藏状态
 const loadComponents = async () => {
+  // 先检查收藏状态
+  await checkAttentionStatus();
   if (!params.code) {
     error.value = '请先输入代码';
     chartData.value = null;
@@ -640,11 +643,33 @@ const loadComponents = async () => {
   }
 };
 
+// 检查股票是否已收藏
+const checkAttentionStatus = async () => {
+  if (!params.code) {
+    isAttention.value = false;
+    return;
+  }
+  
+  try {
+    const response = await http.get('/api/favorites');
+    if (response.status === 'success' && response.data) {
+      const favorites = response.data as any[];
+      isAttention.value = favorites.some((fav: any) => fav.code === params.code);
+    } else {
+      isAttention.value = false;
+    }
+  } catch (error) {
+    console.error('检查收藏状态失败:', error);
+    isAttention.value = false;
+  }
+};
+
 const syncParamsFromRoute = () => {
   params.code = (route.query.code as string) || '';
   params.date = (route.query.date as string) || '';
   params.name = (route.query.name as string) || '';
-  isAttention.value = false;
+  // 检查收藏状态
+  checkAttentionStatus();
 };
 
 const goToAIAnalysis = () => {
@@ -675,7 +700,7 @@ const toggleAttention = async () => {
       }
     });
     isAttention.value = !isAttention.value;
-    ElMessage.success(isAttention.value ? '已加入关注' : '已取消关注');
+    ElMessage.success(isAttention.value ? '已收藏' : '已取消收藏');
   } catch (error) {
     ElMessage.error('操作失败');
   } finally {

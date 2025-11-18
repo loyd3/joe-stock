@@ -255,7 +255,7 @@ class SaveAIConfigHandler(webBase.BaseHandler, ABC):
             else:
                 # 检查是否已存在
                 check_sql = "SELECT id FROM ai_config WHERE config_key = %s"
-                existing = self.db.query(check_sql, [config_key])
+                existing = self.db.query(check_sql, config_key)
                 
                 if existing:
                     error_response = {
@@ -274,10 +274,9 @@ class SaveAIConfigHandler(webBase.BaseHandler, ABC):
                 category = category or 'general'
                 
                 sql = "INSERT INTO ai_config (config_key, config_value, config_type, description, category, is_active, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
-                # torndb execute 方法需要将参数作为位置参数传递
-                self.db.execute(sql, config_key, config_value, config_type, description, 
+                # torndb execute 方法返回 lastrowid
+                config_id = self.db.execute(sql, config_key, config_value, config_type, description, 
                                category, 1 if is_active else 0, now, now)
-                config_id = self.db.lastrowid()
                 message = "配置添加成功"
             
             response = {

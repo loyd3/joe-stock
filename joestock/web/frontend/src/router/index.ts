@@ -48,6 +48,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'AI 配置管理' }
   },
   {
+    path: '/favorites',
+    name: 'favorites',
+    component: () => import('@/views/FavoritesView.vue'),
+    meta: { title: '我的收藏' }
+  },
+  {
     path: '/reload',
     name: 'reload',
     redirect: '/dashboard',

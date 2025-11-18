@@ -370,23 +370,9 @@ def start_web_service(port=9988, host='localhost', auto_kill=False):
         logger.info("")
         logger.info("💡 提示：")
         logger.info("   - 按 Ctrl+C 停止服务")
-        logger.info("   - 浏览器将自动打开主页")
+        logger.info("   - 请在浏览器中手动打开上述地址访问")
         logger.info("")
         logger.info("=" * 70)
-        logger.info("")
-        
-        # 自动打开浏览器
-        try:
-            import webbrowser
-            import time
-            # 延迟1秒后打开浏览器，确保服务已完全启动
-            time.sleep(1)
-            webbrowser.open(main_url)
-            logger.info(f"✅ 已自动打开浏览器: {main_url}")
-        except Exception as e:
-            logger.debug(f"自动打开浏览器失败: {e}")
-            logger.info("💡 请手动在浏览器中打开上述地址")
-        
         logger.info("")
         
         tornado.ioloop.IOLoop.current().start()

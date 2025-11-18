@@ -35,6 +35,7 @@ INSERT INTO `ai_config` (`config_key`, `config_value`, `config_type`, `descripti
 ('api_key_anthropic', '', 'string', 'Anthropic API 密钥', 'api_keys', 0),
 ('api_key_google', '', 'string', 'Google AI API 密钥', 'api_keys', 0),
 ('api_key_deepseek', '', 'string', 'DeepSeek API 密钥', 'api_keys', 0),
+('tushare_token', '', 'string', 'Tushare API Token（可选，用于获取股票数据）', 'api_keys', 0),
 
 -- 分析参数配置
 ('research_depth_default', '3', 'number', '默认研究深度 (1-5)', 'analysis', 1),

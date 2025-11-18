@@ -350,6 +350,26 @@
             </h3>
             <div class="reasoning-content" v-html="formatMarkdown(analysisResult.decision.reasoning)"></div>
           </div>
+          
+          <div class="action-buttons-section">
+            <el-button
+              type="success"
+              size="default"
+              @click="saveAnalysis"
+              :loading="saving"
+              class="save-btn"
+            >
+              <i class="fa fa-save"></i> 保存到数据库
+            </el-button>
+            <el-button
+              type="primary"
+              size="default"
+              @click="exportAnalysis"
+              class="export-btn"
+            >
+              <i class="fa fa-download"></i> 导出文件
+            </el-button>
+          </div>
         </div>
       </el-card>
 
@@ -444,6 +464,7 @@ watch(() => query.llmProvider, (newProvider) => {
 });
 
 const loading = ref(false);
+const saving = ref(false);
 const error = ref('');
 const analysisResult = ref<any>(null);
 const activeTab = ref('');
@@ -1021,6 +1042,48 @@ const scrollToResults = () => {
   const element = document.getElementById('analysis-reports');
   if (element) {
     element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+};
+
+// 手动保存分析结果到数据库
+const saveAnalysis = async () => {
+  if (!analysisResult.value || analysisResult.value.status !== 'success') {
+    ElMessage.warning('没有可保存的分析结果');
+    return;
+  }
+  
+  if (!query.code) {
+    ElMessage.warning('缺少股票代码');
+    return;
+  }
+  
+  saving.value = true;
+  try {
+    const saveData = {
+      code: query.code,
+      name: query.name || '',
+      date: query.date || '',
+      market_type: query.marketType || 'A股',
+      llm_provider: query.llmProvider || '',
+      llm_model: query.llmModel || '',
+      research_depth: query.researchDepth || 3,
+      analysts: query.analysts || [],
+      result: analysisResult.value
+    };
+    
+    const response: any = await http.post('/api/ai/save', saveData);
+    
+    if (response && response.status === 'success') {
+      ElMessage.success('分析结果已保存到数据库');
+    } else {
+      ElMessage.error((response && response.message) || '保存失败');
+    }
+  } catch (err: any) {
+    console.error('保存失败:', err);
+    const errorMessage = err?.response?.data?.message || err?.message || '保存失败，请重试';
+    ElMessage.error(errorMessage);
+  } finally {
+    saving.value = false;
   }
 };
 </script>
@@ -1894,6 +1957,19 @@ const scrollToResults = () => {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   border: 2px solid #fff;
   font-weight: 600;
+}
+
+.action-buttons-section {
+  display: flex;
+  gap: 1rem;
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  justify-content: center;
+}
+
+.save-btn {
+  min-width: 150px;
 }
 
 .export-btn {

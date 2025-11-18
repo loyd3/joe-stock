@@ -25,6 +25,15 @@
       <el-button
         type="primary"
         text
+        @click="handleFavoritesClick"
+        class="favorites-btn"
+      >
+        <i class="fa fa-star" />
+        <span class="favorites-text">我的收藏</span>
+      </el-button>
+      <el-button
+        type="primary"
+        text
         @click="handleSettingsClick"
         class="settings-btn"
       >
@@ -119,6 +128,10 @@ provide('dataFetchState', {
   showStatusDialog,
   taskProgress
 });
+
+const handleFavoritesClick = () => {
+  router.push('/favorites');
+};
 
 const handleSettingsClick = () => {
   router.push('/ai-config');
@@ -273,6 +286,30 @@ defineExpose({
 .logo span { font-size: 1rem; }
 
 .page-title { font-size: 1.2rem; margin: 0; font-weight: 600; }
+
+.favorites-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  transition: all 0.3s ease;
+  color: #f39c12;
+}
+
+.favorites-btn:hover {
+  background: rgba(243, 156, 18, 0.1);
+  color: #f39c12;
+}
+
+.favorites-btn i {
+  font-size: 1rem;
+}
+
+.favorites-text {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
 
 .settings-btn {
   display: flex;
@@ -604,8 +641,10 @@ defineExpose({
 @media (max-width: 720px) {
   .page-title { display: none; }
   .settings-text { display: none; }
+  .favorites-text { display: none; }
   .data-fetch-text { display: none; }
   .settings-btn,
+  .favorites-btn,
   .data-fetch-btn {
     padding: 8px;
     min-width: auto;

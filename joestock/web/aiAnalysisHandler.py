@@ -224,6 +224,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         market_type = self.get_argument("market_type", default="A股", strip=False)
         llm_provider = self.get_argument("llm_provider", default="dashscope", strip=False)
         llm_model = self.get_argument("llm_model", default=None, strip=False)
+        use_cache = self.get_argument("use_cache", default="true", strip=False).lower() == "true"
         
         # 根据提供商自动设置默认模型（如果未指定或模型不匹配）
         provider_default_models = {
@@ -312,7 +313,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 
                 logging.info(f"🔍 正在从数据库读取 {llm_provider} API 密钥，配置键: {api_key_config_key}")
                 api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND is_active = 1"
-                api_key_result = self.db.query(api_key_sql, [api_key_config_key])
+                api_key_result = self.db.query(api_key_sql, api_key_config_key)
                 if api_key_result and len(api_key_result) > 0 and api_key_result[0].get('config_value'):
                     api_key = api_key_result[0]['config_value'].strip()
                     if api_key:
@@ -341,6 +342,40 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                     logging.warning(f"⚠️ 配置表中未找到 {llm_provider} API 密钥配置（配置键: {api_key_config_key}），将尝试从环境变量读取")
             except Exception as e:
                 logging.warning(f"⚠️ 读取配置表 API 密钥失败: {e}，将尝试从环境变量读取", exc_info=True)
+            
+            # 3. 从数据库读取 Tushare Token 并设置到环境变量
+            try:
+                logging.info("🔍 正在从数据库读取 Tushare Token")
+                tushare_token_sql = "SELECT config_value FROM ai_config WHERE config_key = 'tushare_token' AND is_active = 1"
+                tushare_token_result = self.db.query(tushare_token_sql)
+                if tushare_token_result and len(tushare_token_result) > 0 and tushare_token_result[0].get('config_value'):
+                    tushare_token = tushare_token_result[0]['config_value'].strip()
+                    if tushare_token:
+                        # 设置到环境变量，供 tradingagents 模块使用
+                        os.environ['TUSHARE_TOKEN'] = tushare_token
+                        logging.info(f"✅ 从配置表读取 Tushare Token 成功，已设置到环境变量，长度: {len(tushare_token)}")
+                    else:
+                        logging.warning("⚠️ 配置表中的 Tushare Token 为空，将尝试从环境变量读取")
+                        # 如果配置表中为空，尝试从现有环境变量读取（如果存在）
+                        if 'TUSHARE_TOKEN' not in os.environ:
+                            logging.warning("⚠️ 环境变量中也没有 TUSHARE_TOKEN，Tushare 数据源可能不可用")
+                else:
+                    logging.warning("⚠️ 配置表中未找到 Tushare Token 配置，将尝试从环境变量读取")
+                    # 如果配置表中没有，尝试从现有环境变量读取（如果存在）
+                    if 'TUSHARE_TOKEN' not in os.environ:
+                        logging.warning("⚠️ 环境变量中也没有 TUSHARE_TOKEN，Tushare 数据源可能不可用")
+            except Exception as e:
+                logging.warning(f"⚠️ 读取配置表 Tushare Token 失败: {e}，将尝试从环境变量读取", exc_info=True)
+            
+            # 检查缓存：如果已存在相同股票和日期的分析结果，直接返回
+            if use_cache:
+                cached_result = self._get_cached_analysis(code, date)
+                if cached_result:
+                    logging.info(f"使用缓存的分析结果: code={code}, date={date}")
+                    json_response = json.dumps(cached_result, ensure_ascii=False, default=str)
+                    self.write(json_response)
+                    self.finish()
+                    return
             
             # 在线程池中执行分析（传递 API 密钥）
             executor = self.get_executor()
@@ -393,6 +428,111 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 }
                 self.write(tornado.escape.json_encode(error_response))
                 self.finish()
+            
+        except Exception as e:
+            logging.error(f"AIAnalysisHandler 处理异常：{e}", exc_info=True)
+            # 确保响应头已设置
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.set_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+            
+            # 提供更友好的错误信息
+            error_message = str(e)
+            error_str = error_message.lower()
+            
+            if 'timeout' in error_str or 'timed out' in error_str:
+                error_message = "分析请求超时，请稍后重试"
+            elif 'connection' in error_str or 'network' in error_str:
+                error_message = "网络连接错误，请检查网络连接"
+            elif 'not found' in error_str or '不存在' in error_str:
+                error_message = f"未找到股票代码 {code if 'code' in locals() else '未知'} 的数据，请检查代码是否正确"
+            elif 'import' in error_str or 'module' in error_str:
+                error_message = "AI 分析模块加载失败，请检查配置"
+            else:
+                error_message = f"分析失败: {error_message}"
+            
+            error_response = {
+                "status": "error",
+                "message": error_message,
+                "code": code if 'code' in locals() else None,
+                "date": date if 'date' in locals() else None
+            }
+            self.write(tornado.escape.json_encode(error_response))
+            self.finish()
+    
+    def _get_cached_analysis(self, code, date):
+        """从数据库获取缓存的分析结果"""
+        try:
+            if not date:
+                from datetime import datetime
+                date = datetime.now().strftime('%Y-%m-%d')
+            
+            # 查询最近的分析结果（按更新时间排序，取最新的）
+            # 优先从分字段读取，如果字段为空则从 analysis_result 读取
+            cache_sql = """SELECT analysis_result, decision_action, decision_confidence, decision_risk_score,
+                          decision_target_price, decision_reasoning, market_report, fundamentals_report,
+                          sentiment_report, news_report, risk_assessment, investment_plan,
+                          trader_investment_plan, final_trade_decision, created_at, updated_at
+                          FROM cn_stock_ai_analysis 
+                          WHERE code = %s AND date = %s 
+                          ORDER BY updated_at DESC LIMIT 1"""
+            cached = self.db.query(cache_sql, code, date)
+            
+            if cached and len(cached) > 0:
+                cached_data = cached[0]
+                
+                # 尝试从分字段重建分析结果
+                result = None
+                
+                # 检查是否有分字段数据
+                has_separate_fields = (
+                    cached_data.get('market_report') or 
+                    cached_data.get('fundamentals_report') or
+                    cached_data.get('decision_risk_score') is not None
+                )
+                
+                if has_separate_fields:
+                    # 从分字段重建结果
+                    result = {
+                        'status': 'success',
+                        'code': code,
+                        'date': date,
+                        'decision': {
+                            'action': cached_data.get('decision_action', ''),
+                            'confidence': float(cached_data.get('decision_confidence', 0)) if cached_data.get('decision_confidence') else 0,
+                            'risk_score': float(cached_data.get('decision_risk_score', 0)) if cached_data.get('decision_risk_score') is not None else 0.3,
+                            'target_price': cached_data.get('decision_target_price'),
+                            'reasoning': cached_data.get('decision_reasoning', '')
+                        },
+                        'state': {
+                            'market_report': cached_data.get('market_report'),
+                            'fundamentals_report': cached_data.get('fundamentals_report'),
+                            'sentiment_report': cached_data.get('sentiment_report'),
+                            'news_report': cached_data.get('news_report'),
+                            'risk_assessment': cached_data.get('risk_assessment'),
+                            'investment_plan': cached_data.get('investment_plan'),
+                            'trader_investment_plan': cached_data.get('trader_investment_plan'),
+                            'final_trade_decision': cached_data.get('final_trade_decision')
+                        }
+                    }
+                    logging.info(f"从分字段重建缓存的分析结果: code={code}, date={date}")
+                else:
+                    # 从 analysis_result JSON 字段读取（向后兼容）
+                    analysis_result_json = cached_data.get('analysis_result', '{}')
+                    try:
+                        result = json.loads(analysis_result_json)
+                        logging.info(f"从JSON字段读取缓存的分析结果: code={code}, date={date}")
+                    except json.JSONDecodeError:
+                        logging.warning(f"缓存的分析结果JSON解析失败: code={code}, date={date}")
+                        return None
+                
+                # 确保返回格式正确
+                if result and result.get('status') == 'success':
+                    logging.info(f"找到缓存的分析结果: code={code}, date={date}")
+                    return result
+            return None
+        except Exception as e:
+            logging.warning(f"获取缓存分析结果失败: {e}")
+            return None
     
     def _save_analysis_to_db(self, code, name, date, market_type, llm_provider, llm_model, 
                              research_depth, analysts, result):
@@ -412,8 +552,88 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             
             # 准备插入数据
             decision = result.get('decision', {})
+            state = result.get('state', {})
             analysis_result_json = json.dumps(result, ensure_ascii=False, default=str)
             stock_data_json = json.dumps(stock_data_info, ensure_ascii=False, default=str)
+            
+            # 获取原始 state（格式化后的 state 包含 raw_state）
+            raw_state = state.get('raw_state', state)  # 如果没有 raw_state，使用 state 本身
+            
+            # 提取各个报告字段（优先从格式化后的 reports 中提取，否则从 raw_state 提取）
+            def get_report_content(key, use_formatted=True):
+                """安全获取报告内容，转换为字符串"""
+                content = None
+                
+                # 优先从格式化后的 reports 中提取
+                if use_formatted and 'reports' in state and key in state['reports']:
+                    report_obj = state['reports'][key]
+                    if isinstance(report_obj, dict):
+                        # 如果有 content 字段，使用它；否则使用 raw
+                        content = report_obj.get('content') or report_obj.get('raw')
+                    else:
+                        content = report_obj
+                
+                # 如果格式化后的没有，从 raw_state 中提取
+                if content is None:
+                    content = raw_state.get(key)
+                
+                if content is None:
+                    return None
+                if isinstance(content, dict):
+                    return json.dumps(content, ensure_ascii=False, default=str)
+                return str(content)
+            
+            # 提取投资计划（从 plans 中提取）
+            def get_plan_content(key):
+                """从 plans 中提取投资计划内容"""
+                content = None
+                
+                # 从格式化后的 plans 中提取
+                if 'plans' in state and key in state['plans']:
+                    plan_obj = state['plans'][key]
+                    if isinstance(plan_obj, dict):
+                        content = plan_obj.get('content') or plan_obj.get('raw')
+                    else:
+                        content = plan_obj
+                
+                # 如果格式化后的没有，从 raw_state 中提取
+                if content is None:
+                    content = raw_state.get(key)
+                
+                if content is None:
+                    return None
+                if isinstance(content, dict):
+                    return json.dumps(content, ensure_ascii=False, default=str)
+                return str(content)
+            
+            # 提取各种报告
+            market_report = get_report_content('market_report')
+            fundamentals_report = get_report_content('fundamentals_report')
+            sentiment_report = get_report_content('sentiment_report')
+            news_report = get_report_content('news_report')
+            risk_assessment = get_report_content('risk_assessment')
+            
+            # 提取投资计划
+            investment_plan = get_plan_content('investment_plan')
+            trader_investment_plan = get_plan_content('trader_investment_plan')
+            final_trade_decision = get_plan_content('final_trade_decision')
+            
+            # 如果 final_trade_decision 在 plans 中作为 final_decision
+            if not final_trade_decision and 'plans' in state and 'final_decision' in state['plans']:
+                plan_obj = state['plans']['final_decision']
+                if isinstance(plan_obj, dict):
+                    final_trade_decision = plan_obj.get('content') or plan_obj.get('raw')
+                else:
+                    final_trade_decision = plan_obj
+                if final_trade_decision and isinstance(final_trade_decision, dict):
+                    final_trade_decision = json.dumps(final_trade_decision, ensure_ascii=False, default=str)
+                elif final_trade_decision:
+                    final_trade_decision = str(final_trade_decision)
+            
+            # 处理目标价格
+            target_price = decision.get('target_price')
+            if target_price is not None:
+                target_price = str(target_price)
             
             # 处理日期
             if not date:
@@ -422,35 +642,48 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             
             # 检查是否已存在相同记录（根据 code 和 date）
             check_sql = "SELECT id FROM cn_stock_ai_analysis WHERE code = %s AND date = %s"
-            existing = self.db.query(check_sql, [code, date])
+            existing = self.db.query(check_sql, code, date)
             
             if existing:
                 # 更新现有记录
                 update_sql = """UPDATE cn_stock_ai_analysis SET
                     name = %s, market_type = %s, llm_provider = %s, llm_model = %s,
                     research_depth = %s, analysts = %s, decision_action = %s,
-                    decision_confidence = %s, decision_reasoning = %s,
+                    decision_confidence = %s, decision_risk_score = %s, decision_target_price = %s,
+                    decision_reasoning = %s, market_report = %s, fundamentals_report = %s,
+                    sentiment_report = %s, news_report = %s, risk_assessment = %s,
+                    investment_plan = %s, trader_investment_plan = %s, final_trade_decision = %s,
                     analysis_result = %s, stock_data = %s, updated_at = NOW()
                     WHERE code = %s AND date = %s"""
                 self.db.execute(update_sql, 
                     name or '', market_type or '', llm_provider or '', llm_model or '',
                     research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
                     decision.get('action', ''), decision.get('confidence', 0),
-                    decision.get('reasoning', ''), analysis_result_json, stock_data_json,
+                    decision.get('risk_score'), target_price,
+                    decision.get('reasoning', ''), market_report, fundamentals_report,
+                    sentiment_report, news_report, risk_assessment,
+                    investment_plan, trader_investment_plan, final_trade_decision,
+                    analysis_result_json, stock_data_json,
                     code, date)
                 logging.info(f"更新AI分析结果: code={code}, date={date}")
             else:
                 # 插入新记录
                 insert_sql = """INSERT INTO cn_stock_ai_analysis 
                     (code, name, date, market_type, llm_provider, llm_model, research_depth,
-                     analysts, decision_action, decision_confidence, decision_reasoning,
-                     analysis_result, stock_data, created_at, updated_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())"""
+                     analysts, decision_action, decision_confidence, decision_risk_score, decision_target_price,
+                     decision_reasoning, market_report, fundamentals_report, sentiment_report,
+                     news_report, risk_assessment, investment_plan, trader_investment_plan,
+                     final_trade_decision, analysis_result, stock_data, created_at, updated_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())"""
                 self.db.execute(insert_sql,
                     code, name or '', date, market_type or '', llm_provider or '', llm_model or '',
                     research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
                     decision.get('action', ''), decision.get('confidence', 0),
-                    decision.get('reasoning', ''), analysis_result_json, stock_data_json)
+                    decision.get('risk_score'), target_price,
+                    decision.get('reasoning', ''), market_report, fundamentals_report,
+                    sentiment_report, news_report, risk_assessment,
+                    investment_plan, trader_investment_plan, final_trade_decision,
+                    analysis_result_json, stock_data_json)
                 logging.info(f"保存AI分析结果: code={code}, date={date}")
         except Exception as e:
             logging.error(f"保存AI分析结果到数据库失败: {e}", exc_info=True)
@@ -492,11 +725,22 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             # 1. 数据预获取和验证
             logging.info(f"验证股票代码并预获取数据: code={code}, market_type={market_type}")
             
+            # 根据研究深度调整数据获取天数（快速分析使用更少的历史数据）
+            period_days = 30
+            if research_depth == 1:  # 快速分析
+                period_days = 15
+            elif research_depth == 2:  # 基础分析
+                period_days = 20
+            elif research_depth >= 4:  # 深度分析
+                period_days = 30
+            else:  # 标准分析
+                period_days = 25
+            
             try:
                 preparation_result = prepare_stock_data(
                     stock_code=code,
                     market_type=market_type,
-                    period_days=30,
+                    period_days=period_days,
                     analysis_date=date
                 )
             except Exception as e:
@@ -532,25 +776,32 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         config[key] = value
                         logging.info(f"✅ 已设置 API 密钥到配置: {key} (长度: {len(value)})")
                 
-                # 根据研究深度调整配置
+                # 根据研究深度调整配置（优化速度）
                 if research_depth == 1:  # 快速分析
-                    config["max_debate_rounds"] = 1
-                    config["max_risk_discuss_rounds"] = 1
+                    config["max_debate_rounds"] = 0  # 禁用辩论
+                    config["max_risk_discuss_rounds"] = 0  # 禁用风险讨论
+                    config["memory_enabled"] = False  # 禁用记忆（减少延迟）
+                    config["online_tools"] = False  # 禁用在线工具（减少API调用）
                 elif research_depth == 2:  # 基础分析
-                    config["max_debate_rounds"] = 1
+                    config["max_debate_rounds"] = 0
                     config["max_risk_discuss_rounds"] = 1
+                    config["memory_enabled"] = False
+                    config["online_tools"] = True
                 elif research_depth == 3:  # 标准分析
                     config["max_debate_rounds"] = 1
-                    config["max_risk_discuss_rounds"] = 2
+                    config["max_risk_discuss_rounds"] = 1  # 减少到1轮
+                    config["memory_enabled"] = True
+                    config["online_tools"] = True
                 elif research_depth == 4:  # 深度分析
-                    config["max_debate_rounds"] = 2
+                    config["max_debate_rounds"] = 1  # 减少到1轮
                     config["max_risk_discuss_rounds"] = 2
+                    config["memory_enabled"] = True
+                    config["online_tools"] = True
                 else:  # 全面分析
-                    config["max_debate_rounds"] = 3
-                    config["max_risk_discuss_rounds"] = 3
-                
-                config["memory_enabled"] = True
-                config["online_tools"] = True
+                    config["max_debate_rounds"] = 2  # 减少到2轮
+                    config["max_risk_discuss_rounds"] = 2
+                    config["memory_enabled"] = True
+                    config["online_tools"] = True
                 
                 # 根据 LLM 提供商设置后端 URL
                 if llm_provider == "dashscope":
@@ -846,6 +1097,81 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             return json.dumps(history, ensure_ascii=False, indent=2)
         else:
             return str(history)
+
+
+class SaveAIAnalysisHandler(webBase.BaseHandler, ABC):
+    """手动保存AI分析结果处理器"""
+    
+    @gen.coroutine
+    def post(self):
+        """手动保存分析结果到数据库"""
+        try:
+            # 解析请求体
+            try:
+                request_data = json.loads(self.request.body.decode('utf-8'))
+            except:
+                request_data = {}
+            
+            code = request_data.get('code') or self.get_argument('code', default=None, strip=False)
+            name = request_data.get('name') or self.get_argument('name', default=None, strip=False)
+            date = request_data.get('date') or self.get_argument('date', default=None, strip=False)
+            market_type = request_data.get('market_type') or self.get_argument('market_type', default='A股', strip=False)
+            llm_provider = request_data.get('llm_provider') or self.get_argument('llm_provider', default=None, strip=False)
+            llm_model = request_data.get('llm_model') or self.get_argument('llm_model', default=None, strip=False)
+            research_depth = request_data.get('research_depth') or self.get_argument('research_depth', default=3, strip=False)
+            analysts = request_data.get('analysts') or self.get_argument('analysts', default='', strip=False)
+            result = request_data.get('result')
+            
+            if not code:
+                self.write(tornado.escape.json_encode({
+                    "status": "error",
+                    "message": "缺少必要参数: code"
+                }))
+                self.finish()
+                return
+            
+            if not result:
+                self.write(tornado.escape.json_encode({
+                    "status": "error",
+                    "message": "缺少分析结果数据"
+                }))
+                self.finish()
+                return
+            
+            # 处理analysts参数
+            if isinstance(analysts, str):
+                analysts = [a.strip() for a in analysts.split(',') if a.strip()]
+            elif not isinstance(analysts, list):
+                analysts = []
+            
+            # 调用保存方法
+            handler = AIAnalysisHandler(self.application, self.request)
+            handler._save_analysis_to_db(
+                code=code,
+                name=name,
+                date=date,
+                market_type=market_type,
+                llm_provider=llm_provider,
+                llm_model=llm_model,
+                research_depth=int(research_depth) if research_depth else 3,
+                analysts=analysts,
+                result=result
+            )
+            
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(tornado.escape.json_encode({
+                "status": "success",
+                "message": "分析结果已保存到数据库"
+            }))
+            self.finish()
+        except Exception as e:
+            logging.error(f"保存AI分析结果失败: {e}", exc_info=True)
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(tornado.escape.json_encode({
+                "status": "error",
+                "message": f"保存失败: {str(e)}"
+            }))
+            self.finish()
 
 
 class GetAIAnalysisStatusHandler(webBase.BaseHandler, ABC):

@@ -128,6 +128,7 @@ class Application(tornado.web.Application):
             (r"/joestock/data/indicators", dataIndicatorsHandler.GetDataIndicatorsHandler),
             # 加入关注
             (r"/joestock/control/attention", dataIndicatorsHandler.SaveCollectHandler),
+            (r"/joestock/api/favorites", dataIndicatorsHandler.GetFavoritesHandler),
             # 数据管理
             (r"/joestock/data/management", dataManagementHandler.DataManagementHandler),
             (r"/joestock/api/database/info", dataManagementHandler.GetDatabaseInfoHandler),
@@ -141,6 +142,7 @@ class Application(tornado.web.Application):
             (r"/joestock/api/menu", MenuHandler),
             # AI 分析 API
             (r"/joestock/api/ai/analysis", aiAnalysisHandler.AIAnalysisHandler),
+            (r"/joestock/api/ai/save", aiAnalysisHandler.SaveAIAnalysisHandler),
             (r"/joestock/api/ai/status", aiAnalysisHandler.GetAIAnalysisStatusHandler),
             # AI 配置管理
             (r"/joestock/ai/config", aiConfigHandler.AIConfigHandler),

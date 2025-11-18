@@ -11,6 +11,12 @@
       background-color="transparent"
       @select="onSelect"
     >
+      <!-- 固定菜单项：我的收藏 -->
+      <el-menu-item index="/favorites">
+        <i class="fa fa-star" />
+        <span>我的收藏</span>
+      </el-menu-item>
+      
       <template v-for="section in menuSections" :key="section.type">
         <el-menu-item-group>
           <template #title>

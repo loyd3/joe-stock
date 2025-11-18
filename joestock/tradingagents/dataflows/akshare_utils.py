@@ -7,6 +7,7 @@ AKShare数据源工具
 import pandas as pd
 from typing import Optional, Dict, Any
 import warnings
+import time
 from datetime import datetime
 
 # 导入日志模块
@@ -42,16 +43,15 @@ class AKShareProvider:
             # 设置更长的超时时间
             socket.setdefaulttimeout(60)  # 60秒超时
 
-            # 如果AKShare使用requests，设置默认超时
+            # 如果AKShare使用requests，设置默认超时（不重试）
             if hasattr(requests, 'adapters'):
                 from requests.adapters import HTTPAdapter
                 from urllib3.util.retry import Retry
 
-                # 创建重试策略
+                # 创建不重试策略
                 retry_strategy = Retry(
-                    total=3,
-                    backoff_factor=1,
-                    status_forcelist=[429, 500, 502, 503, 504],
+                    total=0,  # 不重试
+                    backoff_factor=0,
                 )
 
                 # 设置适配器
@@ -60,7 +60,7 @@ class AKShareProvider:
                 session.mount("http://", adapter)
                 session.mount("https://", adapter)
 
-                logger.info(f"🔧 AKShare超时配置完成: 60秒超时，3次重试")
+                logger.info(f"🔧 AKShare超时配置完成: 60秒超时，不重试")
 
         except Exception as e:
             logger.error(f"⚠️ AKShare超时配置失败: {e}")
@@ -78,7 +78,7 @@ class AKShareProvider:
             else:
                 symbol = symbol.replace('.SZ', '').replace('.SS', '')
             
-            # 获取数据
+            # 获取数据（只尝试一次，不重试）
             data = self.ak.stock_zh_a_hist(
                 symbol=symbol,
                 period="daily",
@@ -87,10 +87,16 @@ class AKShareProvider:
                 adjust=""
             )
             
-            return data
+            if data is not None and not data.empty:
+                logger.info(f"✅ AKShare获取股票数据成功: {symbol}, {len(data)}条记录")
+                return data
+            else:
+                logger.warning(f"⚠️ AKShare返回空数据: {symbol}")
+                return None
             
         except Exception as e:
-            logger.error(f"❌ AKShare获取股票数据失败: {e}")
+            error_msg = str(e)
+            logger.error(f"❌ AKShare获取股票数据失败: {error_msg}")
             return None
     
     def get_stock_info(self, symbol: str) -> Dict[str, Any]:
