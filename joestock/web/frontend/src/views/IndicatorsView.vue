@@ -10,7 +10,7 @@
               :disabled="!params.code"
               @click="goToAIAnalysis"
             >
-              <i class="fa fa-brain" /> 分析
+              <i class="fa fa-magic" /> 分析
             </el-button>
             <el-button
               :type="isAttention ? 'success' : 'warning'"

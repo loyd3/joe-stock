@@ -61,7 +61,7 @@ def SerializeLeftMenu(left_menu):
     # 添加 AI 分析菜单项
     serialized.append({
         "type": "AI分析",
-        "icon": "fa fa-brain",
+        "icon": "fa fa-magic",
         "name": "AI 智能分析",
         "url": "/joestock/ai-analysis",
         "tableName": None,

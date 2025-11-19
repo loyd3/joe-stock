@@ -85,11 +85,18 @@ const stockDataModule: ModuleConfig = {
       name: 'stock-data-indicators',
       component: () => import('@/views/IndicatorsView.vue'),
       meta: { title: '技术指标' }
+    },
+    {
+      path: '/stock-data/integration',
+      name: 'stock-data-integration',
+      component: () => import('@/modules/stock-data/views/StockDataIntegrationView.vue'),
+      meta: { title: '数据整合', icon: 'fa fa-puzzle-piece' }
     }
   ],
   menuItems: [
     { path: '/management', name: '数据管理', icon: 'fa fa-cog', order: 1 },
-    { path: '/indicators', name: '技术指标', icon: 'fa fa-line-chart', order: 2 }
+    { path: '/indicators', name: '技术指标', icon: 'fa fa-line-chart', order: 2 },
+    { path: '/stock-data/integration', name: '数据整合', icon: 'fa fa-puzzle-piece', order: 3 }
   ],
   apiModule: 'dashboard'
 };
@@ -100,7 +107,7 @@ const stockDataModule: ModuleConfig = {
 const aiAnalysisModule: ModuleConfig = {
   id: 'ai-analysis',
   name: 'AI分析',
-  icon: 'fa fa-atom-alt',
+  icon: 'fa fa-magic',
   path: '/ai-analysis',
   description: '基于大语言模型的智能股票分析',
   routes: [
@@ -108,7 +115,7 @@ const aiAnalysisModule: ModuleConfig = {
       path: '/ai-analysis',
       name: 'ai-analysis',
       component: () => import('@/views/AIAnalysisView.vue'),
-      meta: { title: 'AI 智能分析', icon: 'fa fa-atom-alt' }
+      meta: { title: 'AI 智能分析', icon: 'fa fa-magic' }
     },
     // 保持向后兼容的路由
     {
@@ -126,7 +133,7 @@ const aiAnalysisModule: ModuleConfig = {
     }
   ],
   menuItems: [
-    { path: '/ai-analysis', name: 'AI 智能分析', icon: 'fa fa-brain', order: 1 },
+    { path: '/ai-analysis', name: 'AI 智能分析', icon: 'fa fa-magic', order: 1 },
     { path: '/ai-config', name: 'AI 配置管理', icon: 'fa fa-cog', order: 2 }
   ],
   apiModule: 'aiAnalysis'

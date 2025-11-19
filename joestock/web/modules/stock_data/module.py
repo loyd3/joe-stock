@@ -9,6 +9,7 @@ from typing import List
 import joestock.web.dataTableHandler as dataTableHandler
 import joestock.web.dataIndicatorsHandler as dataIndicatorsHandler
 import joestock.web.dataManagementHandler as dataManagementHandler
+from .handlers.integration_handler import StockDataIntegrationHandler, ExportIntegratedDataHandler
 from ..base import BaseModule, ModuleRoute
 
 
@@ -44,5 +45,9 @@ class StockDataModule(BaseModule):
             ModuleRoute(r"/joestock/api/data/latest", dataManagementHandler.GetLatestDataDateHandler),
             ModuleRoute(r"/joestock/api/data/export", dataManagementHandler.ExportDataHandler),
             ModuleRoute(r"/joestock/api/data/statistics", dataManagementHandler.GetStatisticsHandler),
+            
+            # 数据整合相关
+            ModuleRoute(r"/joestock/api/stock-data/integrate", StockDataIntegrationHandler),
+            ModuleRoute(r"/joestock/api/stock-data/export-integrated", ExportIntegratedDataHandler),
         ]
 

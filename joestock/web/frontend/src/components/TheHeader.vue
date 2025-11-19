@@ -17,7 +17,7 @@
         <span class="data-fetch-text">{{ isFetching ? '获取中...' : '获取数据' }}</span>
       </el-button>
       <el-button text @click="$emit('reload')">
-        <i class="fa fa-home" />
+        <i style="font-size: 1.1rem;" class="fa fa-home" />
       </el-button>
       <!-- <h1 class="page-title">{{ title }}</h1> -->
     </div>
@@ -31,7 +31,7 @@
         <i class="fa fa-star" />
         <span class="favorites-text">我的收藏</span>
       </el-button> -->
-      <el-button
+      <!-- <el-button
         type="primary"
         text
         @click="handleSettingsClick"
@@ -39,7 +39,7 @@
       >
         <i class="fa fa-cog" />
         <span class="settings-text">设置</span>
-      </el-button>
+      </el-button> -->
     </div>
 
     <!-- 数据获取状态弹窗 -->

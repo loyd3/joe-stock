@@ -130,7 +130,7 @@ class Application(tornado.web.Application):
         for route in module_routes:
             handlers.append((route.pattern, route.handler_class, route.kwargs))
         
-        # SPA 前端路由通配 - 必须放在最后，处理所有前端路由
+            # SPA 前端路由通配 - 必须放在最后，处理所有前端路由
         handlers.append((r"/joestock/.*", HomeHandler))
         settings = dict(  # 配置
             template_path=os.path.join(os.path.dirname(__file__), "templates"),

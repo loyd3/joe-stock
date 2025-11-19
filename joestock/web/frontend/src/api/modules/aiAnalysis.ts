@@ -1,78 +1,87 @@
 import http from '../http';
+import { aiAnalysisHttp } from '../http';
 
-export interface AIAnalysisParams {
+/**
+ * AI分析模块 API
+ */
+
+export interface SingleStockAnalysisParams {
   code: string;
   name?: string;
   date?: string;
-  marketType: string;
-  llmProvider: string;
-  llmModel?: string;
-  researchDepth: number;
-  analysts: string[];
+  market_type?: string;
+  llm_provider?: string;
+  llm_model?: string;
+  use_cache?: boolean;
+  research_depth?: string;
+  analysts?: string[];
 }
 
-export interface AIAnalysisResult {
-  status: 'success' | 'error';
-  code: string;
-  name?: string;
-  date: string;
-  market_type: string;
-  decision: {
-    action: string;
-    confidence: number;
-    risk_score: number;
-    target_price?: number | string;
-    reasoning: string;
-  };
-  state: {
-    market_report?: string;
-    fundamentals_report?: string;
-    sentiment_report?: string;
-    news_report?: string;
-    risk_assessment?: string;
-    investment_plan?: string;
-    investment_debate_state?: any;
-    trader_investment_plan?: string;
-    risk_debate_state?: any;
-    final_trade_decision?: string;
-  };
-  analysts: string[];
-  research_depth: number;
-  llm_provider: string;
-  llm_model: string;
-  message?: string;
+export interface StrategyScreeningParams {
+  data: any; // 整合后的数据
+  strategies: string[]; // 选中的策略名称列表
+  date?: string; // 分析日期
+  enableAIAnalysis?: boolean; // 是否对筛选结果进行AI分析
 }
 
-export const checkAIAnalysisStatus = async (): Promise<{ available: boolean; message: string }> => {
-  try {
-    const response = await http.get('/api/ai/status');
-    return {
-      available: response.available === true,
-      message: response.message || ''
-    };
-  } catch (error) {
-    return {
-      available: false,
-      message: '无法检查 AI 分析功能状态'
-    };
-  }
-};
-
-export const runAIAnalysis = async (params: AIAnalysisParams): Promise<AIAnalysisResult> => {
-  const requestParams: any = {
-    code: params.code,
-    market_type: params.marketType,
-    llm_provider: params.llmProvider,
-    research_depth: params.researchDepth,
-    analysts: params.analysts.join(','),
-    format: 'json'
+export interface StrategyScreeningResult {
+  status: string;
+  data: {
+    totalStocks: number;
+    matchedStocks: number;
+    analysisDate: string;
+    selectedStrategies: string[];
+    results: Array<{
+      code: string;
+      name: string;
+      date: string;
+      matchedStrategies: Array<{
+        name: string;
+        cn: string;
+      }>;
+      strategyCount: number;
+      basicInfo: any;
+    }>;
+    aiAnalysisEnabled?: boolean;
+    aiAnalysisNote?: string;
   };
-  
-  if (params.name) requestParams.name = params.name;
-  if (params.date) requestParams.date = params.date;
-  if (params.llmModel) requestParams.llm_model = params.llmModel;
-  
-  const response = await http.get('/api/ai/analysis', { params: requestParams });
-  return response as AIAnalysisResult;
+}
+
+/**
+ * 单个股票AI分析
+ */
+export const analyzeSingleStock = async (
+  params: SingleStockAnalysisParams
+): Promise<any> => {
+  const response = await aiAnalysisHttp.get('/api/ai/analysis', { params });
+  return response;
 };
 
+/**
+ * 策略筛选
+ */
+export const strategyScreening = async (
+  params: StrategyScreeningParams
+): Promise<StrategyScreeningResult> => {
+  const response = await http.post('/api/ai/strategy-screening', params);
+  return response;
+};
+
+/**
+ * 获取所有可用策略列表
+ */
+export const getAllStrategies = (): Array<{ name: string; cn: string }> => {
+  return [
+    { name: 'cn_stock_strategy_enter', cn: '放量上涨' },
+    { name: 'cn_stock_strategy_keep_increasing', cn: '均线多头' },
+    { name: 'cn_stock_strategy_parking_apron', cn: '停机坪' },
+    { name: 'cn_stock_strategy_backtrace_ma250', cn: '回踩年线' },
+    { name: 'cn_stock_strategy_breakthrough_platform', cn: '突破平台' },
+    { name: 'cn_stock_strategy_low_backtrace_increase', cn: '无大幅回撤' },
+    { name: 'cn_stock_strategy_turtle_trade', cn: '海龟交易法则' },
+    { name: 'cn_stock_strategy_high_tight_flag', cn: '高而窄的旗形' },
+    { name: 'cn_stock_strategy_climax_limitdown', cn: '放量跌停' },
+    { name: 'cn_stock_strategy_low_atr', cn: '低ATR成长' },
+    { name: 'cn_stock_strategy_n_shape_low_buy', cn: 'N型低吸模式' }
+  ];
+};

@@ -1,0 +1,79 @@
+import http from '../http';
+import axios from 'axios';
+
+/**
+ * 股票数据模块 API
+ */
+
+export interface IntegrateStockDataParams {
+  dataSources: string[];
+  filters: {
+    code?: string;
+    name?: string;
+    date?: string;
+    dateStart?: string;
+    dateEnd?: string;
+    marketType?: string;
+  };
+}
+
+export interface IntegratedStockData {
+  stockCount: number;
+  indicatorCount: number;
+  basicData: any[];
+  indicators: any[];
+}
+
+/**
+ * 整合股票数据
+ */
+export const integrateStockData = async (
+  params: IntegrateStockDataParams
+): Promise<{ data: IntegratedStockData }> => {
+  const response = await http.post('/api/stock-data/integrate', params);
+  return response;
+};
+
+/**
+ * 导出整合后的数据为JSON文件
+ */
+export const exportIntegratedData = async (data: any): Promise<void> => {
+  // 直接使用 axios 而不是 http，避免响应拦截器处理 blob 响应
+  const response = await axios.post(
+    '/joestock/api/stock-data/export-integrated',
+    { data },
+    {
+      responseType: 'blob', // 指定响应类型为blob，以便处理文件下载
+      timeout: 60000
+    }
+  );
+  
+  // 创建下载链接
+  const blob = new Blob([response.data], { type: 'application/json;charset=utf-8' });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  
+  // 从响应头获取文件名
+  const contentDisposition = response.headers['content-disposition'];
+  let filename = 'stock_data_integrated.json';
+  if (contentDisposition) {
+    const filenameMatch = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+    if (filenameMatch && filenameMatch[1]) {
+      filename = filenameMatch[1].replace(/['"]/g, '');
+      // 处理URL编码的文件名
+      try {
+        filename = decodeURIComponent(filename);
+      } catch (e) {
+        // 如果解码失败，使用原始文件名
+      }
+    }
+  }
+  
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(url);
+};
+

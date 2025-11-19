@@ -13,7 +13,7 @@
     </el-card>
 
     <el-row :gutter="20" class="module-cards">
-      <el-col :xs="24" :sm="12" :md="8">
+      <el-col :xs="24" :sm="12" :md="6">
         <el-card shadow="hover" class="module-card" @click="navigateTo('/stock-data/management')">
           <div class="card-icon">
             <i class="fa fa-cog"></i>
@@ -22,7 +22,7 @@
           <p>管理和查看股票数据表</p>
         </el-card>
       </el-col>
-      <el-col :xs="24" :sm="12" :md="8">
+      <el-col :xs="24" :sm="12" :md="6">
         <el-card shadow="hover" class="module-card" @click="navigateTo('/stock-data/indicators')">
           <div class="card-icon">
             <i class="fa fa-line-chart"></i>
@@ -31,13 +31,22 @@
           <p>查看和分析技术指标</p>
         </el-card>
       </el-col>
-      <el-col :xs="24" :sm="12" :md="8">
+      <el-col :xs="24" :sm="12" :md="6">
         <el-card shadow="hover" class="module-card" @click="navigateTo('/stock-data/table')">
           <div class="card-icon">
             <i class="fa fa-table"></i>
           </div>
           <h3>数据表</h3>
           <p>浏览股票数据表</p>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="6">
+        <el-card shadow="hover" class="module-card integration-card" @click="navigateTo('/stock-data/integration')">
+          <div class="card-icon">
+            <i class="fa fa-puzzle-piece"></i>
+          </div>
+          <h3>数据整合</h3>
+          <p>整合所有数据供AI选股</p>
         </el-card>
       </el-col>
     </el-row>
@@ -123,6 +132,16 @@ const navigateTo = (path: string) => {
   margin: 0;
   color: #666;
   font-size: 0.95rem;
+}
+
+.integration-card {
+  border: 2px solid #667eea;
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
+}
+
+.integration-card:hover {
+  border-color: #764ba2;
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
 }
 </style>
 

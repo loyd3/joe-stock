@@ -8,6 +8,7 @@ AI分析模块
 from typing import List
 import joestock.web.aiAnalysisHandler as aiAnalysisHandler
 import joestock.web.aiConfigHandler as aiConfigHandler
+from .handlers.strategy_screening_handler import StrategyScreeningHandler
 from ..base import BaseModule, ModuleRoute
 
 
@@ -28,6 +29,9 @@ class AIAnalysisModule(BaseModule):
             ModuleRoute(r"/joestock/api/ai/analysis", aiAnalysisHandler.AIAnalysisHandler),
             ModuleRoute(r"/joestock/api/ai/save", aiAnalysisHandler.SaveAIAnalysisHandler),
             ModuleRoute(r"/joestock/api/ai/status", aiAnalysisHandler.GetAIAnalysisStatusHandler),
+            
+            # 策略筛选 API
+            ModuleRoute(r"/joestock/api/ai/strategy-screening", StrategyScreeningHandler),
             
             # AI 配置管理
             ModuleRoute(r"/joestock/ai/config", aiConfigHandler.AIConfigHandler),

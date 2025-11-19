@@ -39,11 +39,11 @@
         </div>
       </template>
       <el-row :gutter="20">
-        <el-col
+          <el-col
           v-for="module in moduleCards"
           :key="module.id"
-          :xs="24"
-          :sm="12"
+            :xs="24"
+            :sm="12"
           :lg="12"
         >
           <el-card shadow="always" class="module-card" :body-style="{ padding: '20px' }">
@@ -81,12 +81,12 @@
                 >
                   <i :class="action.icon"></i>
                   {{ action.name }}
-                </el-button>
+            </el-button>
               </div>
             </div>
           </el-card>
-        </el-col>
-      </el-row>
+          </el-col>
+        </el-row>
     </el-card>
 
   </div>

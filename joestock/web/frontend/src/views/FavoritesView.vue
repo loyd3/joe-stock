@@ -87,7 +87,7 @@
           >
             <template #header>
               <div class="analysis-header">
-                <i class="fa fa-brain"></i>
+                <i class="fa fa-magic"></i>
                 <span>AI 分析结果</span>
                 <el-tag
                   :type="getActionTagType(stock.analysis.action)"
@@ -123,7 +123,7 @@
                 <i class="fa fa-line-chart"></i> 查看K线
               </el-button>
               <el-button @click="viewAnalysis(stock)" :disabled="!stock.has_analysis">
-                <i class="fa fa-brain"></i> AI分析
+                <i class="fa fa-magic"></i> AI分析
               </el-button>
             </el-button-group>
           </div>
