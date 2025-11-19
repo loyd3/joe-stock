@@ -1,0 +1,12 @@
+#!/bin/sh
+
+# 每周清理日志文件
+# 执行日志清理脚本
+
+/usr/local/bin/python3 /data/joestock/joestock/job/cleanup_logs_job.py
+
+# 记录执行日志
+mkdir -p /data/logs
+DATE=`date +%Y-%m-%d:%H:%M:%S`
+echo "[$DATE] Weekly log cleanup job completed" >> /data/logs/weekly_log_cleanup.log
+

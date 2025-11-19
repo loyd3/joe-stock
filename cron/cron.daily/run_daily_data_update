@@ -1,0 +1,12 @@
+#!/bin/sh
+
+# 每天2:30执行数据更新任务
+# 执行完整的数据更新流程
+
+/usr/local/bin/python3 /data/joestock/joestock/job/execute_daily_job.py
+
+# 记录执行日志
+mkdir -p /data/logs
+DATE=`date +%Y-%m-%d:%H:%M:%S`
+echo "[$DATE] Daily data update job completed" >> /data/logs/daily_data_update.log
+
