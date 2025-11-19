@@ -26,12 +26,9 @@ logging.getLogger().setLevel(logging.ERROR)
 import joestock.lib.torndb as torndb
 import joestock.lib.database as mdb
 import joestock.lib.version as version
-import joestock.web.dataTableHandler as dataTableHandler
-import joestock.web.dataIndicatorsHandler as dataIndicatorsHandler
-import joestock.web.dataManagementHandler as dataManagementHandler
-import joestock.web.aiAnalysisHandler as aiAnalysisHandler
-import joestock.web.aiConfigHandler as aiConfigHandler
 import joestock.web.base as webBase
+# 导入模块系统
+from joestock.web.modules.loader import load_all_modules, get_all_routes
 
 __author__ = 'myh '
 __date__ = '2023/3/10 '
@@ -101,6 +98,10 @@ class Application(tornado.web.Application):
         # 文档路径
         docs_path = os.path.join(cpath, "docs")
         
+        # 加载所有模块
+        load_all_modules()
+        
+        # 构建基础路由
         handlers = [
             # Vite 编译后的资源文件 - 必须放在最前面
             # 处理 /joestock/assets/ 路径（Vite base: '/joestock/'）
@@ -120,41 +121,17 @@ class Application(tornado.web.Application):
             # 设置路由
             (r"/", HomeHandler),
             (r"/joestock/", HomeHandler),
-            # 使用datatable 展示报表数据模块。
-            (r"/joestock/api_data", dataTableHandler.GetStockDataHandler),
-            (r"/joestock/api/data/simple", dataTableHandler.GetStockDataSimpleHandler),
-            (r"/joestock/data", dataTableHandler.GetStockHtmlHandler),
-            # 获得股票指标数据。
-            (r"/joestock/data/indicators", dataIndicatorsHandler.GetDataIndicatorsHandler),
-            # 加入关注
-            (r"/joestock/control/attention", dataIndicatorsHandler.SaveCollectHandler),
-            (r"/joestock/api/favorites", dataIndicatorsHandler.GetFavoritesHandler),
-            # 数据管理
-            (r"/joestock/data/management", dataManagementHandler.DataManagementHandler),
-            (r"/joestock/api/database/info", dataManagementHandler.GetDatabaseInfoHandler),
-            (r"/joestock/api/table/data", dataManagementHandler.GetTableDataHandler),
-            (r"/joestock/api/task/execute", dataManagementHandler.ExecuteTaskHandler),
-            (r"/joestock/api/task/status", dataManagementHandler.GetTaskStatusHandler),
-            (r"/joestock/api/data/latest", dataManagementHandler.GetLatestDataDateHandler),
-            (r"/joestock/api/data/export", dataManagementHandler.ExportDataHandler),
-            (r"/joestock/api/data/statistics", dataManagementHandler.GetStatisticsHandler),
             # 菜单数据 API
             (r"/joestock/api/menu", MenuHandler),
-            # AI 分析 API
-            (r"/joestock/api/ai/analysis", aiAnalysisHandler.AIAnalysisHandler),
-            (r"/joestock/api/ai/save", aiAnalysisHandler.SaveAIAnalysisHandler),
-            (r"/joestock/api/ai/status", aiAnalysisHandler.GetAIAnalysisStatusHandler),
-            # AI 配置管理
-            (r"/joestock/ai/config", aiConfigHandler.AIConfigHandler),
-            (r"/joestock/api/ai/config/list", aiConfigHandler.GetAIConfigListHandler),
-            (r"/joestock/api/ai/config", aiConfigHandler.GetAIConfigHandler),
-            (r"/joestock/api/ai/config/save", aiConfigHandler.SaveAIConfigHandler),
-            (r"/joestock/api/ai/config/delete", aiConfigHandler.DeleteAIConfigHandler),
-            (r"/joestock/api/ai/config/categories", aiConfigHandler.GetAIConfigCategoriesHandler),
-            (r"/joestock/api/ai/config/by-category", aiConfigHandler.GetAIConfigByCategoryHandler),
-            # SPA 前端路由通配 - 必须放在最后，处理所有前端路由
-            (r"/joestock/.*", HomeHandler),
         ]
+        
+        # 从模块系统获取所有路由
+        module_routes = get_all_routes()
+        for route in module_routes:
+            handlers.append((route.pattern, route.handler_class, route.kwargs))
+        
+        # SPA 前端路由通配 - 必须放在最后，处理所有前端路由
+        handlers.append((r"/joestock/.*", HomeHandler))
         settings = dict(  # 配置
             template_path=os.path.join(os.path.dirname(__file__), "templates"),
             static_path=static_path,

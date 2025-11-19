@@ -1,25 +1,45 @@
 <template>
   <el-container class="app-shell" direction="vertical">
     <TheHeader :title="currentRouteTitle" @reload="reloadRoute" />
-    <el-main class="app-shell__main">
-      <router-view />
-    </el-main>
+    <ModuleNav
+      :sidebar-collapsed="isSidebarCollapsed"
+      @toggle-sidebar="toggleSidebar"
+    />
+    <el-container class="app-shell__content" direction="horizontal">
+      <transition name="sidebar-fade" mode="out-in">
+        <TheSidebar
+          v-if="!isSidebarCollapsed"
+          key="sidebar"
+          class="app-shell__sidebar"
+          :active-menu-path="activeMenuPath"
+          @select="handleMenuSelect"
+        />
+      </transition>
+      <el-main
+        class="app-shell__main"
+        :class="{ 'app-shell__main--full': isSidebarCollapsed }"
+      >
+        <router-view />
+      </el-main>
+    </el-container>
   </el-container>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import TheHeader from '@/components/TheHeader.vue';
+import TheSidebar from '@/components/TheSidebar.vue';
+import ModuleNav from '@/components/ModuleNav.vue';
 
 const router = useRouter();
 const route = useRoute();
 
 const currentRouteTitle = computed(() => route.meta.title ?? '控制台');
-
 const currentTableFromRoute = computed(
   () => (route.params.tableName as string) || (route.query.table_name as string | undefined)
 );
+const isSidebarCollapsed = ref(false);
 
 const activeMenuPath = computed(() => {
   if (route.path === '/' || route.path === '/dashboard') return '/dashboard';
@@ -104,6 +124,10 @@ const handleMenuSelect = (path: string) => {
 const reloadRoute = () => {
   router.replace({ path: '/reload' }).finally(() => router.replace(route.fullPath));
 };
+
+const toggleSidebar = () => {
+  isSidebarCollapsed.value = !isSidebarCollapsed.value;
+};
 </script>
 
 <style scoped>
@@ -111,15 +135,40 @@ const reloadRoute = () => {
   /* min-height: 100vh; */
 }
 
+.app-shell__content {
+  min-height: calc(100vh - 120px);
+  background: #f5f7fb;
+}
+
+.app-shell__sidebar {
+  width: 260px;
+}
+
 .app-shell__main {
   padding: 32px;
   background: transparent;
+  transition: padding 0.2s ease;
+}
+
+.app-shell__main--full {
+  padding-left: 12px;
 }
 
 @media (max-width: 960px) {
   .app-shell__main {
     padding: 16px;
   }
+}
+
+.sidebar-fade-enter-active,
+.sidebar-fade-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.sidebar-fade-enter-from,
+.sidebar-fade-leave-to {
+  opacity: 0;
+  transform: translateX(-10px);
 }
 </style>
 

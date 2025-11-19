@@ -1,0 +1,41 @@
+#!/usr/local/bin/python3
+# -*- coding: utf-8 -*-
+
+"""
+AI分析模块
+"""
+
+from typing import List
+import joestock.web.aiAnalysisHandler as aiAnalysisHandler
+import joestock.web.aiConfigHandler as aiConfigHandler
+from ..base import BaseModule, ModuleRoute
+
+
+class AIAnalysisModule(BaseModule):
+    """AI分析模块"""
+    
+    def __init__(self):
+        super().__init__(
+            module_id='ai-analysis',
+            module_name='AI分析',
+            module_path='/joestock/ai'
+        )
+    
+    def get_routes(self) -> List[ModuleRoute]:
+        """获取AI分析模块的所有路由"""
+        return [
+            # AI 分析 API
+            ModuleRoute(r"/joestock/api/ai/analysis", aiAnalysisHandler.AIAnalysisHandler),
+            ModuleRoute(r"/joestock/api/ai/save", aiAnalysisHandler.SaveAIAnalysisHandler),
+            ModuleRoute(r"/joestock/api/ai/status", aiAnalysisHandler.GetAIAnalysisStatusHandler),
+            
+            # AI 配置管理
+            ModuleRoute(r"/joestock/ai/config", aiConfigHandler.AIConfigHandler),
+            ModuleRoute(r"/joestock/api/ai/config/list", aiConfigHandler.GetAIConfigListHandler),
+            ModuleRoute(r"/joestock/api/ai/config", aiConfigHandler.GetAIConfigHandler),
+            ModuleRoute(r"/joestock/api/ai/config/save", aiConfigHandler.SaveAIConfigHandler),
+            ModuleRoute(r"/joestock/api/ai/config/delete", aiConfigHandler.DeleteAIConfigHandler),
+            ModuleRoute(r"/joestock/api/ai/config/categories", aiConfigHandler.GetAIConfigCategoriesHandler),
+            ModuleRoute(r"/joestock/api/ai/config/by-category", aiConfigHandler.GetAIConfigByCategoryHandler),
+        ]
+

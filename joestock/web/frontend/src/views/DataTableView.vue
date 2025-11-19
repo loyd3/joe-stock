@@ -5,7 +5,7 @@
         <div class="card-header filter-card-header">
           <span>数据筛选</span>
           <el-button :loading="loading" @click="fetchData" class="filter-query-btn">
-            <i class="fa fa-search" /> 查询
+            <i class="fa fa-search" />
           </el-button>
         </div>
       </template>

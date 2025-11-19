@@ -100,7 +100,7 @@ const stockDataModule: ModuleConfig = {
 const aiAnalysisModule: ModuleConfig = {
   id: 'ai-analysis',
   name: 'AI分析',
-  icon: 'fa fa-brain',
+  icon: 'fa fa-atom-alt',
   path: '/ai-analysis',
   description: '基于大语言模型的智能股票分析',
   routes: [
@@ -108,7 +108,7 @@ const aiAnalysisModule: ModuleConfig = {
       path: '/ai-analysis',
       name: 'ai-analysis',
       component: () => import('@/views/AIAnalysisView.vue'),
-      meta: { title: 'AI 智能分析', icon: 'fa fa-brain' }
+      meta: { title: 'AI 智能分析', icon: 'fa fa-atom-alt' }
     },
     // 保持向后兼容的路由
     {

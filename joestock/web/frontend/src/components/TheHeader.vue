@@ -17,12 +17,12 @@
         <span class="data-fetch-text">{{ isFetching ? '获取中...' : '获取数据' }}</span>
       </el-button>
       <el-button text @click="$emit('reload')">
-        <i class="fa fa-refresh" />
+        <i class="fa fa-home" />
       </el-button>
-      <h1 class="page-title">{{ title }}</h1>
+      <!-- <h1 class="page-title">{{ title }}</h1> -->
     </div>
     <div class="header-right">
-      <el-button
+      <!-- <el-button
         type="primary"
         text
         @click="handleFavoritesClick"
@@ -30,7 +30,7 @@
       >
         <i class="fa fa-star" />
         <span class="favorites-text">我的收藏</span>
-      </el-button>
+      </el-button> -->
       <el-button
         type="primary"
         text
@@ -332,6 +332,7 @@ defineExpose({
 .settings-text {
   font-size: 0.9rem;
   font-weight: 500;
+  margin-left: 10px;
 }
 
 .data-fetch-btn {

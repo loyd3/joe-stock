@@ -1,36 +1,31 @@
 <template>
   <el-aside width="260px" class="app-shell__aside">
-    <div class="logo">
-      <i class="fa fa-line-chart" />
-      <span>joestock</span>
-    </div>
 
     <el-menu
       class="aside-menu"
       :default-active="activeMenuPath"
+      :default-openeds="openSections"
       background-color="transparent"
+      :unique-opened="true"
       @select="onSelect"
     >
-      <!-- 固定菜单项：我的收藏 -->
-      <el-menu-item index="/favorites">
-        <i class="fa fa-star" />
-        <span>我的收藏</span>
-      </el-menu-item>
       
       <template v-for="section in menuSections" :key="section.type">
-        <el-menu-item-group>
+        <el-sub-menu :index="`section-${section.type}`">
           <template #title>
-            <span class="menu-group-title">{{ section.type }}</span>
+            <span class="menu-group-title">
+              <i v-if="section.icon" :class="section.icon" class="menu-group-icon" />
+              <span>{{ section.type }}</span>
+            </span>
           </template>
           <el-menu-item
             v-for="item in section.items"
             :key="item.url"
             :index="resolveMenuPath(item)"
           >
-            <i :class="item.icon" />
-            <span>{{ item.name }}</span>
+            <span class="menu-item-label">{{ item.name }}</span>
           </el-menu-item>
-        </el-menu-item-group>
+        </el-sub-menu>
       </template>
     </el-menu>
   </el-aside>
@@ -48,6 +43,7 @@ const emit = defineEmits<{
 }>();
 
 const menuSections = ref<MenuSection[]>([]);
+const openSections = ref<string[]>([]);
 
 const resolveMenuPath = (item: MenuItem) => item.spaPath || item.url;
 
@@ -58,6 +54,7 @@ onMounted(async () => {
     const backendSections = await fetchMenuSections();
     // 合并后端菜单和模块化菜单配置
     menuSections.value = mergeMenuSections(backendSections);
+    openSections.value = menuSections.value.map(section => `section-${section.type}`);
   } catch (e) {
     // keep silent; fallback to empty menu
     menuSections.value = [];
@@ -79,7 +76,25 @@ onMounted(async () => {
 
 .aside-menu { border-right: none; background: transparent; }
 
-.menu-group-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--color-muted); }
+.menu-group-title {
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  color: var(--color-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.menu-group-icon {
+  font-size: 0.9rem;
+  color: var(--color-primary);
+}
+
+.menu-item-label {
+  font-size: 0.95rem;
+  color: #1f2937;
+  font-weight: 500;
+}
 
 /* Style tweaks for Element Plus menu items */
 .el-menu--vertical:not(.is-collapse) {
