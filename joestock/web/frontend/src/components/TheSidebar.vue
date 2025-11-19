@@ -40,6 +40,7 @@
 import { ref, onMounted } from 'vue';
 import type { MenuSection, MenuItem } from '@/types/menu';
 import { fetchMenuSections } from '@/api/modules/dashboard';
+import { mergeMenuSections } from '@/utils/menu';
 
 const props = defineProps<{ activeMenuPath: string }>();
 const emit = defineEmits<{
@@ -54,7 +55,9 @@ const onSelect = (path: string) => emit('select', path);
 
 onMounted(async () => {
   try {
-    menuSections.value = await fetchMenuSections();
+    const backendSections = await fetchMenuSections();
+    // 合并后端菜单和模块化菜单配置
+    menuSections.value = mergeMenuSections(backendSections);
   } catch (e) {
     // keep silent; fallback to empty menu
     menuSections.value = [];

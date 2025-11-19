@@ -75,7 +75,11 @@ const handleMenuSelect = (path: string) => {
     router.push('/dashboard');
     return;
   }
-  if (path.startsWith('/data') || path === '/dashboard' || path.startsWith('/indicators') || path.startsWith('/management') || path.startsWith('/introduction') || path.startsWith('/favorites') || path.startsWith('/ai-analysis') || path.startsWith('/ai-config')) {
+  // 支持所有模块化路径
+  if (path.startsWith('/data') || path === '/dashboard' || path.startsWith('/indicators') || 
+      path.startsWith('/management') || path.startsWith('/introduction') || path.startsWith('/favorites') || 
+      path.startsWith('/ai-analysis') || path.startsWith('/ai-config') || path.startsWith('/stock-data') ||
+      path.startsWith('/system') || path.startsWith('/user')) {
     router.push(path);
     return;
   }

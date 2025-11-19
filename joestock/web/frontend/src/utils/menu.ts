@@ -1,0 +1,76 @@
+/**
+ * 菜单工具函数
+ * 用于处理模块化菜单的生成和转换
+ */
+
+import type { MenuItem, MenuSection } from '@/types/menu';
+import { modules, getAllModuleMenuItems } from '@/config/modules';
+
+/**
+ * 将后端菜单项转换为前端菜单格式
+ * 同时合并模块化菜单配置
+ */
+export function mergeMenuSections(backendSections: MenuSection[]): MenuSection[] {
+  const mergedSections: MenuSection[] = [];
+  const sectionMap = new Map<string, MenuSection>();
+
+  // 先处理后端返回的菜单项
+  backendSections.forEach(section => {
+    sectionMap.set(section.type, { ...section });
+  });
+
+  // 合并模块化菜单配置
+  const moduleMenuItems = getAllModuleMenuItems();
+  moduleMenuItems.forEach(moduleMenu => {
+    const existingSection = sectionMap.get(moduleMenu.moduleName);
+    if (existingSection) {
+      // 如果已存在该类型的菜单，合并菜单项
+      const existingPaths = new Set(existingSection.items.map(item => item.spaPath || item.url));
+      moduleMenu.items.forEach(item => {
+        if (!existingPaths.has(item.path)) {
+          existingSection.items.push({
+            type: moduleMenu.moduleName,
+            name: item.name,
+            url: item.path,
+            icon: item.icon,
+            spaPath: item.path
+          });
+        }
+      });
+      // 按 order 排序
+      existingSection.items.sort((a, b) => {
+        const aOrder = moduleMenu.items.find(mi => mi.path === (a.spaPath || a.url))?.order || 999;
+        const bOrder = moduleMenu.items.find(mi => mi.path === (b.spaPath || b.url))?.order || 999;
+        return aOrder - bOrder;
+      });
+    } else {
+      // 如果不存在，创建新的菜单分组
+      sectionMap.set(moduleMenu.moduleName, {
+        type: moduleMenu.moduleName,
+        icon: moduleMenu.moduleIcon,
+        items: moduleMenu.items.map(item => ({
+          type: moduleMenu.moduleName,
+          name: item.name,
+          url: item.path,
+          icon: item.icon,
+          spaPath: item.path
+        }))
+      });
+    }
+  });
+
+  // 转换为数组
+  sectionMap.forEach(section => {
+    mergedSections.push(section);
+  });
+
+  return mergedSections;
+}
+
+/**
+ * 根据路径获取模块信息
+ */
+export function getModuleInfoByPath(path: string) {
+  return modules.find(m => path.startsWith(m.path));
+}
+
