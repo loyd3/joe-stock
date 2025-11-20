@@ -17,7 +17,7 @@
         <span class="data-fetch-text">{{ isFetching ? '获取中...' : '获取数据' }}</span>
       </el-button>
       <el-button text @click="$emit('reload')">
-        <i style="font-size: 1.1rem;" class="fa fa-home" />
+        <i style="font-size: 1.8rem;" class="fa fa-home" />
       </el-button>
       <!-- <h1 class="page-title">{{ title }}</h1> -->
     </div>

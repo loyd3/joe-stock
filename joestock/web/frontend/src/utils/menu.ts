@@ -16,7 +16,20 @@ export function mergeMenuSections(backendSections: MenuSection[]): MenuSection[]
 
   // 先处理后端返回的菜单项
   backendSections.forEach(section => {
-    sectionMap.set(section.type, { ...section });
+    // 处理数据管理菜单项，将URL映射到正确的路径
+    const processedSection = { ...section };
+    processedSection.items = processedSection.items.map(item => {
+      // 如果是从后端返回的数据管理菜单项，更新其spaPath
+      if (item.name === '数据管理' && section.type === '系统管理') {
+        return {
+          ...item,
+          spaPath: '/system/management',
+          url: '/system/management'
+        };
+      }
+      return item;
+    });
+    sectionMap.set(section.type, processedSection);
   });
 
   // 合并模块化菜单配置
@@ -64,7 +77,23 @@ export function mergeMenuSections(backendSections: MenuSection[]): MenuSection[]
     mergedSections.push(section);
   });
 
-  return mergedSections;
+  // 过滤掉作为独立分组的菜单（股票基本数据、股票指标数据、股票K线形态、股票策略数据）
+  // 但保留它们在"股票数据"模块下的菜单项
+  const filteredSections = mergedSections.filter(section => {
+    return section.type !== '股票基本数据' && 
+           section.type !== '股票指标数据' && 
+           section.type !== '股票K线形态' && 
+           section.type !== '股票策略数据';
+  });
+
+  // 确保股票数据模块在第一个位置
+  const stockDataIndex = filteredSections.findIndex(s => s.type === '股票数据');
+  if (stockDataIndex > 0) {
+    const stockDataSection = filteredSections.splice(stockDataIndex, 1)[0];
+    filteredSections.unshift(stockDataSection);
+  }
+
+  return filteredSections;
 }
 
 /**

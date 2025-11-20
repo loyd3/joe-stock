@@ -349,12 +349,11 @@ const sendToAI = () => {
     return;
   }
 
-  // 将整合的数据传递给AI分析页面，并切换到策略筛选模式
+  // 将整合的数据传递给策略筛选分析页面
   router.push({
-    path: '/ai-analysis',
+    path: '/ai-analysis/strategy-screening',
     query: {
-      integratedData: JSON.stringify(integratedData.value),
-      mode: 'screening' // 指定使用策略筛选模式
+      integratedData: JSON.stringify(integratedData.value)
     }
   });
 };

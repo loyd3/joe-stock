@@ -56,12 +56,6 @@ const stockDataModule: ModuleConfig = {
       meta: { title: '数据表' }
     },
     {
-      path: '/management',
-      name: 'management',
-      component: () => import('@/views/DataManagementView.vue'),
-      meta: { title: '数据管理' }
-    },
-    {
       path: '/indicators',
       name: 'indicators',
       component: () => import('@/views/IndicatorsView.vue'),
@@ -69,16 +63,34 @@ const stockDataModule: ModuleConfig = {
     },
     // 新的模块化路由
     {
+      path: '/stock-data/basic',
+      name: 'stock-data-basic',
+      component: () => import('@/modules/stock-data/views/BasicDataView.vue'),
+      meta: { title: '股票基本数据', icon: 'fa fa-book' }
+    },
+    {
+      path: '/stock-data/indicator',
+      name: 'stock-data-indicator',
+      component: () => import('@/modules/stock-data/views/IndicatorDataView.vue'),
+      meta: { title: '股票指标数据', icon: 'fa fa-list' }
+    },
+    {
+      path: '/stock-data/kline',
+      name: 'stock-data-kline',
+      component: () => import('@/modules/stock-data/views/KlinePatternView.vue'),
+      meta: { title: '股票K线形态', icon: 'fa fa-tag' }
+    },
+    {
+      path: '/stock-data/strategy',
+      name: 'stock-data-strategy',
+      component: () => import('@/modules/stock-data/views/StrategyDataView.vue'),
+      meta: { title: '股票策略数据', icon: 'fa fa-check-square-o' }
+    },
+    {
       path: '/stock-data/table/:tableName?',
       name: 'stock-data-table',
       component: () => import('@/views/DataTableView.vue'),
       meta: { title: '数据表' }
-    },
-    {
-      path: '/stock-data/management',
-      name: 'stock-data-management',
-      component: () => import('@/views/DataManagementView.vue'),
-      meta: { title: '数据管理' }
     },
     {
       path: '/stock-data/indicators',
@@ -94,9 +106,11 @@ const stockDataModule: ModuleConfig = {
     }
   ],
   menuItems: [
-    { path: '/management', name: '数据管理', icon: 'fa fa-cog', order: 1 },
-    { path: '/indicators', name: '技术指标', icon: 'fa fa-line-chart', order: 2 },
-    { path: '/stock-data/integration', name: '数据整合', icon: 'fa fa-puzzle-piece', order: 3 }
+    { path: '/stock-data/basic', name: '股票基本数据', icon: 'fa fa-book', order: 1 },
+    { path: '/stock-data/indicator', name: '股票指标数据', icon: 'fa fa-list', order: 2 },
+    { path: '/stock-data/kline', name: '股票K线形态', icon: 'fa fa-tag', order: 3 },
+    { path: '/stock-data/strategy', name: '股票策略数据', icon: 'fa fa-check-square-o', order: 4 },
+    { path: '/stock-data/integration', name: '数据整合', icon: 'fa fa-puzzle-piece', order: 5 }
   ],
   apiModule: 'dashboard'
 };
@@ -117,6 +131,12 @@ const aiAnalysisModule: ModuleConfig = {
       component: () => import('@/views/AIAnalysisView.vue'),
       meta: { title: 'AI 智能分析', icon: 'fa fa-magic' }
     },
+    {
+      path: '/ai-analysis/strategy-screening',
+      name: 'strategy-screening',
+      component: () => import('@/views/StrategyScreeningView.vue'),
+      meta: { title: '策略筛选分析', icon: 'fa fa-filter' }
+    },
     // 保持向后兼容的路由
     {
       path: '/ai-config',
@@ -134,7 +154,8 @@ const aiAnalysisModule: ModuleConfig = {
   ],
   menuItems: [
     { path: '/ai-analysis', name: 'AI 智能分析', icon: 'fa fa-magic', order: 1 },
-    { path: '/ai-config', name: 'AI 配置管理', icon: 'fa fa-cog', order: 2 }
+    { path: '/ai-analysis/strategy-screening', name: '策略筛选分析', icon: 'fa fa-filter', order: 2 },
+    { path: '/ai-config', name: 'AI 配置管理', icon: 'fa fa-cog', order: 3 }
   ],
   apiModule: 'aiAnalysis'
 };
@@ -166,11 +187,26 @@ const systemManagementModule: ModuleConfig = {
       name: 'system-logs',
       component: () => import('@/modules/system-management/views/SystemLogsView.vue'),
       meta: { title: '系统日志' }
+    },
+    // 保持向后兼容的路由
+    {
+      path: '/management',
+      name: 'management',
+      component: () => import('@/views/DataManagementView.vue'),
+      meta: { title: '数据管理' }
+    },
+    // 新的模块化路由
+    {
+      path: '/system/management',
+      name: 'system-management-data',
+      component: () => import('@/views/DataManagementView.vue'),
+      meta: { title: '数据管理', icon: 'fa fa-cog' }
     }
   ],
   menuItems: [
-    { path: '/system/settings', name: '系统设置', icon: 'fa fa-cog', order: 1 },
-    { path: '/system/logs', name: '系统日志', icon: 'fa fa-file-text', order: 2 }
+    { path: '/system/management', name: '数据管理', icon: 'fa fa-cog', order: 1 },
+    { path: '/system/settings', name: '系统设置', icon: 'fa fa-cog', order: 2 },
+    { path: '/system/logs', name: '系统日志', icon: 'fa fa-file-text', order: 3 }
   ],
   apiModule: 'management'
 };
@@ -197,6 +233,12 @@ const userModule: ModuleConfig = {
       component: () => import('@/modules/user/views/UserProfileView.vue'),
       meta: { title: '个人资料' }
     },
+    {
+      path: '/user/account-settings',
+      name: 'account-settings',
+      component: () => import('@/views/AccountSettingsView.vue'),
+      meta: { title: '账户设置', icon: 'fa fa-cog' }
+    },
     // 保持向后兼容的路由
     {
       path: '/favorites',
@@ -213,8 +255,9 @@ const userModule: ModuleConfig = {
     }
   ],
   menuItems: [
-    { path: '/user/profile', name: '个人资料', icon: 'fa fa-user', order: 1 },
-    { path: '/favorites', name: '我的收藏', icon: 'fa fa-star', order: 2 }
+    { path: '/user/account-settings', name: '账户设置', icon: 'fa fa-cog', order: 1 },
+    { path: '/user/profile', name: '个人资料', icon: 'fa fa-user', order: 2 },
+    { path: '/favorites', name: '我的收藏', icon: 'fa fa-star', order: 3 }
   ],
   apiModule: 'user'
 };

@@ -1,0 +1,62 @@
+#!/usr/local/bin/python3
+# -*- coding: utf-8 -*-
+
+"""
+用户工具函数
+用于处理用户会话和认证
+"""
+
+import logging
+import pymysql
+
+
+def get_user_id_from_session(handler):
+    """
+    从会话中获取用户ID
+    
+    Args:
+        handler: Tornado RequestHandler实例
+        
+    Returns:
+        int or None: 用户ID，如果未登录则返回None
+    """
+    session_token = handler.get_cookie('session_token')
+    if not session_token:
+        return None
+    
+    try:
+        db = handler.get_db()
+        cursor = db.cursor(pymysql.cursors.DictCursor)
+        cursor.execute(
+            "SELECT user_id FROM user_session WHERE session_token = %s AND expires_at > NOW()",
+            (session_token,)
+        )
+        result = cursor.fetchone()
+        cursor.close()
+        if result:
+            return result['user_id']
+    except Exception as e:
+        logging.error(f"获取用户会话失败: {e}")
+    return None
+
+
+def require_login(handler):
+    """
+    检查用户是否已登录
+    
+    Args:
+        handler: Tornado RequestHandler实例
+        
+    Returns:
+        int or None: 用户ID，如果未登录则返回None
+    """
+    user_id = get_user_id_from_session(handler)
+    if not user_id:
+        handler.set_status(401)
+        handler.set_header('Content-Type', 'application/json; charset=utf-8')
+        handler.write({
+            'status': 'error',
+            'message': '未登录，请先登录'
+        })
+    return user_id
+

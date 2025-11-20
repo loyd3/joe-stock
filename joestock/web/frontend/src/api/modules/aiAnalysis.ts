@@ -22,16 +22,37 @@ export interface StrategyScreeningParams {
   strategies: string[]; // 选中的策略名称列表
   date?: string; // 分析日期
   enableAIAnalysis?: boolean; // 是否对筛选结果进行AI分析
+  llmProvider?: string; // LLM提供商
+  researchDepth?: number; // 研究深度
 }
 
 export interface StrategyScreeningResult {
   status: string;
+  message?: string;
   data: {
     totalStocks: number;
-    matchedStocks: number;
+    matchedStocks?: number;
     analysisDate: string;
     selectedStrategies: string[];
-    results: Array<{
+    strategyContext?: string;
+    stockSummary?: {
+      totalStocks: number;
+      analysisDate: string;
+      sampleStocks: Array<{
+        code: string;
+        name: string;
+        close?: number;
+        changeRate?: number;
+        volume?: number;
+        indicators?: any;
+      }>;
+    };
+    aiPrompt?: string;
+    integratedData?: any;
+    llmProvider?: string;
+    llmModel?: string;
+    researchDepth?: number;
+    results?: Array<{
       code: string;
       name: string;
       date: string;

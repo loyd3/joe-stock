@@ -63,7 +63,7 @@ const convertUrlToSpaPath = (url: string): { path: string; query?: Record<string
   
   // 处理 /joestock/data/management 格式
   if (url.startsWith('/joestock/data/management')) {
-    return { path: '/management' };
+    return { path: '/system/management' };
   }
   
   // 处理 /joestock/introduction 格式
@@ -97,9 +97,9 @@ const handleMenuSelect = (path: string) => {
   }
   // 支持所有模块化路径
   if (path.startsWith('/data') || path === '/dashboard' || path.startsWith('/indicators') || 
-      path.startsWith('/management') || path.startsWith('/introduction') || path.startsWith('/favorites') || 
+      path.startsWith('/management') || path.startsWith('/system/management') || path.startsWith('/introduction') || path.startsWith('/favorites') || 
       path.startsWith('/ai-analysis') || path.startsWith('/ai-config') || path.startsWith('/stock-data') ||
-      path.startsWith('/system') || path.startsWith('/user')) {
+      path.startsWith('/system') || path.startsWith('/user') || path.startsWith('/strategy-screening')) {
     router.push(path);
     return;
   }
@@ -145,7 +145,7 @@ const toggleSidebar = () => {
 }
 
 .app-shell__main {
-  padding: 32px;
+  padding: 15px;
   background: transparent;
   transition: padding 0.2s ease;
 }
@@ -156,7 +156,7 @@ const toggleSidebar = () => {
 
 @media (max-width: 960px) {
   .app-shell__main {
-    padding: 16px;
+    padding: 8px;
   }
 }
 

@@ -167,8 +167,13 @@ const formatNumber = (value: unknown): string => {
   return String(value);
 };
 
+const props = defineProps<{
+  tableName?: string;
+}>();
+
 const resolveTableName = () => {
   return (
+    props.tableName ||
     (route.params.tableName as string) ||
     (route.query.table_name as string) ||
     'cn_stock_spot'
@@ -412,7 +417,7 @@ const openIndicator = (row: Record<string, any>) => {
 };
 
 watch(
-  () => [route.params.tableName, route.query.table_name],
+  () => [props.tableName, route.params.tableName, route.query.table_name],
   () => {
     const nextTable = resolveTableName();
     if (nextTable !== currentTable.value) {

@@ -6,6 +6,13 @@
           <span>技术指标 / K 线展示</span>
           <div class="header-actions">
             <el-button
+              type="info"
+              :disabled="!params.code"
+              @click="openBaiduGushitong"
+            >
+              <i class="fa fa-external-link" /> 百度股市通
+            </el-button>
+            <el-button
               type="primary"
               :disabled="!params.code"
               @click="goToAIAnalysis"
@@ -670,6 +677,17 @@ const syncParamsFromRoute = () => {
   params.name = (route.query.name as string) || '';
   // 检查收藏状态
   checkAttentionStatus();
+};
+
+const openBaiduGushitong = () => {
+  if (!params.code) {
+    ElMessage.warning('请先选择股票');
+    return;
+  }
+  
+  // 打开百度股市通链接，在新标签页中打开
+  const url = `https://gushitong.baidu.com/stock/ab-${params.code}`;
+  window.open(url, '_blank');
 };
 
 const goToAIAnalysis = () => {

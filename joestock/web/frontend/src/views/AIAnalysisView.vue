@@ -13,22 +13,8 @@
       </div>
     </el-card>
 
-    <!-- 模式选择 -->
-    <el-card shadow="hover" class="mode-selector-card">
-      <el-radio-group v-model="analysisMode" class="mode-selector" size="large">
-        <el-radio-button label="single">
-          <i class="fa fa-search"></i>
-          <span>单个股票分析</span>
-        </el-radio-button>
-        <el-radio-button label="screening">
-          <i class="fa fa-filter"></i>
-          <span>策略筛选</span>
-        </el-radio-button>
-      </el-radio-group>
-    </el-card>
-
-    <!-- 单个股票分析配置 -->
-    <el-card v-if="analysisMode === 'single'" shadow="hover" class="controls-card">
+    <!-- 分析配置 -->
+    <el-card shadow="hover" class="controls-card">
       <template #header>
         <div class="card-header">
           <i class="fa fa-cog"></i>
@@ -248,192 +234,6 @@
       </el-descriptions>
     </el-card>
 
-    <!-- 策略筛选配置 -->
-    <el-card v-if="analysisMode === 'screening'" shadow="hover" class="controls-card">
-      <template #header>
-        <div class="card-header">
-          <i class="fa fa-filter"></i>
-          <span>策略筛选配置</span>
-        </div>
-      </template>
-      
-      <el-alert
-        type="info"
-        :closable="false"
-        style="margin-bottom: 20px"
-      >
-        <template #default>
-          <span>请先到<strong>股票数据</strong>模块进行数据整合，然后将整合后的数据用于策略筛选</span>
-        </template>
-      </el-alert>
-
-      <el-form label-width="120px" class="screening-form">
-        <el-form-item label="整合数据">
-          <el-input
-            v-model="screeningDataJson"
-            type="textarea"
-            :rows="6"
-            placeholder="请粘贴从数据整合页面导出的JSON数据，或从数据整合页面点击'发送给AI分析'按钮"
-            class="data-input"
-          />
-          <div class="form-item-hint">
-            <el-button
-              type="primary"
-              link
-              @click="loadFromIntegration"
-              style="padding: 0"
-            >
-              <i class="fa fa-link"></i>
-              从数据整合页面获取数据
-            </el-button>
-          </div>
-        </el-form-item>
-
-        <el-form-item label="选择策略" required>
-          <el-checkbox-group v-model="selectedStrategies" class="strategy-group">
-            <el-row :gutter="20">
-              <el-col :xs="24" :sm="12" :md="8" v-for="strategy in allStrategies" :key="strategy.name">
-                <el-checkbox :label="strategy.name" class="strategy-checkbox">
-                  <div class="strategy-content">
-                    <i class="fa fa-check-square-o strategy-icon"></i>
-                    <span class="strategy-name">{{ strategy.cn }}</span>
-                  </div>
-                </el-checkbox>
-              </el-col>
-            </el-row>
-          </el-checkbox-group>
-          <div class="form-item-hint">
-            <el-button
-              type="primary"
-              link
-              @click="selectAllStrategies"
-              style="padding: 0; margin-right: 10px"
-            >
-              全选
-            </el-button>
-            <el-button
-              type="primary"
-              link
-              @click="clearAllStrategies"
-              style="padding: 0"
-            >
-              清空
-            </el-button>
-          </div>
-        </el-form-item>
-
-        <el-form-item label="分析日期">
-          <el-date-picker
-            v-model="screeningDate"
-            type="date"
-            value-format="YYYY-MM-DD"
-            placeholder="可选，默认使用整合数据中的日期"
-            style="width: 100%"
-          />
-        </el-form-item>
-
-        <el-form-item label="AI分析">
-          <el-switch
-            v-model="enableAIAnalysis"
-            active-text="对筛选结果进行AI分析"
-            inactive-text="仅筛选"
-          />
-        </el-form-item>
-
-        <el-form-item>
-          <el-button
-            type="primary"
-            :loading="screeningLoading"
-            @click="startScreening"
-            size="large"
-            :disabled="!screeningDataJson || selectedStrategies.length === 0"
-            class="action-button"
-          >
-            <i class="fa fa-filter"></i>
-            <span>开始筛选</span>
-          </el-button>
-          <el-button
-            @click="resetScreening"
-            size="large"
-            class="secondary-action"
-          >
-            <i class="fa fa-refresh"></i>
-            <span>重置</span>
-          </el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
-
-    <!-- 策略筛选结果 -->
-    <el-card v-if="screeningResult && screeningResult.status === 'success'" shadow="hover" class="screening-results-card">
-      <template #header>
-        <div class="card-header">
-          <i class="fa fa-list"></i>
-          <span>筛选结果</span>
-          <el-tag type="success" style="margin-left: 10px">
-            匹配 {{ screeningResult.data.matchedStocks }} / {{ screeningResult.data.totalStocks }} 只股票
-          </el-tag>
-        </div>
-      </template>
-
-      <el-descriptions :column="4" border size="small" style="margin-bottom: 20px">
-        <el-descriptions-item label="分析日期">
-          {{ screeningResult.data.analysisDate }}
-        </el-descriptions-item>
-        <el-descriptions-item label="总股票数">
-          {{ screeningResult.data.totalStocks }}
-        </el-descriptions-item>
-        <el-descriptions-item label="匹配股票数">
-          <el-tag type="success">{{ screeningResult.data.matchedStocks }}</el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item label="选中策略">
-          {{ screeningResult.data.selectedStrategies.join('、') }}
-        </el-descriptions-item>
-      </el-descriptions>
-
-      <el-table
-        :data="screeningResult.data.results"
-        border
-        stripe
-        max-height="600"
-        style="width: 100%"
-      >
-        <el-table-column type="index" label="序号" width="60" />
-        <el-table-column prop="code" label="代码" width="100" />
-        <el-table-column prop="name" label="名称" width="120" />
-        <el-table-column prop="date" label="日期" width="120" />
-        <el-table-column label="匹配策略" min-width="200">
-          <template #default="{ row }">
-            <el-tag
-              v-for="strategy in row.matchedStrategies"
-              :key="strategy.name"
-              type="primary"
-              style="margin-right: 5px; margin-bottom: 5px"
-            >
-              {{ strategy.cn }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="strategyCount" label="策略数" width="100" align="center">
-          <template #default="{ row }">
-            <el-tag type="success">{{ row.strategyCount }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              type="primary"
-              size="small"
-              @click="analyzeStock(row.code, row.name, row.date)"
-            >
-              <i class="fa fa-magic"></i>
-              AI分析
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
-
     <!-- 空状态 -->
     <el-card shadow="never" v-if="!analysisResult && !loading && !error" class="empty-card">
       <el-empty description="请输入股票代码并点击开始分析">
@@ -551,7 +351,7 @@
             <div class="reasoning-content" v-html="formatMarkdown(analysisResult.decision.reasoning)"></div>
           </div>
           
-          <div class="action-buttons-section">
+          <!-- <div class="action-buttons-section">
             <el-button
               type="success"
               size="default"
@@ -569,7 +369,7 @@
             >
               <i class="fa fa-download"></i> 导出文件
             </el-button>
-          </div>
+          </div> -->
         </div>
       </el-card>
 
@@ -588,7 +388,8 @@
               @click="exportAnalysis"
               class="export-btn"
             >
-              <i class="fa fa-download"></i> 导出
+              <!-- <i class="fa fa-download"></i>  -->
+              导出
             </el-button>
           </div>
         </template>
@@ -617,21 +418,8 @@ import { ElMessage } from 'element-plus';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import http, { aiAnalysisHttp } from '@/api/http';
-import { strategyScreening, getAllStrategies } from '@/api/modules/aiAnalysis';
 
 const route = useRoute();
-
-// 分析模式：single（单个股票分析）或 screening（策略筛选）
-const analysisMode = ref<'single' | 'screening'>('single');
-
-// 策略筛选相关
-const allStrategies = getAllStrategies();
-const selectedStrategies = ref<string[]>([]);
-const screeningDataJson = ref('');
-const screeningDate = ref('');
-const enableAIAnalysis = ref(false);
-const screeningLoading = ref(false);
-const screeningResult = ref<any>(null);
 
 // 提供商默认模型映射
 const providerDefaultModels: Record<string, string> = {
@@ -695,26 +483,6 @@ const depthOptions = [
 onMounted(() => {
   const params = route.query;
   
-  // 检查是否从数据整合页面跳转过来
-  if (params.integratedData) {
-    analysisMode.value = 'screening';
-    try {
-      const data = JSON.parse(params.integratedData as string);
-      screeningDataJson.value = JSON.stringify(data, null, 2);
-      // 从数据中提取日期
-      if (data.basicData && data.basicData.length > 0) {
-        const dates = data.basicData.map((item: any) => item.date).filter(Boolean);
-        if (dates.length > 0) {
-          screeningDate.value = dates[0];
-        }
-      }
-    } catch (e) {
-      ElMessage.error('数据格式错误');
-    }
-  } else if (params.mode === 'screening') {
-    analysisMode.value = 'screening';
-  }
-  
   // 单个股票分析参数
   if (params.code) {
     query.code = params.code as string;
@@ -746,15 +514,9 @@ const analysisReports = computed(() => {
     Object.assign(reports, state.plans);
   }
   
-  // 3. 提取辩论内容（debates），但排除 investment_debate 和 risk_debate
+  // 3. 提取辩论内容（debates）
   if (state.debates) {
-    const filteredDebates: Record<string, any> = {};
-    for (const [key, value] of Object.entries(state.debates)) {
-      if (key !== 'investment_debate' && key !== 'risk_debate') {
-        filteredDebates[key] = value;
-      }
-    }
-    Object.assign(reports, filteredDebates);
+    Object.assign(reports, state.debates);
   }
   
   // 兼容旧格式：如果没有新格式，尝试从 raw_state 提取
@@ -769,21 +531,15 @@ const analysisReports = computed(() => {
     if (rawState.risk_assessment) reports.risk_assessment = rawState.risk_assessment;
     if (rawState.investment_plan) reports.investment_plan = rawState.investment_plan;
     
-    // 不处理 investment_debate_state 和 risk_debate_state（已移除）
+    // 处理辩论内容
+    if (rawState.investment_debate_state) reports.investment_debate = rawState.investment_debate_state;
+    if (rawState.risk_debate_state) reports.risk_debate = rawState.risk_debate_state;
     
     if (rawState.trader_investment_plan) reports.trader_plan = rawState.trader_investment_plan;
     if (rawState.final_trade_decision) reports.final_decision = rawState.final_trade_decision;
   }
   
-  // 过滤掉 investment_debate 和 risk_debate
-  const filteredReports: Record<string, any> = {};
-  for (const [key, value] of Object.entries(reports)) {
-    if (key !== 'investment_debate' && key !== 'risk_debate') {
-      filteredReports[key] = value;
-    }
-  }
-  
-  return filteredReports;
+  return reports;
 });
 
 const getReportTitle = (key: string, report?: any): string => {
@@ -1201,126 +957,10 @@ const startAnalysis = async () => {
   }
 };
 
-// 策略筛选相关函数
-const selectAllStrategies = () => {
-  selectedStrategies.value = allStrategies.map(s => s.name);
-};
-
-const clearAllStrategies = () => {
-  selectedStrategies.value = [];
-};
-
-const loadFromIntegration = () => {
-  // 从路由参数中获取整合数据（如果从数据整合页面跳转过来）
-  const params = route.query;
-  if (params.integratedData) {
-    try {
-      const data = JSON.parse(params.integratedData as string);
-      screeningDataJson.value = JSON.stringify(data, null, 2);
-      ElMessage.success('已从数据整合页面加载数据');
-    } catch (e) {
-      ElMessage.error('数据格式错误，请重新整合数据');
-    }
-  } else {
-    ElMessage.info('请先到数据整合页面进行数据整合，然后点击"发送给AI分析"按钮');
-  }
-};
-
-const startScreening = async () => {
-  if (!screeningDataJson.value) {
-    ElMessage.warning('请先输入整合数据');
-    return;
-  }
-
-  if (selectedStrategies.value.length === 0) {
-    ElMessage.warning('请至少选择一个策略');
-    return;
-  }
-
-  screeningLoading.value = true;
-  screeningResult.value = null;
-
-  try {
-    // 解析JSON数据
-    let integratedData;
-    try {
-      integratedData = JSON.parse(screeningDataJson.value);
-    } catch (e) {
-      throw new Error('整合数据格式错误，请检查JSON格式');
-    }
-
-    // 调用策略筛选API（获取策略信息和提示词）
-    const result = await strategyScreening({
-      data: integratedData,
-      strategies: selectedStrategies.value,
-      date: screeningDate.value || undefined,
-      llmProvider: query.llmProvider,
-      llmModel: query.llmModel,
-      researchDepth: query.researchDepth
-    });
-
-    if (result.status === 'success') {
-      // 如果启用了AI分析，调用AI分析接口
-      if (enableAIAnalysis.value) {
-        ElMessage.info('正在调用AI进行分析，请稍候...');
-        // 这里可以调用AI分析，但目前先显示策略信息
-        // TODO: 实现批量AI分析功能
-        screeningResult.value = {
-          status: 'success',
-          data: {
-            ...result.data,
-            aiAnalysisNote: 'AI分析功能开发中，当前显示策略信息'
-          }
-        };
-      } else {
-        // 仅显示策略信息
-        screeningResult.value = result;
-      }
-      
-      ElMessage.success(`策略信息已准备完成！共 ${result.data.totalStocks} 只股票，参考策略: ${result.data.selectedStrategies.join('、')}`);
-    } else {
-      throw new Error(result.message || '策略筛选失败');
-    }
-  } catch (error: any) {
-    ElMessage.error(error.message || '策略筛选失败');
-    screeningResult.value = null;
-  } finally {
-    screeningLoading.value = false;
-  }
-};
-
-const resetScreening = () => {
-  selectedStrategies.value = [];
-  screeningDataJson.value = '';
-  screeningDate.value = '';
-  enableAIAnalysis.value = false;
-  screeningResult.value = null;
-};
-
 const analyzeStock = (code: string, name: string, date: string) => {
-  // 切换到单个股票分析模式
-  analysisMode.value = 'single';
   query.code = code;
   query.name = name;
   query.date = date;
-  // 自动开始分析
-  setTimeout(() => {
-    startAnalysis();
-  }, 100);
-};
-
-const analyzeStockWithStrategy = (code: string, name: string, date: string, strategyData: any) => {
-  // 切换到单个股票分析模式，并携带策略信息
-  analysisMode.value = 'single';
-  query.code = code;
-  query.name = name;
-  query.date = date;
-  
-  // 将策略信息存储到本地，供AI分析时参考
-  // 注意：这里需要在AI分析时能够访问策略信息
-  // 可以通过路由参数或全局状态传递
-  ElMessage.info(`将对 ${name}(${code}) 进行AI分析，参考策略: ${strategyData.selectedStrategies.join('、')}`);
-  
   // 自动开始分析
   setTimeout(() => {
     startAnalysis();
@@ -2605,76 +2245,6 @@ const saveAnalysis = async () => {
   }
 }
 
-/* 模式选择器样式 */
-.mode-selector-card {
-  margin-bottom: 24px;
-}
-
-.mode-selector {
-  width: 100%;
-  display: flex;
-  justify-content: center;
-  gap: 20px;
-}
-
-.mode-selector :deep(.el-radio-button) {
-  flex: 1;
-  max-width: 300px;
-}
-
-.mode-selector :deep(.el-radio-button__inner) {
-  width: 100%;
-  padding: 20px;
-  font-size: 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-/* 策略筛选表单样式 */
-.screening-form {
-  padding: 20px 0;
-}
-
-.strategy-group {
-  width: 100%;
-}
-
-.strategy-checkbox {
-  width: 100%;
-  margin-bottom: 10px;
-}
-
-.strategy-content {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.strategy-icon {
-  color: #409eff;
-}
-
-.strategy-name {
-  font-size: 0.95rem;
-}
-
-.form-item-hint {
-  margin-top: 8px;
-  font-size: 0.85rem;
-  color: #909399;
-}
-
-.data-input {
-  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
-  font-size: 0.9rem;
-}
-
-/* 筛选结果样式 */
-.screening-results-card {
-  margin-top: 24px;
-}
 </style>
 
 

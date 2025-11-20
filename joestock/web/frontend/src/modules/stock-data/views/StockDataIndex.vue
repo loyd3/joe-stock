@@ -14,33 +14,45 @@
 
     <el-row :gutter="20" class="module-cards">
       <el-col :xs="24" :sm="12" :md="6">
-        <el-card shadow="hover" class="module-card" @click="navigateTo('/stock-data/management')">
+        <el-card shadow="hover" class="module-card" @click="navigateTo('/stock-data/basic')">
           <div class="card-icon">
-            <i class="fa fa-cog"></i>
+            <i class="fa fa-book"></i>
           </div>
-          <h3>数据管理</h3>
-          <p>管理和查看股票数据表</p>
+          <h3>股票基本数据</h3>
+          <p>查看和管理股票基本数据表</p>
         </el-card>
       </el-col>
       <el-col :xs="24" :sm="12" :md="6">
-        <el-card shadow="hover" class="module-card" @click="navigateTo('/stock-data/indicators')">
+        <el-card shadow="hover" class="module-card" @click="navigateTo('/stock-data/indicator')">
           <div class="card-icon">
-            <i class="fa fa-line-chart"></i>
+            <i class="fa fa-list"></i>
           </div>
-          <h3>技术指标</h3>
-          <p>查看和分析技术指标</p>
+          <h3>股票指标数据</h3>
+          <p>查看和分析股票技术指标数据</p>
         </el-card>
       </el-col>
       <el-col :xs="24" :sm="12" :md="6">
-        <el-card shadow="hover" class="module-card" @click="navigateTo('/stock-data/table')">
+        <el-card shadow="hover" class="module-card" @click="navigateTo('/stock-data/kline')">
           <div class="card-icon">
-            <i class="fa fa-table"></i>
+            <i class="fa fa-tag"></i>
           </div>
-          <h3>数据表</h3>
-          <p>浏览股票数据表</p>
+          <h3>股票K线形态</h3>
+          <p>查看和分析股票K线形态数据</p>
         </el-card>
       </el-col>
       <el-col :xs="24" :sm="12" :md="6">
+        <el-card shadow="hover" class="module-card" @click="navigateTo('/stock-data/strategy')">
+          <div class="card-icon">
+            <i class="fa fa-check-square-o"></i>
+          </div>
+          <h3>股票策略数据</h3>
+          <p>查看和分析股票策略选股数据</p>
+        </el-card>
+      </el-col>
+    </el-row>
+    
+    <el-row :gutter="20" class="module-cards" style="margin-top: 20px">
+      <el-col :xs="24" :sm="12" :md="12">
         <el-card shadow="hover" class="module-card integration-card" @click="navigateTo('/stock-data/integration')">
           <div class="card-icon">
             <i class="fa fa-puzzle-piece"></i>

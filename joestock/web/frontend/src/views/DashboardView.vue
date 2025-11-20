@@ -62,7 +62,7 @@
             </div>
             <div class="module-card__body">
               <div class="module-card__stat" v-for="stat in module.stats" :key="stat.label">
-                <div class="label">{{ stat.label }}</div>
+                <div class="label" style="background-color: #f0f2f5;box-shadow: 0 5px 10px rgba(15, 23, 42, 0.08);">{{ stat.label }}</div>
                 <div class="value">{{ stat.value }}</div>
               </div>
             </div>
