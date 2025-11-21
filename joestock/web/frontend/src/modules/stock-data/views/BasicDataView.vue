@@ -99,7 +99,7 @@ const activeTab = ref('cn_stock_spot');
 <style scoped>
 .basic-data-view {
   padding: 10px;
-  max-width: 1400px;
+  max-width: 1500px;
   margin: 0 auto;
 }
 
@@ -123,6 +123,7 @@ const activeTab = ref('cn_stock_spot');
   align-items: center;
   justify-content: center;
   gap: 16px;
+  color:#fff;
 }
 
 .banner-icon {

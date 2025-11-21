@@ -155,6 +155,7 @@ const activeTab = ref('cn_stock_spot_buy');
   align-items: center;
   justify-content: center;
   gap: 16px;
+  color:#fff;
 }
 
 .banner-icon {

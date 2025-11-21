@@ -8,6 +8,7 @@
 
 import logging
 import pymysql
+import joestock.lib.database as mdb
 
 
 def get_user_id_from_session(handler):
@@ -25,7 +26,8 @@ def get_user_id_from_session(handler):
         return None
     
     try:
-        db = handler.get_db()
+        # 使用 pymysql 直接连接数据库
+        db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
         cursor = db.cursor(pymysql.cursors.DictCursor)
         cursor.execute(
             "SELECT user_id FROM user_session WHERE session_token = %s AND expires_at > NOW()",

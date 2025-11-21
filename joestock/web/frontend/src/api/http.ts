@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { ElMessage } from 'element-plus';
+import router from '@/router';
 
 const http = axios.create({
   baseURL: '/joestock',
@@ -11,12 +13,50 @@ export const aiAnalysisHttp = axios.create({
   timeout: 600000 // 10 分钟（600 秒），AI 分析可能需要较长时间
 });
 
+// 请求拦截器 - 添加token
+const requestInterceptor = (config: any) => {
+  // 从cookie获取token
+  const cookies = document.cookie.split(';');
+  for (let cookie of cookies) {
+    const [name, value] = cookie.trim().split('=');
+    if (name === 'session_token') {
+      const token = decodeURIComponent(value);
+      // 将token添加到请求头（如果需要）
+      // config.headers.Authorization = `Bearer ${token}`;
+      // 或者通过cookie自动发送（默认行为）
+      break;
+    }
+  }
+  return config;
+};
+
 // 通用响应拦截器
 const responseInterceptor = (response: any) => response.data;
 
 // 通用错误拦截器
-const errorInterceptor = (error: any) => {
+const errorInterceptor = async (error: any) => {
   console.error('API Error:', error);
+  
+  // 处理401未授权错误（token失效）
+  if (error.response?.status === 401) {
+    // 清除用户状态
+    const { useUserStore } = await import('@/stores/user');
+    const userStore = useUserStore();
+    
+    // 先清除用户状态
+    await userStore.logout();
+    
+    // 如果不在登录页面，强制跳转到登录页
+    if (router.currentRoute.value.path !== '/login') {
+      ElMessage.warning('登录已过期，请重新登录');
+      // 使用 replace 避免在历史记录中留下记录
+      router.replace({
+        path: '/login',
+        query: { redirect: router.currentRoute.value.fullPath }
+      });
+    }
+  }
+  
   // 如果响应中有数据，尝试提取错误信息
   if (error.response && error.response.data) {
     const errorData = error.response.data;
@@ -31,6 +71,11 @@ const errorInterceptor = (error: any) => {
   throw error;
 };
 
+// 添加请求拦截器
+http.interceptors.request.use(requestInterceptor, (error) => Promise.reject(error));
+aiAnalysisHttp.interceptors.request.use(requestInterceptor, (error) => Promise.reject(error));
+
+// 添加响应拦截器
 http.interceptors.response.use(responseInterceptor, errorInterceptor);
 aiAnalysisHttp.interceptors.response.use(responseInterceptor, errorInterceptor);
 

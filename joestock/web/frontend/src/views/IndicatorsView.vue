@@ -711,16 +711,25 @@ const toggleAttention = async () => {
   if (!params.code) return;
   attentionLoading.value = true;
   try {
-    await http.get('/control/attention', {
+    const response = await http.get('/control/attention', {
       params: {
         code: params.code,
         otype: isAttention.value ? '1' : '0'
       }
     });
-    isAttention.value = !isAttention.value;
-    ElMessage.success(isAttention.value ? '已收藏' : '已取消收藏');
-  } catch (error) {
-    ElMessage.error('操作失败');
+    
+    // 检查响应状态
+    if (response && response.status === 'success') {
+      isAttention.value = !isAttention.value;
+      ElMessage.success(isAttention.value ? '已收藏' : '已取消收藏');
+    } else {
+      const errorMsg = response?.message || '操作失败';
+      ElMessage.error(errorMsg);
+    }
+  } catch (error: any) {
+    console.error('收藏操作失败:', error);
+    const errorMsg = error.response?.data?.message || error.message || '操作失败';
+    ElMessage.error(errorMsg);
   } finally {
     attentionLoading.value = false;
   }

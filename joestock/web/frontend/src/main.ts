@@ -11,6 +11,7 @@ import ECharts from 'vue-echarts';
 
 import App from './App.vue';
 import router from './router';
+import { useUserStore } from './stores/user';
 
 const app = createApp(App);
 
@@ -19,9 +20,34 @@ const app = createApp(App);
 app.component('v-chart', ECharts);
 app.provide('echarts', echarts);
 
-app.use(createPinia());
+const pinia = createPinia();
+app.use(pinia);
 app.use(router);
 app.use(ElementPlus, { locale: zhCn });
 
-app.mount('#app');
+// 应用启动时初始化用户状态
+const userStore = useUserStore();
+
+// 在挂载应用前先校验 token
+userStore.loadUser().then(() => {
+  // 初始化完成后挂载应用
+  app.mount('#app');
+  
+  // 如果访问根路径，根据登录状态自动跳转
+  const currentPath = router.currentRoute.value.path;
+  if (currentPath === '/') {
+    if (userStore.isAuthenticated) {
+      router.replace('/dashboard');
+    } else {
+      router.replace('/login');
+    }
+  }
+}).catch((error) => {
+  console.error('初始化用户状态失败:', error);
+  // 即使初始化失败，也挂载应用，让用户看到登录页
+  app.mount('#app');
+  if (router.currentRoute.value.path === '/') {
+    router.replace('/login');
+  }
+});
 

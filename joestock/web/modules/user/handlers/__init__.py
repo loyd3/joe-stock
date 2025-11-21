@@ -6,6 +6,15 @@
 """
 
 from .account_handler import AccountHandler, LoginHandler, LogoutHandler, ChangePasswordHandler, AccountStatsHandler
+from .permission_handler import PermissionHandler, CheckPermissionHandler
 
-__all__ = ['AccountHandler', 'LoginHandler', 'LogoutHandler', 'ChangePasswordHandler', 'AccountStatsHandler']
+__all__ = [
+    'AccountHandler', 
+    'LoginHandler', 
+    'LogoutHandler', 
+    'ChangePasswordHandler', 
+    'AccountStatsHandler',
+    'PermissionHandler',
+    'CheckPermissionHandler'
+]
 

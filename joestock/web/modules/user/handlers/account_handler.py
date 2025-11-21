@@ -15,6 +15,7 @@ import joestock.web.base as webBase
 from tornado import gen
 import tornado.escape
 import pymysql
+import joestock.lib.database as mdb
 
 
 class AccountHandler(webBase.BaseHandler):
@@ -27,7 +28,8 @@ class AccountHandler(webBase.BaseHandler):
             return None
         
         try:
-            db = self.get_db()
+            # 使用 pymysql 直接连接数据库
+            db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
             cursor = db.cursor(pymysql.cursors.DictCursor)
             cursor.execute(
                 "SELECT user_id FROM user_session WHERE session_token = %s AND expires_at > NOW()",
@@ -49,7 +51,8 @@ class AccountHandler(webBase.BaseHandler):
         user_agent = self.request.headers.get('User-Agent', '')
         
         try:
-            db = self.get_db()
+            # 使用 pymysql 直接连接数据库
+            db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
             cursor = db.cursor()
             cursor.execute(
                 """INSERT INTO user_session (user_id, session_token, ip_address, user_agent, expires_at)
@@ -101,7 +104,8 @@ class AccountHandler(webBase.BaseHandler):
                 }))
                 return
             
-            db = self.get_db()
+            # 使用 pymysql 直接连接数据库
+            db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
             cursor = db.cursor(pymysql.cursors.DictCursor)
             
             # 检查用户名是否已存在
@@ -171,7 +175,8 @@ class AccountHandler(webBase.BaseHandler):
                 }))
                 return
             
-            db = self.get_db()
+            # 使用 pymysql 直接连接数据库
+            db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
             cursor = db.cursor(pymysql.cursors.DictCursor)
             cursor.execute(
                 """SELECT id, username, email, nickname, avatar, status, is_admin, 
@@ -227,7 +232,8 @@ class AccountHandler(webBase.BaseHandler):
             nickname = data.get('nickname', '').strip()
             avatar = data.get('avatar', '').strip()
             
-            db = self.get_db()
+            # 使用 pymysql 直接连接数据库
+            db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
             cursor = db.cursor()
             
             # 检查邮箱是否被其他用户使用
@@ -296,7 +302,8 @@ class LoginHandler(webBase.BaseHandler):
         user_agent = self.request.headers.get('User-Agent', '')
         
         try:
-            db = self.get_db()
+            # 使用 pymysql 直接连接数据库
+            db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
             cursor = db.cursor()
             cursor.execute(
                 """INSERT INTO user_session (user_id, session_token, ip_address, user_agent, expires_at)
@@ -326,7 +333,8 @@ class LoginHandler(webBase.BaseHandler):
                 }))
                 return
             
-            db = self.get_db()
+            # 使用 pymysql 直接连接数据库
+            db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
             cursor = db.cursor(pymysql.cursors.DictCursor)
             
             # 验证用户名和密码
@@ -397,7 +405,8 @@ class LogoutHandler(webBase.BaseHandler):
         try:
             session_token = self.get_cookie('session_token')
             if session_token:
-                db = self.get_db()
+                # 使用 pymysql 直接连接数据库
+                db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
                 cursor = db.cursor()
                 cursor.execute(
                     "DELETE FROM user_session WHERE session_token = %s",
@@ -405,6 +414,7 @@ class LogoutHandler(webBase.BaseHandler):
                 )
                 db.commit()
                 cursor.close()
+                db.close()
             
             self.clear_cookie('session_token')
             self.write(tornado.escape.json_encode({
@@ -430,7 +440,8 @@ class ChangePasswordHandler(webBase.BaseHandler):
             return None
         
         try:
-            db = self.get_db()
+            # 使用 pymysql 直接连接数据库
+            db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
             cursor = db.cursor(pymysql.cursors.DictCursor)
             cursor.execute(
                 "SELECT user_id FROM user_session WHERE session_token = %s AND expires_at > NOW()",
@@ -481,7 +492,8 @@ class ChangePasswordHandler(webBase.BaseHandler):
                 }))
                 return
             
-            db = self.get_db()
+            # 使用 pymysql 直接连接数据库
+            db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
             cursor = db.cursor(pymysql.cursors.DictCursor)
             
             # 验证旧密码
@@ -531,7 +543,8 @@ class AccountStatsHandler(webBase.BaseHandler):
             return None
         
         try:
-            db = self.get_db()
+            # 使用 pymysql 直接连接数据库
+            db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
             cursor = db.cursor(pymysql.cursors.DictCursor)
             cursor.execute(
                 "SELECT user_id FROM user_session WHERE session_token = %s AND expires_at > NOW()",
@@ -558,7 +571,8 @@ class AccountStatsHandler(webBase.BaseHandler):
                 }))
                 return
             
-            db = self.get_db()
+            # 使用 pymysql 直接连接数据库
+            db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
             cursor = db.cursor(pymysql.cursors.DictCursor)
             
             stats = {}

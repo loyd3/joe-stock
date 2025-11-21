@@ -312,8 +312,18 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                     api_key_config_key = f"api_key_{llm_provider.lower()}"
                 
                 logging.info(f"🔍 正在从数据库读取 {llm_provider} API 密钥，配置键: {api_key_config_key}")
-                api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND is_active = 1"
-                api_key_result = self.db.query(api_key_sql, api_key_config_key)
+                # 获取用户ID
+                from joestock.web.user_utils import get_user_id_from_session
+                user_id = get_user_id_from_session(self)
+                
+                if user_id:
+                    # 已登录用户：从用户配置读取
+                    api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND user_id = %s AND is_active = 1"
+                    api_key_result = self.db.query(api_key_sql, api_key_config_key, user_id)
+                else:
+                    # 未登录用户：从全局配置读取（向后兼容）
+                    api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND user_id IS NULL AND is_active = 1"
+                    api_key_result = self.db.query(api_key_sql, api_key_config_key)
                 if api_key_result and len(api_key_result) > 0 and api_key_result[0].get('config_value'):
                     api_key = api_key_result[0]['config_value'].strip()
                     if api_key:

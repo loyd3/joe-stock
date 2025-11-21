@@ -8,6 +8,7 @@
 from typing import List
 from ..base import BaseModule, ModuleRoute
 from .handlers.account_handler import AccountHandler, LoginHandler, LogoutHandler, ChangePasswordHandler, AccountStatsHandler
+from .handlers.permission_handler import PermissionHandler, CheckPermissionHandler
 
 
 class UserModule(BaseModule):
@@ -29,5 +30,8 @@ class UserModule(BaseModule):
             ModuleRoute(r"/joestock/api/account/logout", LogoutHandler),
             ModuleRoute(r"/joestock/api/account/change-password", ChangePasswordHandler),
             ModuleRoute(r"/joestock/api/account/stats", AccountStatsHandler),
+            # 权限管理
+            ModuleRoute(r"/joestock/api/permission", PermissionHandler),
+            ModuleRoute(r"/joestock/api/permission/check", CheckPermissionHandler),
         ]
 

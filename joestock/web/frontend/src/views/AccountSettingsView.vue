@@ -4,10 +4,10 @@
       <div class="hero-content">
         <h1 class="banner-title">
           <i class="fa fa-user-circle banner-icon"></i>
-          账户设置
+          个人资料
         </h1>
         <p class="banner-subtitle">
-          管理您的账户信息和个人设置
+          管理您的个人信息和账户设置
         </p>
       </div>
     </el-card>
@@ -19,9 +19,9 @@
           <el-avatar :size="80" :src="currentUser.avatar || ''" class="user-avatar">
             <i class="fa fa-user"></i>
           </el-avatar>
-          <el-tag v-if="currentUser.is_admin" type="danger" size="small" class="admin-badge">
+          <!-- <el-tag v-if="currentUser.is_admin" type="danger" size="small" class="admin-badge">
             <i class="fa fa-shield"></i> 管理员
-          </el-tag>
+          </el-tag> -->
         </div>
         <div class="user-info">
           <h2 class="username">{{ currentUser.nickname || currentUser.username }}</h2>
@@ -74,165 +74,162 @@
 
     <el-card shadow="hover" class="settings-card" v-if="currentUser">
       <template #header>
-        <div class="card-header">
-          <i class="fa fa-user"></i>
-          <span>个人信息</span>
-        </div>
-      </template>
-      
-      <el-form :model="profileForm" label-width="120px" :rules="profileRules" ref="profileFormRef">
-        <el-form-item label="用户名" prop="username">
-          <el-input v-model="currentUser.username" disabled />
-        </el-form-item>
-        <el-form-item label="邮箱" prop="email">
-          <el-input v-model="profileForm.email" placeholder="请输入邮箱" />
-        </el-form-item>
-        <el-form-item label="昵称" prop="nickname">
-          <el-input v-model="profileForm.nickname" placeholder="请输入昵称" />
-        </el-form-item>
-        <el-form-item label="头像" prop="avatar">
-          <div class="avatar-upload-section">
-            <el-avatar :size="60" :src="profileForm.avatar || ''" class="avatar-preview">
-              <i class="fa fa-user"></i>
-            </el-avatar>
-            <el-input 
-              v-model="profileForm.avatar" 
-              placeholder="头像URL（可选）" 
-              class="avatar-input"
-            />
-            <el-button type="text" @click="generateGravatarUrl" v-if="profileForm.email">
-              <i class="fa fa-image"></i> 关于Gravatar
+        <div class="card-header-with-action">
+          <div class="card-header">
+            <i class="fa fa-user"></i>
+            <span>基本信息</span>
+          </div>
+          <div class="card-actions">
+            <el-button 
+              v-if="!isEditingProfile" 
+              type="primary" 
+              size="small"
+              @click="startEditProfile"
+            >
+              <i class="fa fa-edit"></i> 编辑
             </el-button>
+            <template v-else>
+              <el-button 
+                size="small"
+                @click="cancelEditProfile"
+              >
+                <i class="fa fa-times"></i> 取消
+              </el-button>
+              <el-button 
+                type="primary" 
+                size="small"
+                @click="updateProfile"
+                :loading="profileLoading"
+              >
+                <i class="fa fa-save"></i> 保存
+              </el-button>
+            </template>
           </div>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="updateProfile" :loading="profileLoading">
-            <i class="fa fa-save"></i> 保存修改
-          </el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
-
-    <el-card shadow="hover" class="settings-card" v-if="currentUser">
-      <template #header>
-        <div class="card-header">
-          <i class="fa fa-lock"></i>
-          <span>修改密码</span>
         </div>
       </template>
       
-      <el-form :model="passwordForm" label-width="120px" :rules="passwordRules" ref="passwordFormRef">
-        <el-form-item label="当前密码" prop="old_password">
-          <el-input v-model="passwordForm.old_password" type="password" placeholder="请输入当前密码" show-password />
-        </el-form-item>
-        <el-form-item label="新密码" prop="new_password">
-          <div class="password-input-wrapper">
-            <el-input 
-              v-model="passwordForm.new_password" 
-              type="password" 
-              placeholder="请输入新密码（至少6个字符）" 
-              show-password 
-              @input="checkPasswordStrength"
-            />
-            <div class="password-strength" v-if="passwordForm.new_password">
-              <div class="strength-label">密码强度：</div>
-              <el-progress 
-                :percentage="passwordStrength.percentage" 
-                :status="passwordStrength.status"
-                :stroke-width="6"
-                :show-text="false"
-              />
-              <span class="strength-text" :class="passwordStrength.status">
-                {{ passwordStrength.text }}
-              </span>
+      <!-- 查看模式 -->
+      <div v-if="!isEditingProfile" class="profile-view-mode">
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="用户名">
+            {{ currentUser.username }}
+          </el-descriptions-item>
+          <el-descriptions-item label="邮箱">
+            {{ currentUser.email || '未设置' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="昵称">
+            {{ currentUser.nickname || currentUser.username }}
+          </el-descriptions-item>
+          <el-descriptions-item label="头像">
+            <div class="avatar-display">
+              <el-avatar :size="60" :src="currentUser.avatar || ''" class="avatar-preview">
+                <i class="fa fa-user"></i>
+              </el-avatar>
+              <span v-if="currentUser.avatar" class="avatar-url">{{ currentUser.avatar }}</span>
+              <span v-else class="avatar-placeholder">未设置头像</span>
             </div>
-          </div>
-        </el-form-item>
-        <el-form-item label="确认密码" prop="confirm_password">
-          <el-input v-model="passwordForm.confirm_password" type="password" placeholder="请再次输入新密码" show-password />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="changePassword" :loading="passwordLoading">
-            <i class="fa fa-key"></i> 修改密码
-          </el-button>
-        </el-form-item>
-      </el-form>
+          </el-descriptions-item>
+        </el-descriptions>
+      </div>
+      
+      <!-- 编辑模式 -->
+      <div v-else>
+        <el-form :model="profileForm" label-width="120px" :rules="profileRules" ref="profileFormRef">
+          <el-form-item label="用户名" prop="username">
+            <el-input v-model="currentUser.username" disabled />
+          </el-form-item>
+          <el-form-item label="邮箱" prop="email">
+            <el-input v-model="profileForm.email" placeholder="请输入邮箱" />
+          </el-form-item>
+          <el-form-item label="昵称" prop="nickname">
+            <el-input v-model="profileForm.nickname" placeholder="请输入昵称" />
+          </el-form-item>
+          <el-form-item label="头像" prop="avatar">
+            <div class="avatar-upload-section">
+              <el-avatar :size="60" :src="profileForm.avatar || ''" class="avatar-preview">
+                <i class="fa fa-user"></i>
+              </el-avatar>
+              <el-input 
+                v-model="profileForm.avatar" 
+                placeholder="头像URL（可选）" 
+                class="avatar-input"
+              />
+              <el-button type="text" @click="generateGravatarUrl" v-if="profileForm.email">
+                <i class="fa fa-image"></i> 关于Gravatar
+              </el-button>
+            </div>
+          </el-form-item>
+        </el-form>
+        
+        <!-- 修改密码部分（仅在编辑模式下显示） -->
+        <el-divider>
+          <i class="fa fa-lock"></i> 修改密码
+        </el-divider>
+        
+        <el-form :model="passwordForm" label-width="120px" :rules="passwordRules" ref="passwordFormRef">
+          <el-form-item label="当前密码" prop="old_password">
+            <el-input v-model="passwordForm.old_password" type="password" placeholder="请输入当前密码" show-password />
+          </el-form-item>
+          <el-form-item label="新密码" prop="new_password">
+            <div class="password-input-wrapper">
+              <el-input 
+                v-model="passwordForm.new_password" 
+                type="password" 
+                placeholder="请输入新密码（至少6个字符）" 
+                show-password 
+                @input="checkPasswordStrength"
+              />
+              <div class="password-strength" v-if="passwordForm.new_password">
+                <div class="strength-label">密码强度：</div>
+                <el-progress 
+                  :percentage="passwordStrength.percentage" 
+                  :status="passwordStrength.status"
+                  :stroke-width="6"
+                  :show-text="false"
+                />
+                <span class="strength-text" :class="passwordStrength.status">
+                  {{ passwordStrength.text }}
+                </span>
+              </div>
+            </div>
+          </el-form-item>
+          <el-form-item label="确认密码" prop="confirm_password">
+            <el-input v-model="passwordForm.confirm_password" type="password" placeholder="请再次输入新密码" show-password />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" @click="changePassword" :loading="passwordLoading">
+              <i class="fa fa-key"></i> 修改密码
+            </el-button>
+          </el-form-item>
+        </el-form>
+      </div>
     </el-card>
 
+    <!-- 未登录时显示提示 -->
     <el-card shadow="hover" class="settings-card" v-if="!currentUser">
       <template #header>
         <div class="card-header">
-          <i class="fa fa-sign-in"></i>
-          <span>登录</span>
+          <i class="fa fa-info-circle"></i>
+          <span>提示</span>
         </div>
       </template>
-      
-      <el-form :model="loginForm" label-width="120px" :rules="loginRules" ref="loginFormRef">
-        <el-form-item label="用户名" prop="username">
-          <el-input v-model="loginForm.username" placeholder="请输入用户名" />
-        </el-form-item>
-        <el-form-item label="密码" prop="password">
-          <el-input v-model="loginForm.password" type="password" placeholder="请输入密码" show-password />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="handleLogin" :loading="loginLoading" style="width: 100%;">
-            <i class="fa fa-sign-in"></i> 登录
-          </el-button>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="text" @click="showRegister = true" style="width: 100%; text-align: center;">
-            还没有账户？立即注册
-          </el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
-
-    <el-card shadow="hover" class="settings-card" v-if="!currentUser && showRegister">
-      <template #header>
-        <div class="card-header">
-          <i class="fa fa-user-plus"></i>
-          <span>注册</span>
-        </div>
-      </template>
-      
-      <el-form :model="registerForm" label-width="120px" :rules="registerRules" ref="registerFormRef">
-        <el-form-item label="用户名" prop="username">
-          <el-input v-model="registerForm.username" placeholder="请输入用户名（3-50个字符）" />
-        </el-form-item>
-        <el-form-item label="密码" prop="password">
-          <el-input v-model="registerForm.password" type="password" placeholder="请输入密码（至少6个字符）" show-password />
-        </el-form-item>
-        <el-form-item label="确认密码" prop="confirm_password">
-          <el-input v-model="registerForm.confirm_password" type="password" placeholder="请再次输入密码" show-password />
-        </el-form-item>
-        <el-form-item label="邮箱" prop="email">
-          <el-input v-model="registerForm.email" placeholder="请输入邮箱（可选）" />
-        </el-form-item>
-        <el-form-item label="昵称" prop="nickname">
-          <el-input v-model="registerForm.nickname" placeholder="请输入昵称（可选）" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="handleRegister" :loading="registerLoading" style="width: 100%;">
-            <i class="fa fa-user-plus"></i> 注册
-          </el-button>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="text" @click="showRegister = false" style="width: 100%; text-align: center;">
-            已有账户？立即登录
-          </el-button>
-        </el-form-item>
-      </el-form>
+      <div class="login-prompt">
+        <p>您尚未登录，请先登录以访问账户设置功能。</p>
+        <el-button type="primary" @click="goToLogin" size="large">
+          <i class="fa fa-sign-in"></i> 前往登录
+        </el-button>
+      </div>
     </el-card>
 
     <el-card shadow="hover" class="settings-card" v-if="currentUser">
       <template #header>
         <div class="card-header">
-          <i class="fa fa-sign-out"></i>
+          <i class="fa fa-cog"></i>
           <span>账户操作</span>
         </div>
       </template>
       
-      <el-button type="danger" @click="handleLogout" :loading="logoutLoading" style="width: 100%;">
+      <el-button type="danger" @click="handleLogout" :loading="logoutLoading">
         <i class="fa fa-sign-out"></i> 退出登录
       </el-button>
     </el-card>
@@ -242,37 +239,24 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed } from 'vue';
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from 'element-plus';
-import { getCurrentUser, login, logout, register, updateProfile as updateUserProfile, changePassword as changeUserPassword, getAccountStats, type UserAccount, type AccountStats } from '@/api/modules/account';
-import { useRouter } from 'vue-router';
+import { updateProfile as updateUserProfile, changePassword as changeUserPassword, getAccountStats, type AccountStats } from '@/api/modules/account';
+import { useRouter, useRoute } from 'vue-router';
+import { useUserStore } from '@/stores/user';
 
 const router = useRouter();
-const currentUser = ref<UserAccount | null>(null);
+const route = useRoute();
+const userStore = useUserStore();
+
+const currentUser = computed(() => userStore.user);
 const accountStats = ref<AccountStats | null>(null);
-const showRegister = ref(false);
-const loginLoading = ref(false);
-const registerLoading = ref(false);
 const profileLoading = ref(false);
 const passwordLoading = ref(false);
 const logoutLoading = ref(false);
 const statsLoading = ref(false);
+const isEditingProfile = ref(false);
 
-const loginFormRef = ref<FormInstance>();
-const registerFormRef = ref<FormInstance>();
 const profileFormRef = ref<FormInstance>();
 const passwordFormRef = ref<FormInstance>();
-
-const loginForm = reactive({
-  username: '',
-  password: ''
-});
-
-const registerForm = reactive({
-  username: '',
-  password: '',
-  confirm_password: '',
-  email: '',
-  nickname: ''
-});
 
 const profileForm = reactive({
   email: '',
@@ -300,37 +284,6 @@ const validateConfirmPassword = (rule: any, value: any, callback: any) => {
   }
 };
 
-const validateRegisterConfirmPassword = (rule: any, value: any, callback: any) => {
-  if (value !== registerForm.password) {
-    callback(new Error('两次输入的密码不一致'));
-  } else {
-    callback();
-  }
-};
-
-const loginRules: FormRules = {
-  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
-};
-
-const registerRules: FormRules = {
-  username: [
-    { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 3, max: 50, message: '用户名长度在3到50个字符', trigger: 'blur' }
-  ],
-  password: [
-    { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, message: '密码长度至少6个字符', trigger: 'blur' }
-  ],
-  confirm_password: [
-    { required: true, message: '请再次输入密码', trigger: 'blur' },
-    { validator: validateRegisterConfirmPassword, trigger: 'blur' }
-  ],
-  email: [
-    { type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }
-  ]
-};
-
 const profileRules: FormRules = {
   email: [
     { type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }
@@ -351,18 +304,53 @@ const passwordRules: FormRules = {
 
 const loadCurrentUser = async () => {
   try {
-    const user = await getCurrentUser();
-    currentUser.value = user;
-    profileForm.email = user.email || '';
-    profileForm.nickname = user.nickname || '';
-    profileForm.avatar = user.avatar || '';
-    await loadAccountStats();
-  } catch (error: any) {
-    if (error.response?.status !== 401) {
-      console.error('获取用户信息失败:', error);
+    await userStore.loadUser();
+    if (userStore.user) {
+      profileForm.email = userStore.user.email || '';
+      profileForm.nickname = userStore.user.nickname || '';
+      profileForm.avatar = userStore.user.avatar || '';
+      await loadAccountStats();
     }
-    currentUser.value = null;
+  } catch (error: any) {
+    console.error('加载用户信息失败:', error);
     accountStats.value = null;
+  }
+};
+
+// 保存原始数据，用于取消编辑时恢复
+const originalProfileData = reactive({
+  email: '',
+  nickname: '',
+  avatar: ''
+});
+
+const startEditProfile = () => {
+  // 保存当前数据作为原始数据
+  originalProfileData.email = profileForm.email;
+  originalProfileData.nickname = profileForm.nickname;
+  originalProfileData.avatar = profileForm.avatar;
+  isEditingProfile.value = true;
+};
+
+const cancelEditProfile = () => {
+  // 恢复原始数据
+  profileForm.email = originalProfileData.email;
+  profileForm.nickname = originalProfileData.nickname;
+  profileForm.avatar = originalProfileData.avatar;
+  // 清除密码表单
+  passwordForm.old_password = '';
+  passwordForm.new_password = '';
+  passwordForm.confirm_password = '';
+  passwordStrength.percentage = 0;
+  passwordStrength.status = 'exception';
+  passwordStrength.text = '弱';
+  isEditingProfile.value = false;
+  // 清除表单验证状态
+  if (profileFormRef.value) {
+    profileFormRef.value.clearValidate();
+  }
+  if (passwordFormRef.value) {
+    passwordFormRef.value.clearValidate();
   }
 };
 
@@ -447,48 +435,10 @@ const formatDate = (dateString: string): string => {
   });
 };
 
-const handleLogin = async () => {
-  if (!loginFormRef.value) return;
-  
-  await loginFormRef.value.validate(async (valid) => {
-    if (valid) {
-      loginLoading.value = true;
-      try {
-        const user = await login(loginForm);
-        currentUser.value = user;
-        ElMessage.success('登录成功');
-        await loadCurrentUser();
-      } catch (error: any) {
-        ElMessage.error(error.response?.data?.message || '登录失败');
-      } finally {
-        loginLoading.value = false;
-      }
-    }
-  });
-};
-
-const handleRegister = async () => {
-  if (!registerFormRef.value) return;
-  
-  await registerFormRef.value.validate(async (valid) => {
-    if (valid) {
-      registerLoading.value = true;
-      try {
-        await register({
-          username: registerForm.username,
-          password: registerForm.password,
-          email: registerForm.email || undefined,
-          nickname: registerForm.nickname || undefined
-        });
-        ElMessage.success('注册成功，已自动登录');
-        await loadCurrentUser();
-        showRegister.value = false;
-      } catch (error: any) {
-        ElMessage.error(error.response?.data?.message || '注册失败');
-      } finally {
-        registerLoading.value = false;
-      }
-    }
+const goToLogin = () => {
+  router.push({
+    path: '/login',
+    query: { redirect: router.currentRoute.value.fullPath }
   });
 };
 
@@ -506,6 +456,8 @@ const updateProfile = async () => {
         });
         ElMessage.success('更新成功');
         await loadCurrentUser();
+        // 更新成功后退出编辑模式
+        isEditingProfile.value = false;
       } catch (error: any) {
         ElMessage.error(error.response?.data?.message || '更新失败');
       } finally {
@@ -527,9 +479,13 @@ const changePassword = async () => {
           new_password: passwordForm.new_password
         });
         ElMessage.success('密码修改成功');
+        // 清除密码表单
         passwordForm.old_password = '';
         passwordForm.new_password = '';
         passwordForm.confirm_password = '';
+        passwordStrength.percentage = 0;
+        passwordStrength.status = 'exception';
+        passwordStrength.text = '弱';
         if (passwordFormRef.value) {
           passwordFormRef.value.resetFields();
         }
@@ -552,11 +508,10 @@ const handleLogout = async () => {
     
     logoutLoading.value = true;
       try {
-        await logout();
-        currentUser.value = null;
+        await userStore.logout();
         accountStats.value = null;
         ElMessage.success('已退出登录');
-        // 刷新页面以清除所有状态
+        // 跳转到登录页面
         router.push('/user/account-settings');
       } catch (error: any) {
         ElMessage.error('退出登录失败');
@@ -600,6 +555,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   gap: 16px;
+  color:#fff;
 }
 
 .banner-icon {
@@ -627,6 +583,58 @@ onMounted(() => {
 .card-header i {
   color: #409eff;
   font-size: 1.2rem;
+}
+
+.card-header-with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-view-mode {
+  padding: 8px 0;
+}
+
+.avatar-display {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.avatar-url {
+  font-size: 0.9rem;
+  color: #606266;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avatar-placeholder {
+  font-size: 0.9rem;
+  color: #909399;
+  font-style: italic;
+}
+
+/* 编辑模式下的分隔线样式 */
+:deep(.el-divider__text) {
+  background-color: #fff;
+  padding: 0 16px;
+  color: #606266;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+:deep(.el-divider__text i) {
+  margin-right: 6px;
+  color: #409eff;
 }
 
 /* 用户信息概览 */
@@ -710,7 +718,7 @@ onMounted(() => {
 }
 
 .stat-value {
-  font-size: 2rem;
+  /* font-size: 2rem; */
   font-weight: 700;
   color: #409eff;
   margin-bottom: 8px;
@@ -786,6 +794,17 @@ onMounted(() => {
 
 .strength-text.exception {
   color: #f56c6c;
+}
+
+.login-prompt {
+  text-align: center;
+  padding: 40px 20px;
+}
+
+.login-prompt p {
+  font-size: 1.1rem;
+  color: #606266;
+  margin-bottom: 24px;
 }
 
 /* 响应式设计 */

@@ -6,7 +6,7 @@
           <i class="fa fa-star"></i>
           <span>我的收藏</span>
           <el-button type="primary" size="small" @click="refreshFavorites">
-            <i class="fa fa-refresh"></i> 刷新
+            刷新
           </el-button>
         </div>
       </template>
@@ -46,7 +46,7 @@
                 text
                 @click="removeFavorite(stock.code)"
               >
-                <i class="fa fa-trash"></i> 取消收藏
+                <i style="margin-right: 10px;" class="fa fa-trash"></i> 取消收藏
               </el-button>
             </div>
           </div>
@@ -211,7 +211,7 @@ const getPriceClass = (changeRate: number | null | undefined): string => {
   return '';
 };
 
-const getActionTagType = (action: string): string => {
+const getActionTagType = (action: string): 'success' | 'danger' | 'info' => {
   if (action === '买入') return 'success';
   if (action === '卖出') return 'danger';
   return 'info';
@@ -221,15 +221,25 @@ const fetchFavorites = async () => {
   loading.value = true;
   try {
     const response = await http.get('/api/favorites');
-    if (response.status === 'success') {
-      favorites.value = response.data || [];
+    // 处理不同的响应格式
+    if (response && typeof response === 'object') {
+      const responseData = response as any;
+      if (responseData.status === 'success') {
+        favorites.value = responseData.data || [];
+      } else if (Array.isArray(responseData.data)) {
+        favorites.value = responseData.data;
+      } else if (Array.isArray(response)) {
+        favorites.value = response;
+      } else {
+        favorites.value = [];
+      }
     } else {
-      ElMessage.error(response.message || '获取收藏列表失败');
       favorites.value = [];
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error('获取收藏列表失败:', error);
-    ElMessage.error('获取收藏列表失败');
+    const errorMsg = error.response?.data?.message || error.message || '获取收藏列表失败';
+    ElMessage.error(errorMsg);
     favorites.value = [];
   } finally {
     loading.value = false;
@@ -242,17 +252,25 @@ const refreshFavorites = () => {
 
 const removeFavorite = async (code: string) => {
   try {
-    await http.get('/control/attention', {
+    const response = await http.get('/control/attention', {
       params: {
         code,
         otype: '1'
       }
     });
-    ElMessage.success('已取消收藏');
-    fetchFavorites();
-  } catch (error) {
+    
+    // 检查响应状态
+    if (response && typeof response === 'object' && (response as any).status === 'success') {
+      ElMessage.success('已取消收藏');
+      fetchFavorites();
+    } else {
+      const errorMsg = (response as any)?.message || '取消收藏失败';
+      ElMessage.error(errorMsg);
+    }
+  } catch (error: any) {
     console.error('取消收藏失败:', error);
-    ElMessage.error('取消收藏失败');
+    const errorMsg = error.response?.data?.message || error.message || '取消收藏失败';
+    ElMessage.error(errorMsg);
   }
 };
 

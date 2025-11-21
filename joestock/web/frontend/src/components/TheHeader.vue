@@ -22,24 +22,29 @@
       <!-- <h1 class="page-title">{{ title }}</h1> -->
     </div>
     <div class="header-right">
-      <!-- <el-button
-        type="primary"
-        text
-        @click="handleFavoritesClick"
-        class="favorites-btn"
+      <!-- 用户信息 -->
+      <div 
+        v-if="userStore.isAuthenticated && userStore.user" 
+        class="user-info"
+        @click="handleUserInfoClick"
       >
-        <i class="fa fa-star" />
-        <span class="favorites-text">我的收藏</span>
-      </el-button> -->
-      <!-- <el-button
-        type="primary"
+        <el-avatar :size="32" :src="userStore.user.avatar || ''" class="user-avatar">
+          <i class="fa fa-user"></i>
+        </el-avatar>
+        <span class="username">{{ userStore.user.nickname || userStore.user.username }}</span>
+      </div>
+      <!-- 退出按钮 -->
+      <el-button
+        v-if="userStore.isAuthenticated"
+        type="danger"
         text
-        @click="handleSettingsClick"
-        class="settings-btn"
+        @click="handleLogout"
+        :loading="logoutLoading"
+        class="logout-btn"
       >
-        <i class="fa fa-cog" />
-        <span class="settings-text">设置</span>
-      </el-button> -->
+        <i class="fa fa-sign-out"></i>
+        <span class="logout-text">退出</span>
+      </el-button>
     </div>
 
     <!-- 数据获取状态弹窗 -->
@@ -108,11 +113,14 @@
 <script setup lang="ts">
 import { defineProps, ref, provide, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { executeDataFetch, fetchTaskStatus } from '@/api/modules/dashboard';
+import { useUserStore } from '@/stores/user';
 
 const props = defineProps<{ title?: string }>();
 const router = useRouter();
+const userStore = useUserStore();
+const logoutLoading = ref(false);
 
 // 数据获取相关状态
 const isFetching = ref(false);
@@ -135,6 +143,34 @@ const handleFavoritesClick = () => {
 
 const handleSettingsClick = () => {
   router.push('/ai-config');
+};
+
+const handleUserInfoClick = () => {
+  router.push('/user/account-settings');
+};
+
+const handleLogout = async () => {
+  try {
+    await ElMessageBox.confirm('确定要退出登录吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    });
+    
+    logoutLoading.value = true;
+    try {
+      await userStore.logout();
+      ElMessage.success('已退出登录');
+      // 跳转到登录页面
+      router.push('/login');
+    } catch (error: any) {
+      ElMessage.error(error.response?.data?.message || '退出登录失败');
+    } finally {
+      logoutLoading.value = false;
+    }
+  } catch {
+    // 用户取消
+  }
 };
 
 const handleDataFetch = async () => {
@@ -277,7 +313,74 @@ defineExpose({
 
 .header-left { display: flex; align-items: center; gap: 12px; }
 
-.header-right { display: flex; align-items: center; gap: 12px; }
+.header-right { 
+  display: flex; 
+  align-items: center; 
+  justify-content: center;
+  gap: 12px; 
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  position: unset;
+}
+
+.user-info:hover {
+  background: rgba(99, 102, 241, 0.1);
+  transform: translateY(-1px);
+}
+
+.user-avatar {
+  border: 2px solid rgba(99, 102, 241, 0.2);
+  transition: all 0.3s ease;
+}
+
+.user-info:hover .user-avatar {
+  border-color: rgba(99, 102, 241, 0.4);
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.2);
+}
+
+.username {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: #606266;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logout-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  transition: all 0.3s ease;
+  color: #f56c6c;
+}
+
+.logout-btn:hover {
+  background: rgba(245, 108, 108, 0.1);
+  color: #f56c6c;
+}
+
+.logout-btn i {
+  font-size: 1rem;
+}
+
+.logout-text {
+  font-size: 0.9rem;
+  font-weight: 500;
+  margin-right: 10px;
+}
 
 .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--color-primary); }
 
@@ -644,11 +747,18 @@ defineExpose({
   .settings-text { display: none; }
   .favorites-text { display: none; }
   .data-fetch-text { display: none; }
+  .logout-text { display: none; }
+  .username { display: none; }
   .settings-btn,
   .favorites-btn,
-  .data-fetch-btn {
+  .data-fetch-btn,
+  .logout-btn {
     padding: 8px;
     min-width: auto;
+  }
+  
+  .user-info {
+    padding: 4px 8px;
   }
 }
 </style>

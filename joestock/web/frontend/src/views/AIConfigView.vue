@@ -1,59 +1,63 @@
 <template>
   <div class="config-view">
-    <el-card shadow="always" class="hero-card">
-      <div class="hero-content">
-        <div>
-          <p class="hero-tagline">joestock · AI 配置管理</p>
-          <h2>AI 分析功能配置</h2>
-          <p class="hero-desc">
-            管理 AI 分析功能的各项配置，包括 LLM 提供商、模型、API 密钥等设置。
-          </p>
-        </div>
-        <el-space wrap>
-          <el-statistic title="配置项" :value="configList.length" />
-          <el-statistic title="分类数" :value="categories.length" />
-        </el-space>
-      </div>
-    </el-card>
-
-    <el-card shadow="hover">
-      <template #header>
-        <div class="section-header">
-          <span>配置列表</span>
-          <el-space>
-            <el-select
-              v-model="filterCategory"
-              placeholder="选择分类"
-              clearable
-              style="width: 150px"
-              @change="loadConfigList"
-            >
-              <el-option
-                v-for="cat in categories"
-                :key="cat"
-                :label="cat"
-                :value="cat"
-              />
-            </el-select>
-            <el-select
-              v-model="filterActive"
-              placeholder="状态"
-              clearable
-              style="width: 120px"
-              @change="loadConfigList"
-            >
-              <el-option label="启用" value="true" />
-              <el-option label="禁用" value="false" />
-            </el-select>
-            <el-button type="primary" @click="handleAdd">
-              <i class="fa fa-plus" /> 新增配置
-            </el-button>
-            <el-button type="primary" text @click="loadConfigList">
-              <i class="fa fa-refresh" /> 刷新
-            </el-button>
+    <PermissionGuard permission="config:view">
+      <el-card shadow="always" class="hero-card">
+        <div class="hero-content">
+          <div>
+            <p class="hero-tagline">joestock · AI 配置管理</p>
+            <h2>AI 分析功能配置</h2>
+            <p class="hero-desc">
+              管理 AI 分析功能的各项配置，包括 LLM 提供商、模型、API 密钥等设置。
+            </p>
+          </div>
+          <el-space wrap>
+            <el-statistic title="配置项" :value="configList.length" />
+            <el-statistic title="分类数" :value="categories.length" />
           </el-space>
         </div>
-      </template>
+      </el-card>
+
+      <el-card shadow="hover">
+        <template #header>
+          <div class="section-header">
+            <span>配置列表</span>
+            <el-space>
+              <el-select
+                v-model="filterCategory"
+                placeholder="选择分类"
+                clearable
+                style="width: 150px"
+                @change="loadConfigList"
+              >
+                <el-option
+                  v-for="cat in categories"
+                  :key="cat"
+                  :label="cat"
+                  :value="cat"
+                />
+              </el-select>
+              <el-select
+                v-model="filterActive"
+                placeholder="状态"
+                clearable
+                style="width: 120px"
+                @change="loadConfigList"
+              >
+                <el-option label="启用" value="true" />
+                <el-option label="禁用" value="false" />
+              </el-select>
+              <el-button type="success" @click="showTemplateDialog = true">
+                <i class="fa fa-magic" /> 使用模板
+              </el-button>
+              <el-button type="primary" @click="handleAdd">
+                <i class="fa fa-plus" /> 新增配置
+              </el-button>
+              <el-button type="primary" text @click="loadConfigList">
+                <i class="fa fa-refresh" /> 刷新
+              </el-button>
+            </el-space>
+          </div>
+        </template>
       <el-table
         :data="configList"
         border
@@ -155,21 +159,153 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- 模板选择对话框 -->
+    <el-dialog
+      v-model="showTemplateDialog"
+      title="选择配置模板"
+      width="900px"
+      class="template-dialog"
+    >
+      <el-tabs v-model="templateTab" class="template-tabs">
+        <el-tab-pane label="LLM 提供商" name="llm">
+          <div class="template-list">
+            <el-card
+              v-for="template in llmTemplates"
+              :key="template.id"
+              shadow="hover"
+              class="template-card"
+              :class="{ 'template-selected': selectedTemplate?.id === template.id }"
+              @click="selectedTemplate = template"
+            >
+          <div class="template-header">
+            <div class="template-icon">
+              <i :class="template.icon"></i>
+            </div>
+            <div class="template-info">
+              <h3>{{ template.name }}</h3>
+              <p>{{ template.description }}</p>
+            </div>
+            <el-radio 
+              :model-value="selectedTemplate?.id === template.id" 
+              @change="selectedTemplate = template" 
+            />
+          </div>
+          <el-divider />
+          <div class="template-configs">
+            <div 
+              class="config-item" 
+              v-for="config in template.configs" 
+              :key="config.key"
+              :class="{ 'config-secret': config.isSecret }"
+            >
+              <div class="config-left">
+                <span class="config-key">{{ config.key }}</span>
+                <span class="config-desc">{{ config.description }}</span>
+              </div>
+              <div class="config-right">
+                <el-tag v-if="config.value && !config.isSecret" type="success" size="small">
+                  {{ config.value }}
+                </el-tag>
+                <el-tag v-else-if="config.isSecret && config.value" type="warning" size="small">
+                  <i class="fa fa-lock"></i> 已设置
+                </el-tag>
+                <el-tag v-else type="info" size="small">
+                  <i class="fa fa-edit"></i> 需填写
+                </el-tag>
+              </div>
+            </div>
+          </div>
+        </el-card>
+      </div>
+        </el-tab-pane>
+        
+        <el-tab-pane label="数据源配置" name="data_source">
+          <div class="template-list">
+            <el-card
+              v-for="template in dataSourceTemplates"
+              :key="template.id"
+              shadow="hover"
+              class="template-card"
+              :class="{ 'template-selected': selectedTemplate?.id === template.id }"
+              @click="selectedTemplate = template"
+            >
+              <div class="template-header">
+                <div class="template-icon">
+                  <i :class="template.icon"></i>
+                </div>
+                <div class="template-info">
+                  <h3>{{ template.name }}</h3>
+                  <p>{{ template.description }}</p>
+                </div>
+                <el-radio 
+                  :model-value="selectedTemplate?.id === template.id" 
+                  @change="selectedTemplate = template" 
+                />
+              </div>
+              <el-divider />
+              <div class="template-configs">
+                <div 
+                  class="config-item" 
+                  v-for="config in template.configs" 
+                  :key="config.key"
+                  :class="{ 'config-secret': config.isSecret }"
+                >
+                  <div class="config-left">
+                    <span class="config-key">{{ config.key }}</span>
+                    <span class="config-desc">{{ config.description }}</span>
+                  </div>
+                  <div class="config-right">
+                    <el-tag v-if="config.value && !config.isSecret" type="success" size="small">
+                      {{ config.value }}
+                    </el-tag>
+                    <el-tag v-else-if="config.isSecret && config.value" type="warning" size="small">
+                      <i class="fa fa-lock"></i> 已设置
+                    </el-tag>
+                    <el-tag v-else type="info" size="small">
+                      <i class="fa fa-edit"></i> 需填写
+                    </el-tag>
+                  </div>
+                </div>
+              </div>
+            </el-card>
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+      
+      <template #footer>
+        <el-button @click="showTemplateDialog = false">取消</el-button>
+        <el-button 
+          type="primary" 
+          @click="applyTemplate"
+          :disabled="!selectedTemplate"
+          :loading="applyingTemplate"
+        >
+          应用模板
+        </el-button>
+      </template>
+    </el-dialog>
+    </PermissionGuard>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref, nextTick } from 'vue';
+import { onMounted, reactive, ref, nextTick, computed } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import type { FormInstance, FormRules } from 'element-plus';
+import PermissionGuard from '@/components/PermissionGuard.vue';
+import { useUserStore } from '@/stores/user';
+// 不再使用加密功能，AI key 以明文存储，仅显示时掩码
 import {
   deleteAIConfig,
+  fetchAIConfig,
   fetchAIConfigCategories,
   fetchAIConfigList,
   saveAIConfig,
   type AIConfig
 } from '@/api/modules/aiConfig';
 
+const userStore = useUserStore();
 const configList = ref<AIConfig[]>([]);
 const categories = ref<string[]>([]);
 const loading = ref(false);
@@ -181,6 +317,15 @@ const dialogVisible = ref(false);
 const dialogTitle = ref('新增配置');
 const formRef = ref<FormInstance>();
 
+// 存储原始值（用于判断是否需要解密）
+const originalConfigValue = ref<string>('');
+
+// 模板相关
+const showTemplateDialog = ref(false);
+const selectedTemplate = ref<any>(null);
+const applyingTemplate = ref(false);
+const templateTab = ref('llm');
+
 const formData = reactive<AIConfig>({
   config_key: '',
   config_value: '',
@@ -189,6 +334,9 @@ const formData = reactive<AIConfig>({
   category: 'general',
   is_active: true
 });
+
+// 计算加密密钥
+// 不再使用加密功能
 
 const formRules: FormRules = {
   config_key: [
@@ -223,7 +371,7 @@ const loadConfigList = async () => {
     if (filterCategory.value) params.category = filterCategory.value;
     if (filterActive.value) params.is_active = filterActive.value === 'true';
     
-    const res = await fetchAIConfigList(params);
+    const res: any = await fetchAIConfigList(params);
     if (res.status === 'success') {
       configList.value = res.data || [];
     } else {
@@ -238,7 +386,7 @@ const loadConfigList = async () => {
 
 const loadCategories = async (): Promise<void> => {
   try {
-    const res = await fetchAIConfigCategories();
+    const res: any = await fetchAIConfigCategories();
     if (res.status === 'success') {
       categories.value = res.data || [];
     }
@@ -260,19 +408,20 @@ const handleEdit = async (row: AIConfig) => {
   }
   
   // 设置表单数据
-  setFormData(row);
+  await setFormData(row);
 };
 
-const setFormData = (row: AIConfig) => {
-  Object.assign(formData, {
-    id: row.id,
-    config_key: row.config_key || '',
-    config_value: row.config_value || '',
-    config_type: row.config_type || 'string',
-    description: row.description || '',
-    category: row.category || 'general',
-    is_active: row.is_active !== undefined ? Boolean(row.is_active) : true
-  });
+const setFormData = async (row: AIConfig) => {
+  formData.id = row.id;
+  formData.config_key = row.config_key || '';
+  formData.config_type = row.config_type || 'string';
+  formData.description = row.description || '';
+  formData.category = row.category || 'general';
+  formData.is_active = row.is_active !== undefined ? Boolean(row.is_active) : true;
+  
+  // 直接使用原始值，不再解密（AI key 以明文存储）
+  formData.config_value = row.config_value || '';
+  originalConfigValue.value = row.config_value || '';
   
   dialogTitle.value = '编辑配置';
   dialogVisible.value = true;
@@ -293,7 +442,7 @@ const handleDelete = async (row: AIConfig) => {
       { type: 'warning' }
     );
     
-    const res = await deleteAIConfig(row.id);
+    const res: any = await deleteAIConfig(row.id);
     if (res.status === 'success') {
       ElMessage.success('删除成功');
       loadConfigList();
@@ -315,14 +464,17 @@ const handleSave = async () => {
     await formRef.value.validate();
     saving.value = true;
     
-    const res = await saveAIConfig(formData);
-    if (res.status === 'success') {
-      ElMessage.success(res.message || '保存成功');
+    // 准备保存的数据，直接保存原始值，不再加密
+    const saveData: any = { ...formData };
+    
+    const res = await saveAIConfig(saveData);
+    if ((res as any).status === 'success') {
+      ElMessage.success((res as any).message || '保存成功');
       dialogVisible.value = false;
       loadConfigList();
       loadCategories();
     } else {
-      ElMessage.error(res.message || '保存失败');
+      ElMessage.error((res as any).message || '保存失败');
     }
   } catch (error) {
     console.error('表单验证失败', error);
@@ -341,7 +493,389 @@ const resetForm = () => {
     category: 'general',
     is_active: true
   });
+  originalConfigValue.value = '';
   formRef.value?.clearValidate();
+};
+
+// 配置模板定义
+interface ConfigTemplate {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  configs: Array<{
+    key: string;
+    value: string;
+    type: string;
+    description: string;
+    category: string;
+    isSecret?: boolean;
+  }>;
+}
+
+// LLM 提供商模板
+const llmTemplates: ConfigTemplate[] = [
+  {
+    id: 'dashscope',
+    name: 'DashScope (阿里百炼)',
+    description: '使用阿里云 DashScope 服务，支持通义千问系列模型',
+    icon: 'fa fa-cloud',
+    configs: [
+      {
+        key: 'llm_provider_default',
+        value: 'dashscope',
+        type: 'string',
+        description: '默认 LLM 提供商',
+        category: 'llm'
+      },
+      {
+        key: 'llm_model_dashscope',
+        value: 'qwen-plus',
+        type: 'string',
+        description: 'DashScope 默认模型',
+        category: 'llm'
+      },
+      {
+        key: 'api_key_dashscope',
+        value: '',
+        type: 'string',
+        description: 'DashScope API 密钥（必填）',
+        category: 'api_keys',
+        isSecret: true
+      }
+    ]
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    description: '使用 OpenAI 服务，支持 GPT-3.5 和 GPT-4 系列模型',
+    icon: 'fa fa-brain',
+    configs: [
+      {
+        key: 'llm_provider_default',
+        value: 'openai',
+        type: 'string',
+        description: '默认 LLM 提供商',
+        category: 'llm'
+      },
+      {
+        key: 'llm_model_openai',
+        value: 'gpt-4',
+        type: 'string',
+        description: 'OpenAI 默认模型',
+        category: 'llm'
+      },
+      {
+        key: 'api_key_openai',
+        value: '',
+        type: 'string',
+        description: 'OpenAI API 密钥（必填）',
+        category: 'api_keys',
+        isSecret: true
+      }
+    ]
+  },
+  {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    description: '使用 DeepSeek 服务，高性价比的 AI 模型',
+    icon: 'fa fa-rocket',
+    configs: [
+      {
+        key: 'llm_provider_default',
+        value: 'deepseek',
+        type: 'string',
+        description: '默认 LLM 提供商',
+        category: 'llm'
+      },
+      {
+        key: 'llm_model_deepseek',
+        value: 'deepseek-chat',
+        type: 'string',
+        description: 'DeepSeek 默认模型',
+        category: 'llm'
+      },
+      {
+        key: 'api_key_deepseek',
+        value: '',
+        type: 'string',
+        description: 'DeepSeek API 密钥（必填）',
+        category: 'api_keys',
+        isSecret: true
+      }
+    ]
+  },
+  {
+    id: 'google',
+    name: 'Google AI (Gemini)',
+    description: '使用 Google AI 服务，支持 Gemini 系列模型',
+    icon: 'fa fa-google',
+    configs: [
+      {
+        key: 'llm_provider_default',
+        value: 'google',
+        type: 'string',
+        description: '默认 LLM 提供商',
+        category: 'llm'
+      },
+      {
+        key: 'llm_model_google',
+        value: 'gemini-pro',
+        type: 'string',
+        description: 'Google AI 默认模型',
+        category: 'llm'
+      },
+      {
+        key: 'api_key_google',
+        value: '',
+        type: 'string',
+        description: 'Google AI API 密钥（必填）',
+        category: 'api_keys',
+        isSecret: true
+      }
+    ]
+  },
+  {
+    id: 'anthropic',
+    name: 'Anthropic (Claude)',
+    description: '使用 Anthropic 服务，支持 Claude 系列模型',
+    icon: 'fa fa-robot',
+    configs: [
+      {
+        key: 'llm_provider_default',
+        value: 'anthropic',
+        type: 'string',
+        description: '默认 LLM 提供商',
+        category: 'llm'
+      },
+      {
+        key: 'llm_model_anthropic',
+        value: 'claude-3-opus-20240229',
+        type: 'string',
+        description: 'Anthropic 默认模型',
+        category: 'llm'
+      },
+      {
+        key: 'api_key_anthropic',
+        value: '',
+        type: 'string',
+        description: 'Anthropic API 密钥（必填）',
+        category: 'api_keys',
+        isSecret: true
+      }
+    ]
+  }
+];
+
+// 数据源配置模板
+const dataSourceTemplates: ConfigTemplate[] = [
+  {
+    id: 'data_source_akshare',
+    name: 'AKShare 优先',
+    description: '使用 AKShare 作为主要数据源，Tushare 作为备用',
+    icon: 'fa fa-database',
+    configs: [
+      {
+        key: 'data_source_primary',
+        value: 'akshare',
+        type: 'string',
+        description: '主要数据源',
+        category: 'data_source'
+      },
+      {
+        key: 'data_source_backup',
+        value: 'tushare',
+        type: 'string',
+        description: '备用数据源',
+        category: 'data_source'
+      },
+      {
+        key: 'data_cache_enabled',
+        value: 'true',
+        type: 'boolean',
+        description: '是否启用数据缓存',
+        category: 'data_source'
+      },
+      {
+        key: 'data_cache_ttl',
+        value: '3600',
+        type: 'number',
+        description: '数据缓存过期时间（秒）',
+        category: 'data_source'
+      },
+      {
+        key: 'tushare_token',
+        value: '',
+        type: 'string',
+        description: 'Tushare API Token（可选，用于备用数据源）',
+        category: 'api_keys',
+        isSecret: true
+      }
+    ]
+  },
+  {
+    id: 'data_source_tushare',
+    name: 'Tushare 优先',
+    description: '使用 Tushare 作为主要数据源，AKShare 作为备用',
+    icon: 'fa fa-table',
+    configs: [
+      {
+        key: 'data_source_primary',
+        value: 'tushare',
+        type: 'string',
+        description: '主要数据源',
+        category: 'data_source'
+      },
+      {
+        key: 'data_source_backup',
+        value: 'akshare',
+        type: 'string',
+        description: '备用数据源',
+        category: 'data_source'
+      },
+      {
+        key: 'data_cache_enabled',
+        value: 'true',
+        type: 'boolean',
+        description: '是否启用数据缓存',
+        category: 'data_source'
+      },
+      {
+        key: 'data_cache_ttl',
+        value: '3600',
+        type: 'number',
+        description: '数据缓存过期时间（秒）',
+        category: 'data_source'
+      },
+      {
+        key: 'tushare_token',
+        value: '',
+        type: 'string',
+        description: 'Tushare API Token（必填，用于主要数据源）',
+        category: 'api_keys',
+        isSecret: true
+      }
+    ]
+  },
+  {
+    id: 'data_source_akshare_only',
+    name: '仅使用 AKShare',
+    description: '仅使用 AKShare 数据源，无需 API Token',
+    icon: 'fa fa-server',
+    configs: [
+      {
+        key: 'data_source_primary',
+        value: 'akshare',
+        type: 'string',
+        description: '主要数据源',
+        category: 'data_source'
+      },
+      {
+        key: 'data_source_backup',
+        value: 'akshare',
+        type: 'string',
+        description: '备用数据源',
+        category: 'data_source'
+      },
+      {
+        key: 'data_cache_enabled',
+        value: 'true',
+        type: 'boolean',
+        description: '是否启用数据缓存',
+        category: 'data_source'
+      },
+      {
+        key: 'data_cache_ttl',
+        value: '3600',
+        type: 'number',
+        description: '数据缓存过期时间（秒）',
+        category: 'data_source'
+      }
+    ]
+  }
+];
+
+// 所有模板（用于兼容）
+const configTemplates = [...llmTemplates, ...dataSourceTemplates];
+
+// 应用模板
+const applyTemplate = async () => {
+  if (!selectedTemplate.value) return;
+  
+  try {
+    await ElMessageBox.confirm(
+      `确定要应用「${selectedTemplate.value.name}」模板吗？这将创建或更新相关配置项。`,
+      '确认应用模板',
+      { type: 'info' }
+    );
+    
+    applyingTemplate.value = true;
+    const template = selectedTemplate.value;
+    let successCount = 0;
+    let errorCount = 0;
+    
+    // 批量应用配置，直接保存原始值，不再加密
+    for (const config of template.configs) {
+      try {
+        const saveData: any = {
+          config_key: config.key,
+          config_value: config.value,
+          config_type: config.type,
+          description: config.description,
+          category: config.category,
+          is_active: true
+        };
+        
+        await saveAIConfig(saveData);
+        successCount++;
+      } catch (error: any) {
+        console.error(`保存配置 ${config.key} 失败:`, error);
+        // 如果是已存在的配置，尝试更新
+        if (error.response?.data?.message?.includes('已存在')) {
+          try {
+            // 先获取现有配置
+            const existing: any = await fetchAIConfig(undefined, config.key);
+            if (existing.status === 'success' && existing.data) {
+              const existingData = existing.data;
+              const updateData: AIConfig = {
+                ...existingData,
+                config_value: config.value,
+                description: config.description,
+                category: config.category,
+                is_active: true
+              };
+              await saveAIConfig(updateData);
+              successCount++;
+            } else {
+              errorCount++;
+            }
+          } catch (updateError) {
+            errorCount++;
+          }
+        } else {
+          errorCount++;
+        }
+      }
+    }
+    
+    if (successCount > 0) {
+      ElMessage.success(`模板应用成功！已创建/更新 ${successCount} 个配置项${errorCount > 0 ? `，${errorCount} 个失败` : ''}`);
+      showTemplateDialog.value = false;
+      selectedTemplate.value = null;
+      templateTab.value = 'llm'; // 重置到第一个标签页
+      await loadConfigList();
+      await loadCategories();
+    } else {
+      ElMessage.error('模板应用失败，请检查配置');
+    }
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      console.error('应用模板失败:', error);
+      ElMessage.error('应用模板失败');
+    }
+  } finally {
+    applyingTemplate.value = false;
+  }
 };
 
 onMounted(() => {
@@ -391,6 +925,186 @@ onMounted(() => {
 .secret-value {
   font-family: 'Courier New', monospace;
   color: #909399;
+}
+
+/* 模板相关样式 */
+:deep(.template-dialog) {
+  .el-dialog__body {
+    padding: 20px;
+  }
+}
+
+.template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 600px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.template-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.template-list::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 3px;
+}
+
+.template-list::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 3px;
+}
+
+.template-list::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
+
+.template-card {
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border: 2px solid #e4e7ed;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.template-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(64, 158, 255, 0.15);
+  border-color: #409eff;
+}
+
+.template-card.template-selected {
+  border-color: #409eff;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  box-shadow: 0 4px 16px rgba(64, 158, 255, 0.2);
+}
+
+.template-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 0;
+}
+
+.template-icon {
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 14px;
+  color: white;
+  font-size: 26px;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.template-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.template-info h3 {
+  margin: 0 0 6px 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #303133;
+  line-height: 1.4;
+}
+
+.template-info p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #606266;
+  line-height: 1.5;
+}
+
+.template-header :deep(.el-radio) {
+  margin-right: 0;
+  flex-shrink: 0;
+}
+
+.template-configs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.config-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background-color: #ffffff;
+  border-radius: 8px;
+  border: 1px solid #e4e7ed;
+  transition: all 0.2s ease;
+}
+
+.config-item:hover {
+  background-color: #f8f9fa;
+  border-color: #d0d7de;
+}
+
+.config-item.config-secret {
+  background: linear-gradient(135deg, #fff7ed 0%, #fffbeb 100%);
+  border-color: #fed7aa;
+}
+
+.config-item.config-secret:hover {
+  background: linear-gradient(135deg, #ffedd5 0%, #fef3c7 100%);
+}
+
+.config-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.config-key {
+  font-weight: 600;
+  color: #303133;
+  font-size: 0.9rem;
+  font-family: 'Courier New', monospace;
+}
+
+.config-desc {
+  font-size: 0.85rem;
+  color: #606266;
+  line-height: 1.4;
+}
+
+.config-right {
+  flex-shrink: 0;
+  margin-left: 12px;
+}
+
+.config-right :deep(.el-tag) {
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  border-radius: 6px;
+}
+
+.config-right :deep(.el-tag i) {
+  margin-right: 4px;
+}
+
+@media (max-width: 768px) {
+  .template-header {
+    flex-wrap: wrap;
+  }
+  
+  .template-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 20px;
+  }
 }
 </style>
 

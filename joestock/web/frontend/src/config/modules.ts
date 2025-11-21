@@ -149,7 +149,12 @@ const aiAnalysisModule: ModuleConfig = {
       path: '/ai-analysis/config',
       name: 'ai-analysis-config',
       component: () => import('@/views/AIConfigView.vue'),
-      meta: { title: 'AI 配置管理', icon: 'fa fa-cog' }
+      meta: { 
+        title: 'AI 配置管理', 
+        icon: 'fa fa-cog',
+        requiresAuth: true,
+        permission: 'config:view'
+      }
     }
   ],
   menuItems: [
@@ -180,13 +185,22 @@ const systemManagementModule: ModuleConfig = {
       path: '/system/settings',
       name: 'system-settings',
       component: () => import('@/modules/system-management/views/SystemSettingsView.vue'),
-      meta: { title: '系统设置' }
+      meta: { 
+        title: '系统设置',
+        requiresAuth: true,
+        permission: 'config:view',
+        requireAdmin: true
+      }
     },
     {
       path: '/system/logs',
       name: 'system-logs',
       component: () => import('@/modules/system-management/views/SystemLogsView.vue'),
-      meta: { title: '系统日志' }
+      meta: { 
+        title: '系统日志',
+        requiresAuth: true,
+        requireAdmin: true
+      }
     },
     // 保持向后兼容的路由
     {
@@ -200,7 +214,12 @@ const systemManagementModule: ModuleConfig = {
       path: '/system/management',
       name: 'system-management-data',
       component: () => import('@/views/DataManagementView.vue'),
-      meta: { title: '数据管理', icon: 'fa fa-cog' }
+      meta: { 
+        title: '数据管理', 
+        icon: 'fa fa-cog',
+        requiresAuth: true,
+        permission: 'data:view'
+      }
     }
   ],
   menuItems: [
@@ -234,10 +253,23 @@ const userModule: ModuleConfig = {
       meta: { title: '个人资料' }
     },
     {
+      path: '/login',
+      name: 'login',
+      component: () => import('@/views/LoginView.vue'),
+      meta: { 
+        title: '登录', 
+        requiresAuth: false // 登录页面不需要登录
+      }
+    },
+    {
       path: '/user/account-settings',
       name: 'account-settings',
       component: () => import('@/views/AccountSettingsView.vue'),
-      meta: { title: '账户设置', icon: 'fa fa-cog' }
+      meta: { 
+        title: '个人资料', 
+        icon: 'fa fa-user',
+        requiresAuth: true
+      }
     },
     // 保持向后兼容的路由
     {
@@ -255,9 +287,8 @@ const userModule: ModuleConfig = {
     }
   ],
   menuItems: [
-    { path: '/user/account-settings', name: '账户设置', icon: 'fa fa-cog', order: 1 },
-    { path: '/user/profile', name: '个人资料', icon: 'fa fa-user', order: 2 },
-    { path: '/favorites', name: '我的收藏', icon: 'fa fa-star', order: 3 }
+    { path: '/user/account-settings', name: '个人资料', icon: 'fa fa-user', order: 1 },
+    { path: '/favorites', name: '我的收藏', icon: 'fa fa-star', order: 2 }
   ],
   apiModule: 'user'
 };

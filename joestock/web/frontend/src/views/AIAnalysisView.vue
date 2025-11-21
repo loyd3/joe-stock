@@ -838,6 +838,20 @@ const escapeHtml = (text: string): string => {
 const formatMarkdown = (text: string | any): string => {
   if (!text) return '';
   
+  // 如果是字符串，尝试解析 JSON（处理 JSON 字符串格式的辩论内容）
+  if (typeof text === 'string') {
+    // 尝试解析 JSON 字符串
+    try {
+      const parsed = JSON.parse(text);
+      // 如果解析成功，递归处理解析后的对象
+      if (typeof parsed === 'object' && parsed !== null) {
+        return formatMarkdown(parsed);
+      }
+    } catch (e) {
+      // 不是有效的 JSON，继续作为普通字符串处理
+    }
+  }
+  
   // 处理新的结构化格式
   if (typeof text === 'object' && text !== null) {
     // 如果是新的结构化格式（包含 title, content, raw）
@@ -848,25 +862,27 @@ const formatMarkdown = (text: string | any): string => {
     // 处理辩论内容格式
     if (text.content && typeof text.content === 'object') {
       const content = text.content;
-      let result = '';
-      if (content.bull) result += `<h3>📈 多头研究员观点</h3>${formatMarkdownSimple(content.bull)}<br><br>`;
-      if (content.bear) result += `<h3>📉 空头研究员观点</h3>${formatMarkdownSimple(content.bear)}<br><br>`;
-      if (content.risky) result += `<h3>🚀 激进分析师观点</h3>${formatMarkdownSimple(content.risky)}<br><br>`;
-      if (content.safe) result += `<h3>🛡️ 保守分析师观点</h3>${formatMarkdownSimple(content.safe)}<br><br>`;
-      if (content.neutral) result += `<h3>⚖️ 中性分析师观点</h3>${formatMarkdownSimple(content.neutral)}<br><br>`;
-      if (content.judge) result += `<h3>🎯 最终决策</h3>${formatMarkdownSimple(content.judge)}`;
+      let result = '<div class="debate-content">';
+      if (content.bull) result += `<div class="debate-section debate-bull"><h3 class="debate-title">📈 多头研究员观点</h3><div class="debate-text">${formatMarkdownSimple(content.bull)}</div></div>`;
+      if (content.bear) result += `<div class="debate-section debate-bear"><h3 class="debate-title">📉 空头研究员观点</h3><div class="debate-text">${formatMarkdownSimple(content.bear)}</div></div>`;
+      if (content.risky) result += `<div class="debate-section debate-risky"><h3 class="debate-title">🚀 激进分析师观点</h3><div class="debate-text">${formatMarkdownSimple(content.risky)}</div></div>`;
+      if (content.safe) result += `<div class="debate-section debate-safe"><h3 class="debate-title">🛡️ 保守分析师观点</h3><div class="debate-text">${formatMarkdownSimple(content.safe)}</div></div>`;
+      if (content.neutral) result += `<div class="debate-section debate-neutral"><h3 class="debate-title">⚖️ 中性分析师观点</h3><div class="debate-text">${formatMarkdownSimple(content.neutral)}</div></div>`;
+      if (content.judge) result += `<div class="debate-section debate-judge"><h3 class="debate-title">🎯 最终决策</h3><div class="debate-text">${formatMarkdownSimple(content.judge)}</div></div>`;
+      result += '</div>';
       return result || formatMarkdownSimple(JSON.stringify(text, null, 2));
     }
     
     // 处理旧的辩论状态格式（兼容）
     if (text.bull || text.bear || text.risky || text.safe || text.neutral || text.judge) {
-      let result = '';
-      if (text.bull) result += `<h3>📈 多头研究员观点</h3>${formatMarkdownSimple(text.bull)}<br><br>`;
-      if (text.bear) result += `<h3>📉 空头研究员观点</h3>${formatMarkdownSimple(text.bear)}<br><br>`;
-      if (text.risky) result += `<h3>🚀 激进分析师观点</h3>${formatMarkdownSimple(text.risky)}<br><br>`;
-      if (text.safe) result += `<h3>🛡️ 保守分析师观点</h3>${formatMarkdownSimple(text.safe)}<br><br>`;
-      if (text.neutral) result += `<h3>⚖️ 中性分析师观点</h3>${formatMarkdownSimple(text.neutral)}<br><br>`;
-      if (text.judge) result += `<h3>🎯 最终决策</h3>${formatMarkdownSimple(text.judge)}`;
+      let result = '<div class="debate-content">';
+      if (text.bull) result += `<div class="debate-section debate-bull"><h3 class="debate-title">📈 多头研究员观点</h3><div class="debate-text">${formatMarkdownSimple(text.bull)}</div></div>`;
+      if (text.bear) result += `<div class="debate-section debate-bear"><h3 class="debate-title">📉 空头研究员观点</h3><div class="debate-text">${formatMarkdownSimple(text.bear)}</div></div>`;
+      if (text.risky) result += `<div class="debate-section debate-risky"><h3 class="debate-title">🚀 激进分析师观点</h3><div class="debate-text">${formatMarkdownSimple(text.risky)}</div></div>`;
+      if (text.safe) result += `<div class="debate-section debate-safe"><h3 class="debate-title">🛡️ 保守分析师观点</h3><div class="debate-text">${formatMarkdownSimple(text.safe)}</div></div>`;
+      if (text.neutral) result += `<div class="debate-section debate-neutral"><h3 class="debate-title">⚖️ 中性分析师观点</h3><div class="debate-text">${formatMarkdownSimple(text.neutral)}</div></div>`;
+      if (text.judge) result += `<div class="debate-section debate-judge"><h3 class="debate-title">🎯 最终决策</h3><div class="debate-text">${formatMarkdownSimple(text.judge)}</div></div>`;
+      result += '</div>';
       return result || formatMarkdownSimple(JSON.stringify(text, null, 2));
     }
     
@@ -2243,6 +2259,154 @@ const saveAnalysis = async () => {
   .query-form :deep(.el-form-item) {
     margin-bottom: 1.25rem;
   }
+}
+
+/* 辩论内容样式 */
+.debate-content {
+  padding: 1rem 0;
+}
+
+.debate-section {
+  margin-bottom: 2rem;
+  padding: 1.5rem;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  transition: all 0.3s ease;
+  border-left: 4px solid transparent;
+}
+
+.debate-section:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  transform: translateY(-2px);
+}
+
+.debate-section.debate-bull {
+  border-left-color: #67c23a;
+  background: linear-gradient(to right, rgba(103, 194, 58, 0.05), #fff);
+}
+
+.debate-section.debate-bear {
+  border-left-color: #f56c6c;
+  background: linear-gradient(to right, rgba(245, 108, 108, 0.05), #fff);
+}
+
+.debate-section.debate-risky {
+  border-left-color: #e6a23c;
+  background: linear-gradient(to right, rgba(230, 162, 60, 0.05), #fff);
+}
+
+.debate-section.debate-safe {
+  border-left-color: #409eff;
+  background: linear-gradient(to right, rgba(64, 158, 255, 0.05), #fff);
+}
+
+.debate-section.debate-neutral {
+  border-left-color: #909399;
+  background: linear-gradient(to right, rgba(144, 147, 153, 0.05), #fff);
+}
+
+.debate-section.debate-judge {
+  border-left-color: #667eea;
+  background: linear-gradient(to right, rgba(102, 126, 234, 0.1), #fff);
+  font-weight: 500;
+}
+
+.debate-title {
+  margin: 0 0 1rem 0;
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid rgba(0, 0, 0, 0.08);
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: #303133;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.debate-bull .debate-title {
+  color: #67c23a;
+  border-bottom-color: rgba(103, 194, 58, 0.2);
+}
+
+.debate-bear .debate-title {
+  color: #f56c6c;
+  border-bottom-color: rgba(245, 108, 108, 0.2);
+}
+
+.debate-risky .debate-title {
+  color: #e6a23c;
+  border-bottom-color: rgba(230, 162, 60, 0.2);
+}
+
+.debate-safe .debate-title {
+  color: #409eff;
+  border-bottom-color: rgba(64, 158, 255, 0.2);
+}
+
+.debate-neutral .debate-title {
+  color: #909399;
+  border-bottom-color: rgba(144, 147, 153, 0.2);
+}
+
+.debate-judge .debate-title {
+  color: #667eea;
+  border-bottom-color: rgba(102, 126, 234, 0.3);
+  font-size: 1.3rem;
+}
+
+.debate-text {
+  line-height: 1.8;
+  color: #606266;
+  font-size: 0.95rem;
+}
+
+.debate-text :deep(p) {
+  margin: 0.75rem 0;
+}
+
+.debate-text :deep(h1),
+.debate-text :deep(h2),
+.debate-text :deep(h3),
+.debate-text :deep(h4),
+.debate-text :deep(h5),
+.debate-text :deep(h6) {
+  margin-top: 1.5rem;
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+
+.debate-text :deep(ul),
+.debate-text :deep(ol) {
+  margin: 0.75rem 0;
+  padding-left: 1.5rem;
+}
+
+.debate-text :deep(li) {
+  margin: 0.5rem 0;
+}
+
+.debate-text :deep(strong) {
+  color: #303133;
+  font-weight: 600;
+}
+
+.debate-text :deep(code) {
+  background: rgba(0, 0, 0, 0.05);
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  font-family: 'Courier New', monospace;
+  font-size: 0.9em;
+}
+
+.debate-text :deep(blockquote) {
+  border-left: 4px solid #667eea;
+  padding: 0.75rem 1rem;
+  margin: 1rem 0;
+  background: rgba(102, 126, 234, 0.05);
+  border-radius: 4px;
+  font-style: italic;
+  color: #606266;
 }
 
 </style>

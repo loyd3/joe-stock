@@ -100,6 +100,7 @@ const navigateTo = (path: string) => {
   align-items: center;
   justify-content: center;
   gap: 16px;
+  color:#fff;
 }
 
 .banner-icon {
