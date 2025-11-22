@@ -476,4 +476,124 @@ follower.follow(***, slippage=0.05) # 设置滑点为 5%
  python cli.py --help
 ```
 
+## 八、策略类型（strategy_type）使用说明
+
+系统支持三种策略类型，每种类型有不同的执行逻辑：
+
+### 1. strategy（策略选股）
+
+**说明**：基于策略选股结果的自动交易
+
+**执行逻辑**：
+- 从数据库的策略选股表中读取今日选股结果
+- 自动执行买入操作
+- 支持多种策略：基本面选股、放量上涨、均线多头、停机坪、回踩年线等
+
+**配置示例**：
+```json
+{
+  "strategy_name": "策略选股交易",
+  "strategy_type": "strategy",
+  "broker": "ths",
+  "client_config": {
+    "exe_path": "C:/gfzqrzrq/xiadan.exe"
+  }
+}
+```
+
+### 2. ai（AI分析）
+
+**说明**：基于 AI 分析结果的自动交易
+
+**执行逻辑**：
+- 从 `cn_stock_ai_analysis` 表中读取今日 AI 分析结果
+- 根据 AI 分析的建议（买入/卖出/持有）执行交易
+- 只处理置信度 >= 0.6 的分析结果
+- 自动解析目标价格（支持价格区间，取平均值）
+
+**配置示例**：
+```json
+{
+  "strategy_name": "AI分析交易",
+  "strategy_type": "ai",
+  "broker": "ths",
+  "client_config": {
+    "exe_path": "C:/gfzqrzrq/xiadan.exe"
+  }
+}
+```
+
+**AI 分析结果要求**：
+- `decision_action`: 必须是 "买入"、"卖出" 或 "持有"
+- `decision_confidence`: 置信度（0-1），只有 >= 0.6 的才会执行
+- `decision_target_price`: 目标价格（可以是单个价格或价格区间，如 "10.5-11.2"）
+
+### 3. manual（手动交易）
+
+**说明**：执行用户手动创建的交易订单
+
+**执行逻辑**：
+- 从 `auto_trade_orders` 表中读取今日待执行的手动订单（`strategy_name='manual'` 且 `status='pending'`）
+- 按创建时间顺序执行订单
+- 执行后更新订单状态
+
+**配置示例**：
+```json
+{
+  "strategy_name": "手动交易",
+  "strategy_type": "manual",
+  "broker": "ths",
+  "client_config": {
+    "exe_path": "C:/gfzqrzrq/xiadan.exe"
+  }
+}
+```
+
+**创建手动交易订单**：
+
+通过 API 创建：
+```bash
+POST /joestock/api/trade/orders
+Content-Type: application/json
+
+{
+  "code": "000001",
+  "name": "平安银行",
+  "trade_type": "buy",
+  "price": 10.50,
+  "amount": 100,
+  "reason": "手动买入"
+}
+```
+
+**参数说明**：
+- `code`: 股票代码（6位）
+- `name`: 股票名称
+- `trade_type`: 交易类型（`buy` 或 `sell`）
+- `price`: 委托价格
+- `amount`: 委托数量（必须是100的整数倍）
+- `reason`: 交易原因（可选）
+
+### 4. 策略执行时间
+
+所有策略类型都在以下时间执行：
+- **每日策略执行**：09:35（开盘后5分钟）
+- **收盘前检查**：14:55
+- **定期检查**：每5分钟检查一次持仓（交易时间内）
+
+### 5. 通用功能
+
+无论哪种策略类型，都会执行以下通用操作：
+- 同步订单状态（从券商查询）
+- 检查持仓，执行止盈止损
+- 同步持仓到数据库
+- 生成每日统计
+
+### 6. 注意事项
+
+1. **策略类型切换**：修改配置的 `strategy_type` 后，需要重启交易服务才能生效
+2. **AI 分析**：确保 AI 分析结果已保存到数据库，且日期为当日
+3. **手动交易**：订单创建后会在下次策略执行时自动处理
+4. **风险控制**：所有策略类型都遵循配置中的风险控制参数（最大持仓、止损止盈等）
+
 

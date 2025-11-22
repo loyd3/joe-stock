@@ -75,9 +75,9 @@ class Strategy(StrategyTemplate):
         self.log.info(f"自动策略交易策略初始化完成，策略列表: {self.strategy_names or '全部'}, 已加载 {len(self.trade_engines)} 个用户配置")
     
     def strategy(self):
-        """执行策略选股交易"""
+        """执行交易策略（根据 strategy_type 执行不同逻辑）"""
         # 如果没有交易引擎，跳过
-        if not self.trade_engines and not hasattr(self, 'trade_engine') or not self.trade_engine:
+        if not self.trade_engines and (not hasattr(self, 'trade_engine') or not self.trade_engine):
             self.log.warn("交易引擎未初始化，跳过交易")
             return
         
@@ -85,10 +85,7 @@ class Strategy(StrategyTemplate):
             # 获取今日日期
             today = dt.date.today()
             
-            # 1. 从策略选股结果中获取今日买入股票
-            buy_stocks = self._get_today_strategy_stocks(today)
-            
-            # 2. 为每个用户执行交易
+            # 为每个用户执行交易
             engines_to_use = self.trade_engines if self.trade_engines else {None: self.trade_engine}
             
             for user_id, trade_engine in engines_to_use.items():
@@ -96,56 +93,296 @@ class Strategy(StrategyTemplate):
                     continue
                 
                 user_info = f"用户 {user_id}" if user_id else "默认用户"
-                self.log.info(f"开始为 {user_info} 执行交易策略")
                 
-                # 执行买入
-                buy_count = 0
-                for stock in buy_stocks[:self.max_buy_per_day]:
-                    if buy_count >= self.max_buy_per_day:
-                        break
-                    
-                    code = stock['code']
-                    name = stock.get('name', '')
-                    price = Decimal(str(stock.get('new_price', 0)))
-                    
-                    if price <= 0:
-                        self.log.warn(f"股票 {code} 价格无效，跳过")
-                        continue
-                    
-                    # 计算买入数量（100股为单位）
-                    amount = int(self.buy_amount_per_stock / float(price) / 100) * 100
-                    if amount < 100:
-                        self.log.warn(f"股票 {code} 买入金额不足，跳过")
-                        continue
-                    
-                    # 执行买入
-                    strategy_name = ','.join(stock.get('strategies', []))
-                    reason = f"策略选股: {strategy_name}"
-                    
-                    success, message, order_id = trade_engine.execute_buy(
-                        code, name, price, amount, strategy_name, reason
-                    )
-                    
-                    if success:
-                        buy_count += 1
-                        self.log.info(f"[{user_info}] 买入成功: {code} {name}, {message}")
-                    else:
-                        self.log.warn(f"[{user_info}] 买入失败: {code} {name}, {message}")
+                # 获取用户的交易配置，确定策略类型
+                config = trade_engine.config
+                strategy_type = config.get('strategy_type', 'strategy')
                 
-                # 3. 同步订单状态
+                self.log.info(f"开始为 {user_info} 执行交易策略，类型: {strategy_type}")
+                
+                # 根据策略类型执行不同的逻辑
+                if strategy_type == 'strategy':
+                    self._execute_strategy_trade(user_id, trade_engine, today, user_info)
+                elif strategy_type == 'ai':
+                    self._execute_ai_trade(user_id, trade_engine, today, user_info)
+                elif strategy_type == 'manual':
+                    self._execute_manual_trade(user_id, trade_engine, today, user_info)
+                else:
+                    self.log.warn(f"未知的策略类型: {strategy_type}，跳过执行")
+                    continue
+                
+                # 通用操作：同步订单状态、检查持仓、同步持仓、生成统计
                 trade_engine.sync_orders()
-                
-                # 4. 检查持仓，执行止盈止损
                 self._check_positions_for_sell(trade_engine)
-                
-                # 5. 同步持仓到数据库
                 trade_engine.sync_positions()
-                
-                # 6. 生成每日统计
                 trade_engine.generate_daily_statistics()
             
         except Exception as e:
             self.log.error(f"策略执行异常: {e}", exc_info=True)
+    
+    def _execute_strategy_trade(self, user_id, trade_engine, today, user_info):
+        """执行策略选股交易"""
+        try:
+            # 从策略选股结果中获取今日买入股票
+            buy_stocks = self._get_today_strategy_stocks(today)
+            
+            # 执行买入
+            buy_count = 0
+            for stock in buy_stocks[:self.max_buy_per_day]:
+                if buy_count >= self.max_buy_per_day:
+                    break
+                
+                code = stock['code']
+                name = stock.get('name', '')
+                price = Decimal(str(stock.get('new_price', 0)))
+                
+                if price <= 0:
+                    self.log.warn(f"股票 {code} 价格无效，跳过")
+                    continue
+                
+                # 计算买入数量（100股为单位）
+                amount = int(self.buy_amount_per_stock / float(price) / 100) * 100
+                if amount < 100:
+                    self.log.warn(f"股票 {code} 买入金额不足，跳过")
+                    continue
+                
+                # 执行买入
+                strategy_name = ','.join(stock.get('strategies', []))
+                reason = f"策略选股: {strategy_name}"
+                
+                success, message, order_id = trade_engine.execute_buy(
+                    code, name, price, amount, strategy_name, reason
+                )
+                
+                if success:
+                    buy_count += 1
+                    self.log.info(f"[{user_info}] 买入成功: {code} {name}, {message}")
+                else:
+                    self.log.warn(f"[{user_info}] 买入失败: {code} {name}, {message}")
+        except Exception as e:
+            self.log.error(f"策略选股交易执行异常: {e}", exc_info=True)
+    
+    def _execute_ai_trade(self, user_id, trade_engine, today, user_info):
+        """执行 AI 分析驱动的交易"""
+        try:
+            # 从 AI 分析表中获取今日的分析结果
+            ai_stocks = self._get_today_ai_analysis_stocks(today)
+            
+            if not ai_stocks:
+                self.log.info(f"[{user_info}] 今日无 AI 分析结果，跳过交易")
+                return
+            
+            self.log.info(f"[{user_info}] 获取到 {len(ai_stocks)} 只 AI 分析股票")
+            
+            # 执行买入和卖出
+            buy_count = 0
+            sell_count = 0
+            
+            for stock in ai_stocks:
+                code = stock['code']
+                name = stock.get('name', '')
+                action = stock.get('decision_action', '').strip()
+                confidence = float(stock.get('decision_confidence', 0) or 0)
+                target_price_str = stock.get('decision_target_price', '')
+                reasoning = stock.get('decision_reasoning', '')
+                
+                # 只处理置信度 >= 0.6 的分析结果
+                if confidence < 0.6:
+                    self.log.info(f"[{user_info}] AI 分析 {code} {name} 置信度 {confidence:.2f} 过低，跳过")
+                    continue
+                
+                # 解析目标价格
+                target_price = self._parse_target_price(target_price_str, code)
+                if target_price <= 0:
+                    self.log.warn(f"[{user_info}] AI 分析 {code} {name} 目标价格无效: {target_price_str}")
+                    continue
+                
+                if action == '买入':
+                    # 计算买入数量（100股为单位）
+                    amount = int(self.buy_amount_per_stock / float(target_price) / 100) * 100
+                    if amount < 100:
+                        self.log.warn(f"[{user_info}] AI 分析 {code} {name} 买入金额不足，跳过")
+                        continue
+                    
+                    success, message, order_id = trade_engine.execute_buy(
+                        code, name, target_price, amount, 'AI分析', 
+                        f"AI分析建议买入，置信度: {confidence:.2f}, 理由: {reasoning[:100]}"
+                    )
+                    
+                    if success:
+                        buy_count += 1
+                        self.log.info(f"[{user_info}] AI买入成功: {code} {name}, {message}")
+                    else:
+                        self.log.warn(f"[{user_info}] AI买入失败: {code} {name}, {message}")
+                
+                elif action == '卖出':
+                    # 获取当前持仓
+                    positions = trade_engine.get_positions_from_broker()
+                    position = next((p for p in positions if p['code'] == code), None)
+                    
+                    if not position or position['available_amount'] <= 0:
+                        self.log.info(f"[{user_info}] AI 分析建议卖出 {code} {name}，但无持仓，跳过")
+                        continue
+                    
+                    # 卖出全部持仓
+                    amount = position['available_amount']
+                    current_price = Decimal(str(position.get('current_price', target_price)))
+                    
+                    success, message, order_id = trade_engine.execute_sell(
+                        code, name, current_price, amount, 'AI分析',
+                        f"AI分析建议卖出，置信度: {confidence:.2f}, 理由: {reasoning[:100]}"
+                    )
+                    
+                    if success:
+                        sell_count += 1
+                        self.log.info(f"[{user_info}] AI卖出成功: {code} {name}, {message}")
+                    else:
+                        self.log.warn(f"[{user_info}] AI卖出失败: {code} {name}, {message}")
+                
+                elif action == '持有':
+                    self.log.info(f"[{user_info}] AI 分析建议持有 {code} {name}，不执行交易")
+                    continue
+                else:
+                    self.log.warn(f"[{user_info}] AI 分析 {code} {name} 未知操作: {action}")
+                    continue
+            
+            self.log.info(f"[{user_info}] AI 交易完成，买入: {buy_count} 只，卖出: {sell_count} 只")
+            
+        except Exception as e:
+            self.log.error(f"AI 交易执行异常: {e}", exc_info=True)
+    
+    def _execute_manual_trade(self, user_id, trade_engine, today, user_info):
+        """执行手动交易（从订单表读取待执行的手动订单）"""
+        try:
+            db = torndb.Connection(**MYSQL_CONN_TORNDB)
+            try:
+                # 获取今日待执行的手动交易订单（status='pending' 且 strategy_name='manual'）
+                sql = """
+                    SELECT * FROM auto_trade_orders 
+                    WHERE user_id = %s AND strategy_name = 'manual' 
+                    AND status = 'pending' AND DATE(created_at) = %s
+                    ORDER BY created_at ASC
+                """
+                orders = db.query(sql, user_id, today.strftime('%Y-%m-%d')) or []
+                
+                if not orders:
+                    self.log.info(f"[{user_info}] 今日无待执行的手动交易订单")
+                    return
+                
+                self.log.info(f"[{user_info}] 获取到 {len(orders)} 个待执行的手动交易订单")
+                
+                executed_count = 0
+                for order in orders:
+                    code = order['code']
+                    name = order.get('name', '')
+                    trade_type = order['trade_type']
+                    price = Decimal(str(order['price']))
+                    amount = order['amount']
+                    order_id = order['id']
+                    reason = order.get('reason', '手动交易')
+                    
+                    try:
+                        if trade_type == 'buy':
+                            success, message, new_order_id = trade_engine.execute_buy(
+                                code, name, price, amount, 'manual', reason
+                            )
+                        elif trade_type == 'sell':
+                            success, message, new_order_id = trade_engine.execute_sell(
+                                code, name, price, amount, 'manual', reason
+                            )
+                        else:
+                            self.log.warn(f"[{user_info}] 订单 {order_id} 未知交易类型: {trade_type}")
+                            continue
+                        
+                        if success:
+                            executed_count += 1
+                            # 更新原订单状态为已执行
+                            update_sql = """
+                                UPDATE auto_trade_orders 
+                                SET status = 'filled', updated_at = NOW()
+                                WHERE id = %s
+                            """
+                            db.execute(update_sql, order_id)
+                            self.log.info(f"[{user_info}] 手动交易订单 {order_id} 执行成功: {code} {name}, {message}")
+                        else:
+                            self.log.warn(f"[{user_info}] 手动交易订单 {order_id} 执行失败: {code} {name}, {message}")
+                    except Exception as e:
+                        self.log.error(f"[{user_info}] 执行手动交易订单 {order_id} 异常: {e}", exc_info=True)
+                        # 标记订单为失败
+                        update_sql = """
+                            UPDATE auto_trade_orders 
+                            SET status = 'failed', error_message = %s, updated_at = NOW()
+                            WHERE id = %s
+                        """
+                        db.execute(update_sql, str(e), order_id)
+                
+                self.log.info(f"[{user_info}] 手动交易完成，执行: {executed_count}/{len(orders)} 个订单")
+            finally:
+                db.close()
+                
+        except Exception as e:
+            self.log.error(f"手动交易执行异常: {e}", exc_info=True)
+    
+    def _get_today_ai_analysis_stocks(self, date: dt.date) -> list:
+        """获取今日 AI 分析结果"""
+        stocks = []
+        
+        try:
+            date_str = date.strftime('%Y-%m-%d')
+            db = torndb.Connection(**MYSQL_CONN_TORNDB)
+            try:
+                sql = """
+                    SELECT code, name, decision_action, decision_confidence, 
+                           decision_target_price, decision_reasoning
+                    FROM cn_stock_ai_analysis
+                    WHERE date = %s 
+                    AND decision_action IN ('买入', '卖出', '持有')
+                    ORDER BY decision_confidence DESC
+                """
+                results = db.query(sql, date_str)
+            finally:
+                db.close()
+            
+            for row in results or []:
+                stocks.append({
+                    'code': row['code'],
+                    'name': row.get('name', ''),
+                    'decision_action': row.get('decision_action', ''),
+                    'decision_confidence': row.get('decision_confidence', 0),
+                    'decision_target_price': row.get('decision_target_price', ''),
+                    'decision_reasoning': row.get('decision_reasoning', '')
+                })
+            
+            self.log.info(f"获取到 {len(stocks)} 只 AI 分析股票")
+            return stocks
+            
+        except Exception as e:
+            self.log.error(f"获取 AI 分析结果失败: {e}", exc_info=True)
+            return []
+    
+    def _parse_target_price(self, price_str: str, code: str) -> Decimal:
+        """解析目标价格字符串"""
+        if not price_str:
+            return Decimal(0)
+        
+        try:
+            # 移除货币符号和空格
+            price_str = price_str.strip().replace('¥', '').replace('$', '').replace('￥', '').replace(',', '')
+            
+            # 处理价格区间（如 "10.5-11.2"）
+            if '-' in price_str:
+                parts = price_str.split('-')
+                if len(parts) == 2:
+                    # 取平均值
+                    price1 = float(parts[0].strip())
+                    price2 = float(parts[1].strip())
+                    return Decimal(str((price1 + price2) / 2))
+            
+            # 直接解析数字
+            return Decimal(str(float(price_str)))
+        except Exception as e:
+            self.log.warn(f"解析目标价格失败: {price_str}, 错误: {e}")
+            return Decimal(0)
     
     def _get_today_strategy_stocks(self, date: dt.date) -> list:
         """获取今日策略选股结果"""

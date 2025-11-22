@@ -255,6 +255,96 @@ class AutoTradeOrdersHandler(webBase.BaseHandler):
                 'status': 'error',
                 'message': str(e)
             }))
+    
+    @gen.coroutine
+    def post(self):
+        """创建手动交易订单"""
+        try:
+            user_id = get_user_id_from_session(self)
+            data = json.loads(self.request.body.decode('utf-8'))
+            
+            code = data.get('code', '').strip()
+            name = data.get('name', '').strip()
+            trade_type = data.get('trade_type', '').strip().lower()  # buy or sell
+            price = float(data.get('price', 0))
+            amount = int(data.get('amount', 0))
+            reason = data.get('reason', '手动交易').strip()
+            config_id = data.get('config_id', None)
+            
+            # 验证参数
+            if not code or len(code) != 6:
+                self.set_status(400)
+                self.write(tornado.escape.json_encode({
+                    'status': 'error',
+                    'message': '股票代码无效'
+                }))
+                return
+            
+            if trade_type not in ['buy', 'sell']:
+                self.set_status(400)
+                self.write(tornado.escape.json_encode({
+                    'status': 'error',
+                    'message': '交易类型必须是 buy 或 sell'
+                }))
+                return
+            
+            if price <= 0:
+                self.set_status(400)
+                self.write(tornado.escape.json_encode({
+                    'status': 'error',
+                    'message': '价格必须大于0'
+                }))
+                return
+            
+            if amount <= 0 or amount % 100 != 0:
+                self.set_status(400)
+                self.write(tornado.escape.json_encode({
+                    'status': 'error',
+                    'message': '数量必须大于0且为100的整数倍'
+                }))
+                return
+            
+            # 获取用户的交易配置（用于获取 config_id）
+            if not config_id:
+                db = torndb.Connection(**MYSQL_CONN_TORNDB)
+                try:
+                    config_sql = """
+                        SELECT id FROM auto_trade_config 
+                        WHERE user_id = %s AND is_enabled = 1
+                        ORDER BY created_at DESC LIMIT 1
+                    """
+                    config = db.get(config_sql, user_id)
+                    if config:
+                        config_id = config.get('id')
+                finally:
+                    db.close()
+            
+            # 创建订单
+            db = torndb.Connection(**MYSQL_CONN_TORNDB)
+            try:
+                sql = """
+                    INSERT INTO auto_trade_orders 
+                    (user_id, config_id, code, name, trade_type, order_type, price, amount, 
+                     status, strategy_name, reason)
+                    VALUES (%s, %s, %s, %s, %s, 'limit', %s, %s, 'pending', 'manual', %s)
+                """
+                order_id = db.execute(sql, user_id, config_id, code, name, trade_type, 
+                                    price, amount, reason)
+                
+                self.write(tornado.escape.json_encode({
+                    'status': 'success',
+                    'message': '手动交易订单创建成功',
+                    'data': {'id': order_id}
+                }))
+            finally:
+                db.close()
+        except Exception as e:
+            logging.error(f"AutoTradeOrdersHandler.post处理异常：{e}", exc_info=True)
+            self.set_status(500)
+            self.write(tornado.escape.json_encode({
+                'status': 'error',
+                'message': str(e)
+            }))
 
 
 class AutoTradePositionsHandler(webBase.BaseHandler):

@@ -276,48 +276,48 @@ class PositionManager:
             position = db.get(sql, self.user_id, code)
             
             if trade_type == 'buy':
-            if position:
-                # 更新持仓
-                total_amount = position['amount'] + amount
-                total_cost = position['cost_price'] * position['amount'] + price * amount
-                new_cost_price = total_cost / total_amount
-                
-                sql = """
-                    UPDATE auto_trade_positions 
-                    SET amount = %s, cost_price = %s, last_trade_date = %s,
-                        strategy_name = %s, updated_at = NOW()
-                    WHERE id = %s
-                """
-                db.execute(sql, total_amount, float(new_cost_price), date.today(),
-                          strategy_name, position['id'])
-            else:
-                # 新建持仓
-                sql = """
-                    INSERT INTO auto_trade_positions 
-                    (user_id, code, name, amount, cost_price, first_buy_date, 
-                     last_trade_date, strategy_name)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                """
-                db.execute(sql, self.user_id, code, name, amount, float(price),
-                          date.today(), date.today(), strategy_name)
-        elif trade_type == 'sell':
-            if position:
-                new_amount = position['amount'] - amount
-                if new_amount <= 0:
-                    # 全部卖出，删除持仓
-                    sql = "DELETE FROM auto_trade_positions WHERE id = %s"
-                    db.execute(sql, position['id'])
-                else:
-                    # 部分卖出，更新持仓
+                if position:
+                    # 更新持仓
+                    total_amount = position['amount'] + amount
+                    total_cost = position['cost_price'] * position['amount'] + price * amount
+                    new_cost_price = total_cost / total_amount
+                    
                     sql = """
                         UPDATE auto_trade_positions 
-                        SET amount = %s, last_trade_date = %s, updated_at = NOW()
+                        SET amount = %s, cost_price = %s, last_trade_date = %s,
+                            strategy_name = %s, updated_at = NOW()
                         WHERE id = %s
                     """
-                    db.execute(sql, new_amount, date.today(), position['id'])
-            else:
-                # 未知的交易类型
-                pass
+                    db.execute(sql, total_amount, float(new_cost_price), date.today(),
+                              strategy_name, position['id'])
+                else:
+                    # 新建持仓
+                    sql = """
+                        INSERT INTO auto_trade_positions 
+                        (user_id, code, name, amount, cost_price, first_buy_date, 
+                         last_trade_date, strategy_name)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    """
+                    db.execute(sql, self.user_id, code, name, amount, float(price),
+                              date.today(), date.today(), strategy_name)
+            elif trade_type == 'sell':
+                if position:
+                    new_amount = position['amount'] - amount
+                    if new_amount <= 0:
+                        # 全部卖出，删除持仓
+                        sql = "DELETE FROM auto_trade_positions WHERE id = %s"
+                        db.execute(sql, position['id'])
+                    else:
+                        # 部分卖出，更新持仓
+                        sql = """
+                            UPDATE auto_trade_positions 
+                            SET amount = %s, last_trade_date = %s, updated_at = NOW()
+                            WHERE id = %s
+                        """
+                        db.execute(sql, new_amount, date.today(), position['id'])
+                else:
+                    # 无持仓，跳过
+                    pass
         finally:
             db.close()
     
@@ -415,9 +415,10 @@ class AutoTradeEngine:
                     except:
                         pass
                 
-                # 添加 broker 信息
-                if config.get('broker'):
-                    config['broker'] = config.get('broker')
+                # 确保关键字段存在（从数据库字段直接获取）
+                # 注意：数据库查询结果中已经包含这些字段，这里只是确保它们存在
+                if 'strategy_type' not in config:
+                    config['strategy_type'] = config.get('strategy_type', 'strategy')
                 
                 return config
         finally:
