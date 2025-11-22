@@ -98,22 +98,11 @@ const activeTab = ref('cn_stock_spot');
 
 <style scoped>
 .basic-data-view {
-  padding: 10px;
-  max-width: 1500px;
+  padding: 20px;
   margin: 0 auto;
 }
 
-.hero-banner {
-  margin-bottom: 24px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border: none;
-}
-
-.hero-content {
-  text-align: center;
-  color: white;
-  padding: 40px 20px;
-}
+/* hero-content 样式已移至全局样式文件 @/styles/hero-content.css */
 
 .banner-title {
   font-size: 2.5rem;

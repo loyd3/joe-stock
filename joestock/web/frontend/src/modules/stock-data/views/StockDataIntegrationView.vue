@@ -43,7 +43,7 @@
       <template #header>
         <div class="card-header">
           <i class="fa fa-filter"></i>
-          <span>筛选条件</span>
+          <span style="white-space: nowrap;">筛选条件</span>
           <el-alert
             type="info"
             :closable="false"
@@ -379,38 +379,7 @@ const exportData = async () => {
   padding: 20px;
 }
 
-.hero-banner {
-  margin-bottom: 24px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border: none;
-}
-
-.hero-content {
-  text-align: center;
-  color: white;
-  padding: 40px 20px;
-}
-
-.banner-title {
-  font-size: 2.5rem;
-  font-weight: 700;
-  margin: 0 0 16px 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  color:#fff;
-}
-
-.banner-icon {
-  font-size: 2.5rem;
-}
-
-.banner-subtitle {
-  font-size: 1.2rem;
-  margin: 0;
-  opacity: 0.9;
-}
+/* hero-content 样式已移至全局样式文件 @/styles/hero-content.css */
 
 .data-sources-card,
 .filters-card,

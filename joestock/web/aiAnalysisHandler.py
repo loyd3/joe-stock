@@ -1198,3 +1198,153 @@ class GetAIAnalysisStatusHandler(webBase.BaseHandler, ABC):
         }
         self.write(tornado.escape.json_encode(response))
 
+
+class GetExistingAnalysisHandler(webBase.BaseHandler, ABC):
+    """获取已有的分析结果 Handler"""
+    
+    @gen.coroutine
+    def get(self):
+        """从数据库获取已有的分析结果"""
+        try:
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            
+            code = self.get_argument("code", default=None, strip=False)
+            date = self.get_argument("date", default=None, strip=False)
+            
+            if not code:
+                self.write(tornado.escape.json_encode({
+                    "status": "error",
+                    "message": "股票代码不能为空"
+                }))
+                return
+            
+            # 如果没有提供日期，使用今天的日期
+            if not date:
+                from datetime import datetime
+                date = datetime.now().strftime('%Y-%m-%d')
+            
+            # 直接使用 _get_cached_analysis 的逻辑
+            try:
+                # 查询最近的分析结果（按更新时间排序，取最新的）
+                # 注意：investment_debate_state 和 risk_debate_state 不存在于表中，它们存储在 analysis_result JSON 中
+                cache_sql = """SELECT analysis_result, decision_action, decision_confidence, decision_risk_score,
+                          decision_target_price, decision_reasoning, market_report, fundamentals_report,
+                          sentiment_report, news_report, risk_assessment, investment_plan,
+                          trader_investment_plan, final_trade_decision,
+                          created_at, updated_at
+                          FROM cn_stock_ai_analysis 
+                          WHERE code = %s AND date = %s 
+                          ORDER BY updated_at DESC LIMIT 1"""
+                cached = self.db.query(cache_sql, code, date)
+            
+                # 确保 cached 是一个列表，避免 None 导致的迭代错误
+                if cached is None:
+                    cached = []
+                
+                if cached and len(cached) > 0:
+                    cached_data = cached[0]
+                    
+                    # 尝试从分字段重建分析结果
+                    result = None
+                    
+                    # 检查是否有分字段数据
+                    has_separate_fields = (
+                        cached_data.get('market_report') or 
+                        cached_data.get('fundamentals_report') or
+                        cached_data.get('decision_risk_score') is not None
+                    )
+                    
+                    if has_separate_fields:
+                        # 从分字段重建结果
+                        result = {
+                            'status': 'success',
+                            'code': code,
+                            'date': date,
+                            'decision': {
+                                'action': cached_data.get('decision_action', ''),
+                                'confidence': float(cached_data.get('decision_confidence', 0)) if cached_data.get('decision_confidence') else 0,
+                                'risk_score': float(cached_data.get('decision_risk_score', 0)) if cached_data.get('decision_risk_score') is not None else 0.3,
+                                'target_price': cached_data.get('decision_target_price'),
+                                'reasoning': cached_data.get('decision_reasoning', '')
+                            },
+                            'state': {
+                                'reports': {
+                                    'market_report': cached_data.get('market_report'),
+                                    'fundamentals_report': cached_data.get('fundamentals_report'),
+                                    'sentiment_report': cached_data.get('sentiment_report'),
+                                    'news_report': cached_data.get('news_report'),
+                                    'risk_assessment': cached_data.get('risk_assessment')
+                                },
+                                'plans': {
+                                    'investment_plan': cached_data.get('investment_plan'),
+                                    'trader_plan': cached_data.get('trader_investment_plan'),
+                                    'final_decision': cached_data.get('final_trade_decision')
+                                },
+                                'debates': {},
+                                # 兼容旧格式
+                                'market_report': cached_data.get('market_report'),
+                                'fundamentals_report': cached_data.get('fundamentals_report'),
+                                'sentiment_report': cached_data.get('sentiment_report'),
+                                'news_report': cached_data.get('news_report'),
+                                'risk_assessment': cached_data.get('risk_assessment'),
+                                'investment_plan': cached_data.get('investment_plan'),
+                                'trader_investment_plan': cached_data.get('trader_investment_plan'),
+                                'final_trade_decision': cached_data.get('final_trade_decision')
+                            }
+                        }
+                        
+                        # 尝试从 analysis_result JSON 中提取辩论数据
+                        analysis_result_json = cached_data.get('analysis_result', '{}')
+                        try:
+                            analysis_result_obj = json.loads(analysis_result_json) if isinstance(analysis_result_json, str) else analysis_result_json
+                            if isinstance(analysis_result_obj, dict):
+                                state_from_json = analysis_result_obj.get('state', {})
+                                raw_state = state_from_json.get('raw_state', state_from_json)
+                                if raw_state.get('investment_debate_state'):
+                                    result['state']['debates']['investment_debate'] = raw_state.get('investment_debate_state')
+                                    result['state']['investment_debate_state'] = raw_state.get('investment_debate_state')
+                                if raw_state.get('risk_debate_state'):
+                                    result['state']['debates']['risk_debate'] = raw_state.get('risk_debate_state')
+                                    result['state']['risk_debate_state'] = raw_state.get('risk_debate_state')
+                        except (json.JSONDecodeError, TypeError) as e:
+                            logging.warning(f"从 analysis_result 提取辩论数据失败: {e}")
+                        
+                        logging.info(f"从分字段重建缓存的分析结果: code={code}, date={date}")
+                    else:
+                        # 从 analysis_result JSON 字段读取（向后兼容）
+                        analysis_result_json = cached_data.get('analysis_result', '{}')
+                        try:
+                            result = json.loads(analysis_result_json)
+                            logging.info(f"从JSON字段读取缓存的分析结果: code={code}, date={date}")
+                        except json.JSONDecodeError:
+                            logging.warning(f"缓存的分析结果JSON解析失败: code={code}, date={date}")
+                            self.write(tornado.escape.json_encode({
+                                "status": "error",
+                                "message": "分析结果数据格式错误"
+                            }))
+                            return
+                    
+                    # 确保返回格式正确
+                    if result and result.get('status') == 'success':
+                        logging.info(f"找到缓存的分析结果: code={code}, date={date}")
+                        self.write(tornado.escape.json_encode(result))
+                        return
+                
+                # 没有找到数据
+                self.write(tornado.escape.json_encode({
+                    "status": "error",
+                    "message": "未找到分析结果"
+                }))
+            except Exception as e:
+                logging.error(f"查询分析结果失败: {e}", exc_info=True)
+                self.write(tornado.escape.json_encode({
+                    "status": "error",
+                    "message": f"查询失败: {str(e)}"
+                }))
+        except Exception as e:
+            logging.error(f"获取已有分析结果失败: {e}", exc_info=True)
+            self.write(tornado.escape.json_encode({
+                "status": "error",
+                "message": f"获取分析结果失败: {str(e)}"
+            }))
+

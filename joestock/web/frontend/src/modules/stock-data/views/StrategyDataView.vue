@@ -131,21 +131,10 @@ const activeTab = ref('cn_stock_spot_buy');
 <style scoped>
 .strategy-data-view {
   padding: 20px;
-  max-width: 1400px;
   margin: 0 auto;
 }
 
-.hero-banner {
-  margin-bottom: 24px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border: none;
-}
-
-.hero-content {
-  text-align: center;
-  color: white;
-  padding: 40px 20px;
-}
+/* hero-content 样式已移至全局样式文件 @/styles/hero-content.css */
 
 .banner-title {
   font-size: 2.5rem;
@@ -217,7 +206,7 @@ const activeTab = ref('cn_stock_spot_buy');
 :deep(.enhanced-tabs .el-tabs__item) {
   height: 60px;
   line-height: 60px;
-  padding: 0 28px;
+  padding: 0 28px!important;
   font-size: 16px;
   font-weight: 500;
   color: #606266;

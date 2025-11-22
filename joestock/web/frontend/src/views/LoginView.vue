@@ -68,7 +68,7 @@
               @click="handleLogin"
               class="login-button"
             >
-              <i class="fa fa-sign-in"></i> 登录
+              登录
             </el-button>
           </el-form-item>
           <el-form-item>

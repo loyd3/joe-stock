@@ -479,8 +479,40 @@ const depthOptions = [
   { value: 5, label: '全面 (5级)', desc: '全面分析', icon: 'fa fa-chart-pie' }
 ];
 
+// 加载已有的分析结果
+const loadExistingAnalysis = async () => {
+  if (!query.code) return;
+  
+  try {
+    const params: any = {
+      code: query.code
+    };
+    if (query.date) {
+      params.date = query.date;
+    }
+    
+    const res: any = await aiAnalysisHttp.get('/api/ai/analysis/existing', { params });
+    
+    if (res && res.status === 'success') {
+      // 找到已有的分析结果，直接显示
+      analysisResult.value = res;
+      // 等待下一个 tick 后设置默认激活的标签页
+      setTimeout(() => {
+        const reportKeys = Object.keys(analysisReports.value);
+        if (reportKeys.length > 0) {
+          activeTab.value = reportKeys[0];
+        }
+      }, 100);
+    }
+    // 如果没有找到数据，不显示任何内容（不报错）
+  } catch (err: any) {
+    // 静默失败，不显示错误（因为可能确实没有数据）
+    console.log('未找到已有分析结果，这是正常的');
+  }
+};
+
 // 从路由参数初始化
-onMounted(() => {
+onMounted(async () => {
   const params = route.query;
   
   // 单个股票分析参数
@@ -493,7 +525,83 @@ onMounted(() => {
   if (params.date) {
     query.date = params.date as string;
   }
+  
+  // 如果有股票代码，尝试加载已有的分析结果
+  if (query.code) {
+    await loadExistingAnalysis();
+  }
 });
+
+// 解析原始的辩论状态对象
+const parseDebateState = (debateState: any, type: 'investment' | 'risk'): any => {
+  if (!debateState || typeof debateState !== 'object') {
+    return null;
+  }
+  
+  const result: any = {
+    title: type === 'investment' ? '研究团队辩论' : '风险管理团队辩论',
+    content: {}
+  };
+  
+  if (type === 'investment') {
+    // 处理研究团队辩论：bull_history, bear_history, judge_decision
+    if (debateState.bull_history) {
+      result.content.bull = formatDebateHistory(debateState.bull_history);
+    }
+    if (debateState.bear_history) {
+      result.content.bear = formatDebateHistory(debateState.bear_history);
+    }
+    if (debateState.judge_decision) {
+      result.content.judge = String(debateState.judge_decision);
+    }
+    // 兼容：如果有 current_response，也显示
+    if (debateState.current_response && !result.content.judge) {
+      result.content.judge = String(debateState.current_response);
+    }
+  } else {
+    // 处理风险管理团队辩论：risky_history, safe_history, neutral_history, judge_decision
+    if (debateState.risky_history) {
+      result.content.risky = formatDebateHistory(debateState.risky_history);
+    }
+    if (debateState.safe_history) {
+      result.content.safe = formatDebateHistory(debateState.safe_history);
+    }
+    if (debateState.neutral_history) {
+      result.content.neutral = formatDebateHistory(debateState.neutral_history);
+    }
+    if (debateState.judge_decision) {
+      result.content.judge = String(debateState.judge_decision);
+    }
+  }
+  
+  // 如果没有任何内容，返回 null
+  if (Object.keys(result.content).length === 0) {
+    return null;
+  }
+  
+  return result;
+};
+
+// 格式化辩论历史（处理列表、字符串、对象等格式）
+const formatDebateHistory = (history: any): string => {
+  if (!history) return '';
+  
+  if (Array.isArray(history)) {
+    // 如果是数组，合并所有内容
+    return history.filter(item => item).map(item => String(item)).join('\n\n');
+  } else if (typeof history === 'string') {
+    return history;
+  } else if (typeof history === 'object') {
+    // 如果是对象，尝试提取有意义的内容
+    if (history.content) return String(history.content);
+    if (history.text) return String(history.text);
+    if (history.message) return String(history.message);
+    // 否则转换为 JSON
+    return JSON.stringify(history, null, 2);
+  }
+  
+  return String(history);
+};
 
 // 计算分析报告列表（使用新的结构化数据格式）
 const analysisReports = computed(() => {
@@ -514,9 +622,24 @@ const analysisReports = computed(() => {
     Object.assign(reports, state.plans);
   }
   
-  // 3. 提取辩论内容（debates）
+  // 3. 提取辩论内容（debates）- 优先使用已格式化的
   if (state.debates) {
     Object.assign(reports, state.debates);
+  }
+  
+  // 4. 处理原始辩论状态（如果存在且尚未格式化）
+  if (state.investment_debate_state && !reports.investment_debate) {
+    const parsed = parseDebateState(state.investment_debate_state, 'investment');
+    if (parsed) {
+      reports.investment_debate = parsed;
+    }
+  }
+  
+  if (state.risk_debate_state && !reports.risk_debate) {
+    const parsed = parseDebateState(state.risk_debate_state, 'risk');
+    if (parsed) {
+      reports.risk_debate = parsed;
+    }
   }
   
   // 兼容旧格式：如果没有新格式，尝试从 raw_state 提取
@@ -531,9 +654,20 @@ const analysisReports = computed(() => {
     if (rawState.risk_assessment) reports.risk_assessment = rawState.risk_assessment;
     if (rawState.investment_plan) reports.investment_plan = rawState.investment_plan;
     
-    // 处理辩论内容
-    if (rawState.investment_debate_state) reports.investment_debate = rawState.investment_debate_state;
-    if (rawState.risk_debate_state) reports.risk_debate = rawState.risk_debate_state;
+    // 处理原始辩论状态
+    if (rawState.investment_debate_state && !reports.investment_debate) {
+      const parsed = parseDebateState(rawState.investment_debate_state, 'investment');
+      if (parsed) {
+        reports.investment_debate = parsed;
+      }
+    }
+    
+    if (rawState.risk_debate_state && !reports.risk_debate) {
+      const parsed = parseDebateState(rawState.risk_debate_state, 'risk');
+      if (parsed) {
+        reports.risk_debate = parsed;
+      }
+    }
     
     if (rawState.trader_investment_plan) reports.trader_plan = rawState.trader_investment_plan;
     if (rawState.final_trade_decision) reports.final_decision = rawState.final_trade_decision;
@@ -855,11 +989,12 @@ const formatMarkdown = (text: string | any): string => {
   // 处理新的结构化格式
   if (typeof text === 'object' && text !== null) {
     // 如果是新的结构化格式（包含 title, content, raw）
-    if (text.title && text.content !== undefined) {
+    // 但 content 是字符串，直接显示
+    if (text.title && typeof text.content === 'string') {
       return formatMarkdownSimple(text.content);
     }
     
-    // 处理辩论内容格式
+    // 处理辩论内容格式（content 是对象，包含 bull, bear, risky, safe, neutral, judge）
     if (text.content && typeof text.content === 'object') {
       const content = text.content;
       let result = '<div class="debate-content">';
@@ -873,7 +1008,7 @@ const formatMarkdown = (text: string | any): string => {
       return result || formatMarkdownSimple(JSON.stringify(text, null, 2));
     }
     
-    // 处理旧的辩论状态格式（兼容）
+    // 处理旧的辩论状态格式（兼容）- 直接包含 bull, bear, risky, safe, neutral, judge
     if (text.bull || text.bear || text.risky || text.safe || text.neutral || text.judge) {
       let result = '<div class="debate-content">';
       if (text.bull) result += `<div class="debate-section debate-bull"><h3 class="debate-title">📈 多头研究员观点</h3><div class="debate-text">${formatMarkdownSimple(text.bull)}</div></div>`;
@@ -886,8 +1021,19 @@ const formatMarkdown = (text: string | any): string => {
       return result || formatMarkdownSimple(JSON.stringify(text, null, 2));
     }
     
-    // 其他对象类型，转换为 JSON
-    text = JSON.stringify(text, null, 2);
+    // 处理原始辩论状态格式（包含 bull_history, bear_history, risky_history, safe_history, neutral_history, judge_decision）
+    // 这种情况应该已经被 parseDebateState 处理了，但为了兼容性，这里也处理一下
+    if (text.bull_history || text.bear_history || text.risky_history || text.safe_history || text.neutral_history || text.judge_decision) {
+      // 尝试解析为格式化后的结构
+      const parsed = parseDebateState(text, text.risky_history !== undefined ? 'risk' : 'investment');
+      if (parsed && parsed.content) {
+        return formatMarkdown(parsed);
+      }
+    }
+    
+    // 其他对象类型，转换为 JSON（但格式化为代码块）
+    const jsonStr = JSON.stringify(text, null, 2);
+    return `<pre class="json-display"><code>${escapeHtml(jsonStr)}</code></pre>`;
   }
   
   if (typeof text !== 'string') {
@@ -1107,9 +1253,8 @@ const saveAnalysis = async () => {
 
 <style scoped>
 .ai-analysis-view {
-  padding: 24px;
+  padding: 20px;
   min-height: 100vh;
-  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
 }
 
 /* 顶部横幅 */
@@ -1920,7 +2065,7 @@ const saveAnalysis = async () => {
 
 .report-tabs :deep(.el-tabs__item) {
   font-size: 1rem;
-  padding: 0 2rem;
+  padding: 0 2rem!important;
   min-height: 56px;
   height: 56px;
   line-height: 56px;

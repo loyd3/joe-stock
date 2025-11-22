@@ -1,12 +1,25 @@
 <template>
   <div class="favorites-view">
+    <!-- 顶部横幅 -->
+    <el-card shadow="always" class="hero-banner">
+      <div class="hero-content">
+        <h1 class="banner-title">
+          <i class="fa fa-star banner-icon"></i>
+          我的收藏
+        </h1>
+        <p class="banner-subtitle">
+          管理您收藏的股票，快速访问和分析
+        </p>
+      </div>
+    </el-card>
+    
     <el-card shadow="hover" class="header-card">
       <template #header>
         <div class="card-header">
           <i class="fa fa-star"></i>
-          <span>我的收藏</span>
-          <el-button type="primary" size="small" @click="refreshFavorites">
-            刷新
+          <span>收藏列表</span>
+          <el-button text size="small" @click="refreshFavorites">
+            <i class="fa fa-refresh" />
           </el-button>
         </div>
       </template>
@@ -311,7 +324,9 @@ onMounted(() => {
   background-color: var(--el-bg-color-page);
 }
 
+/* hero-banner 和 hero-content 样式已使用全局样式 */
 .header-card {
+  margin-top: 24px;
   margin-bottom: 20px;
   border-radius: 12px;
 }

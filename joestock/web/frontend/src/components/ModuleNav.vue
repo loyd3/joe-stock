@@ -79,11 +79,12 @@ const handleSelect = (path: string) => {
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid rgba(15, 23, 42, 0.06);
-  padding: 0 16px;
+  padding: 0 0 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  position: relative;
 }
 
 .module-nav__left {
@@ -125,18 +126,40 @@ const handleSelect = (path: string) => {
 .module-nav__actions {
   display: flex;
   align-items: center;
+  margin-left: auto;
+  padding-right: 0;
+  margin-right: 0;
+  flex-shrink: 0;
 }
 
 .sidebar-toggle {
+  width: 36px;
+  height: 36px;
   border: 1px solid rgba(15, 23, 42, 0.1);
-  color: #ffffff;
-  
+  background: rgba(255, 255, 255, 0.9);
+  color: #606266;
+  transition: all 0.3s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .sidebar-toggle:hover {
   border-color: rgba(102, 126, 234, 0.4);
-  color: #4c51bf;
-  /* background: rgba(102, 126, 234, 0.08); */
+  color: #667eea;
+  background: rgba(102, 126, 234, 0.08);
+  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.15);
+  transform: translateY(-1px);
+}
+
+.sidebar-toggle i {
+  font-size: 1rem;
+  transition: transform 0.3s ease;
+}
+
+.sidebar-toggle:hover i {
+  transform: scale(1.1);
 }
 
 @media (max-width: 960px) {

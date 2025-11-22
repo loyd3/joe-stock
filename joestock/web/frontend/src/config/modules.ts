@@ -294,13 +294,42 @@ const userModule: ModuleConfig = {
 };
 
 /**
+ * 交易模块配置
+ */
+const tradeModule: ModuleConfig = {
+  id: 'trade',
+  name: '自动交易',
+  icon: 'fa fa-line-chart',
+  path: '/trade',
+  description: '基于策略选股的自动交易系统',
+  routes: [
+    {
+      path: '/trade',
+      name: 'auto-trade',
+      component: () => import('@/modules/trade/views/AutoTradeView.vue'),
+      meta: {
+        title: '自动交易',
+        icon: 'fa fa-line-chart',
+        requiresAuth: true,
+        requireAdmin: false
+      }
+    }
+  ],
+  menuItems: [
+    { path: '/trade', name: '自动交易', icon: 'fa fa-line-chart', order: 1 }
+  ],
+  apiModule: 'trade'
+};
+
+/**
  * 所有模块配置
  */
 export const modules: ModuleConfig[] = [
   stockDataModule,
   aiAnalysisModule,
   systemManagementModule,
-  userModule
+  userModule,
+  tradeModule
 ];
 
 /**

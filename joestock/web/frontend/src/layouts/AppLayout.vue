@@ -1,10 +1,11 @@
 <template>
   <el-container class="app-shell" direction="vertical">
     <TheHeader :title="currentRouteTitle" @reload="reloadRoute" />
-    <ModuleNav
+    <!-- <ModuleNav
       :sidebar-collapsed="isSidebarCollapsed"
       @toggle-sidebar="toggleSidebar"
-    />
+    /> -->
+    <BreadcrumbNav />
     <el-container class="app-shell__content" direction="horizontal">
       <transition name="sidebar-fade" mode="out-in">
         <TheSidebar
@@ -31,6 +32,7 @@ import { useRoute, useRouter } from 'vue-router';
 import TheHeader from '@/components/TheHeader.vue';
 import TheSidebar from '@/components/TheSidebar.vue';
 import ModuleNav from '@/components/ModuleNav.vue';
+import BreadcrumbNav from '@/components/BreadcrumbNav.vue';
 
 const router = useRouter();
 const route = useRoute();

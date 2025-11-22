@@ -352,6 +352,7 @@ const klinePatterns = String.raw`1、两只乌鸦：长阳后两根高开阴线�
   background: rgba(255, 255, 255, 0.2);
   border-radius: 20px;
   backdrop-filter: blur(10px);
+  text-align: left;
 }
 
 .hero-content h2 {
@@ -368,6 +369,7 @@ const klinePatterns = String.raw`1、两只乌鸦：长阳后两根高开阴线�
   font-size: var(--font-size-md);
   margin-bottom: var(--gap-lg);
   max-width: 600px;
+  text-align: left;
 }
 
 .hero-badges {

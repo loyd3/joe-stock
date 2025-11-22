@@ -1,63 +1,63 @@
 <template>
   <div class="config-view">
     <PermissionGuard permission="config:view">
-      <el-card shadow="always" class="hero-card">
-        <div class="hero-content">
-          <div>
-            <p class="hero-tagline">joestock · AI 配置管理</p>
-            <h2>AI 分析功能配置</h2>
-            <p class="hero-desc">
-              管理 AI 分析功能的各项配置，包括 LLM 提供商、模型、API 密钥等设置。
-            </p>
-          </div>
-          <el-space wrap>
-            <el-statistic title="配置项" :value="configList.length" />
-            <el-statistic title="分类数" :value="categories.length" />
-          </el-space>
+    <el-card shadow="always" class="hero-card">
+      <div class="hero-content">
+        <div>
+          <p class="hero-tagline">joestock · AI 配置管理</p>
+          <h2>AI 分析功能配置</h2>
+          <p class="hero-desc">
+            管理 AI 分析功能的各项配置，包括 LLM 提供商、模型、API 密钥等设置。
+          </p>
         </div>
-      </el-card>
+        <el-space wrap>
+          <el-statistic title="配置项" :value="configList.length" />
+          <el-statistic title="分类数" :value="categories.length" />
+        </el-space>
+      </div>
+    </el-card>
 
-      <el-card shadow="hover">
-        <template #header>
-          <div class="section-header">
-            <span>配置列表</span>
-            <el-space>
-              <el-select
-                v-model="filterCategory"
-                placeholder="选择分类"
-                clearable
-                style="width: 150px"
-                @change="loadConfigList"
-              >
-                <el-option
-                  v-for="cat in categories"
-                  :key="cat"
-                  :label="cat"
-                  :value="cat"
-                />
-              </el-select>
-              <el-select
-                v-model="filterActive"
-                placeholder="状态"
-                clearable
-                style="width: 120px"
-                @change="loadConfigList"
-              >
-                <el-option label="启用" value="true" />
-                <el-option label="禁用" value="false" />
-              </el-select>
+    <el-card shadow="hover">
+      <template #header>
+        <div class="section-header">
+          <span>配置列表</span>
+          <el-space>
+            <el-select
+              v-model="filterCategory"
+              placeholder="选择分类"
+              clearable
+              style="width: 150px"
+              @change="loadConfigList"
+            >
+              <el-option
+                v-for="cat in categories"
+                :key="cat"
+                :label="cat"
+                :value="cat"
+              />
+            </el-select>
+            <el-select
+              v-model="filterActive"
+              placeholder="状态"
+              clearable
+              style="width: 120px"
+              @change="loadConfigList"
+            >
+              <el-option label="启用" value="true" />
+              <el-option label="禁用" value="false" />
+            </el-select>
               <el-button type="success" @click="showTemplateDialog = true">
                 <i class="fa fa-magic" /> 使用模板
               </el-button>
-              <el-button type="primary" @click="handleAdd">
-                <i class="fa fa-plus" /> 新增配置
-              </el-button>
-              <el-button type="primary" text @click="loadConfigList">
-                <i class="fa fa-refresh" /> 刷新
-              </el-button>
-            </el-space>
-          </div>
-        </template>
+            <el-button type="primary" @click="handleAdd">
+              <i class="fa fa-plus" /> 新增配置
+            </el-button>
+            <el-button type="primary" text @click="loadConfigList">
+              <i class="fa fa-refresh" /> 刷新
+            </el-button>
+          </el-space>
+        </div>
+      </template>
       <el-table
         :data="configList"
         border
@@ -908,11 +908,13 @@ onMounted(() => {
   font-size: 0.85rem;
   text-transform: uppercase;
   color: #6366f1;
+  text-align: left;
 }
 
 .hero-desc {
   color: #475467;
   line-height: 1.8;
+  text-align: left;
 }
 
 .section-header {

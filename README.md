@@ -180,6 +180,7 @@ joe-stock/
 - [安装说明](#安装说明)
 - [使用说明](#使用说明)
 - [开发指南](#开发指南)
+- [系统架构](#系统架构)
 - [常见问题](#常见问题)
 - [更新日志](#更新日志)
 - [许可证](#许可证)
@@ -720,6 +721,10 @@ docker rmi mayanghua/joestock:latest library/mariadb:latest
 
 欢迎贡献代码！请参考 [CONTRIBUTING.md](CONTRIBUTING.md) 了解如何参与项目开发。
 
+### 系统架构
+
+详细系统架构请参考 [系统架构文档](docs/ARCHITECTURE.md)。
+
 ### 部署指南
 
 生产环境部署请参考 [部署指南](docs/DEPLOYMENT.md)。
@@ -781,12 +786,23 @@ A: 进入 `joestock/web/frontend/` 目录，运行 `npm install` 安装依赖，
 
 ## 相关文档
 
-- [快速启动指南](QUICKSTART.md)
-- [项目结构说明](PROJECT_STRUCTURE.md)
-- [策略开发指南](docs/STRATEGY_DEVELOPMENT.md)
-- [部署指南](docs/DEPLOYMENT.md)
-- [数据库配置](database/README.md)
-- [优化总结](docs/OPTIMIZATION_SUMMARY.md)
+### 核心文档
+- [快速启动指南](QUICKSTART.md) - 快速开始使用系统
+- [项目结构说明](PROJECT_STRUCTURE.md) - 项目目录结构
+- [系统架构文档](docs/ARCHITECTURE.md) - 系统整体架构设计
+
+### 开发文档
+- [策略开发指南](docs/STRATEGY_DEVELOPMENT.md) - 开发自定义策略
+- [部署指南](docs/DEPLOYMENT.md) - 生产环境部署
+- [优化总结](docs/OPTIMIZATION_SUMMARY.md) - 系统优化记录
+
+### 架构文档
+- [后端模块架构](joestock/web/BACKEND_MODULE_ARCHITECTURE.md) - 后端模块化设计
+- [前端模块架构](joestock/web/frontend/MODULE_ARCHITECTURE.md) - 前端模块化设计
+
+### 其他文档
+- [数据库配置](database/README.md) - 数据库配置说明
+- [文档索引](docs/README.md) - 完整文档列表
 
 ## 致谢
 

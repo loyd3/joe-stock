@@ -27,6 +27,7 @@ class AIAnalysisModule(BaseModule):
         return [
             # AI 分析 API
             ModuleRoute(r"/joestock/api/ai/analysis", aiAnalysisHandler.AIAnalysisHandler),
+            ModuleRoute(r"/joestock/api/ai/analysis/existing", aiAnalysisHandler.GetExistingAnalysisHandler),
             ModuleRoute(r"/joestock/api/ai/save", aiAnalysisHandler.SaveAIAnalysisHandler),
             ModuleRoute(r"/joestock/api/ai/status", aiAnalysisHandler.GetAIAnalysisStatusHandler),
             

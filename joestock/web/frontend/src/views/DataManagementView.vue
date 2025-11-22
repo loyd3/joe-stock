@@ -479,11 +479,13 @@ onUnmounted(() => {
   font-size: 0.85rem;
   text-transform: uppercase;
   color: #6366f1;
+  text-align: left;
 }
 
 .hero-desc {
   color: #475467;
   line-height: 1.8;
+  text-align: left;
 }
 
 .section-header {

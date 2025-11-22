@@ -720,8 +720,8 @@ const toggleAttention = async () => {
     
     // 检查响应状态
     if (response && response.status === 'success') {
-      isAttention.value = !isAttention.value;
-      ElMessage.success(isAttention.value ? '已收藏' : '已取消收藏');
+    isAttention.value = !isAttention.value;
+    ElMessage.success(isAttention.value ? '已收藏' : '已取消收藏');
     } else {
       const errorMsg = response?.message || '操作失败';
       ElMessage.error(errorMsg);

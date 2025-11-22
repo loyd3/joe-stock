@@ -11,6 +11,7 @@ from .stock_data import StockDataModule
 from .ai_analysis import AIAnalysisModule
 from .system_management import SystemManagementModule
 from .user import UserModule
+from .trade import TradeModule
 
 
 def load_all_modules():
@@ -20,6 +21,7 @@ def load_all_modules():
     registry.register(AIAnalysisModule())
     registry.register(SystemManagementModule())
     registry.register(UserModule())
+    registry.register(TradeModule())
 
 
 def get_all_routes():

@@ -870,7 +870,6 @@ const analyzeStockWithStrategy = (code: string, name: string, date: string, stra
 <style scoped>
 .strategy-screening-view {
   padding: 20px;
-  max-width: 1400px;
   margin: 0 auto;
 }
 
