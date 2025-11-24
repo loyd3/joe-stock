@@ -2,9 +2,10 @@
   <div class="basic-data-view">
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
-        <h1 class="banner-title">
-          <i class="fa fa-book banner-icon"></i>
-          股票基本数据
+        <h1 class="banner-title with-icons">
+          <i class="fa fa-book banner-icon banner-icon-left"></i>
+          <span class="banner-text">股票基本数据</span>
+          <i class="fa fa-book banner-icon banner-icon-right"></i>
         </h1>
         <p class="banner-subtitle">
           查看和管理股票基本数据表
@@ -110,13 +111,35 @@ const activeTab = ref('cn_stock_spot');
   margin: 0 0 16px 0;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 16px;
-  color:#fff;
+  justify-content: space-between;
+  gap: 20px;
+  color: #fff;
+  width: 100%;
+  max-width: 100%;
+}
+
+.banner-text {
+  flex: 1;
+  text-align: center;
 }
 
 .banner-icon {
   font-size: 2.5rem;
+  opacity: 0.8;
+  transition: all 0.3s ease;
+}
+
+.banner-icon-left {
+  order: 1;
+}
+
+.banner-icon-right {
+  order: 3;
+}
+
+.banner-title:hover .banner-icon {
+  opacity: 1;
+  transform: scale(1.1);
 }
 
 .banner-subtitle {

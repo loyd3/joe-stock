@@ -15,8 +15,16 @@ from .trade import TradeModule
 
 
 def load_all_modules():
-    """加载所有模块"""
-    # 注册所有模块
+    """
+    加载并注册所有模块
+    
+    按顺序注册以下模块：
+    1. StockDataModule - 股票数据模块
+    2. AIAnalysisModule - AI分析模块
+    3. SystemManagementModule - 系统管理模块
+    4. UserModule - 用户模块
+    5. TradeModule - 交易模块
+    """
     registry.register(StockDataModule())
     registry.register(AIAnalysisModule())
     registry.register(SystemManagementModule())
@@ -25,6 +33,11 @@ def load_all_modules():
 
 
 def get_all_routes():
-    """获取所有模块的路由"""
+    """
+    获取所有已注册模块的路由
+    
+    Returns:
+        所有模块的路由列表，用于注册到 Tornado 应用
+    """
     return registry.get_all_routes()
 

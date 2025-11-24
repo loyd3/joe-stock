@@ -11,12 +11,22 @@ from .base import BaseModule, ModuleRoute
 
 
 class ModuleRegistry:
-    """模块注册表（单例）"""
+    """
+    模块注册表（单例模式）
+    
+    管理系统中所有已注册的模块，提供模块的注册、查询和路由获取功能
+    """
     
     _instance = None
     _modules: Dict[str, BaseModule] = {}
     
     def __new__(cls):
+        """
+        单例模式实现
+        
+        Returns:
+            模块注册表实例
+        """
         if cls._instance is None:
             cls._instance = super(ModuleRegistry, cls).__new__(cls)
         return cls._instance
@@ -82,10 +92,14 @@ class ModuleRegistry:
         return routes
     
     def clear(self):
-        """清空所有注册的模块"""
+        """
+        清空所有注册的模块
+        
+        注意：此操作会移除所有已注册的模块，通常用于测试或重置场景
+        """
         self._modules.clear()
 
 
-# 全局注册表实例
+# 全局注册表实例（单例）
 registry = ModuleRegistry()
 

@@ -82,7 +82,31 @@ class SystemSettingsHandler(webBase.BaseHandler):
     
     @gen.coroutine
     def post(self):
-        """保存系统设置"""
+        """
+        保存系统设置
+        
+        请求体格式：
+        {
+            "action": "menu",
+            "menu_items": [
+                {
+                    "type": "菜单类型",
+                    "name": "菜单名称",
+                    "url": "菜单URL",
+                    "icon": "图标类名",
+                    "spa_path": "SPA路径",
+                    "order": 排序序号,
+                    ...
+                }
+            ]
+        }
+        
+        返回格式：
+        {
+            "status": "success",
+            "message": "菜单配置保存成功"
+        }
+        """
         try:
             import json
             data = json.loads(self.request.body.decode('utf-8'))
@@ -149,11 +173,38 @@ class SystemSettingsHandler(webBase.BaseHandler):
 
 
 class SystemLogsHandler(webBase.BaseHandler):
-    """系统日志 Handler"""
+    """
+    系统日志 Handler
+    
+    提供系统日志的查询和查看功能
+    GET /joestock/api/system/logs
+    """
     
     @gen.coroutine
     def get(self):
-        """获取系统日志"""
+        """
+        获取系统日志
+        
+        查询参数：
+        - file: 日志文件名，默认为 'main.log'
+        - page: 页码，默认为 1
+        - page_size: 每页条数，默认为 100
+        - level: 日志级别筛选（可选）
+        - keyword: 关键词搜索（可选）
+        - start_date: 开始日期（可选）
+        - end_date: 结束日期（可选）
+        
+        返回格式：
+        {
+            "status": "success",
+            "data": {
+                "logs": [...],
+                "pagination": {...},
+                "available_logs": [...],
+                "current_file": "当前日志文件"
+            }
+        }
+        """
         try:
             import os
             from pathlib import Path
@@ -250,7 +301,21 @@ class SystemLogsHandler(webBase.BaseHandler):
             }))
     
     def _parse_log_line(self, line: str, log_file: str) -> dict:
-        """解析日志行"""
+        """
+        解析日志行
+        
+        支持多种日志格式：
+        1. 标准格式：时间戳 - logger名称 - 级别 - 消息
+        2. 简化格式：时间戳 消息
+        3. 基础格式：时间戳 消息（logging.basicConfig默认格式）
+        
+        Args:
+            line: 日志行内容
+            log_file: 日志文件名
+            
+        Returns:
+            解析后的日志字典，包含 timestamp, logger, level, message, file, raw
+        """
         import re
         from datetime import datetime
         
@@ -312,7 +377,22 @@ class SystemLogsHandler(webBase.BaseHandler):
         }
     
     def _parse_timestamp(self, timestamp_str: str) -> str:
-        """解析时间戳字符串"""
+        """
+        解析时间戳字符串
+        
+        支持多种时间格式：
+        - %Y-%m-%d %H:%M:%S.%f (带微秒)
+        - %Y-%m-%d %H:%M:%S (标准格式)
+        - %Y-%m-%dT%H:%M:%S.%f (ISO格式带微秒)
+        - %Y-%m-%dT%H:%M:%S (ISO格式)
+        - %Y/%m/%d %H:%M:%S (斜杠分隔)
+        
+        Args:
+            timestamp_str: 时间戳字符串
+            
+        Returns:
+            ISO格式的时间字符串，如果解析失败返回 None
+        """
         from datetime import datetime
         import re
         
@@ -360,7 +440,17 @@ class SystemLogsHandler(webBase.BaseHandler):
         return None
     
     def _detect_level(self, message: str) -> str:
-        """检测日志级别"""
+        """
+        检测日志级别
+        
+        通过消息内容中的关键词判断日志级别
+        
+        Args:
+            message: 日志消息内容
+            
+        Returns:
+            日志级别（ERROR, WARNING, INFO, DEBUG），默认为 INFO
+        """
         message_upper = message.upper()
         if 'ERROR' in message_upper or 'CRITICAL' in message_upper:
             return 'ERROR'

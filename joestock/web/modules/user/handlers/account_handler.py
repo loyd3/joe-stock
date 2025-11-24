@@ -3,12 +3,17 @@
 
 """
 账户管理 Handler
+提供用户注册、登录、登出、信息更新等功能
+
+注意：
+- 数据库连接管理：使用 pymysql 直接连接，需要在操作完成后关闭连接
+- 密码哈希：当前使用 MD5，生产环境建议使用 bcrypt
+- 会话管理：会话令牌存储在 Cookie 中，有效期 7 天
 """
 
 import logging
 import hashlib
 import secrets
-import time
 from datetime import datetime, timedelta
 from typing import Optional
 import joestock.web.base as webBase
@@ -19,10 +24,22 @@ import joestock.lib.database as mdb
 
 
 class AccountHandler(webBase.BaseHandler):
-    """账户管理 Handler"""
+    """
+    账户管理 Handler
+    
+    提供以下功能：
+    - POST /api/account: 用户注册
+    - GET /api/account: 获取当前登录用户信息
+    - PUT /api/account: 更新用户信息
+    """
     
     def _get_user_id_from_session(self) -> Optional[int]:
-        """从会话中获取用户ID"""
+        """
+        从会话中获取用户ID
+        
+        Returns:
+            用户ID，如果未登录或会话无效则返回 None
+        """
         session_token = self.get_cookie('session_token')
         if not session_token:
             return None
@@ -44,9 +61,20 @@ class AccountHandler(webBase.BaseHandler):
         return None
     
     def _create_session(self, user_id: int) -> str:
-        """创建用户会话"""
+        """
+        创建用户会话
+        
+        Args:
+            user_id: 用户ID
+            
+        Returns:
+            会话令牌（session_token）
+            
+        Raises:
+            Exception: 如果数据库操作失败
+        """
         session_token = secrets.token_urlsafe(32)
-        expires_at = datetime.now() + timedelta(days=7)  # 7天过期
+        expires_at = datetime.now() + timedelta(days=7)  # 会话有效期：7天
         ip_address = self.request.remote_ip
         user_agent = self.request.headers.get('User-Agent', '')
         
@@ -67,12 +95,43 @@ class AccountHandler(webBase.BaseHandler):
             raise
     
     def _hash_password(self, password: str) -> str:
-        """密码哈希（使用MD5，生产环境应使用bcrypt）"""
+        """
+        密码哈希
+        
+        Args:
+            password: 明文密码
+            
+        Returns:
+            MD5哈希后的密码字符串
+            
+        Note:
+            当前使用MD5哈希，生产环境建议使用bcrypt等更安全的哈希算法
+        """
         return hashlib.md5(password.encode('utf-8')).hexdigest()
     
     @gen.coroutine
     def post(self):
-        """注册账户"""
+        """
+        注册新账户
+        
+        请求体格式：
+        {
+            "username": "用户名（3-50个字符）",
+            "password": "密码（至少6个字符）",
+            "email": "邮箱（可选）",
+            "nickname": "昵称（可选）"
+        }
+        
+        返回格式：
+        {
+            "status": "success",
+            "message": "注册成功",
+            "data": {
+                "user_id": 用户ID,
+                "username": "用户名"
+            }
+        }
+        """
         try:
             data = tornado.escape.json_decode(self.request.body)
             username = data.get('username', '').strip()
@@ -164,7 +223,26 @@ class AccountHandler(webBase.BaseHandler):
     
     @gen.coroutine
     def get(self):
-        """获取当前登录用户信息"""
+        """
+        获取当前登录用户信息
+        
+        需要有效的会话令牌（通过 Cookie 传递）
+        
+        返回格式：
+        {
+            "status": "success",
+            "data": {
+                "id": 用户ID,
+                "username": "用户名",
+                "email": "邮箱",
+                "nickname": "昵称",
+                "avatar": "头像URL",
+                "is_admin": 是否管理员,
+                "last_login_at": "最后登录时间",
+                "created_at": "创建时间"
+            }
+        }
+        """
         try:
             user_id = self._get_user_id_from_session()
             if not user_id:
@@ -216,7 +294,22 @@ class AccountHandler(webBase.BaseHandler):
     
     @gen.coroutine
     def put(self):
-        """更新用户信息"""
+        """
+        更新用户信息
+        
+        请求体格式：
+        {
+            "email": "新邮箱（可选）",
+            "nickname": "新昵称（可选）",
+            "avatar": "新头像URL（可选）"
+        }
+        
+        返回格式：
+        {
+            "status": "success",
+            "message": "更新成功"
+        }
+        """
         try:
             user_id = self._get_user_id_from_session()
             if not user_id:
@@ -285,17 +378,38 @@ class AccountHandler(webBase.BaseHandler):
 
 
 class LoginHandler(webBase.BaseHandler):
-    """登录 Handler"""
+    """
+    登录 Handler
+    
+    提供用户登录功能
+    POST /api/account/login
+    """
     
     def _hash_password(self, password: str) -> str:
-        """密码哈希"""
+        """
+        密码哈希
+        
+        Args:
+            password: 明文密码
+            
+        Returns:
+            MD5哈希后的密码字符串
+        """
         return hashlib.md5(password.encode('utf-8')).hexdigest()
     
     def _create_session(self, user_id: int) -> str:
-        """创建用户会话"""
-        import secrets
-        from datetime import datetime, timedelta
+        """
+        创建用户会话
         
+        Args:
+            user_id: 用户ID
+            
+        Returns:
+            会话令牌（session_token）
+            
+        Raises:
+            Exception: 如果数据库操作失败
+        """
         session_token = secrets.token_urlsafe(32)
         expires_at = datetime.now() + timedelta(days=7)
         ip_address = self.request.remote_ip
@@ -319,7 +433,31 @@ class LoginHandler(webBase.BaseHandler):
     
     @gen.coroutine
     def post(self):
-        """用户登录"""
+        """
+        用户登录
+        
+        请求体格式：
+        {
+            "username": "用户名",
+            "password": "密码"
+        }
+        
+        返回格式：
+        {
+            "status": "success",
+            "message": "登录成功",
+            "data": {
+                "id": 用户ID,
+                "username": "用户名",
+                "email": "邮箱",
+                "nickname": "昵称",
+                "avatar": "头像URL",
+                "is_admin": 是否管理员
+            }
+        }
+        
+        成功后会设置 Cookie: session_token
+        """
         try:
             data = tornado.escape.json_decode(self.request.body)
             username = data.get('username', '').strip()
@@ -397,11 +535,26 @@ class LoginHandler(webBase.BaseHandler):
 
 
 class LogoutHandler(webBase.BaseHandler):
-    """登出 Handler"""
+    """
+    登出 Handler
+    
+    提供用户登出功能
+    POST /api/account/logout
+    """
     
     @gen.coroutine
     def post(self):
-        """用户登出"""
+        """
+        用户登出
+        
+        清除用户会话并删除会话记录
+        
+        返回格式：
+        {
+            "status": "success",
+            "message": "登出成功"
+        }
+        """
         try:
             session_token = self.get_cookie('session_token')
             if session_token:
@@ -431,10 +584,20 @@ class LogoutHandler(webBase.BaseHandler):
 
 
 class ChangePasswordHandler(webBase.BaseHandler):
-    """修改密码 Handler"""
+    """
+    修改密码 Handler
+    
+    提供用户密码修改功能
+    POST /api/account/change-password
+    """
     
     def _get_user_id_from_session(self) -> Optional[int]:
-        """从会话中获取用户ID"""
+        """
+        从会话中获取用户ID
+        
+        Returns:
+            用户ID，如果未登录或会话无效则返回 None
+        """
         session_token = self.get_cookie('session_token')
         if not session_token:
             return None
@@ -456,12 +619,34 @@ class ChangePasswordHandler(webBase.BaseHandler):
         return None
     
     def _hash_password(self, password: str) -> str:
-        """密码哈希"""
+        """
+        密码哈希
+        
+        Args:
+            password: 明文密码
+            
+        Returns:
+            MD5哈希后的密码字符串
+        """
         return hashlib.md5(password.encode('utf-8')).hexdigest()
     
     @gen.coroutine
     def post(self):
-        """修改密码"""
+        """
+        修改密码
+        
+        请求体格式：
+        {
+            "old_password": "旧密码",
+            "new_password": "新密码（至少6个字符）"
+        }
+        
+        返回格式：
+        {
+            "status": "success",
+            "message": "密码修改成功"
+        }
+        """
         try:
             user_id = self._get_user_id_from_session()
             if not user_id:
@@ -534,10 +719,20 @@ class ChangePasswordHandler(webBase.BaseHandler):
 
 
 class AccountStatsHandler(webBase.BaseHandler):
-    """账户统计 Handler"""
+    """
+    账户统计 Handler
+    
+    提供用户账户统计信息查询功能
+    GET /api/account/stats
+    """
     
     def _get_user_id_from_session(self) -> Optional[int]:
-        """从会话中获取用户ID"""
+        """
+        从会话中获取用户ID
+        
+        Returns:
+            用户ID，如果未登录或会话无效则返回 None
+        """
         session_token = self.get_cookie('session_token')
         if not session_token:
             return None
@@ -560,7 +755,20 @@ class AccountStatsHandler(webBase.BaseHandler):
     
     @gen.coroutine
     def get(self):
-        """获取账户统计信息"""
+        """
+        获取账户统计信息
+        
+        返回格式：
+        {
+            "status": "success",
+            "data": {
+                "favorites_count": 收藏数量,
+                "ai_analysis_count": AI分析次数,
+                "last_login_at": "最后登录时间",
+                "created_at": "账户创建时间"
+            }
+        }
+        """
         try:
             user_id = self._get_user_id_from_session()
             if not user_id:

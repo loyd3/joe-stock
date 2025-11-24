@@ -181,17 +181,18 @@ const systemManagementModule: ModuleConfig = {
       component: () => import('@/modules/system-management/views/SystemManagementIndex.vue'),
       meta: { title: '系统管理', icon: 'fa fa-cogs' }
     },
-    {
-      path: '/system/settings',
-      name: 'system-settings',
-      component: () => import('@/modules/system-management/views/SystemSettingsView.vue'),
-      meta: { 
-        title: '系统设置',
-        requiresAuth: true,
-        permission: 'config:view',
-        requireAdmin: true
-      }
-    },
+    // 隐藏系统设置页面
+    // {
+    //   path: '/system/settings',
+    //   name: 'system-settings',
+    //   component: () => import('@/modules/system-management/views/SystemSettingsView.vue'),
+    //   meta: { 
+    //     title: '系统设置',
+    //     requiresAuth: true,
+    //     permission: 'config:view',
+    //     requireAdmin: true
+    //   }
+    // },
     {
       path: '/system/logs',
       name: 'system-logs',
@@ -202,29 +203,35 @@ const systemManagementModule: ModuleConfig = {
         requireAdmin: true
       }
     },
-    // 保持向后兼容的路由
-    {
-      path: '/management',
-      name: 'management',
-      component: () => import('@/views/DataManagementView.vue'),
-      meta: { title: '数据管理' }
-    },
-    // 新的模块化路由
-    {
-      path: '/system/management',
-      name: 'system-management-data',
-      component: () => import('@/views/DataManagementView.vue'),
-      meta: { 
-        title: '数据管理', 
-        icon: 'fa fa-cog',
-        requiresAuth: true,
-        permission: 'data:view'
-      }
-    }
+    /**
+     * 数据管理页面路由（已隐藏）
+     * 如需恢复，取消以下注释即可
+     */
+    // {
+    //   path: '/management',
+    //   name: 'management',
+    //   component: () => import('@/views/DataManagementView.vue'),
+    //   meta: { title: '数据管理' }
+    // },
+    // {
+    //   path: '/system/management',
+    //   name: 'system-management-data',
+    //   component: () => import('@/views/DataManagementView.vue'),
+    //   meta: { 
+    //     title: '数据管理', 
+    //     icon: 'fa fa-cog',
+    //     requiresAuth: true,
+    //     permission: 'data:view'
+    //   }
+    // }
   ],
   menuItems: [
-    { path: '/system/management', name: '数据管理', icon: 'fa fa-cog', order: 1 },
-    { path: '/system/settings', name: '系统设置', icon: 'fa fa-cog', order: 2 },
+    /**
+     * 数据管理和系统设置菜单项（已隐藏）
+     * 如需恢复，取消以下注释即可
+     */
+    // { path: '/system/management', name: '数据管理', icon: 'fa fa-cog', order: 1 },
+    // { path: '/system/settings', name: '系统设置', icon: 'fa fa-cog', order: 2 },
     { path: '/system/logs', name: '系统日志', icon: 'fa fa-file-text', order: 3 }
   ],
   apiModule: 'management'

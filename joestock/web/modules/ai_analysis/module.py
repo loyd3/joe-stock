@@ -3,6 +3,8 @@
 
 """
 AI分析模块
+
+提供基于大语言模型的股票智能分析和策略筛选功能
 """
 
 from typing import List
@@ -13,7 +15,14 @@ from ..base import BaseModule, ModuleRoute
 
 
 class AIAnalysisModule(BaseModule):
-    """AI分析模块"""
+    """
+    AI分析模块
+    
+    提供以下功能：
+    - 股票AI智能分析
+    - 策略筛选分析
+    - AI配置管理
+    """
     
     def __init__(self):
         super().__init__(
@@ -23,7 +32,15 @@ class AIAnalysisModule(BaseModule):
         )
     
     def get_routes(self) -> List[ModuleRoute]:
-        """获取AI分析模块的所有路由"""
+        """
+        获取AI分析模块的所有路由
+        
+        Returns:
+            路由列表，包含：
+            - AI分析API
+            - 策略筛选API
+            - AI配置管理API
+        """
         return [
             # AI 分析 API
             ModuleRoute(r"/joestock/api/ai/analysis", aiAnalysisHandler.AIAnalysisHandler),

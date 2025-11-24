@@ -38,22 +38,33 @@ const errorInterceptor = async (error: any) => {
   console.error('API Error:', error);
   
   // 处理401未授权错误（token失效）
+  // 注意：只有在明确是 401 错误时才处理，避免误判
   if (error.response?.status === 401) {
-    // 清除用户状态
-    const { useUserStore } = await import('@/stores/user');
-    const userStore = useUserStore();
+    // 检查是否是获取当前用户信息的请求
+    // 如果是其他请求返回 401，可能是权限问题，不应该清除登录状态
+    const isGetCurrentUserRequest = error.config?.url?.includes('/api/account') && 
+                                     error.config?.method === 'get';
     
-    // 先清除用户状态
-    await userStore.logout();
-    
-    // 如果不在登录页面，强制跳转到登录页
-    if (router.currentRoute.value.path !== '/login') {
-      ElMessage.warning('登录已过期，请重新登录');
-      // 使用 replace 避免在历史记录中留下记录
-      router.replace({
-        path: '/login',
-        query: { redirect: router.currentRoute.value.fullPath }
-      });
+    if (isGetCurrentUserRequest) {
+      // 清除用户状态
+      const { useUserStore } = await import('@/stores/user');
+      const userStore = useUserStore();
+      
+      // 先清除用户状态
+      await userStore.logout();
+      
+      // 如果不在登录页面，强制跳转到登录页
+      if (router.currentRoute.value.path !== '/login') {
+        ElMessage.warning('登录已过期，请重新登录');
+        // 使用 replace 避免在历史记录中留下记录
+        router.replace({
+          path: '/login',
+          query: { redirect: router.currentRoute.value.fullPath }
+        });
+      }
+    } else {
+      // 其他请求的 401 错误，可能是权限问题，只显示提示
+      ElMessage.warning('您没有权限执行此操作');
     }
   }
   

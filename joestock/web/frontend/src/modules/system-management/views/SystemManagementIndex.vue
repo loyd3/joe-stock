@@ -7,13 +7,14 @@
           系统管理模块
         </h1>
         <p class="banner-subtitle">
-          系统设置、日志管理和系统监控
+          日志管理和系统监控
         </p>
       </div>
     </el-card>
 
     <el-row :gutter="20" class="module-cards">
-      <el-col :xs="24" :sm="12" :md="8">
+      <!-- 隐藏系统设置卡片 -->
+      <!-- <el-col :xs="24" :sm="12" :md="8">
         <el-card shadow="hover" class="module-card" @click="navigateTo('/system/settings')">
           <div class="card-icon">
             <i class="fa fa-cog"></i>
@@ -21,7 +22,7 @@
           <h3>系统设置</h3>
           <p>配置系统参数和选项</p>
         </el-card>
-      </el-col>
+      </el-col> -->
       <el-col :xs="24" :sm="12" :md="8">
         <el-card shadow="hover" class="module-card" @click="navigateTo('/system/logs')">
           <div class="card-icon">

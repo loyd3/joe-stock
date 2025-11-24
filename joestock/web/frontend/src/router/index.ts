@@ -15,9 +15,20 @@ const router = createRouter({
 router.beforeEach(async (to: RouteLocationNormalized, from: RouteLocationNormalized, next) => {
   const userStore = useUserStore();
   
-  // 如果用户信息未加载，先加载（首次进入时）
-  if (!userStore.user && !userStore.loading) {
-    await userStore.loadUser();
+  // 等待用户状态初始化完成
+  if (!userStore.initialized) {
+    // 如果正在加载，等待加载完成
+    if (userStore.loading) {
+      // 等待最多 5 秒
+      let waitCount = 0;
+      while (userStore.loading && waitCount < 50) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        waitCount++;
+      }
+    } else {
+      // 如果未加载且未初始化，先加载用户信息
+      await userStore.loadUser();
+    }
   }
   
   const isLoginPage = to.path === '/login';

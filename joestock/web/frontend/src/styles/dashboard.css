@@ -85,9 +85,28 @@
   margin-right: 0.5rem;
 }
 
-/* 统计卡片区域 */
+/**
+ * 统计卡片区域
+ * 显示首页的关键统计数据（选股策略、技术指标等）
+ */
 .stats-cards-section {
   margin-bottom: 2rem;
+  justify-content: space-evenly;
+}
+
+/**
+ * 可点击的统计卡片样式
+ * 用于技术指标卡片，提供点击交互反馈
+ */
+.clickable-card {
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.clickable-card:hover {
+  transform: translateY(-8px) scale(1.02);
+  box-shadow: 0 20px 50px rgba(102, 126, 234, 0.25);
+  border-color: rgba(102, 126, 234, 0.3);
 }
 
 .stat-card {

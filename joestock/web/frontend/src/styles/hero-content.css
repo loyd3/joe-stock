@@ -29,16 +29,52 @@
   margin: 0 0 16px 0;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 16px;
+  gap: 20px;
   color: #fff;
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   font-family: 'Inter', sans-serif;
+  width: 100%;
+  max-width: 100%;
+  justify-content: center; /* 默认居中（单图标模式） */
+}
+
+/* 双图标模式：当有 banner-text 时使用 space-between */
+.banner-title.with-icons {
+  justify-content: space-between;
+}
+
+/* Banner 文字 */
+.banner-text {
+  flex: 1;
+  text-align: center;
 }
 
 /* Banner 图标 */
 .banner-icon {
   font-size: 2.5rem;
+  opacity: 0.8;
+  transition: all 0.3s ease;
+  flex-shrink: 0;
+}
+
+/* 单图标模式：图标在左边 */
+.banner-title:not(.with-icons) .banner-icon {
+  order: 1;
+}
+
+/* 双图标模式：左侧图标 */
+.banner-icon-left {
+  order: 1;
+}
+
+/* 双图标模式：右侧图标 */
+.banner-icon-right {
+  order: 3;
+}
+
+.banner-title:hover .banner-icon {
+  opacity: 1;
+  transform: scale(1.1);
 }
 
 /* Banner 副标题 */
@@ -78,13 +114,17 @@
   
   .banner-title {
     font-size: 1.6rem;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
-    gap: 0.5rem;
+    gap: 12px;
   }
   
   .banner-icon {
-    font-size: 1.6rem;
+    font-size: 1.4rem;
+  }
+  
+  .banner-icon-right {
+    display: none; /* 小屏幕上只显示左侧图标 */
   }
   
   .banner-subtitle {

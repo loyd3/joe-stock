@@ -49,6 +49,17 @@ export const useUserStore = defineStore('user', {
     async loadUser() {
       // 如果正在加载，避免重复请求
       if (this.loading) {
+        // 等待当前加载完成
+        let waitCount = 0;
+        while (this.loading && waitCount < 50) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+          waitCount++;
+        }
+        return;
+      }
+      
+      // 如果已经初始化且有用户信息，不需要重新加载
+      if (this.initialized && this.user) {
         return;
       }
       
@@ -69,18 +80,27 @@ export const useUserStore = defineStore('user', {
         this.isAuthenticated = true;
         await this.loadPermissions();
       } catch (error: any) {
+        // 只有在明确是 401 错误时才清除登录状态
+        // 其他错误（如网络错误）不应该清除已存在的登录状态
         if (error.response?.status === 401) {
-          // Token 无效，清除状态并跳转到登录页
-          await this.logout();
-          // 如果不在登录页面，跳转到登录页
+          // Token 无效，清除状态
+          this.user = null;
+          this.isAuthenticated = false;
+          this.permissions = [];
+          this.token = null;
+          this.clearTokenFromCookie();
+          // 只有在当前不在登录页面时才跳转
           if (router.currentRoute.value.path !== '/login') {
             router.replace('/login');
           }
         } else {
-          // 其他错误，也清除状态
-          this.user = null;
-          this.isAuthenticated = false;
-          this.permissions = [];
+          // 其他错误（如网络错误），如果之前有用户信息，保留它
+          // 如果没有用户信息，才清除状态
+          if (!this.user) {
+            this.user = null;
+            this.isAuthenticated = false;
+            this.permissions = [];
+          }
         }
       } finally {
         this.loading = false;

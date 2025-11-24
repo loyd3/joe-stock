@@ -13,9 +13,10 @@
             <el-button round @click="goHome">
               <i class="fa fa-home" /> 返回首页
             </el-button>
-            <el-button type="primary" round @click="goToManagement">
+            <!-- 隐藏数据管理按钮 -->
+            <!-- <el-button type="primary" round @click="goToManagement">
               <i class="fa fa-cog" /> 数据管理
-            </el-button>
+            </el-button> -->
           </el-space>
         </div>
         <div class="hero-badges">
@@ -111,8 +112,10 @@ import { useRouter } from 'vue-router';
 
 const router = useRouter();
 
+/**
+ * 返回首页
+ */
 const goHome = () => router.push('/');
-const goToManagement = () => router.push('/management');
 
 const badges = [
   { label: '日线因子', value: '10 +' },

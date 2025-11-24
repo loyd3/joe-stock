@@ -3,6 +3,8 @@
 
 """
 股票数据模块
+
+提供股票数据查询、技术指标计算、数据管理等功能
 """
 
 from typing import List
@@ -14,7 +16,15 @@ from ..base import BaseModule, ModuleRoute
 
 
 class StockDataModule(BaseModule):
-    """股票数据模块"""
+    """
+    股票数据模块
+    
+    提供以下功能：
+    - 股票数据表查询
+    - 技术指标计算和展示
+    - 数据管理和导出
+    - 数据整合
+    """
     
     def __init__(self):
         super().__init__(
@@ -24,7 +34,16 @@ class StockDataModule(BaseModule):
         )
     
     def get_routes(self) -> List[ModuleRoute]:
-        """获取股票数据模块的所有路由"""
+        """
+        获取股票数据模块的所有路由
+        
+        Returns:
+            路由列表，包含：
+            - 数据表查询API
+            - 技术指标API
+            - 数据管理API
+            - 数据整合API
+        """
         return [
             # 数据表相关
             ModuleRoute(r"/joestock/api_data", dataTableHandler.GetStockDataHandler),

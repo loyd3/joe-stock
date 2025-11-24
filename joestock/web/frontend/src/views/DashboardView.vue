@@ -15,8 +15,13 @@
 
     <!-- 统计卡片 -->
     <el-row :gutter="24" class="stats-cards-section">
-      <el-col :xs="24" :sm="12" :md="6" v-for="stat in heroStats" :key="stat.key">
-        <el-card class="stat-card metric-card" shadow="hover">
+      <el-col :xs="24" :sm="12" :md="12" v-for="stat in heroStats" :key="stat.key">
+        <el-card 
+          class="stat-card metric-card" 
+          shadow="hover"
+          :class="{ 'clickable-card': stat.key === 'indicators' }"
+          @click="stat.key === 'indicators' ? navigateToIndicators() : null"
+        >
           <div class="stat-content">
             <div class="stat-icon-wrapper">
               <i :class="stat.icon" class="stat-icon" />
@@ -99,13 +104,20 @@ import { fetchDashboardStats } from '@/api/modules/dashboard';
 import { modules } from '@/config/modules';
 
 const router = useRouter();
+
+/**
+ * 首页统计卡片数据
+ * 显示选股策略和技术指标的数量统计
+ */
 const heroStats = ref([
-  { key: 'tables', label: '数据表', value: '-', icon: 'fa fa-database' },
   { key: 'strategies', label: '选股策略', value: '12+', icon: 'fa fa-bar-chart' },
-  { key: 'indicators', label: '技术指标', value: '32', icon: 'fa fa-calculator' },
-  { key: 'management', label: '数据管理', value: '1', icon: 'fa fa-cog' }
+  { key: 'indicators', label: '技术指标', value: '32', icon: 'fa fa-calculator' }
 ]);
 
+/**
+ * 模块卡片数据
+ * 从模块配置中生成模块概览卡片，包含模块信息、统计数据和快捷入口
+ */
 const moduleCards = computed(() =>
   modules.map(module => ({
     id: module.id,
@@ -125,11 +137,37 @@ const moduleCards = computed(() =>
   }))
 );
 
+/**
+ * 导航到指定路径
+ * @param path - 目标路由路径
+ */
 const navigateTo = (path: string) => {
   if (!path) return;
   router.push(path);
 };
 
+/**
+ * 跳转到技术指标说明页面
+ * 自动滚动到技术指标说明部分
+ */
+const navigateToIndicators = () => {
+  router.push('/introduction').then(() => {
+    // 等待页面渲染完成后滚动到技术指标部分
+    setTimeout(() => {
+      const indicatorSection = document.querySelector('.indicator-card');
+      if (indicatorSection) {
+        indicatorSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        // 添加偏移量，避免被固定头部遮挡
+        window.scrollBy(0, -20);
+      }
+    }, 500);
+  });
+};
+
+/**
+ * 刷新统计数据
+ * 从后端获取最新的统计数据并更新显示
+ */
 const refreshStats = async () => {
   try {
     const stats = await fetchDashboardStats();
@@ -141,6 +179,7 @@ const refreshStats = async () => {
     });
   } catch (error) {
     // 静默处理错误，不影响页面显示
+    console.error('获取统计数据失败:', error);
   }
 };
 
