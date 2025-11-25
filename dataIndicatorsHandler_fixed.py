@@ -9,7 +9,7 @@ import joestock.core.kline.visualization as vis
 import joestock.web.base as webBase
 from joestock.lib.torndb import Connection
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 

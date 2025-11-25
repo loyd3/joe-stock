@@ -13,7 +13,7 @@ import joestock.lib.trade_time as trd
 import joestock.core.singleton_stock_web_module_data as sswmd
 import joestock.web.base as webBase
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 

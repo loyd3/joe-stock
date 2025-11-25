@@ -30,7 +30,7 @@ import joestock.web.base as webBase
 # 导入模块系统
 from joestock.web.modules.loader import load_all_modules, get_all_routes
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 

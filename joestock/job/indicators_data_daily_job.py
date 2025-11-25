@@ -17,7 +17,7 @@ import joestock.lib.database as mdb
 import joestock.core.indicator.calculate_indicator as idr
 from joestock.core.singleton_stock import stock_hist_data
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 

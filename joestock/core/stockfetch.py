@@ -19,7 +19,7 @@ import joestock.core.crawling.stock_fund_em as sff
 import joestock.core.crawling.stock_fhps_em as sfe
 
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 # 设置基础目录，每次加载使用。

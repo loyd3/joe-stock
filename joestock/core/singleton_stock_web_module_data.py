@@ -5,7 +5,7 @@ import joestock.core.tablestructure as tbs
 from joestock.lib.singleton_type import singleton_type
 import joestock.core.web_module_data as wmd
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 

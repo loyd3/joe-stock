@@ -3,7 +3,6 @@
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title with-icons">
-          <i class="fa fa-book banner-icon banner-icon-left"></i>
           <span class="banner-text">股票基本数据</span>
           <i class="fa fa-book banner-icon banner-icon-right"></i>
         </h1>

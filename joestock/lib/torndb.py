@@ -15,7 +15,7 @@ import os
 import time
 import pymysql
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 try:

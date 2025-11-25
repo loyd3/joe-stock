@@ -15,7 +15,7 @@ import joestock.core.tablestructure as tbs
 import joestock.lib.database as mdb
 import joestock.core.stockfetch as stf
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 

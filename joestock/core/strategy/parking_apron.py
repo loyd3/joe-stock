@@ -4,7 +4,7 @@
 from datetime import datetime
 from joestock.core.strategy import turtle_trade
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 

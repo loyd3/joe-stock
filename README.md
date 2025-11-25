@@ -54,7 +54,7 @@
 - **项目地址**：https://github.com/myhhub/stock
 - **Docker 镜像**：https://hub.docker.com/r/mayanghua/joestock（镜像优化构建仅 170M）
 - **许可证**：Apache License 2.0
-- **作者**：myh
+- **作者**：joe
 - **版本**：2.1
 
 ### 📸 系统截图

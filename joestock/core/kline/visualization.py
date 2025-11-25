@@ -17,7 +17,7 @@ import joestock.core.indicator.calculate_indicator as idr
 import joestock.core.pattern.pattern_recognitions as kpr
 import joestock.core.kline.indicator_web_dic as iwd
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/4/6 '
 
 

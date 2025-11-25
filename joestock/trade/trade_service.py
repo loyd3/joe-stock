@@ -14,7 +14,7 @@ log_filepath = os.path.join(cpath_current, 'log', 'stock_trade.log')
 from joestock.trade.robot.engine.main_engine import MainEngine
 from joestock.trade.robot.infrastructure.default_handler import DefaultLogHandler
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/4/10 '
 
 

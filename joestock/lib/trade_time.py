@@ -4,7 +4,7 @@
 import datetime
 from joestock.core.singleton_trade_date import stock_trade_date
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/4/10 '
 
 

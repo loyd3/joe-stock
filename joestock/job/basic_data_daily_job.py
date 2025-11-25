@@ -15,7 +15,7 @@ import joestock.lib.database as mdb
 import joestock.core.stockfetch as stf
 from joestock.core.singleton_stock import stock_data
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 

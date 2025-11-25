@@ -10,7 +10,7 @@ import time
 import joestock.lib.trade_time as etime
 from joestock.trade.robot.engine.event_engine import Event
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/4/10 '
 
 

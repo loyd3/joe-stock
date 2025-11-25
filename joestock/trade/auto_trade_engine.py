@@ -16,7 +16,7 @@ import joestock.lib.torndb as torndb
 from joestock.lib.database import MYSQL_CONN_TORNDB
 import joestock.lib.trade_time as trade_time
 
-__author__ = 'myh'
+__author__ = 'joe'
 __date__ = '2024/12/20'
 
 

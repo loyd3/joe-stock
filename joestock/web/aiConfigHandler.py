@@ -18,7 +18,7 @@ import joestock.web.base as webBase
 import joestock.lib.database as mdb
 import joestock.core.tablestructure as tbs
 
-__author__ = 'myh'
+__author__ = 'joe'
 __date__ = '2025/11/16'
 
 

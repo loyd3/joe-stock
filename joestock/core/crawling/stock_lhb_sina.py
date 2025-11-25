@@ -10,7 +10,7 @@ import requests
 from bs4 import BeautifulSoup
 from tqdm import tqdm
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/5/22 '
 
 def stock_lhb_detail_daily_sina(

@@ -30,7 +30,7 @@ setup(
     description='InStock股票系统 - 量化投资的好帮手',
     long_description=read_readme(),
     long_description_content_type='text/markdown',
-    author='myh',
+    author='joe',
     author_email='',
     url='https://github.com/myhhub/stock',
     packages=find_packages(),

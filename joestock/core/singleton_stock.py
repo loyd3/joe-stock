@@ -8,7 +8,7 @@ import joestock.core.tablestructure as tbs
 import joestock.lib.trade_time as trd
 from joestock.lib.singleton_type import singleton_type
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 

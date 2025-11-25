@@ -17,7 +17,7 @@ import joestock.lib.database as mdb
 from joestock.core.singleton_stock import stock_hist_data
 import joestock.core.pattern.pattern_recognitions as kpr
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 

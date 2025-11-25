@@ -11,7 +11,7 @@ import joestock.core.kline.visualization as vis
 import joestock.web.base as webBase
 import pandas as pd
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 

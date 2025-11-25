@@ -295,10 +295,19 @@ class StockDataPreparer:
         logger.info(f"📊 [A股数据] 开始准备{stock_code}的数据 (时长: {period_days}天)")
 
         # 计算日期范围
-        end_date = datetime.strptime(analysis_date, '%Y-%m-%d')
+        # 重要：数据获取的结束日期应该使用当前日期，而不是analysis_date
+        # 这样可以确保获取到最新的数据，即使analysis_date是过去的日期
+        current_date = datetime.now()
+        analysis_date_obj = datetime.strptime(analysis_date, '%Y-%m-%d')
+        
+        # 使用当前日期和analysis_date中较新的一个作为结束日期
+        # 这样可以确保获取到最新的数据
+        end_date = max(current_date, analysis_date_obj)
         start_date = end_date - timedelta(days=period_days)
         start_date_str = start_date.strftime('%Y-%m-%d')
         end_date_str = end_date.strftime('%Y-%m-%d')
+        
+        logger.info(f"📊 [A股数据] 数据获取日期范围: {start_date_str} 到 {end_date_str} (分析日期: {analysis_date})")
 
         has_historical_data = False
         has_basic_info = False
@@ -485,10 +494,19 @@ class StockDataPreparer:
             formatted_code = stock_code.upper()
 
         # 计算日期范围
-        end_date = datetime.strptime(analysis_date, '%Y-%m-%d')
+        # 重要：数据获取的结束日期应该使用当前日期，而不是analysis_date
+        # 这样可以确保获取到最新的数据，即使analysis_date是过去的日期
+        current_date = datetime.now()
+        analysis_date_obj = datetime.strptime(analysis_date, '%Y-%m-%d')
+        
+        # 使用当前日期和analysis_date中较新的一个作为结束日期
+        # 这样可以确保获取到最新的数据
+        end_date = max(current_date, analysis_date_obj)
         start_date = end_date - timedelta(days=period_days)
         start_date_str = start_date.strftime('%Y-%m-%d')
         end_date_str = end_date.strftime('%Y-%m-%d')
+        
+        logger.info(f"📊 [港股数据] 数据获取日期范围: {start_date_str} 到 {end_date_str} (分析日期: {analysis_date})")
 
         has_historical_data = False
         has_basic_info = False
@@ -650,10 +668,19 @@ class StockDataPreparer:
         formatted_code = stock_code.upper()
 
         # 计算日期范围
-        end_date = datetime.strptime(analysis_date, '%Y-%m-%d')
+        # 重要：数据获取的结束日期应该使用当前日期，而不是analysis_date
+        # 这样可以确保获取到最新的数据，即使analysis_date是过去的日期
+        current_date = datetime.now()
+        analysis_date_obj = datetime.strptime(analysis_date, '%Y-%m-%d')
+        
+        # 使用当前日期和analysis_date中较新的一个作为结束日期
+        # 这样可以确保获取到最新的数据
+        end_date = max(current_date, analysis_date_obj)
         start_date = end_date - timedelta(days=period_days)
         start_date_str = start_date.strftime('%Y-%m-%d')
         end_date_str = end_date.strftime('%Y-%m-%d')
+        
+        logger.info(f"📊 [美股数据] 数据获取日期范围: {start_date_str} 到 {end_date_str} (分析日期: {analysis_date})")
 
         has_historical_data = False
         has_basic_info = False

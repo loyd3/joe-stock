@@ -16,7 +16,7 @@ from joestock.core.strategy import keep_increasing
 from joestock.core.strategy import high_tight_flag
 from joestock.core.strategy import n_shape_low_buy
 
-__author__ = 'myh '
+__author__ = 'joe '
 __date__ = '2023/3/10 '
 
 RATE_FIELDS_COUNT = 100  # N日收益率字段数目，即N值

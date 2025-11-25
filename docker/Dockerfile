@@ -2,7 +2,7 @@
 # https://hub.docker.com/_/python/tags?page=1&name=3.11-rc-rc-slim
 FROM docker.io/python:3.11-rc-slim
 
-MAINTAINER myh
+MAINTAINER joe
 #增加语言utf-8
 ENV LANG=zh_CN.UTF-8
 ENV LC_CTYPE=zh_CN.UTF-8

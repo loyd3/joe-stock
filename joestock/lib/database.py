@@ -22,7 +22,7 @@ try:
     MYSQL_CONN_URL = config.get_mysql_conn_url()
 except ImportError:
     # 兼容旧版本：使用环境变量获得数据库,docker -e 传递
-    __author__ = 'myh '
+    __author__ = 'joe '
     __date__ = '2023/3/10 '
     
     db_host = os.environ.get('db_host', os.environ.get('DB_HOST', '127.0.0.1'))

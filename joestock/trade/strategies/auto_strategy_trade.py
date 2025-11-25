@@ -19,7 +19,7 @@ from joestock.trade.robot.infrastructure.strategy_template import StrategyTempla
 from joestock.trade.auto_trade_engine import AutoTradeEngine
 from joestock.trade.trade_config_manager import TradeConfigManager
 
-__author__ = 'myh'
+__author__ = 'joe'
 __date__ = '2024/12/20'
 
 
