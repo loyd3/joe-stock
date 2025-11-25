@@ -137,6 +137,12 @@ const aiAnalysisModule: ModuleConfig = {
       component: () => import('@/views/StrategyScreeningView.vue'),
       meta: { title: '策略筛选分析', icon: 'fa fa-filter' }
     },
+    {
+      path: '/ai-analysis/stock-list',
+      name: 'ai-analysis-stock-list',
+      component: () => import('@/views/AIAnalysisStockListView.vue'),
+      meta: { title: 'AI 分析记录', icon: 'fa fa-list' }
+    },
     // 保持向后兼容的路由
     {
       path: '/ai-config',
@@ -160,7 +166,8 @@ const aiAnalysisModule: ModuleConfig = {
   menuItems: [
     { path: '/ai-analysis', name: 'AI 智能分析', icon: 'fa fa-magic', order: 1 },
     { path: '/ai-analysis/strategy-screening', name: '策略筛选分析', icon: 'fa fa-filter', order: 2 },
-    { path: '/ai-config', name: 'AI 配置管理', icon: 'fa fa-cog', order: 3 }
+    { path: '/ai-analysis/stock-list', name: 'AI 分析记录', icon: 'fa fa-list', order: 3 },
+    { path: '/ai-config', name: 'AI 配置管理', icon: 'fa fa-cog', order: 4 }
   ],
   apiModule: 'aiAnalysis'
 };

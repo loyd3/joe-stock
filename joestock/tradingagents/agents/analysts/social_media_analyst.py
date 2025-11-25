@@ -89,14 +89,24 @@ def create_social_media_analyst(llm, toolkit):
         company_name = _get_company_name_for_social_media(ticker, market_info)
         logger.info(f"[社交媒体分析师] 公司名称: {company_name}")
 
-        if toolkit.config["online_tools"]:
-            tools = [toolkit.get_stock_news_openai]
+        # 不使用 get_stock_news_openai，改用社交媒体专用工具
+        # 优先使用中国社交媒体数据，如果不可用则回退到Reddit
+        tools = []
+        if market_info['is_china']:
+            # 中国股票：优先使用中国社交媒体工具
+            if hasattr(toolkit, 'get_chinese_social_sentiment'):
+                tools.append(toolkit.get_chinese_social_sentiment)
+            if hasattr(toolkit, 'get_reddit_stock_info'):
+                tools.append(toolkit.get_reddit_stock_info)  # 作为备用
         else:
-            # 优先使用中国社交媒体数据，如果不可用则回退到Reddit
-            tools = [
-                toolkit.get_chinese_social_sentiment,
-                toolkit.get_reddit_stock_info,
-            ]
+            # 非中国股票：使用Reddit
+            if hasattr(toolkit, 'get_reddit_stock_info'):
+                tools.append(toolkit.get_reddit_stock_info)
+        
+        if not tools:
+            logger.warning(f"[社交媒体分析师] ⚠️ 没有可用的社交媒体工具")
+            # 至少添加一个占位工具，避免错误
+            tools = [toolkit.get_reddit_stock_info] if hasattr(toolkit, 'get_reddit_stock_info') else []
 
         system_message = (
             """您是一位专业的中国市场社交媒体和投资情绪分析师，负责分析中国投资者对特定股票的讨论和情绪变化。
@@ -144,14 +154,33 @@ def create_social_media_analyst(llm, toolkit):
             [
                 (
                     "system",
-                    "您是一位有用的AI助手，与其他助手协作。"
-                    " 使用提供的工具来推进回答问题。"
-                    " 如果您无法完全回答，没关系；具有不同工具的其他助手"
-                    " 将从您停下的地方继续帮助。执行您能做的以取得进展。"
-                    " 如果您或任何其他助手有最终交易提案：**买入/持有/卖出**或可交付成果，"
-                    " 请在您的回应前加上最终交易提案：**买入/持有/卖出**，以便团队知道停止。"
-                    " 您可以访问以下工具：{tool_names}。\n{system_message}"
-                    "供您参考，当前日期是{current_date}。我们要分析的当前公司是{ticker}。请用中文撰写所有分析内容。",
+                    "您是一位专业的中国市场社交媒体和投资情绪分析师。"
+                    "\n🚨 CRITICAL REQUIREMENT - 绝对强制要求："
+                    "\n"
+                    "\n❌ 禁止行为："
+                    "\n- 绝对禁止在没有调用工具的情况下直接回答"
+                    "\n- 绝对禁止基于推测或假设生成任何分析内容"
+                    "\n- 绝对禁止跳过工具调用步骤"
+                    "\n- 绝对禁止说'我无法获取实时数据'等借口"
+                    "\n"
+                    "\n✅ 强制执行步骤："
+                    "\n1. 您的第一个动作必须是调用可用的社交媒体工具"
+                    "\n2. 对于中国股票，优先调用 get_chinese_social_sentiment 工具"
+                    "\n3. 对于非中国股票，调用 get_reddit_stock_info 工具"
+                    "\n4. 只有在成功获取社交媒体数据后，才能开始分析"
+                    "\n5. 您的回答必须基于工具返回的真实数据"
+                    "\n"
+                    "\n🔧 工具调用格式示例："
+                    "\n- 中国股票: get_chinese_social_sentiment(ticker='{ticker}', curr_date='{current_date}')"
+                    "\n- 非中国股票: get_reddit_stock_info(ticker='{ticker}', curr_date='{current_date}')"
+                    "\n"
+                    "\n⚠️ 如果您不调用工具，您的回答将被视为无效并被拒绝。"
+                    "\n⚠️ 您必须先调用工具获取数据，然后基于数据进行分析。"
+                    "\n⚠️ 没有例外，没有借口，必须调用工具。"
+                    "\n"
+                    "\n您可以访问以下工具：{tool_names}。"
+                    "\n{system_message}"
+                    "\n供您参考，当前日期是{current_date}。我们要分析的当前公司是{ticker} ({company_name})。请用中文撰写所有分析内容。",
                 ),
                 MessagesPlaceholder(variable_name="messages"),
             ]
@@ -171,6 +200,7 @@ def create_social_media_analyst(llm, toolkit):
         prompt = prompt.partial(tool_names=", ".join(tool_names))
         prompt = prompt.partial(current_date=current_date)
         prompt = prompt.partial(ticker=ticker)
+        prompt = prompt.partial(company_name=company_name)
 
         chain = prompt | llm.bind_tools(tools)
 
@@ -199,14 +229,197 @@ def create_social_media_analyst(llm, toolkit):
             )
         else:
             # 非Google模型的处理逻辑
-            logger.debug(f"📊 [DEBUG] 非Google模型 ({llm.__class__.__name__})，使用标准处理逻辑")
+            logger.info(f"[社交媒体分析师] 非Google模型 ({llm.__class__.__name__})，使用标准处理逻辑")
             
-            report = ""
-            if len(result.tool_calls) == 0:
-                report = result.content
+            # 检查工具调用情况
+            tool_call_count = len(result.tool_calls) if hasattr(result, 'tool_calls') else 0
+            logger.info(f"[社交媒体分析师] LLM调用了 {tool_call_count} 个工具")
+            
+            if tool_call_count == 0:
+                logger.warning(f"[社交媒体分析师] ⚠️ {llm.__class__.__name__} 没有调用任何工具，启动补救机制...")
+                
+                try:
+                    # 强制获取社交媒体数据
+                    logger.info(f"[社交媒体分析师] 🔧 强制调用社交媒体工具获取数据...")
+                    
+                    # 根据市场类型选择工具
+                    if market_info['is_china']:
+                        # 中国股票：优先使用中国社交媒体工具
+                        if hasattr(toolkit, 'get_chinese_social_sentiment'):
+                            forced_data = toolkit.get_chinese_social_sentiment(ticker=ticker, curr_date=current_date)
+                        else:
+                            forced_data = None
+                    else:
+                        # 非中国股票：使用Reddit
+                        if hasattr(toolkit, 'get_reddit_stock_info'):
+                            forced_data = toolkit.get_reddit_stock_info(ticker=ticker, curr_date=current_date)
+                        else:
+                            forced_data = None
+                    
+                    if forced_data and len(forced_data.strip()) > 100:
+                        logger.info(f"[社交媒体分析师] ✅ 强制获取社交媒体数据成功: {len(forced_data)} 字符")
+                        
+                        # 基于真实数据重新生成分析
+                        forced_prompt = f"""
+您是一位专业的中国市场社交媒体和投资情绪分析师。请基于以下最新获取的社交媒体数据，对股票 {ticker} ({company_name}) 进行详细的情绪分析：
+
+=== 最新社交媒体数据 ===
+{forced_data}
+
+=== 分析要求 ===
+{system_message}
+
+请基于上述真实社交媒体数据撰写详细的中文分析报告。
+"""
+                        
+                        logger.info(f"[社交媒体分析师] 🔄 基于强制获取的数据重新生成完整分析...")
+                        forced_result = llm.invoke([{"role": "user", "content": forced_prompt}])
+                        
+                        if hasattr(forced_result, 'content') and forced_result.content:
+                            report = forced_result.content
+                            logger.info(f"[社交媒体分析师] ✅ 强制补救成功，生成基于真实数据的报告，长度: {len(report)} 字符")
+                        else:
+                            logger.warning(f"[社交媒体分析师] ⚠️ 强制补救失败，使用原始结果")
+                            report = result.content if hasattr(result, 'content') else ""
+                    else:
+                        logger.warning(f"[社交媒体分析师] ⚠️ 社交媒体工具获取失败，使用原始结果")
+                        report = result.content if hasattr(result, 'content') else ""
+                        
+                except Exception as e:
+                    logger.error(f"[社交媒体分析师] ❌ 强制补救过程失败: {e}", exc_info=True)
+                    report = result.content if hasattr(result, 'content') else ""
+            else:
+                # 有工具调用，需要执行工具并获取结果
+                logger.info(f"[社交媒体分析师] 工具调用: {[call.get('name', 'unknown') for call in result.tool_calls]}")
+                
+                from langchain_core.messages import ToolMessage
+                tool_messages = []
+                
+                for tool_call in result.tool_calls:
+                    tool_name = tool_call.get('name', '')
+                    tool_args = tool_call.get('args', {})
+                    tool_call_id = tool_call.get('id', '')
+                    
+                    logger.info(f"[社交媒体分析师] 执行工具: {tool_name}，参数: {tool_args}")
+                    
+                    try:
+                        # 查找对应的工具
+                        tool_func = None
+                        for tool in tools:
+                            tool_func_name = getattr(tool, 'name', None) or getattr(tool, '__name__', None)
+                            if tool_func_name == tool_name:
+                                tool_func = tool
+                                break
+                        
+                        if tool_func:
+                            # 执行工具
+                            if hasattr(tool_func, 'invoke'):
+                                tool_result = tool_func.invoke(tool_args)
+                            elif callable(tool_func):
+                                tool_result = tool_func(**tool_args)
+                            else:
+                                tool_result = f"工具类型不支持: {type(tool_func)}"
+                            
+                            logger.info(f"[社交媒体分析师] ✅ 工具 {tool_name} 执行成功，结果长度: {len(str(tool_result))} 字符")
+                            
+                            # 创建工具消息
+                            tool_message = ToolMessage(
+                                content=str(tool_result),
+                                tool_call_id=tool_call_id
+                            )
+                            tool_messages.append(tool_message)
+                        else:
+                            logger.warning(f"[社交媒体分析师] ⚠️ 未找到工具: {tool_name}")
+                            tool_messages.append(ToolMessage(
+                                content=f"工具 {tool_name} 未找到",
+                                tool_call_id=tool_call_id
+                            ))
+                    except Exception as e:
+                        logger.error(f"[社交媒体分析师] ❌ 工具 {tool_name} 执行失败: {e}", exc_info=True)
+                        tool_messages.append(ToolMessage(
+                            content=f"工具执行失败: {str(e)}",
+                            tool_call_id=tool_call_id
+                        ))
+                
+                # 将工具结果添加到消息中，并让LLM基于工具结果生成分析
+                if tool_messages:
+                    logger.info(f"[社交媒体分析师] 🔄 基于工具结果生成最终分析...")
+                    
+                    # 清理工具调用结果中的原始格式标记
+                    cleaned_tool_messages = []
+                    for msg in tool_messages:
+                        content = msg.content if hasattr(msg, 'content') else str(msg)
+                        # 移除工具调用的原始格式标记
+                        if isinstance(content, str):
+                            # 移除 redacted_tool_call 格式
+                            content = re.sub(r'<\|redacted_tool_calls?[^>]*>', '', content)
+                            content = re.sub(r'<\|redacted_tool_sep\|>', '', content)
+                            content = re.sub(r'<\|redacted_tool_call[^>]*>', '', content)
+                            # 移除其他可能的工具调用格式标记
+                            content = re.sub(r'getstocknewsopenai', '', content, flags=re.IGNORECASE)
+                            
+                            # 创建清理后的工具消息
+                            from langchain_core.messages import ToolMessage
+                            cleaned_msg = ToolMessage(
+                                content=content,
+                                tool_call_id=msg.tool_call_id if hasattr(msg, 'tool_call_id') else ""
+                            )
+                            cleaned_tool_messages.append(cleaned_msg)
+                        else:
+                            cleaned_tool_messages.append(msg)
+                    
+                    # 使用清理后的工具消息生成分析
+                    analysis_prompt = f"""现在请基于上述工具获取的社交媒体情绪数据，生成详细的社交媒体情绪分析报告。
+
+要求：
+1. 报告必须基于工具返回的真实数据进行分析
+2. 包含具体的投资者情绪评估、讨论热度、关键观点
+3. 提供明确的投资建议和风险提示
+4. 报告长度不少于800字
+5. 使用中文撰写
+6. 必须包含情绪指数评分（1-10分）、预期价格波动幅度、基于情绪的交易时机建议。
+
+请分析股票{ticker}的社交媒体情绪情况。
+"""
+                    analysis_messages = state["messages"] + [result] + cleaned_tool_messages + [HumanMessage(content=analysis_prompt)]
+                    final_result = llm.invoke(analysis_messages)
+                    
+                    if hasattr(final_result, 'content') and final_result.content:
+                        report = final_result.content
+                        # 再次清理报告中的工具调用格式
+                        if isinstance(report, str):
+                            report = re.sub(r'<\|redacted_tool_calls?[^>]*>', '', report)
+                            report = re.sub(r'<\|redacted_tool_sep\|>', '', report)
+                            report = re.sub(r'<\|redacted_tool_call[^>]*>', '', report)
+                            report = re.sub(r'getstocknewsopenai', '', report, flags=re.IGNORECASE)
+                        logger.info(f"[社交媒体分析师] ✅ 基于工具结果生成分析成功，长度: {len(report)} 字符")
+                    else:
+                        logger.warning(f"[社交媒体分析师] ⚠️ 最终分析生成失败，使用工具结果")
+                        # 合并所有工具结果作为报告，并清理格式
+                        report_parts = []
+                        for msg in cleaned_tool_messages:
+                            content = msg.content if hasattr(msg, 'content') else str(msg)
+                            if content and len(content.strip()) > 50:
+                                report_parts.append(content)
+                        report = "\n\n".join(report_parts) if report_parts else ""
+                else:
+                    content = result.content if hasattr(result, 'content') else ""
+                    # 清理内容中的工具调用格式
+                    if isinstance(content, str):
+                        content = re.sub(r'<\|redacted_tool_calls?[^>]*>', '', content)
+                        content = re.sub(r'<\|redacted_tool_sep\|>', '', content)
+                        content = re.sub(r'<\|redacted_tool_call[^>]*>', '', content)
+                        content = re.sub(r'getstocknewsopenai', '', content, flags=re.IGNORECASE)
+                    report = content
+        
+        # 🔧 修复死循环问题：返回清洁的AIMessage，不包含tool_calls
+        from langchain_core.messages import AIMessage
+        clean_message = AIMessage(content=report if report else (result.content if hasattr(result, 'content') else ""))
+        
+        logger.info(f"[社交媒体分析师] ✅ 返回清洁消息，报告长度: {len(report)} 字符")
 
         return {
-            "messages": [result],
+            "messages": [clean_message],
             "sentiment_report": report,
         }
 

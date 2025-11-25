@@ -358,6 +358,10 @@ const klinePatterns = String.raw`1、两只乌鸦：长阳后两根高开阴线�
   text-align: left;
 }
 
+.hero-tagline h2{
+  text-align: left;
+}
+
 .hero-content h2 {
   font-size: 2rem;
   font-weight: 700;

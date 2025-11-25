@@ -159,6 +159,23 @@ class GetAIConfigListHandler(webBase.BaseHandler, ABC):
                 'category': 'data_source',
                 'is_active': True
             },
+            # 新闻源配置
+            {
+                'config_key': 'news_sources',
+                'config_value': 'cailianpress,sina,10jqka,xueqiu,hexun',
+                'config_type': 'string',
+                'description': '新闻源列表（逗号分隔），可选值：cailianpress(财联社),sina(新浪财经),10jqka(同花顺),xueqiu(雪球),hexun(和讯网)',
+                'category': 'news_source',
+                'is_active': True
+            },
+            {
+                'config_key': 'news_max_count',
+                'config_value': '10',
+                'config_type': 'number',
+                'description': '每次获取的最大新闻数量',
+                'category': 'news_source',
+                'is_active': True
+            },
             # 系统配置
             {
                 'config_key': 'log_level',

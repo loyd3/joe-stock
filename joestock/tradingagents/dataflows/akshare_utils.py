@@ -567,24 +567,61 @@ def get_stock_news_em(symbol: str, max_news: int = 10) -> pd.DataFrame:
             logger.error(f"[东方财富新闻] ❌ AKShare未连接，无法获取东方财富新闻")
             return pd.DataFrame()
 
-        logger.info(f"[东方财富新闻] 📰 准备调用AKShare API获取个股新闻: {symbol}")
+        # 清理和验证股票代码格式
+        original_symbol = symbol
+        # 移除可能的后缀
+        clean_symbol = symbol.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
+                            .replace('.XSHE', '').replace('.XSHG', '').strip()
+        
+        # 验证A股代码格式（6位数字）
+        if not clean_symbol.isdigit() or len(clean_symbol) != 6:
+            logger.warning(f"[东方财富新闻] ⚠️ 股票代码格式可能不正确: {original_symbol} -> {clean_symbol}")
+            # 如果不是6位数字，尝试原样使用
+            clean_symbol = symbol.strip()
+        
+        logger.info(f"[东方财富新闻] 📰 准备调用AKShare API获取个股新闻: {original_symbol} -> {clean_symbol}")
 
         # 使用线程超时包装（兼容Windows）
         import threading
         import time
+        import traceback
 
         result = [None]
         exception = [None]
+        error_details = [None]
 
         def fetch_news():
             try:
-                logger.debug(f"[东方财富新闻] 线程开始执行 stock_news_em API调用: {symbol}")
+                logger.debug(f"[东方财富新闻] 线程开始执行 stock_news_em API调用: {clean_symbol}")
                 thread_start = time.time()
-                result[0] = provider.ak.stock_news_em(symbol=symbol)
+                
+                # 尝试调用API
+                try:
+                    result[0] = provider.ak.stock_news_em(symbol=clean_symbol)
+                except ValueError as ve:
+                    # JSON解析错误，记录详细信息
+                    error_msg = str(ve)
+                    if "Expecting value" in error_msg or "JSON" in error_msg:
+                        logger.error(f"[东方财富新闻] JSON解析错误: {error_msg}")
+                        logger.error(f"[东方财富新闻] 可能原因: API返回了空响应或非JSON格式数据")
+                        logger.error(f"[东方财富新闻] 股票代码: {clean_symbol}")
+                        # 尝试使用不同的参数格式
+                        logger.info(f"[东方财富新闻] 尝试使用不同的调用方式...")
+                        try:
+                            # 某些版本的AKShare可能需要不同的参数名
+                            result[0] = provider.ak.stock_news_em(clean_symbol)
+                        except Exception as e2:
+                            logger.error(f"[东方财富新闻] 备用调用方式也失败: {e2}")
+                            raise ve
+                    else:
+                        raise ve
+                
                 thread_end = time.time()
                 logger.debug(f"[东方财富新闻] 线程执行完成，耗时: {thread_end - thread_start:.2f}秒")
             except Exception as e:
+                error_details[0] = traceback.format_exc()
                 logger.error(f"[东方财富新闻] 线程执行异常: {e}")
+                logger.debug(f"[东方财富新闻] 异常详情:\n{error_details[0]}")
                 exception[0] = e
 
         # 启动线程
@@ -600,13 +637,28 @@ def get_stock_news_em(symbol: str, max_news: int = 10) -> pd.DataFrame:
         if thread.is_alive():
             # 超时了
             elapsed_time = (datetime.now() - start_time).total_seconds()
-            logger.warning(f"[东方财富新闻] ⚠️ 获取超时（30秒）: {symbol}，总耗时: {elapsed_time:.2f}秒")
-            raise Exception(f"东方财富个股新闻获取超时（30秒）: {symbol}")
+            logger.warning(f"[东方财富新闻] ⚠️ 获取超时（30秒）: {clean_symbol}，总耗时: {elapsed_time:.2f}秒")
+            return pd.DataFrame()
         elif exception[0]:
             # 有异常
             elapsed_time = (datetime.now() - start_time).total_seconds()
-            logger.error(f"[东方财富新闻] ❌ API调用异常: {exception[0]}，总耗时: {elapsed_time:.2f}秒")
-            raise exception[0]
+            error_type = type(exception[0]).__name__
+            error_msg = str(exception[0])
+            
+            logger.error(f"[东方财富新闻] ❌ API调用异常: {error_type}: {error_msg}，总耗时: {elapsed_time:.2f}秒")
+            
+            # 如果是JSON解析错误，提供更详细的建议
+            if "Expecting value" in error_msg or "JSON" in error_msg:
+                logger.error(f"[东方财富新闻] 💡 建议:")
+                logger.error(f"[东方财富新闻]   1. 检查股票代码是否正确: {clean_symbol}")
+                logger.error(f"[东方财富新闻]   2. 检查网络连接是否正常")
+                logger.error(f"[东方财富新闻]   3. 尝试更新AKShare: pip install akshare --upgrade")
+                logger.error(f"[东方财富新闻]   4. 可能是东方财富API接口变更，请稍后重试")
+            
+            if error_details[0]:
+                logger.debug(f"[东方财富新闻] 完整错误堆栈:\n{error_details[0]}")
+            
+            return pd.DataFrame()
         else:
             # 成功
             news_df = result[0]
@@ -621,17 +673,23 @@ def get_stock_news_em(symbol: str, max_news: int = 10) -> pd.DataFrame:
             elapsed_time = (datetime.now() - start_time).total_seconds()
             
             # 记录一些新闻标题示例
-            sample_titles = [row.get('标题', '无标题') for _, row in news_df.head(3).iterrows()]
-            logger.info(f"[东方财富新闻] 新闻标题示例: {', '.join(sample_titles)}")
+            try:
+                sample_titles = [str(row.get('标题', '无标题')) for _, row in news_df.head(3).iterrows()]
+                logger.info(f"[东方财富新闻] 新闻标题示例: {', '.join(sample_titles)}")
+            except Exception as e:
+                logger.debug(f"[东方财富新闻] 获取新闻标题示例失败: {e}")
             
-            logger.info(f"[东方财富新闻] ✅ 获取成功: {symbol}, 共{news_count}条记录，耗时: {elapsed_time:.2f}秒")
+            logger.info(f"[东方财富新闻] ✅ 获取成功: {clean_symbol}, 共{news_count}条记录，耗时: {elapsed_time:.2f}秒")
             return news_df
         else:
             elapsed_time = (datetime.now() - start_time).total_seconds()
-            logger.warning(f"[东方财富新闻] ⚠️ 数据为空: {symbol}，API返回成功但无数据，耗时: {elapsed_time:.2f}秒")
+            logger.warning(f"[东方财富新闻] ⚠️ 数据为空: {clean_symbol}，API返回成功但无数据，耗时: {elapsed_time:.2f}秒")
             return pd.DataFrame()
 
     except Exception as e:
         elapsed_time = (datetime.now() - start_time).total_seconds()
-        logger.error(f"[东方财富新闻] ❌ 获取失败: {symbol}, 错误: {e}, 耗时: {elapsed_time:.2f}秒")
+        error_type = type(e).__name__
+        logger.error(f"[东方财富新闻] ❌ 获取失败: {symbol}, 错误类型: {error_type}, 错误: {e}, 耗时: {elapsed_time:.2f}秒")
+        import traceback
+        logger.debug(f"[东方财富新闻] 完整错误堆栈:\n{traceback.format_exc()}")
         return pd.DataFrame()

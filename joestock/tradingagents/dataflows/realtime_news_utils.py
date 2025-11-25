@@ -45,7 +45,7 @@ class RealtimeNewsAggregator:
         
     def get_realtime_stock_news(self, ticker: str, hours_back: int = 6, max_news: int = 10) -> List[NewsItem]:
         """
-        获取实时股票新闻
+        获取实时股票新闻（并行优化版本）
         优先级：专业API > 新闻API > 搜索引擎
         
         Args:
@@ -57,60 +57,40 @@ class RealtimeNewsAggregator:
         start_time = datetime.now()
         all_news = []
         
-        # 1. FinnHub实时新闻 (最高优先级)
-        logger.info(f"[新闻聚合器] 尝试从 FinnHub 获取 {ticker} 的新闻")
-        finnhub_start = datetime.now()
-        finnhub_news = self._get_finnhub_realtime_news(ticker, hours_back)
-        finnhub_time = (datetime.now() - finnhub_start).total_seconds()
+        # 🚀 并行获取所有新闻源（性能优化）
+        from concurrent.futures import ThreadPoolExecutor, as_completed
         
-        if finnhub_news:
-            logger.info(f"[新闻聚合器] 成功从 FinnHub 获取 {len(finnhub_news)} 条新闻，耗时: {finnhub_time:.2f}秒")
-        else:
-            logger.info(f"[新闻聚合器] FinnHub 未返回新闻，耗时: {finnhub_time:.2f}秒")
-            
-        all_news.extend(finnhub_news)
+        news_tasks = []
+        
+        # 1. FinnHub实时新闻 (最高优先级)
+        news_tasks.append(("FinnHub", lambda: self._get_finnhub_realtime_news(ticker, hours_back)))
         
         # 2. Alpha Vantage新闻
-        logger.info(f"[新闻聚合器] 尝试从 Alpha Vantage 获取 {ticker} 的新闻")
-        av_start = datetime.now()
-        av_news = self._get_alpha_vantage_news(ticker, hours_back)
-        av_time = (datetime.now() - av_start).total_seconds()
-        
-        if av_news:
-            logger.info(f"[新闻聚合器] 成功从 Alpha Vantage 获取 {len(av_news)} 条新闻，耗时: {av_time:.2f}秒")
-        else:
-            logger.info(f"[新闻聚合器] Alpha Vantage 未返回新闻，耗时: {av_time:.2f}秒")
-            
-        all_news.extend(av_news)
+        news_tasks.append(("Alpha Vantage", lambda: self._get_alpha_vantage_news(ticker, hours_back)))
         
         # 3. NewsAPI (如果配置了)
         if self.newsapi_key:
-            logger.info(f"[新闻聚合器] 尝试从 NewsAPI 获取 {ticker} 的新闻")
-            newsapi_start = datetime.now()
-            newsapi_news = self._get_newsapi_news(ticker, hours_back)
-            newsapi_time = (datetime.now() - newsapi_start).total_seconds()
-            
-            if newsapi_news:
-                logger.info(f"[新闻聚合器] 成功从 NewsAPI 获取 {len(newsapi_news)} 条新闻，耗时: {newsapi_time:.2f}秒")
-            else:
-                logger.info(f"[新闻聚合器] NewsAPI 未返回新闻，耗时: {newsapi_time:.2f}秒")
-                
-            all_news.extend(newsapi_news)
-        else:
-            logger.info(f"[新闻聚合器] NewsAPI 密钥未配置，跳过此新闻源")
+            news_tasks.append(("NewsAPI", lambda: self._get_newsapi_news(ticker, hours_back)))
         
         # 4. 中文财经新闻源
-        logger.info(f"[新闻聚合器] 尝试获取 {ticker} 的中文财经新闻")
-        chinese_start = datetime.now()
-        chinese_news = self._get_chinese_finance_news(ticker, hours_back)
-        chinese_time = (datetime.now() - chinese_start).total_seconds()
+        news_tasks.append(("中文财经", lambda: self._get_chinese_finance_news(ticker, hours_back)))
         
-        if chinese_news:
-            logger.info(f"[新闻聚合器] 成功获取 {len(chinese_news)} 条中文财经新闻，耗时: {chinese_time:.2f}秒")
-        else:
-            logger.info(f"[新闻聚合器] 未获取到中文财经新闻，耗时: {chinese_time:.2f}秒")
+        # 并行执行所有新闻获取任务
+        logger.info(f"[新闻聚合器] 🚀 并行获取 {len(news_tasks)} 个新闻源")
+        with ThreadPoolExecutor(max_workers=len(news_tasks)) as executor:
+            futures = {executor.submit(task[1]): task[0] for task in news_tasks}
             
-        all_news.extend(chinese_news)
+            for future in as_completed(futures):
+                source_name = futures[future]
+                try:
+                    news_result = future.result()
+                    if news_result:
+                        all_news.extend(news_result)
+                        logger.info(f"[新闻聚合器] ✅ {source_name} 获取成功: {len(news_result)} 条新闻")
+                    else:
+                        logger.info(f"[新闻聚合器] ⚠️ {source_name} 未返回新闻")
+                except Exception as e:
+                    logger.warning(f"[新闻聚合器] ❌ {source_name} 获取失败: {e}", exc_info=True)
         
         # 去重和排序
         logger.info(f"[新闻聚合器] 开始对 {len(all_news)} 条新闻进行去重和排序")

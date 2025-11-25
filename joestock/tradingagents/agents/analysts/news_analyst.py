@@ -197,9 +197,12 @@ def create_news_analyst(llm, toolkit):
         if 'DashScope' in llm.__class__.__name__:
             logger.warning(f"[新闻分析师] 🚨 检测到DashScope模型，启动预处理强制新闻获取...")
             try:
+                # 从toolkit配置中获取新闻参数（性能优化）
+                max_news = toolkit.config.get("max_news_count", 10) if hasattr(toolkit, 'config') else 10
+                
                 # 强制预先获取新闻数据
-                logger.info(f"[新闻分析师] 🔧 预处理：强制调用统一新闻工具...")
-                pre_fetched_news = unified_news_tool(stock_code=ticker, max_news=10, model_info=model_info)
+                logger.info(f"[新闻分析师] 🔧 预处理：强制调用统一新闻工具（max_news={max_news}）...")
+                pre_fetched_news = unified_news_tool(stock_code=ticker, max_news=max_news, model_info=model_info)
                 
                 if pre_fetched_news and len(pre_fetched_news.strip()) > 100:
                     logger.info(f"[新闻分析师] ✅ 预处理成功获取新闻: {len(pre_fetched_news)} 字符")
@@ -289,9 +292,12 @@ def create_news_analyst(llm, toolkit):
                 logger.warning(f"[新闻分析师] ⚠️ {llm.__class__.__name__} 没有调用任何工具，启动补救机制...")
                 
                 try:
+                    # 从toolkit配置中获取新闻参数（性能优化）
+                    max_news = toolkit.config.get("max_news_count", 10) if hasattr(toolkit, 'config') else 10
+                    
                     # 强制获取新闻数据
-                    logger.info(f"[新闻分析师] 🔧 强制调用统一新闻工具获取新闻数据...")
-                    forced_news = unified_news_tool(stock_code=ticker, max_news=10, model_info="")
+                    logger.info(f"[新闻分析师] 🔧 强制调用统一新闻工具获取新闻数据（max_news={max_news}）...")
+                    forced_news = unified_news_tool(stock_code=ticker, max_news=max_news, model_info="")
                     
                     if forced_news and len(forced_news.strip()) > 100:
                         logger.info(f"[新闻分析师] ✅ 强制获取新闻成功: {len(forced_news)} 字符")
@@ -324,10 +330,118 @@ def create_news_analyst(llm, toolkit):
                         
                 except Exception as e:
                     logger.error(f"[新闻分析师] ❌ 强制补救过程失败: {e}")
-                    report = result.content
+                    report = result.content if hasattr(result, 'content') else ""
             else:
-                # 有工具调用，直接使用结果
-                report = result.content
+                # 有工具调用，需要执行工具并基于工具结果生成分析
+                logger.info(f"[新闻分析师] 工具调用: {[call.get('name', 'unknown') for call in result.tool_calls]}")
+                
+                from langchain_core.messages import ToolMessage, HumanMessage
+                tool_messages = []
+                
+                for tool_call in result.tool_calls:
+                    tool_name = tool_call.get('name', '')
+                    tool_args = tool_call.get('args', {})
+                    tool_call_id = tool_call.get('id', '')
+                    
+                    logger.info(f"[新闻分析师] 执行工具: {tool_name}，参数: {tool_args}")
+                    
+                    try:
+                        # 查找对应的工具
+                        tool_func = None
+                        for tool in tools:
+                            tool_func_name = getattr(tool, 'name', None) or getattr(tool, '__name__', None)
+                            if tool_func_name == tool_name:
+                                tool_func = tool
+                                break
+                        
+                        if tool_func:
+                            # 执行工具
+                            if hasattr(tool_func, 'invoke'):
+                                tool_result = tool_func.invoke(tool_args)
+                            elif callable(tool_func):
+                                tool_result = tool_func(**tool_args)
+                            else:
+                                tool_result = f"工具类型不支持: {type(tool_func)}"
+                            
+                            logger.info(f"[新闻分析师] ✅ 工具 {tool_name} 执行成功，结果长度: {len(str(tool_result))} 字符")
+                            
+                            # 创建工具消息
+                            tool_message = ToolMessage(
+                                content=str(tool_result),
+                                tool_call_id=tool_call_id
+                            )
+                            tool_messages.append(tool_message)
+                        else:
+                            logger.warning(f"[新闻分析师] ⚠️ 未找到工具: {tool_name}")
+                            tool_messages.append(ToolMessage(
+                                content=f"工具 {tool_name} 未找到",
+                                tool_call_id=tool_call_id
+                            ))
+                    except Exception as e:
+                        logger.error(f"[新闻分析师] ❌ 工具 {tool_name} 执行失败: {e}", exc_info=True)
+                        tool_messages.append(ToolMessage(
+                            content=f"工具执行失败: {str(e)}",
+                            tool_call_id=tool_call_id
+                        ))
+                
+                # 将工具结果添加到消息中，并让LLM基于工具结果生成分析
+                if tool_messages:
+                    logger.info(f"[新闻分析师] 🔄 基于工具结果生成最终分析...")
+                    analysis_prompt = f"""现在请基于上述工具获取的新闻数据，生成详细的新闻分析报告。
+
+要求：
+1. 报告必须基于工具返回的真实新闻数据进行分析
+2. 包含具体的新闻事件评估、市场影响分析、价格影响预测
+3. 提供明确的投资建议和风险提示
+4. 报告长度不少于800字
+5. 使用中文撰写
+6. 必须包含价格影响评估（预期价格波动幅度、基于新闻的交易时机建议）。
+
+请分析股票{ticker}的新闻情况。
+"""
+                    analysis_messages = state["messages"] + [result] + tool_messages + [HumanMessage(content=analysis_prompt)]
+                    final_result = llm.invoke(analysis_messages)
+                    
+                    if hasattr(final_result, 'content') and final_result.content:
+                        report = final_result.content
+                        logger.info(f"[新闻分析师] ✅ 基于工具结果生成分析成功，长度: {len(report)} 字符")
+                    else:
+                        logger.warning(f"[新闻分析师] ⚠️ 最终分析生成失败，使用工具结果")
+                        # 合并所有工具结果作为报告
+                        report = "\n\n".join([msg.content for msg in tool_messages if hasattr(msg, 'content')])
+                else:
+                    # 如果没有工具消息，检查result.content是否包含占位文本
+                    content = result.content if hasattr(result, 'content') else ""
+                    if content and ("我将为您分析" in content or "让我首先获取" in content or len(content) < 200):
+                        logger.warning(f"[新闻分析师] ⚠️ 检测到占位文本或内容过短，尝试强制获取新闻...")
+                        try:
+                            max_news = toolkit.config.get("max_news_count", 10) if hasattr(toolkit, 'config') else 10
+                            forced_news = unified_news_tool(stock_code=ticker, max_news=max_news, model_info="")
+                            if forced_news and len(forced_news.strip()) > 100:
+                                forced_prompt = f"""
+您是一位专业的财经新闻分析师。请基于以下最新获取的新闻数据，对股票 {ticker} 进行详细的新闻分析：
+
+=== 最新新闻数据 ===
+{forced_news}
+
+=== 分析要求 ===
+{system_message}
+
+请基于上述真实新闻数据撰写详细的中文分析报告。
+"""
+                                forced_result = llm.invoke([{"role": "user", "content": forced_prompt}])
+                                if hasattr(forced_result, 'content') and forced_result.content:
+                                    report = forced_result.content
+                                    logger.info(f"[新闻分析师] ✅ 强制补救成功，报告长度: {len(report)} 字符")
+                                else:
+                                    report = content
+                            else:
+                                report = content
+                        except Exception as e:
+                            logger.error(f"[新闻分析师] ❌ 强制补救失败: {e}")
+                            report = content
+                    else:
+                        report = content
         
         total_time_taken = (datetime.now() - start_time).total_seconds()
         logger.info(f"[新闻分析师] 新闻分析完成，总耗时: {total_time_taken:.2f}秒")

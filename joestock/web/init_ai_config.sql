@@ -56,6 +56,10 @@ INSERT INTO `ai_config` (`config_key`, `config_value`, `config_type`, `descripti
 ('data_cache_enabled', 'true', 'boolean', '是否启用数据缓存', 'data_source', 1),
 ('data_cache_ttl', '3600', 'number', '数据缓存过期时间（秒）', 'data_source', 1),
 
+-- 新闻源配置
+('news_sources', 'cailianpress,sina,10jqka,xueqiu,hexun', 'string', '新闻源列表（逗号分隔），可选值：cailianpress(财联社),sina(新浪财经),10jqka(同花顺),xueqiu(雪球),hexun(和讯网)', 'news_source', 1),
+('news_max_count', '10', 'number', '每次获取的最大新闻数量', 'news_source', 1),
+
 -- 其他配置
 ('log_level', 'INFO', 'string', '日志级别', 'system', 1),
 ('enable_debug', 'false', 'boolean', '是否启用调试模式', 'system', 1)

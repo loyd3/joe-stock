@@ -482,6 +482,10 @@ onUnmounted(() => {
   text-align: left;
 }
 
+.hero-tagline h2{
+  text-align: left;
+}
+
 .hero-desc {
   color: #475467;
   line-height: 1.8;

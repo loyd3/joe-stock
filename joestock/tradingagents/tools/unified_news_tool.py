@@ -8,6 +8,7 @@
 import logging
 from datetime import datetime
 import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 logger = logging.getLogger(__name__)
 
@@ -91,149 +92,122 @@ class UnifiedNewsAnalyzer:
             return "A股"
     
     def _get_a_share_news(self, stock_code: str, max_news: int, model_info: str = "") -> str:
-        """获取A股新闻"""
-        logger.info(f"[统一新闻工具] 获取A股 {stock_code} 新闻")
+        """获取A股新闻（使用国内新闻源）"""
+        logger.info(f"[统一新闻工具] 获取A股 {stock_code} 新闻（使用国内新闻源）")
         
-        # 获取当前日期
-        curr_date = datetime.now().strftime("%Y-%m-%d")
-        
-        # 优先级1: 东方财富实时新闻
         try:
-            if hasattr(self.toolkit, 'get_realtime_stock_news'):
-                logger.info(f"[统一新闻工具] 尝试东方财富实时新闻...")
-                # 使用LangChain工具的正确调用方式：.invoke()方法和字典参数
-                result = self.toolkit.get_realtime_stock_news.invoke({"ticker": stock_code, "curr_date": curr_date})
+            # 获取新闻源配置
+            news_sources = self._get_news_sources_config()
+            logger.info(f"[统一新闻工具] 配置的新闻源: {news_sources}")
+            
+            # 导入国内新闻工具
+            from joestock.tradingagents.dataflows.china_news_utils import get_china_stock_news
+            
+            # 调用国内新闻获取函数
+            result = get_china_stock_news(stock_code, max_news=max_news, sources=news_sources)
+            
+            if result and len(result.strip()) > 100:
+                logger.info(f"[统一新闻工具] ✅ 国内新闻获取成功: {len(result)} 字符")
+                return self._format_news_result(result, "国内新闻源", model_info)
+            else:
+                logger.warning(f"[统一新闻工具] ⚠️ 国内新闻返回结果过短或为空")
+                return f"❌ 无法获取A股 {stock_code} 的新闻数据，国内新闻源暂时不可用"
                 
-                # 🔍 详细记录东方财富返回的内容
-                logger.info(f"[统一新闻工具] 📊 东方财富返回内容长度: {len(result) if result else 0} 字符")
-                logger.info(f"[统一新闻工具] 📋 东方财富返回内容预览 (前500字符): {result[:500] if result else 'None'}")
+        except Exception as e:
+            logger.error(f"[统一新闻工具] ❌ 国内新闻获取失败: {e}", exc_info=True)
+            return f"❌ 无法获取A股 {stock_code} 的新闻数据，错误: {str(e)}"
+    
+    def _get_news_sources_config(self) -> list:
+        """
+        获取新闻源配置
+        
+        Returns:
+            list: 新闻源列表，如 ['cailianpress', 'sina', '10jqka', 'xueqiu', 'hexun']
+        """
+        try:
+            # 优先从数据库配置获取
+            try:
+                import joestock.lib.database as mdb
+                db = mdb.DB()
                 
-                if result and len(result.strip()) > 100:
-                    logger.info(f"[统一新闻工具] ✅ 东方财富新闻获取成功: {len(result)} 字符")
-                    return self._format_news_result(result, "东方财富实时新闻", model_info)
-                else:
-                    logger.warning(f"[统一新闻工具] ⚠️ 东方财富新闻内容过短或为空")
+                # 获取当前用户ID（如果可用）
+                user_id = None
+                try:
+                    from joestock.web.user_utils import get_user_id_from_session
+                    # 这里无法直接获取session，需要通过其他方式
+                    # 暂时使用user_id=1作为默认值，实际使用时需要传入
+                except:
+                    pass
+                
+                # 查询新闻源配置
+                sql = "SELECT config_value FROM ai_config WHERE config_key = 'news_sources'"
+                if user_id:
+                    sql += f" AND user_id = {user_id}"
+                sql += " ORDER BY user_id DESC LIMIT 1"
+                
+                result = db.query(sql)
+                if result and result[0].get('config_value'):
+                    config_value = result[0]['config_value']
+                    sources = [s.strip() for s in config_value.split(',') if s.strip()]
+                    if sources:
+                        logger.info(f"[统一新闻工具] 从数据库获取新闻源配置: {sources}")
+                        return sources
+            except Exception as db_e:
+                logger.debug(f"[统一新闻工具] 从数据库获取配置失败: {db_e}")
+            
+            # 其次从环境变量获取
+            import os
+            config_sources = os.getenv('NEWS_SOURCES', '')
+            if config_sources:
+                sources = [s.strip() for s in config_sources.split(',') if s.strip()]
+                if sources:
+                    logger.info(f"[统一新闻工具] 从环境变量获取新闻源配置: {sources}")
+                    return sources
+            
+            # 使用默认配置
+            default_sources = ['cailianpress', 'sina', '10jqka', 'xueqiu', 'hexun']
+            logger.info(f"[统一新闻工具] 使用默认新闻源配置: {default_sources}")
+            return default_sources
+            
         except Exception as e:
-            logger.warning(f"[统一新闻工具] 东方财富新闻获取失败: {e}")
-        
-        # 优先级2: Google新闻（中文搜索）
-        try:
-            if hasattr(self.toolkit, 'get_google_news'):
-                logger.info(f"[统一新闻工具] 尝试Google新闻...")
-                query = f"{stock_code} 股票 新闻 财报 业绩"
-                # 使用LangChain工具的正确调用方式：.invoke()方法和字典参数
-                result = self.toolkit.get_google_news.invoke({"query": query, "curr_date": curr_date})
-                if result and len(result.strip()) > 50:
-                    logger.info(f"[统一新闻工具] ✅ Google新闻获取成功: {len(result)} 字符")
-                    return self._format_news_result(result, "Google新闻", model_info)
-        except Exception as e:
-            logger.warning(f"[统一新闻工具] Google新闻获取失败: {e}")
-        
-        # 优先级3: OpenAI全球新闻
-        try:
-            if hasattr(self.toolkit, 'get_global_news_openai'):
-                logger.info(f"[统一新闻工具] 尝试OpenAI全球新闻...")
-                # 使用LangChain工具的正确调用方式：.invoke()方法和字典参数
-                result = self.toolkit.get_global_news_openai.invoke({"curr_date": curr_date})
-                if result and len(result.strip()) > 50:
-                    logger.info(f"[统一新闻工具] ✅ OpenAI新闻获取成功: {len(result)} 字符")
-                    return self._format_news_result(result, "OpenAI全球新闻", model_info)
-        except Exception as e:
-            logger.warning(f"[统一新闻工具] OpenAI新闻获取失败: {e}")
-        
-        return "❌ 无法获取A股新闻数据，所有新闻源均不可用"
+            logger.warning(f"[统一新闻工具] 获取新闻源配置失败，使用默认配置: {e}")
+            return ['cailianpress', 'sina', '10jqka', 'xueqiu', 'hexun']
     
     def _get_hk_share_news(self, stock_code: str, max_news: int, model_info: str = "") -> str:
-        """获取港股新闻"""
-        logger.info(f"[统一新闻工具] 获取港股 {stock_code} 新闻")
+        """获取港股新闻（使用国内新闻源）"""
+        logger.info(f"[统一新闻工具] 获取港股 {stock_code} 新闻（使用国内新闻源）")
         
-        # 获取当前日期
-        curr_date = datetime.now().strftime("%Y-%m-%d")
-        
-        # 优先级1: Google新闻（港股搜索）
         try:
-            if hasattr(self.toolkit, 'get_google_news'):
-                logger.info(f"[统一新闻工具] 尝试Google港股新闻...")
-                query = f"{stock_code} 港股 香港股票 新闻"
-                # 使用LangChain工具的正确调用方式：.invoke()方法和字典参数
-                result = self.toolkit.get_google_news.invoke({"query": query, "curr_date": curr_date})
-                if result and len(result.strip()) > 50:
-                    logger.info(f"[统一新闻工具] ✅ Google港股新闻获取成功: {len(result)} 字符")
-                    return self._format_news_result(result, "Google港股新闻", model_info)
+            # 港股代码转换为A股格式（移除.HK后缀）
+            clean_code = stock_code.replace('.HK', '').strip()
+            
+            # 获取新闻源配置
+            news_sources = self._get_news_sources_config()
+            logger.info(f"[统一新闻工具] 配置的新闻源: {news_sources}")
+            
+            # 导入国内新闻工具
+            from joestock.tradingagents.dataflows.china_news_utils import get_china_stock_news
+            
+            # 调用国内新闻获取函数（港股也可以使用国内新闻源）
+            result = get_china_stock_news(clean_code, max_news=max_news, sources=news_sources)
+            
+            if result and len(result.strip()) > 100:
+                logger.info(f"[统一新闻工具] ✅ 港股国内新闻获取成功: {len(result)} 字符")
+                return self._format_news_result(result, "国内新闻源（港股）", model_info)
+            else:
+                logger.warning(f"[统一新闻工具] ⚠️ 港股国内新闻返回结果过短或为空")
+                return f"❌ 无法获取港股 {stock_code} 的新闻数据，国内新闻源暂时不可用"
+                
         except Exception as e:
-            logger.warning(f"[统一新闻工具] Google港股新闻获取失败: {e}")
-        
-        # 优先级2: OpenAI全球新闻
-        try:
-            if hasattr(self.toolkit, 'get_global_news_openai'):
-                logger.info(f"[统一新闻工具] 尝试OpenAI港股新闻...")
-                # 使用LangChain工具的正确调用方式：.invoke()方法和字典参数
-                result = self.toolkit.get_global_news_openai.invoke({"curr_date": curr_date})
-                if result and len(result.strip()) > 50:
-                    logger.info(f"[统一新闻工具] ✅ OpenAI港股新闻获取成功: {len(result)} 字符")
-                    return self._format_news_result(result, "OpenAI港股新闻", model_info)
-        except Exception as e:
-            logger.warning(f"[统一新闻工具] OpenAI港股新闻获取失败: {e}")
-        
-        # 优先级3: 实时新闻（如果支持港股）
-        try:
-            if hasattr(self.toolkit, 'get_realtime_stock_news'):
-                logger.info(f"[统一新闻工具] 尝试实时港股新闻...")
-                # 使用LangChain工具的正确调用方式：.invoke()方法和字典参数
-                result = self.toolkit.get_realtime_stock_news.invoke({"ticker": stock_code, "curr_date": curr_date})
-                if result and len(result.strip()) > 100:
-                    logger.info(f"[统一新闻工具] ✅ 实时港股新闻获取成功: {len(result)} 字符")
-                    return self._format_news_result(result, "实时港股新闻", model_info)
-        except Exception as e:
-            logger.warning(f"[统一新闻工具] 实时港股新闻获取失败: {e}")
-        
-        return "❌ 无法获取港股新闻数据，所有新闻源均不可用"
+            logger.error(f"[统一新闻工具] ❌ 港股国内新闻获取失败: {e}", exc_info=True)
+            return f"❌ 无法获取港股 {stock_code} 的新闻数据，错误: {str(e)}"
     
     def _get_us_share_news(self, stock_code: str, max_news: int, model_info: str = "") -> str:
-        """获取美股新闻"""
-        logger.info(f"[统一新闻工具] 获取美股 {stock_code} 新闻")
+        """获取美股新闻（暂不支持，返回提示）"""
+        logger.info(f"[统一新闻工具] 获取美股 {stock_code} 新闻（暂不支持美股）")
         
-        # 获取当前日期
-        curr_date = datetime.now().strftime("%Y-%m-%d")
-        
-        # 优先级1: OpenAI全球新闻
-        try:
-            if hasattr(self.toolkit, 'get_global_news_openai'):
-                logger.info(f"[统一新闻工具] 尝试OpenAI美股新闻...")
-                # 使用LangChain工具的正确调用方式：.invoke()方法和字典参数
-                result = self.toolkit.get_global_news_openai.invoke({"curr_date": curr_date})
-                if result and len(result.strip()) > 50:
-                    logger.info(f"[统一新闻工具] ✅ OpenAI美股新闻获取成功: {len(result)} 字符")
-                    return self._format_news_result(result, "OpenAI美股新闻", model_info)
-        except Exception as e:
-            logger.warning(f"[统一新闻工具] OpenAI美股新闻获取失败: {e}")
-        
-        # 优先级2: Google新闻（英文搜索）
-        try:
-            if hasattr(self.toolkit, 'get_google_news'):
-                logger.info(f"[统一新闻工具] 尝试Google美股新闻...")
-                query = f"{stock_code} stock news earnings financial"
-                # 使用LangChain工具的正确调用方式：.invoke()方法和字典参数
-                result = self.toolkit.get_google_news.invoke({"query": query, "curr_date": curr_date})
-                if result and len(result.strip()) > 50:
-                    logger.info(f"[统一新闻工具] ✅ Google美股新闻获取成功: {len(result)} 字符")
-                    return self._format_news_result(result, "Google美股新闻", model_info)
-        except Exception as e:
-            logger.warning(f"[统一新闻工具] Google美股新闻获取失败: {e}")
-        
-        # 优先级3: FinnHub新闻（如果可用）
-        try:
-            if hasattr(self.toolkit, 'get_finnhub_news'):
-                logger.info(f"[统一新闻工具] 尝试FinnHub美股新闻...")
-                # 使用LangChain工具的正确调用方式：.invoke()方法和字典参数
-                result = self.toolkit.get_finnhub_news.invoke({"symbol": stock_code, "max_results": min(max_news, 50)})
-                if result and len(result.strip()) > 50:
-                    logger.info(f"[统一新闻工具] ✅ FinnHub美股新闻获取成功: {len(result)} 字符")
-                    return self._format_news_result(result, "FinnHub美股新闻", model_info)
-        except Exception as e:
-            logger.warning(f"[统一新闻工具] FinnHub美股新闻获取失败: {e}")
-        
-        return "❌ 无法获取美股新闻数据，所有新闻源均不可用"
+        # 美股暂不支持国内新闻源，返回提示信息
+        return f"❌ 暂不支持美股 {stock_code} 的新闻获取。\n\n💡 提示：\n  1. 当前系统仅支持A股和港股的国内新闻源\n  2. 如需获取美股新闻，请使用其他工具或API"
     
     def _format_news_result(self, news_content: str, source: str, model_info: str = "") -> str:
         """格式化新闻结果"""
@@ -356,12 +330,13 @@ def create_unified_news_tool(toolkit):
 
 功能:
 - 自动识别股票类型（A股/港股/美股）
-- 根据股票类型选择最佳新闻源
-- A股: 优先东方财富 -> Google中文 -> OpenAI
-- 港股: 优先Google -> OpenAI -> 实时新闻
-- 美股: 优先OpenAI -> Google英文 -> FinnHub
+- 使用国内新闻源获取新闻（财联社、新浪财经、同花顺、雪球、和讯网）
+- A股: 使用国内新闻源（财联社、新浪财经、同花顺、雪球、和讯网）
+- 港股: 使用国内新闻源（支持港股代码）
+- 美股: 暂不支持
 - 返回格式化的新闻内容
 - 支持Google模型的特殊长度控制
+- 可通过配置系统自定义新闻源
 """
     
     return get_stock_news_unified

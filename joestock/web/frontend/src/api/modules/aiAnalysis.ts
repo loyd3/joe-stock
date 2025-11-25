@@ -106,3 +106,62 @@ export const getAllStrategies = (): Array<{ name: string; cn: string }> => {
     { name: 'cn_stock_strategy_n_shape_low_buy', cn: 'N型低吸模式' }
   ];
 };
+
+/**
+ * 获取有AI分析记录的股票列表
+ */
+export interface AIAnalysisStockListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+}
+
+export interface AIAnalysisStockItem {
+  code: string;
+  name: string;
+  latest_date: string;
+  latest_updated_at: string;
+  analysis_count: number;
+  latest_action: string;
+  latest_confidence: number;
+}
+
+export interface AIAnalysisStockListResponse {
+  status: string;
+  data: {
+    list: AIAnalysisStockItem[];
+    total: number;
+    page: number;
+    page_size: number;
+    total_pages: number;
+  };
+}
+
+export const getAIAnalysisStockList = async (
+  params: AIAnalysisStockListParams
+): Promise<AIAnalysisStockListResponse> => {
+  const response = await aiAnalysisHttp.get('/api/ai/analysis/stock-list', { params });
+  return response;
+};
+
+/**
+ * 删除 AI 分析记录
+ */
+export interface DeleteAIAnalysisParams {
+  code: string;
+  date?: string;
+  delete_all?: boolean;
+}
+
+export interface DeleteAIAnalysisResponse {
+  status: string;
+  message?: string;
+  deleted_count?: number;
+}
+
+export const deleteAIAnalysis = async (
+  params: DeleteAIAnalysisParams
+): Promise<DeleteAIAnalysisResponse> => {
+  const response = await aiAnalysisHttp.post('/api/ai/analysis/delete', params);
+  return response;
+};

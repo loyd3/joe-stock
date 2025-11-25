@@ -1,9 +1,11 @@
 # TradingAgents/graph/setup.py
 
-from typing import Dict, Any
+from typing import Dict, Any, List
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, StateGraph, START
 from langgraph.prebuilt import ToolNode
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import copy
 
 from joestock.tradingagents.agents import *
 from joestock.tradingagents.agents.utils.agent_states import AgentState
@@ -178,32 +180,106 @@ class GraphSetup:
         workflow.add_node("Risk Judge", risk_manager_node)
 
         # Define edges
-        # Start with the first analyst
-        first_analyst = selected_analysts[0]
-        workflow.add_edge(START, f"{first_analyst.capitalize()} Analyst")
+        # 检查是否启用并行分析师（性能优化）
+        enable_parallel = self.config.get("enable_parallel_analysts", False) and len(selected_analysts) > 1
+        
+        if enable_parallel:
+            # 并行执行模式：创建并行执行包装节点
+            logger.info(f"🚀 [性能优化] 启用并行分析师模式，{len(selected_analysts)} 个分析师将并行执行")
+            
+            # 创建并行执行节点函数
+            def parallel_analysts_wrapper(state: AgentState) -> AgentState:
+                """并行执行所有分析师节点（使用线程池）"""
+                logger.info(f"🚀 [并行执行] 开始并行执行 {len(selected_analysts)} 个分析师")
+                import time
+                start_time = time.time()
+                
+                # 创建线程池
+                executor = ThreadPoolExecutor(max_workers=len(selected_analysts))
+                futures = {}
+                
+                # 并行执行所有分析师
+                for analyst_type in selected_analysts:
+                    analyst_node = analyst_nodes[analyst_type]
+                    # 为每个分析师创建独立的状态副本（避免状态冲突）
+                    analyst_state = copy.deepcopy(state)
+                    future = executor.submit(analyst_node, analyst_state)
+                    futures[future] = analyst_type
+                
+                # 收集所有分析师的结果
+                results = {}
+                for future in as_completed(futures):
+                    analyst_type = futures[future]
+                    try:
+                        result = future.result()
+                        results[analyst_type] = result
+                        logger.info(f"✅ [并行执行] {analyst_type} 分析师完成")
+                    except Exception as e:
+                        logger.error(f"❌ [并行执行] {analyst_type} 分析师失败: {e}", exc_info=True)
+                        # 即使失败也继续，使用空结果
+                        results[analyst_type] = state
+                
+                # 合并所有结果到state
+                merged_state = copy.deepcopy(state)
+                for analyst_type, result in results.items():
+                    if isinstance(result, dict):
+                        # 合并消息
+                        if "messages" in result:
+                            merged_state["messages"].extend(result.get("messages", []))
+                        # 合并报告
+                        report_key = f"{analyst_type}_report"
+                        if report_key in result:
+                            merged_state[report_key] = result[report_key]
+                        elif "market_report" in result:
+                            merged_state["market_report"] = result.get("market_report", "")
+                        elif "sentiment_report" in result:
+                            merged_state["sentiment_report"] = result.get("sentiment_report", "")
+                        elif "news_report" in result:
+                            merged_state["news_report"] = result.get("news_report", "")
+                        elif "fundamentals_report" in result:
+                            merged_state["fundamentals_report"] = result.get("fundamentals_report", "")
+                
+                elapsed_time = time.time() - start_time
+                logger.info(f"🚀 [并行执行] 所有分析师完成，总耗时: {elapsed_time:.2f}秒")
+                
+                return merged_state
+            
+            # 添加并行执行节点
+            workflow.add_node("Parallel Analysts", parallel_analysts_wrapper)
+            
+            # 从START连接到并行节点
+            workflow.add_edge(START, "Parallel Analysts")
+            
+            # 并行节点完成后直接连接到Bull Researcher
+            workflow.add_edge("Parallel Analysts", "Bull Researcher")
+        else:
+            # 串行执行模式（原有逻辑）
+            first_analyst = selected_analysts[0]
+            workflow.add_edge(START, f"{first_analyst.capitalize()} Analyst")
 
-        # Connect analysts in sequence
-        for i, analyst_type in enumerate(selected_analysts):
-            current_analyst = f"{analyst_type.capitalize()} Analyst"
-            current_tools = f"tools_{analyst_type}"
-            current_clear = f"Msg Clear {analyst_type.capitalize()}"
+            # Connect analysts in sequence
+            for i, analyst_type in enumerate(selected_analysts):
+                current_analyst = f"{analyst_type.capitalize()} Analyst"
+                current_tools = f"tools_{analyst_type}"
+                current_clear = f"Msg Clear {analyst_type.capitalize()}"
 
-            # Add conditional edges for current analyst
-            workflow.add_conditional_edges(
-                current_analyst,
-                getattr(self.conditional_logic, f"should_continue_{analyst_type}"),
-                [current_tools, current_clear],
-            )
-            workflow.add_edge(current_tools, current_analyst)
+                # Add conditional edges for current analyst
+                workflow.add_conditional_edges(
+                    current_analyst,
+                    getattr(self.conditional_logic, f"should_continue_{analyst_type}"),
+                    [current_tools, current_clear],
+                )
+                workflow.add_edge(current_tools, current_analyst)
 
-            # Connect to next analyst or to Bull Researcher if this is the last analyst
-            if i < len(selected_analysts) - 1:
-                next_analyst = f"{selected_analysts[i+1].capitalize()} Analyst"
-                workflow.add_edge(current_clear, next_analyst)
-            else:
-                workflow.add_edge(current_clear, "Bull Researcher")
+                # Connect to next analyst or to Bull Researcher if this is the last analyst
+                if i < len(selected_analysts) - 1:
+                    next_analyst = f"{selected_analysts[i+1].capitalize()} Analyst"
+                    workflow.add_edge(current_clear, next_analyst)
+                else:
+                    workflow.add_edge(current_clear, "Bull Researcher")
 
         # Add remaining edges
+        # 正常流程，不跳过任何步骤（通过并行和优化提升速度）
         workflow.add_conditional_edges(
             "Bull Researcher",
             self.conditional_logic.should_continue_debate,
@@ -246,7 +322,6 @@ class GraphSetup:
                 "Risk Judge": "Risk Judge",
             },
         )
-
         workflow.add_edge("Risk Judge", END)
 
         # Compile and return

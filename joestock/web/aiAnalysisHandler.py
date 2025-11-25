@@ -735,16 +735,16 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             # 1. 数据预获取和验证
             logging.info(f"验证股票代码并预获取数据: code={code}, market_type={market_type}")
             
-            # 根据研究深度调整数据获取天数（快速分析使用更少的历史数据）
+            # 根据研究深度调整数据获取天数（保持合理的数据量）
             period_days = 30
             if research_depth == 1:  # 快速分析
-                period_days = 15
+                period_days = 20  # 保持足够的数据量
             elif research_depth == 2:  # 基础分析
-                period_days = 20
+                period_days = 25
             elif research_depth >= 4:  # 深度分析
                 period_days = 30
             else:  # 标准分析
-                period_days = 25
+                period_days = 30
             
             try:
                 preparation_result = prepare_stock_data(
@@ -777,8 +777,28 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             try:
                 config = DEFAULT_CONFIG.copy()
                 config["llm_provider"] = llm_provider
-                config["deep_think_llm"] = llm_model
-                config["quick_think_llm"] = llm_model
+                
+                # 性能优化：根据研究深度选择更快的模型
+                if research_depth <= 2:
+                    # 快速和基础分析使用更快的模型
+                    if llm_provider.lower() in ['dashscope', 'alibaba']:
+                        # 使用更快的模型
+                        fast_model = 'qwen-turbo' if 'qwen' in llm_model.lower() else llm_model
+                        config["deep_think_llm"] = fast_model
+                        config["quick_think_llm"] = fast_model
+                        logging.info(f"🚀 [性能优化] 使用快速模型: {fast_model}")
+                    elif llm_provider.lower() == 'deepseek':
+                        fast_model = 'deepseek-chat'  # DeepSeek的快速模型
+                        config["deep_think_llm"] = fast_model
+                        config["quick_think_llm"] = fast_model
+                        logging.info(f"🚀 [性能优化] 使用快速模型: {fast_model}")
+                    else:
+                        config["deep_think_llm"] = llm_model
+                        config["quick_think_llm"] = llm_model
+                else:
+                    # 深度分析使用原始模型
+                    config["deep_think_llm"] = llm_model
+                    config["quick_think_llm"] = llm_model
                 
                 # 将从主线程读取的 API 密钥设置到配置中
                 if api_keys:
@@ -786,32 +806,42 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         config[key] = value
                         logging.info(f"✅ 已设置 API 密钥到配置: {key} (长度: {len(value)})")
                 
-                # 根据研究深度调整配置（优化速度）
+                # 根据研究深度调整配置（保持质量，通过并行和优化提升速度）
                 if research_depth == 1:  # 快速分析
-                    config["max_debate_rounds"] = 0  # 禁用辩论
-                    config["max_risk_discuss_rounds"] = 0  # 禁用风险讨论
-                    config["memory_enabled"] = False  # 禁用记忆（减少延迟）
-                    config["online_tools"] = False  # 禁用在线工具（减少API调用）
-                elif research_depth == 2:  # 基础分析
-                    config["max_debate_rounds"] = 0
+                    config["max_debate_rounds"] = 1
                     config["max_risk_discuss_rounds"] = 1
-                    config["memory_enabled"] = False
+                    config["memory_enabled"] = True
                     config["online_tools"] = True
+                    config["enable_parallel_analysts"] = True  # 启用并行分析师
+                    config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
+                elif research_depth == 2:  # 基础分析
+                    config["max_debate_rounds"] = 1
+                    config["max_risk_discuss_rounds"] = 1
+                    config["memory_enabled"] = True
+                    config["online_tools"] = True
+                    config["enable_parallel_analysts"] = True  # 启用并行分析师
+                    config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
                 elif research_depth == 3:  # 标准分析
                     config["max_debate_rounds"] = 1
-                    config["max_risk_discuss_rounds"] = 1  # 减少到1轮
+                    config["max_risk_discuss_rounds"] = 1
                     config["memory_enabled"] = True
                     config["online_tools"] = True
+                    config["enable_parallel_analysts"] = True  # 启用并行分析师
+                    config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
                 elif research_depth == 4:  # 深度分析
-                    config["max_debate_rounds"] = 1  # 减少到1轮
+                    config["max_debate_rounds"] = 2
                     config["max_risk_discuss_rounds"] = 2
                     config["memory_enabled"] = True
                     config["online_tools"] = True
+                    config["enable_parallel_analysts"] = True  # 启用并行分析师
+                    config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
                 else:  # 全面分析
-                    config["max_debate_rounds"] = 2  # 减少到2轮
+                    config["max_debate_rounds"] = 2
                     config["max_risk_discuss_rounds"] = 2
                     config["memory_enabled"] = True
                     config["online_tools"] = True
+                    config["enable_parallel_analysts"] = True  # 启用并行分析师
+                    config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
                 
                 # 根据 LLM 提供商设置后端 URL
                 if llm_provider == "dashscope":
@@ -1348,3 +1378,182 @@ class GetExistingAnalysisHandler(webBase.BaseHandler, ABC):
                 "message": f"获取分析结果失败: {str(e)}"
             }))
 
+
+class GetAIAnalysisStockListHandler(webBase.BaseHandler, ABC):
+    """获取有AI分析记录的股票列表 Handler"""
+    
+    @gen.coroutine
+    def get(self):
+        """从数据库获取有AI分析记录的股票列表"""
+        try:
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            
+            # 获取查询参数
+            page = int(self.get_argument("page", default=1, strip=True))
+            page_size = int(self.get_argument("page_size", default=20, strip=True))
+            search_code = self.get_argument("search", default="", strip=True)
+            
+            # 计算偏移量
+            offset = (page - 1) * page_size
+            
+            try:
+                # 构建查询SQL - 获取每个股票的最新分析记录
+                if search_code:
+                    # 如果有搜索条件，添加WHERE子句
+                    count_sql = """SELECT COUNT(DISTINCT code) as total
+                                  FROM cn_stock_ai_analysis 
+                                  WHERE code LIKE %s"""
+                    list_sql = """SELECT 
+                                  code,
+                                  name,
+                                  MAX(date) as latest_date,
+                                  MAX(updated_at) as latest_updated_at,
+                                  COUNT(*) as analysis_count,
+                                  MAX(decision_action) as latest_action,
+                                  MAX(decision_confidence) as latest_confidence
+                                FROM cn_stock_ai_analysis 
+                                WHERE code LIKE %s
+                                GROUP BY code, name
+                                ORDER BY latest_updated_at DESC
+                                LIMIT %s OFFSET %s"""
+                    search_pattern = f"%{search_code}%"
+                    count_result = self.db.query(count_sql, search_pattern)
+                    list_result = self.db.query(list_sql, search_pattern, page_size, offset)
+                else:
+                    # 没有搜索条件
+                    count_sql = """SELECT COUNT(DISTINCT code) as total
+                                  FROM cn_stock_ai_analysis"""
+                    list_sql = """SELECT 
+                                  code,
+                                  name,
+                                  MAX(date) as latest_date,
+                                  MAX(updated_at) as latest_updated_at,
+                                  COUNT(*) as analysis_count,
+                                  MAX(decision_action) as latest_action,
+                                  MAX(decision_confidence) as latest_confidence
+                                FROM cn_stock_ai_analysis 
+                                GROUP BY code, name
+                                ORDER BY latest_updated_at DESC
+                                LIMIT %s OFFSET %s"""
+                    count_result = self.db.query(count_sql)
+                    list_result = self.db.query(list_sql, page_size, offset)
+                
+                # 处理查询结果
+                total = 0
+                if count_result and len(count_result) > 0:
+                    total = count_result[0].get('total', 0)
+                
+                stock_list = []
+                if list_result:
+                    for row in list_result:
+                        stock_item = {
+                            'code': row.get('code', ''),
+                            'name': row.get('name', ''),
+                            'latest_date': row.get('latest_date', '').strftime('%Y-%m-%d') if row.get('latest_date') else '',
+                            'latest_updated_at': row.get('latest_updated_at', '').strftime('%Y-%m-%d %H:%M:%S') if row.get('latest_updated_at') else '',
+                            'analysis_count': row.get('analysis_count', 0),
+                            'latest_action': row.get('latest_action', ''),
+                            'latest_confidence': float(row.get('latest_confidence', 0)) if row.get('latest_confidence') else 0
+                        }
+                        stock_list.append(stock_item)
+                
+                # 返回结果
+                self.write(tornado.escape.json_encode({
+                    "status": "success",
+                    "data": {
+                        "list": stock_list,
+                        "total": total,
+                        "page": page,
+                        "page_size": page_size,
+                        "total_pages": (total + page_size - 1) // page_size if total > 0 else 0
+                    }
+                }))
+                self.finish()
+                
+            except Exception as e:
+                logging.error(f"查询AI分析股票列表失败: {e}", exc_info=True)
+                self.write(tornado.escape.json_encode({
+                    "status": "error",
+                    "message": f"查询失败: {str(e)}"
+                }))
+                self.finish()
+                
+        except Exception as e:
+            logging.error(f"获取AI分析股票列表失败: {e}", exc_info=True)
+            self.write(tornado.escape.json_encode({
+                "status": "error",
+                "message": f"获取股票列表失败: {str(e)}"
+            }))
+            self.finish()
+
+
+class DeleteAIAnalysisHandler(webBase.BaseHandler, ABC):
+    """删除 AI 分析记录 Handler"""
+    
+    @gen.coroutine
+    def post(self):
+        """删除指定股票的分析记录"""
+        try:
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            
+            # 获取参数
+            code = self.get_argument("code", default=None, strip=True)
+            date = self.get_argument("date", default=None, strip=True)
+            delete_all = self.get_argument("delete_all", default="false", strip=True).lower() == "true"
+            
+            if not code:
+                self.write(tornado.escape.json_encode({
+                    "status": "error",
+                    "message": "股票代码不能为空"
+                }))
+                self.finish()
+                return
+            
+            try:
+                if delete_all:
+                    # 删除该股票的所有分析记录
+                    delete_sql = "DELETE FROM cn_stock_ai_analysis WHERE code = %s"
+                    result = self.db.execute(delete_sql, code)
+                    message = f"已删除股票 {code} 的所有分析记录"
+                elif date:
+                    # 删除指定日期的分析记录
+                    delete_sql = "DELETE FROM cn_stock_ai_analysis WHERE code = %s AND date = %s"
+                    result = self.db.execute(delete_sql, code, date)
+                    message = f"已删除股票 {code} 在 {date} 的分析记录"
+                else:
+                    # 如果没有指定日期，删除最新的记录
+                    # MySQL 需要使用子查询来删除带 ORDER BY 和 LIMIT 的记录
+                    delete_sql = """DELETE FROM cn_stock_ai_analysis 
+                                   WHERE id = (
+                                       SELECT id FROM (
+                                           SELECT id FROM cn_stock_ai_analysis 
+                                           WHERE code = %s 
+                                           ORDER BY updated_at DESC 
+                                           LIMIT 1
+                                       ) AS temp
+                                   )"""
+                    result = self.db.execute(delete_sql, code)
+                    message = f"已删除股票 {code} 的最新分析记录"
+                
+                self.write(tornado.escape.json_encode({
+                    "status": "success",
+                    "message": message,
+                    "deleted_count": result if result else 0
+                }))
+                self.finish()
+                
+            except Exception as e:
+                logging.error(f"删除AI分析记录失败: {e}", exc_info=True)
+                self.write(tornado.escape.json_encode({
+                    "status": "error",
+                    "message": f"删除失败: {str(e)}"
+                }))
+                self.finish()
+                
+        except Exception as e:
+            logging.error(f"删除AI分析记录失败: {e}", exc_info=True)
+            self.write(tornado.escape.json_encode({
+                "status": "error",
+                "message": f"删除失败: {str(e)}"
+            }))
+            self.finish()
