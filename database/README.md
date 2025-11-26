@@ -12,23 +12,34 @@
 
 ## 初始化方式
 
-### 方式一：使用SQL脚本（推荐）
+### 方式一：使用整合SQL脚本（推荐，最简单）
 
-1. **使用MySQL命令行工具**：
-   ```bash
-   mysql -u root -p < database/init_database.sql
-   ```
+**Windows系统：**
+```cmd
+cd database
+init_db.bat
+```
 
-2. **使用MySQL客户端（如Navicat、DBeaver等）**：
-   - 打开 `database/init_database.sql` 文件
-   - 连接到MySQL服务器
-   - 执行SQL脚本
+**Linux/Mac系统：**
+```bash
+cd database
+chmod +x init_db.sh
+./init_db.sh
+```
 
-3. **使用Python脚本**：
-   ```bash
-   cd joestock/job
-   python init_job.py
-   ```
+**或直接使用MySQL命令行：**
+```bash
+mysql -u root -p < database/init_all.sql
+```
+
+整合脚本 `init_all.sql` 包含了所有SQL文件，按正确顺序执行：
+1. `init_database.sql` - 基础数据库和所有股票相关表
+2. `create_system_menu_table.sql` - 系统菜单表
+3. `create_auto_trade_tables.sql` - 自动交易表
+4. `init_ai_config.sql` - AI配置表
+5. `add_user_account_system.sql` - 用户账户系统
+6. `alter_ai_analysis_table.sql` - 修改AI分析表
+7. `alter_auto_trade_config_add_broker.sql` - 修改自动交易配置表
 
 ### 方式二：使用Python脚本自动创建
 
@@ -41,6 +52,24 @@ python init_job.py
 1. 检查数据库是否存在，不存在则创建
 2. 读取 `database/init_database.sql` 文件
 3. 创建所有表结构
+
+### 方式三：单独执行SQL文件
+
+如果需要单独执行某个SQL文件，可以按顺序执行：
+
+1. **使用MySQL命令行工具**：
+   ```bash
+   mysql -u root -p < database/init_database.sql
+   mysql -u root -p < database/create_system_menu_table.sql
+   mysql -u root -p < database/create_auto_trade_tables.sql
+   mysql -u root -p < joestock/web/init_ai_config.sql
+   mysql -u root -p < database/add_user_account_system.sql
+   mysql -u root -p < database/alter_ai_analysis_table.sql
+   mysql -u root -p < database/alter_auto_trade_config_add_broker.sql
+   ```
+
+2. **使用MySQL客户端（如Navicat、DBeaver等）**：
+   - 按顺序打开并执行上述SQL文件
 
 ## 数据库表说明
 
@@ -86,6 +115,22 @@ python init_job.py
 26. **cn_stock_strategy_low_atr** - 低ATR成长策略
 27. **cn_stock_strategy_n_shape_low_buy** - N型低吸模式策略
 
+### 系统功能表
+
+28. **cn_stock_ai_analysis** - AI股票分析结果表
+29. **system_menu** - 系统菜单管理表
+30. **ai_config** - AI分析配置表
+31. **user_account** - 用户账户表
+32. **user_session** - 用户会话表
+
+### 自动交易表
+
+33. **auto_trade_config** - 自动交易配置表
+34. **auto_trade_orders** - 自动交易订单表
+35. **auto_trade_positions** - 自动交易持仓表
+36. **auto_trade_logs** - 自动交易日志表
+37. **auto_trade_statistics** - 自动交易统计表
+
 ## 表结构特点
 
 - 所有表使用 `utf8mb4` 字符集
@@ -128,7 +173,14 @@ SHOW TABLES;
 SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'stock';
 ```
 
-应该看到27个表。
+应该看到37个表（包括基础表、策略表、系统表和自动交易表）。
+
+### 默认账户信息
+
+初始化完成后，系统会创建默认管理员账户：
+- **用户名**: `admin`
+- **密码**: `admin123`
+- **⚠️ 重要**: 请在生产环境中立即修改默认密码！
 
 ## 注意事项
 

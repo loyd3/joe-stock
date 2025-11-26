@@ -1,14 +1,12 @@
 #!/bin/sh
 
-#清除缓存数据
-rm -rf /data/joestock/joestock/cache/hist/*
-#MONTH=`date -d '' +%Y%m`
-#cd /data/joestock/joestock/cache/hist && rm -rf !(${MONTH})
-#DATE=`date -d '' +%Y-%m-%d`
-#DATE_1=`date -d '-1 days' +%Y-%m-%d`
-#DATE_2=`date -d '-2 days' +%Y-%m-%d`
-#cd /data/joestock/joestock/cache/hist/${MONTH} && rm -rf !(${DATE}|${DATE_1}|${DATE_2})
+# 每月执行缓存清理任务
+# 使用统一的任务执行器
 
-#mkdir -p /data/logs
-#DATE=`date +%Y-%m-%d:%H:%M:%S`
-#echo $DATE >> /data/logs/monthly.log
+# 获取脚本所在目录（cron/cron.monthly）
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+# 获取项目根目录（cron/cron.monthly -> cron -> 项目根目录）
+PROJECT_ROOT=$(cd "$SCRIPT_DIR/../.." && pwd)
+
+# 执行统一的任务执行器
+python3 "$PROJECT_ROOT/cron/task_runner.py" monthly

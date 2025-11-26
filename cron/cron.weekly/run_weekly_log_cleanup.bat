@@ -1,15 +1,13 @@
 @echo off
 REM 每周清理日志文件 (Windows版本)
-REM 执行日志清理脚本
+REM 使用统一的任务执行器
 
-REM 设置项目路径（根据实际路径调整）
-set PROJECT_PATH=D:\projects\joe-stock
-set PYTHON_PATH=python
+REM 获取脚本所在目录（cron/cron.weekly）
+cd /d "%~dp0"
+REM 获取项目根目录（cron/cron.weekly -> cron -> 项目根目录）
+cd ..\..
+set PROJECT_ROOT=%CD%
 
-REM 执行日志清理任务
-%PYTHON_PATH% %PROJECT_PATH%\joestock\job\cleanup_logs_job.py
-
-REM 记录执行日志
-if not exist "%PROJECT_PATH%\logs" mkdir "%PROJECT_PATH%\logs"
-echo [%date% %time%] Weekly log cleanup job completed >> "%PROJECT_PATH%\logs\weekly_log_cleanup.log"
+REM 执行统一的任务执行器
+python "%PROJECT_ROOT%\cron\task_runner.py" weekly
 

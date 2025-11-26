@@ -1,3 +1,28 @@
+-- ============================================
+-- joestock 股票系统完整数据库初始化脚本
+-- ============================================
+-- 此文件整合了所有SQL脚本，按正确顺序执行
+-- 
+-- 包含内容：
+--   1. init_database.sql - 基础数据库和所有股票相关表
+--   2. create_system_menu_table.sql - 系统菜单表
+--   3. create_auto_trade_tables.sql - 自动交易表
+--   4. init_ai_config.sql - AI配置表
+--   5. add_user_account_system.sql - 用户账户系统
+--   6. alter_ai_analysis_table.sql - 修改AI分析表
+--   7. alter_auto_trade_config_add_broker.sql - 修改自动交易配置表
+--
+-- 数据库：stock
+-- 主机：127.0.0.1:3306
+-- 字符集：utf8mb4
+-- 排序规则：utf8mb4_general_ci
+--
+-- 使用方法：
+--   Windows: database\init_db.bat
+--   Linux/Mac: bash database/init_db.sh
+--   或直接执行: mysql -u root -p < database/init_all.sql
+-- ============================================
+
 -- joestock 股票系统数据库初始化脚本
 -- 数据库：stock
 -- 主机：127.0.0.1:3306
@@ -1052,4 +1077,520 @@ CREATE TABLE IF NOT EXISTS `cn_stock_ai_analysis` (
 -- ============================================
 -- 数据库和所有表已创建完成
 -- 所有数据将自动保存到对应的表中
+
+
+
+-- 系统菜单管理表
+-- 用于存储和管理系统菜单配置
+
+USE `stock`;
+
+CREATE TABLE IF NOT EXISTS `system_menu` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `type` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '菜单类型/分组',
+  `name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '菜单名称',
+  `url` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '菜单URL',
+  `icon` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '菜单图标',
+  `table_name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '关联的数据表名',
+  `spa_path` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'SPA路径',
+  `order` INT NULL DEFAULT 0 COMMENT '排序顺序',
+  `is_enabled` TINYINT(1) NULL DEFAULT 1 COMMENT '是否启用',
+  `is_realtime` TINYINT(1) NULL DEFAULT 0 COMMENT '是否实时数据',
+  `order_columns` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '排序列',
+  `order_by` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '排序方式',
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_type` (`type`) USING BTREE,
+  INDEX `idx_order` (`order`) USING BTREE,
+  INDEX `idx_enabled` (`is_enabled`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='系统菜单管理表';
+
+
+
+-- 自动交易系统数据库表
+
+USE `stock`;
+
+-- ============================================
+-- 1. 交易配置表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `auto_trade_config` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `user_id` INT NULL DEFAULT NULL COMMENT '用户ID（NULL表示系统默认配置）',
+  `strategy_name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '策略名称',
+  `strategy_type` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '策略类型（strategy/ai/manual）',
+  `is_enabled` TINYINT(1) NULL DEFAULT 1 COMMENT '是否启用',
+  `max_position_count` INT NULL DEFAULT 10 COMMENT '最大持仓数量',
+  `max_single_position_ratio` DECIMAL(5,2) NULL DEFAULT 20.00 COMMENT '单只股票最大仓位比例（%）',
+  `max_total_position_ratio` DECIMAL(5,2) NULL DEFAULT 80.00 COMMENT '总仓位最大比例（%）',
+  `min_trade_amount` DECIMAL(10,2) NULL DEFAULT 1000.00 COMMENT '最小交易金额',
+  `max_trade_amount` DECIMAL(10,2) NULL DEFAULT 100000.00 COMMENT '最大单次交易金额',
+  `stop_loss_ratio` DECIMAL(5,2) NULL DEFAULT 5.00 COMMENT '止损比例（%）',
+  `take_profit_ratio` DECIMAL(5,2) NULL DEFAULT 10.00 COMMENT '止盈比例（%）',
+  `trade_time_start` TIME NULL DEFAULT '09:30:00' COMMENT '交易开始时间',
+  `trade_time_end` TIME NULL DEFAULT '15:00:00' COMMENT '交易结束时间',
+  `config_json` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '策略配置JSON',
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_user_id` (`user_id`) USING BTREE,
+  INDEX `idx_strategy_name` (`strategy_name`) USING BTREE,
+  INDEX `idx_enabled` (`is_enabled`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='自动交易配置表';
+
+-- ============================================
+-- 2. 交易订单表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `auto_trade_orders` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `user_id` INT NULL DEFAULT NULL COMMENT '用户ID',
+  `config_id` INT NULL DEFAULT NULL COMMENT '交易配置ID',
+  `order_no` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '券商订单号',
+  `code` VARCHAR(6) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '股票代码',
+  `name` VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '股票名称',
+  `trade_type` VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '交易类型（buy/sell）',
+  `order_type` VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'limit' COMMENT '订单类型（limit/market）',
+  `price` DECIMAL(10,3) NULL DEFAULT NULL COMMENT '委托价格',
+  `amount` INT NULL DEFAULT NULL COMMENT '委托数量',
+  `amount_filled` INT NULL DEFAULT 0 COMMENT '成交数量',
+  `price_filled` DECIMAL(10,3) NULL DEFAULT NULL COMMENT '成交均价',
+  `status` VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'pending' COMMENT '订单状态（pending/filled/partial/cancelled/failed）',
+  `strategy_name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '策略名称',
+  `reason` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '交易原因',
+  `error_message` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '错误信息',
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `filled_at` DATETIME NULL DEFAULT NULL COMMENT '成交时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_user_id` (`user_id`) USING BTREE,
+  INDEX `idx_code` (`code`) USING BTREE,
+  INDEX `idx_status` (`status`) USING BTREE,
+  INDEX `idx_created_at` (`created_at`) USING BTREE,
+  INDEX `idx_order_no` (`order_no`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='自动交易订单表';
+
+-- ============================================
+-- 3. 交易持仓表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `auto_trade_positions` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `user_id` INT NULL DEFAULT NULL COMMENT '用户ID',
+  `code` VARCHAR(6) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '股票代码',
+  `name` VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '股票名称',
+  `amount` INT NOT NULL DEFAULT 0 COMMENT '持仓数量',
+  `cost_price` DECIMAL(10,3) NOT NULL COMMENT '成本价',
+  `current_price` DECIMAL(10,3) NULL DEFAULT NULL COMMENT '当前价格',
+  `profit_loss` DECIMAL(12,2) NULL DEFAULT 0.00 COMMENT '盈亏金额',
+  `profit_loss_ratio` DECIMAL(5,2) NULL DEFAULT 0.00 COMMENT '盈亏比例（%）',
+  `first_buy_date` DATE NULL DEFAULT NULL COMMENT '首次买入日期',
+  `last_trade_date` DATE NULL DEFAULT NULL COMMENT '最后交易日期',
+  `strategy_name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '策略名称',
+  `stop_loss_price` DECIMAL(10,3) NULL DEFAULT NULL COMMENT '止损价',
+  `take_profit_price` DECIMAL(10,3) NULL DEFAULT NULL COMMENT '止盈价',
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `idx_user_code` (`user_id`, `code`) USING BTREE,
+  INDEX `idx_code` (`code`) USING BTREE,
+  INDEX `idx_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='自动交易持仓表';
+
+-- ============================================
+-- 4. 交易日志表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `auto_trade_logs` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `user_id` INT NULL DEFAULT NULL COMMENT '用户ID',
+  `log_type` VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '日志类型（trade/error/warning/info）',
+  `order_id` INT NULL DEFAULT NULL COMMENT '订单ID',
+  `code` VARCHAR(6) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '股票代码',
+  `message` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '日志消息',
+  `details` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '详细信息（JSON）',
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_user_id` (`user_id`) USING BTREE,
+  INDEX `idx_log_type` (`log_type`) USING BTREE,
+  INDEX `idx_created_at` (`created_at`) USING BTREE,
+  INDEX `idx_order_id` (`order_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='自动交易日志表';
+
+-- ============================================
+-- 5. 交易统计表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `auto_trade_statistics` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `user_id` INT NULL DEFAULT NULL COMMENT '用户ID',
+  `date` DATE NOT NULL COMMENT '统计日期',
+  `total_trades` INT NULL DEFAULT 0 COMMENT '总交易次数',
+  `buy_trades` INT NULL DEFAULT 0 COMMENT '买入次数',
+  `sell_trades` INT NULL DEFAULT 0 COMMENT '卖出次数',
+  `total_amount` DECIMAL(12,2) NULL DEFAULT 0.00 COMMENT '总交易金额',
+  `buy_amount` DECIMAL(12,2) NULL DEFAULT 0.00 COMMENT '买入金额',
+  `sell_amount` DECIMAL(12,2) NULL DEFAULT 0.00 COMMENT '卖出金额',
+  `profit_loss` DECIMAL(12,2) NULL DEFAULT 0.00 COMMENT '盈亏金额',
+  `profit_loss_ratio` DECIMAL(5,2) NULL DEFAULT 0.00 COMMENT '盈亏比例（%）',
+  `position_count` INT NULL DEFAULT 0 COMMENT '持仓数量',
+  `position_value` DECIMAL(12,2) NULL DEFAULT 0.00 COMMENT '持仓市值',
+  `available_cash` DECIMAL(12,2) NULL DEFAULT 0.00 COMMENT '可用资金',
+  `total_assets` DECIMAL(12,2) NULL DEFAULT 0.00 COMMENT '总资产',
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `idx_user_date` (`user_id`, `date`) USING BTREE,
+  INDEX `idx_date` (`date`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='自动交易统计表';
+
+
+
+-- AI 分析配置表初始化脚本
+-- 创建配置表
+CREATE TABLE IF NOT EXISTS `ai_config` (
+  `id` SMALLINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'ID',
+  `config_key` VARCHAR(100) NOT NULL COMMENT '配置键',
+  `config_value` TEXT NOT NULL COMMENT '配置值',
+  `config_type` VARCHAR(50) NOT NULL DEFAULT 'string' COMMENT '配置类型',
+  `description` VARCHAR(200) DEFAULT NULL COMMENT '描述',
+  `category` VARCHAR(50) NOT NULL DEFAULT 'general' COMMENT '分类',
+  `is_active` BIT(1) NOT NULL DEFAULT b'1' COMMENT '是否启用',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_config_key` (`config_key`),
+  KEY `idx_category` (`category`),
+  KEY `idx_is_active` (`is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI分析配置表';
+
+-- 如果表已存在，修改 config_value 字段类型为 TEXT
+ALTER TABLE `ai_config` MODIFY COLUMN `config_value` TEXT NOT NULL COMMENT '配置值';
+
+-- 插入默认配置项
+INSERT INTO `ai_config` (`config_key`, `config_value`, `config_type`, `description`, `category`, `is_active`) VALUES
+-- LLM 提供商配置
+('llm_provider_default', 'dashscope', 'string', '默认 LLM 提供商', 'llm', 1),
+('llm_model_dashscope', 'qwen-plus', 'string', 'DashScope 默认模型', 'llm', 1),
+('llm_model_openai', 'gpt-4', 'string', 'OpenAI 默认模型', 'llm', 1),
+('llm_model_anthropic', 'claude-3-opus-20240229', 'string', 'Anthropic 默认模型', 'llm', 1),
+('llm_model_google', 'gemini-pro', 'string', 'Google AI 默认模型', 'llm', 1),
+('llm_model_deepseek', 'deepseek-chat', 'string', 'DeepSeek 默认模型', 'llm', 1),
+
+-- API 密钥配置（需要用户自行配置）
+('api_key_dashscope', '', 'string', 'DashScope API 密钥', 'api_keys', 0),
+('api_key_openai', '', 'string', 'OpenAI API 密钥', 'api_keys', 0),
+('api_key_anthropic', '', 'string', 'Anthropic API 密钥', 'api_keys', 0),
+('api_key_google', '', 'string', 'Google AI API 密钥', 'api_keys', 0),
+('api_key_deepseek', '', 'string', 'DeepSeek API 密钥', 'api_keys', 0),
+('tushare_token', '', 'string', 'Tushare API Token（可选，用于获取股票数据）', 'api_keys', 0),
+
+-- 分析参数配置
+('research_depth_default', '3', 'number', '默认研究深度 (1-5)', 'analysis', 1),
+('analysts_default', 'market,social,news,fundamentals', 'string', '默认分析师列表', 'analysis', 1),
+('analysis_timeout', '300', 'number', '分析超时时间（秒）', 'analysis', 1),
+('max_retries', '3', 'number', '最大重试次数', 'analysis', 1),
+
+-- 决策平衡配置
+('balance_enabled', 'true', 'boolean', '是否启用决策平衡', 'balance', 1),
+('balance_history_size', '50', 'number', '决策历史记录大小', 'balance', 1),
+('balance_threshold_high', '0.50', 'number', '高占比阈值（超过此值会调整）', 'balance', 1),
+('balance_threshold_low', '0.20', 'number', '低占比阈值（低于此值会提升）', 'balance', 1),
+('balance_confidence_threshold', '0.75', 'number', '高置信度阈值（超过此值不调整）', 'balance', 1),
+
+-- 数据源配置
+('data_source_primary', 'akshare', 'string', '主要数据源', 'data_source', 1),
+('data_source_backup', 'tushare', 'string', '备用数据源', 'data_source', 1),
+('data_cache_enabled', 'true', 'boolean', '是否启用数据缓存', 'data_source', 1),
+('data_cache_ttl', '3600', 'number', '数据缓存过期时间（秒）', 'data_source', 1),
+
+-- 新闻源配置
+('news_sources', 'cailianpress,sina,10jqka,xueqiu,hexun', 'string', '新闻源列表（逗号分隔），可选值：cailianpress(财联社),sina(新浪财经),10jqka(同花顺),xueqiu(雪球),hexun(和讯网)', 'news_source', 1),
+('news_max_count', '10', 'number', '每次获取的最大新闻数量', 'news_source', 1),
+
+-- 其他配置
+('log_level', 'INFO', 'string', '日志级别', 'system', 1),
+('enable_debug', 'false', 'boolean', '是否启用调试模式', 'system', 1)
+ON DUPLICATE KEY UPDATE `updated_at` = CURRENT_TIMESTAMP;
+
+
+
+-- 账户系统数据库迁移脚本
+-- 添加账户表，并将收藏和AI配置与账户关联
+
+USE `stock`;
+
+-- ============================================
+-- 1. 创建账户表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `user_account` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '账户ID',
+  `username` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '用户名',
+  `email` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '邮箱',
+  `password_hash` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '密码哈希',
+  `nickname` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '昵称',
+  `avatar` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '头像URL',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态：1-正常，0-禁用',
+  `is_admin` BIT(1) NOT NULL DEFAULT b'0' COMMENT '是否管理员',
+  `last_login_at` DATETIME NULL DEFAULT NULL COMMENT '最后登录时间',
+  `last_login_ip` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '最后登录IP',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_username` (`username`) USING BTREE,
+  UNIQUE KEY `uk_email` (`email`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_created_at` (`created_at`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='用户账户表';
+
+-- ============================================
+-- 2. 修改收藏表，添加user_id字段
+-- ============================================
+-- 检查user_id字段是否存在，如果不存在则添加
+SET @dbname = DATABASE();
+SET @tablename = 'cn_stock_attention';
+SET @columnname = 'user_id';
+SET @preparedStatement = (SELECT IF(
+  (
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE
+      (TABLE_SCHEMA = @dbname)
+      AND (TABLE_NAME = @tablename)
+      AND (COLUMN_NAME = @columnname)
+  ) > 0,
+  'SELECT 1',
+  CONCAT('ALTER TABLE ', @tablename, ' ADD COLUMN `user_id` BIGINT NULL DEFAULT NULL COMMENT ''用户ID'' AFTER `code`, ADD INDEX `idx_user_id` (`user_id`) USING BTREE')
+));
+PREPARE alterIfNotExists FROM @preparedStatement;
+EXECUTE alterIfNotExists;
+DEALLOCATE PREPARE alterIfNotExists;
+
+-- ============================================
+-- 3. 修改AI配置表，添加user_id字段
+-- ============================================
+-- 检查user_id字段是否存在，如果不存在则添加
+SET @tablename = 'ai_config';
+SET @columnname = 'user_id';
+SET @preparedStatement = (SELECT IF(
+  (
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE
+      (TABLE_SCHEMA = @dbname)
+      AND (TABLE_NAME = @tablename)
+      AND (COLUMN_NAME = @columnname)
+  ) > 0,
+  'SELECT 1',
+  CONCAT('ALTER TABLE ', @tablename, ' ADD COLUMN `user_id` BIGINT NULL DEFAULT NULL COMMENT ''用户ID'' AFTER `id`, ADD INDEX `idx_user_id` (`user_id`) USING BTREE, DROP INDEX `uk_config_key`, ADD UNIQUE KEY `uk_config_key_user` (`config_key`, `user_id`) USING BTREE')
+));
+
+PREPARE alterIfNotExists FROM @preparedStatement;
+EXECUTE alterIfNotExists;
+DEALLOCATE PREPARE alterIfNotExists;
+
+-- ============================================
+-- 4. 创建默认管理员账户（密码：admin123，需要在实际使用时修改）
+-- ============================================
+-- 注意：这里使用简单的MD5哈希作为示例，实际生产环境应使用更安全的哈希算法（如bcrypt）
+-- 默认密码：admin123，对应的MD5哈希：0192023a7bbd73250516f069df18b500
+INSERT INTO `user_account` (`username`, `email`, `password_hash`, `nickname`, `status`, `is_admin`) 
+VALUES ('admin', 'admin@example.com', '0192023a7bbd73250516f069df18b500', '管理员', 1, b'1')
+ON DUPLICATE KEY UPDATE `updated_at` = CURRENT_TIMESTAMP;
+
+-- ============================================
+-- 5. 创建用户会话表（可选，用于管理登录状态）
+-- ============================================
+CREATE TABLE IF NOT EXISTS `user_session` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '会话ID',
+  `user_id` BIGINT NOT NULL COMMENT '用户ID',
+  `session_token` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '会话令牌',
+  `ip_address` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'IP地址',
+  `user_agent` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '用户代理',
+  `expires_at` DATETIME NOT NULL COMMENT '过期时间',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_session_token` (`session_token`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE,
+  KEY `idx_expires_at` (`expires_at`) USING BTREE,
+  CONSTRAINT `fk_session_user` FOREIGN KEY (`user_id`) REFERENCES `user_account` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='用户会话表';
+
+-- ============================================
+-- 迁移完成
+-- ============================================
+-- 账户系统已创建完成
+-- 收藏和AI配置已与账户关联
+-- 默认管理员账户：admin / admin123（请在生产环境中修改密码）
+
+
+
+-- 修改 cn_stock_ai_analysis 表的列类型，支持更大的数据存储
+-- 将 TEXT 类型改为 MEDIUMTEXT，并添加分字段存储
+
+USE `stock`;
+
+-- 修改 decision_reasoning 列
+ALTER TABLE `cn_stock_ai_analysis` 
+MODIFY COLUMN `decision_reasoning` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL;
+
+-- 修改 analysis_result 列
+ALTER TABLE `cn_stock_ai_analysis` 
+MODIFY COLUMN `analysis_result` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL;
+
+-- 修改 stock_data 列
+ALTER TABLE `cn_stock_ai_analysis` 
+MODIFY COLUMN `stock_data` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL;
+
+-- 添加新的决策字段（如果不存在则添加）
+-- 注意：MySQL 不支持 IF NOT EXISTS，如果列已存在会报错，可以忽略
+# ALTER TABLE `cn_stock_ai_analysis`
+# ADD COLUMN `decision_risk_score` DOUBLE NULL DEFAULT NULL COMMENT '决策风险评分' AFTER `decision_confidence`;
+
+ALTER TABLE `cn_stock_ai_analysis` 
+ADD COLUMN `decision_target_price` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '目标价格' AFTER `decision_risk_score`;
+
+-- 添加分析报告字段（如果不存在则添加）
+ALTER TABLE `cn_stock_ai_analysis` 
+ADD COLUMN `market_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '市场分析报告' AFTER `decision_reasoning`;
+
+ALTER TABLE `cn_stock_ai_analysis` 
+ADD COLUMN `fundamentals_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '基本面分析报告' AFTER `market_report`;
+
+ALTER TABLE `cn_stock_ai_analysis` 
+ADD COLUMN `sentiment_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '市场情绪分析' AFTER `fundamentals_report`;
+
+ALTER TABLE `cn_stock_ai_analysis` 
+ADD COLUMN `news_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '新闻事件分析' AFTER `sentiment_report`;
+
+ALTER TABLE `cn_stock_ai_analysis` 
+ADD COLUMN `risk_assessment` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '风险评估报告' AFTER `news_report`;
+
+ALTER TABLE `cn_stock_ai_analysis` 
+ADD COLUMN `investment_plan` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '投资计划' AFTER `risk_assessment`;
+
+ALTER TABLE `cn_stock_ai_analysis` 
+ADD COLUMN `trader_investment_plan` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '交易员投资计划' AFTER `investment_plan`;
+
+ALTER TABLE `cn_stock_ai_analysis` 
+ADD COLUMN `final_trade_decision` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '最终交易决策' AFTER `trader_investment_plan`;
+
+-- 修改完成提示
+SELECT 'AI分析结果表列类型修改完成：TEXT -> MEDIUMTEXT，并添加分字段存储' AS message;
+
+
+
+-- 扩展自动交易配置表，添加 broker 和客户端配置字段
+-- 执行前请备份数据库！
+
+USE `stock`;
+
+-- ============================================
+-- 检查字段是否已存在，避免重复执行
+-- ============================================
+
+-- 检查 broker 字段是否存在
+SET @dbname = DATABASE();
+SET @tablename = 'auto_trade_config';
+SET @columnname = 'broker';
+SET @preparedStatement = (SELECT IF(
+  (
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE
+      (TABLE_SCHEMA = @dbname)
+      AND (TABLE_NAME = @tablename)
+      AND (COLUMN_NAME = @columnname)
+  ) > 0,
+  'SELECT 1',
+  CONCAT('ALTER TABLE `', @tablename, '` ADD COLUMN `', @columnname, '` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT ''券商客户端类型（htzq_client/ht_client/gj_client/universal_client/ths/xq/gf_client/eastmoney/dfcf）'' AFTER `user_id`;')
+));
+PREPARE alterIfNotExists FROM @preparedStatement;
+EXECUTE alterIfNotExists;
+DEALLOCATE PREPARE alterIfNotExists;
+
+-- 检查 client_config_json 字段是否存在
+SET @columnname = 'client_config_json';
+SET @preparedStatement = (SELECT IF(
+  (
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE
+      (TABLE_SCHEMA = @dbname)
+      AND (TABLE_NAME = @tablename)
+      AND (COLUMN_NAME = @columnname)
+  ) > 0,
+  'SELECT 1',
+  CONCAT('ALTER TABLE `', @tablename, '` ADD COLUMN `', @columnname, '` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT ''交易客户端配置JSON（存储 user, password, exe_path 等）'' AFTER `broker`;')
+));
+PREPARE alterIfNotExists FROM @preparedStatement;
+EXECUTE alterIfNotExists;
+DEALLOCATE PREPARE alterIfNotExists;
+
+-- ============================================
+-- 添加索引（如果不存在）
+-- ============================================
+
+-- 添加 broker 索引
+SET @indexname = 'idx_broker';
+SET @preparedStatement = (SELECT IF(
+  (
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+    WHERE
+      (TABLE_SCHEMA = @dbname)
+      AND (TABLE_NAME = @tablename)
+      AND (INDEX_NAME = @indexname)
+  ) > 0,
+  'SELECT 1',
+  CONCAT('ALTER TABLE `', @tablename, '` ADD INDEX `', @indexname, '` (`broker`) USING BTREE;')
+));
+PREPARE alterIfNotExists FROM @preparedStatement;
+EXECUTE alterIfNotExists;
+DEALLOCATE PREPARE alterIfNotExists;
+
+-- 添加复合索引（user_id, broker, is_enabled）
+SET @indexname = 'idx_user_broker_enabled';
+SET @preparedStatement = (SELECT IF(
+  (
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+    WHERE
+      (TABLE_SCHEMA = @dbname)
+      AND (TABLE_NAME = @tablename)
+      AND (INDEX_NAME = @indexname)
+  ) > 0,
+  'SELECT 1',
+  CONCAT('ALTER TABLE `', @tablename, '` ADD INDEX `', @indexname, '` (`user_id`, `broker`, `is_enabled`) USING BTREE;')
+));
+PREPARE alterIfNotExists FROM @preparedStatement;
+EXECUTE alterIfNotExists;
+DEALLOCATE PREPARE alterIfNotExists;
+
+-- ============================================
+-- 说明
+-- ============================================
+-- 1. broker 字段：券商客户端类型
+--    - 支持的类型：htzq_client, ht_client, gj_client, universal_client, ths, xq, gf_client, eastmoney, dfcf
+--    - 允许为 NULL（向后兼容旧数据）
+--
+-- 2. client_config_json 字段：交易客户端配置
+--    - 存储 JSON 格式的配置信息（user, password, exe_path 等）
+--    - 根据 broker 类型，配置格式不同
+--
+-- 3. 索引说明：
+--    - idx_broker: 优化按 broker 类型查询
+--    - idx_user_broker_enabled: 优化按用户、broker 和启用状态查询
+--    - 注意：不添加唯一索引，允许用户为同一 broker 创建多个配置
+--      应用层逻辑会确保同一时间只有一个配置被启用
+--
+-- 4. 数据迁移建议：
+--    - 对于现有数据，broker 和 client_config_json 字段将为 NULL
+--    - 建议通过 Web 界面重新配置，或手动更新这些字段
+--
+-- ============================================
+-- 验证
+-- ============================================
+-- 执行后可以运行以下 SQL 验证：
+-- SELECT COLUMN_NAME, COLUMN_TYPE, COLUMN_COMMENT 
+-- FROM INFORMATION_SCHEMA.COLUMNS 
+-- WHERE TABLE_SCHEMA = 'stock' AND TABLE_NAME = 'auto_trade_config' 
+-- AND COLUMN_NAME IN ('broker', 'client_config_json');
+--
+-- SELECT INDEX_NAME, COLUMN_NAME 
+-- FROM INFORMATION_SCHEMA.STATISTICS 
+-- WHERE TABLE_SCHEMA = 'stock' AND TABLE_NAME = 'auto_trade_config' 
+-- AND INDEX_NAME IN ('idx_broker', 'idx_user_broker_enabled');
+
 

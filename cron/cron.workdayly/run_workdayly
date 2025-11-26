@@ -1,7 +1,12 @@
 #!/bin/sh
 
-/usr/local/bin/python3 /data/joestock/joestock/job/execute_daily_job.py
+# 工作日执行数据更新任务
+# 使用统一的任务执行器
 
-#mkdir -p /data/logs
-#DATE=`date +%Y-%m-%d:%H:%M:%S`
-#echo $DATE >> /data/logs/workdayly.log
+# 获取脚本所在目录（cron/cron.workdayly）
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+# 获取项目根目录（cron/cron.workdayly -> cron -> 项目根目录）
+PROJECT_ROOT=$(cd "$SCRIPT_DIR/../.." && pwd)
+
+# 执行统一的任务执行器
+python3 "$PROJECT_ROOT/cron/task_runner.py" workdayly

@@ -159,3 +159,4 @@ joestock/config/trade_client.json
 .DS_Store
 Thumbs.db
 /joestock/tradingagents/dataflows/data_cache/metadata/
+/eval_results/

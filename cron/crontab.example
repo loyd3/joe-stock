@@ -1,24 +1,15 @@
-# Crontab 配置示例
-# 将此文件的内容添加到系统的 crontab 中
-# 使用方法: crontab -e
-# 或者: crontab /path/to/crontab.example
+# joestock 定时任务配置
+# 自动生成于: 2025-11-26 17:26:43
 
 # 设置环境变量
 SHELL=/bin/sh
 PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
 
-# 每天凌晨2:30执行数据更新任务
-30 2 * * * /data/joestock/cron/cron.daily/run_daily_data_update >> /data/logs/cron_daily.log 2>&1
+# 每天执行完整的数据更新流程
+30 2 * * * ${PYTHON_PATH} D:\projects\joe-stock\cron\task_runner.py daily >> ${PROJECT_PATH}/logs/cron_daily.log 2>&1
 
-# 每周一凌晨3:00执行日志清理任务
-0 3 * * 1 /data/joestock/cron/cron.weekly/run_weekly_log_cleanup >> /data/logs/cron_weekly.log 2>&1
+# 每周清理过期的日志文件
+0 3 * * 1 ${PYTHON_PATH} D:\projects\joe-stock\cron\task_runner.py weekly >> ${PROJECT_PATH}/logs/cron_weekly.log 2>&1
 
-# 每小时执行的任务（如果启用）
-# 0 * * * * /data/joestock/cron/cron.hourly/run_hourly >> /data/logs/cron_hourly.log 2>&1
-
-# 工作日执行的任务（如果启用）
-# 0 9 * * 1-5 /data/joestock/cron/cron.workdayly/run_workdayly >> /data/logs/cron_workdayly.log 2>&1
-
-# 每月执行的任务（如果启用）
-# 0 4 1 * * /data/joestock/cron/cron.monthly/run_monthly >> /data/logs/cron_monthly.log 2>&1
-
+# 定期清理 eval_results 目录中过期的评估结果（评估结果已保存在数据库中）
+0 5 * * 0 ${PYTHON_PATH} D:\projects\joe-stock\cron\task_runner.py cleanup_eval_results >> ${PROJECT_PATH}/logs/cron_cleanup_eval_results.log 2>&1

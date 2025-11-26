@@ -1,0 +1,96 @@
+{
+  "version": "1.0.0",
+  "description": "joestock 定时任务统一配置文件",
+  "project_path": "${PROJECT_PATH}",
+  "python_path": "${PYTHON_PATH}",
+  "log_dir": "${PROJECT_PATH}/logs",
+  "tasks": {
+    "hourly": {
+      "name": "每小时数据更新",
+      "description": "每小时执行基础数据更新",
+      "enabled": false,
+      "schedule": "0 * * * *",
+      "script": "joestock/job/basic_data_daily_job.py",
+      "log_file": "cron_hourly.log",
+      "timeout": 3600,
+      "retry": {
+        "enabled": false,
+        "max_retries": 3,
+        "retry_delay": 300
+      }
+    },
+    "daily": {
+      "name": "每日数据更新",
+      "description": "每天执行完整的数据更新流程",
+      "enabled": true,
+      "schedule": "30 2 * * *",
+      "script": "joestock/job/execute_daily_job.py",
+      "log_file": "cron_daily.log",
+      "timeout": 7200,
+      "retry": {
+        "enabled": true,
+        "max_retries": 3,
+        "retry_delay": 600
+      }
+    },
+    "workdayly": {
+      "name": "工作日数据更新",
+      "description": "工作日执行数据更新（周一到周五）",
+      "enabled": false,
+      "schedule": "0 9 * * 1-5",
+      "script": "joestock/job/execute_daily_job.py",
+      "log_file": "cron_workdayly.log",
+      "timeout": 7200,
+      "retry": {
+        "enabled": true,
+        "max_retries": 3,
+        "retry_delay": 600
+      }
+    },
+    "weekly": {
+      "name": "每周日志清理",
+      "description": "每周清理过期的日志文件",
+      "enabled": true,
+      "schedule": "0 3 * * 1",
+      "script": "joestock/job/cleanup_logs_job.py",
+      "log_file": "cron_weekly.log",
+      "timeout": 1800,
+      "retry": {
+        "enabled": false,
+        "max_retries": 1,
+        "retry_delay": 300
+      }
+    },
+    "monthly": {
+      "name": "每月缓存清理",
+      "description": "每月清理过期的缓存数据（保留最近30天）",
+      "enabled": true,
+      "schedule": "0 4 1 * *",
+      "script": "joestock/job/cleanup_cache_job.py",
+      "log_file": "cron_monthly.log",
+      "timeout": 3600,
+      "retry": {
+        "enabled": false,
+        "max_retries": 1,
+        "retry_delay": 300
+      },
+      "script_args": ["--days", "30"]
+    },
+    "cleanup_eval_results": {
+      "name": "清理过期评估结果",
+      "description": "定期清理 eval_results 目录中过期的评估结果（评估结果已保存在数据库中）",
+      "enabled": true,
+      "schedule": "0 5 * * 0",
+      "script": "joestock/job/cleanup_eval_results_job.py",
+      "log_file": "cron_cleanup_eval_results.log",
+      "timeout": 1800,
+      "retry": {
+        "enabled": false,
+        "max_retries": 1,
+        "retry_delay": 300
+      },
+      "script_args": ["--days", "30"]
+    }
+  }
+}
+
