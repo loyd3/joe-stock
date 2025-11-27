@@ -436,8 +436,8 @@ const query = reactive({
   name: '',
   date: '',
   marketType: 'A股',
-  llmProvider: 'deepseek',
-  llmModel: 'deepseek-chat',
+  llmProvider: 'dashscope',
+  llmModel: 'qwen-plus',
   researchDepth: 3,
   analysts: ['market', 'social', 'news', 'fundamentals']
 });
@@ -1134,7 +1134,7 @@ const resetQuery = () => {
   query.name = '';
   query.date = '';
   query.marketType = 'A股';
-  query.llmProvider = 'deepseek';
+      query.llmProvider = 'dashscope';
   query.llmModel = 'deepseek-chat';
   query.researchDepth = 3;
   query.analysts = ['market', 'social', 'news', 'fundamentals'];

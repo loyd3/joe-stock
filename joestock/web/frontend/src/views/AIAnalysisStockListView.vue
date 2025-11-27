@@ -77,7 +77,7 @@
           style="width: 100%"
           @row-click="handleRowClick"
         >
-          <el-table-column prop="code" label="股票代码" width="120" fixed="left">
+          <el-table-column prop="code" label="股票代码" fixed="left">
             <template #default="{ row }">
               <el-link type="primary" :underline="false" @click.stop="viewAnalysis(row)">
                 {{ row.code }}
@@ -85,13 +85,13 @@
             </template>
           </el-table-column>
 
-          <el-table-column prop="name" label="股票名称" width="150">
+          <el-table-column prop="name" label="股票名称">
             <template #default="{ row }">
               <span>{{ row.name || '-' }}</span>
             </template>
           </el-table-column>
 
-          <el-table-column prop="latest_action" label="最新决策" width="100" align="center">
+          <el-table-column prop="latest_action" label="最新决策" align="center">
             <template #default="{ row }">
               <el-tag
                 :type="getActionTagType(row.latest_action)"
@@ -102,7 +102,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column prop="latest_confidence" label="信心度" width="120" align="center">
+          <el-table-column prop="latest_confidence" label="信心度" align="center">
             <template #default="{ row }">
               <el-progress
                 :percentage="Math.round(row.latest_confidence * 100)"
@@ -114,7 +114,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column prop="analysis_count" label="分析次数" width="100" align="center">
+          <el-table-column prop="analysis_count" label="分析次数" align="center">
             <template #default="{ row }">
               <el-tag type="info" size="small">
                 {{ row.analysis_count }}
@@ -122,26 +122,25 @@
             </template>
           </el-table-column>
 
-          <el-table-column prop="latest_date" label="最新分析日期" width="120" align="center">
+          <el-table-column prop="latest_date" label="最新分析日期" align="center">
             <template #default="{ row }">
               <span>{{ row.latest_date || '-' }}</span>
             </template>
           </el-table-column>
 
-          <el-table-column prop="latest_updated_at" label="最后更新时间" width="160" align="center">
+          <el-table-column prop="latest_updated_at" label="最后更新时间" align="center">
             <template #default="{ row }">
               <span>{{ formatDateTime(row.latest_updated_at) }}</span>
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="250" fixed="right" align="center">
+          <el-table-column label="操作" fixed="right" align="center">
             <template #default="{ row }">
               <div class="action-buttons">
                 <el-button
                   type="primary"
                   size="small"
                   @click.stop="viewAnalysis(row)"
-                  :icon="'View'"
                 >
                   查看分析
                 </el-button>
@@ -149,11 +148,10 @@
                   type="danger"
                   size="small"
                   @click.stop="handleDelete(row, false)"
-                  :icon="'Delete'"
                 >
                   删除
                 </el-button>
-                <el-dropdown
+                <!-- <el-dropdown
                   v-if="row.analysis_count > 1"
                   @command="(cmd) => handleDeleteCommand(row, cmd)"
                   trigger="click"
@@ -168,7 +166,7 @@
                       </el-dropdown-item>
                     </el-dropdown-menu>
                   </template>
-                </el-dropdown>
+                </el-dropdown> -->
               </div>
             </template>
           </el-table-column>
@@ -333,16 +331,23 @@ const handleDelete = async (stock: AIAnalysisStockItem, deleteAll: boolean = fal
       }
     );
 
+    // 验证股票代码
+    if (!stock.code) {
+      ElMessage.error('股票代码不能为空');
+      return;
+    }
+
     // 执行删除
     const params: any = {
       code: stock.code,
-      delete_all: deleteAll
+      delete_all: deleteAll ? 'true' : 'false'
     };
     
     if (!deleteAll && stock.latest_date) {
       params.date = stock.latest_date;
     }
 
+    console.log('删除参数:', params);
     const response = await deleteAIAnalysis(params);
     
     if (response.status === 'success') {

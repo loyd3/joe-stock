@@ -38,13 +38,99 @@
       </el-descriptions>
     </el-card>
 
+    <!-- 股票基本信息和AI分析 -->
+    <el-card shadow="hover" class="info-card" v-if="params.code">
+      <template #header>
+        <div class="section-header">
+          <span>股票基本信息</span>
+        </div>
+      </template>
+      <div v-if="stockBasicInfo" class="stock-info-section">
+        <el-descriptions :column="3" border size="small">
+          <el-descriptions-item label="股票代码">{{ stockBasicInfo.code || params.code }}</el-descriptions-item>
+          <el-descriptions-item label="股票名称">{{ stockBasicInfo.name || params.name || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="市场类型">{{ stockBasicInfo.market_type || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="当前价格" v-if="stockBasicInfo.close">
+            {{ stockBasicInfo.close.toFixed(2) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="涨跌幅" v-if="stockBasicInfo.p_change !== undefined">
+            <span :style="{ color: stockBasicInfo.p_change >= 0 ? '#f56c6c' : '#67c23a' }">
+              {{ stockBasicInfo.p_change >= 0 ? '+' : '' }}{{ stockBasicInfo.p_change.toFixed(2) }}%
+            </span>
+          </el-descriptions-item>
+          <el-descriptions-item label="成交量" v-if="stockBasicInfo.volume">
+            {{ formatNumber(stockBasicInfo.volume) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="市盈率" v-if="stockBasicInfo.pe">
+            {{ stockBasicInfo.pe.toFixed(2) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="市净率" v-if="stockBasicInfo.pb">
+            {{ stockBasicInfo.pb.toFixed(2) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="行业" v-if="stockBasicInfo.industry">
+            {{ stockBasicInfo.industry }}
+          </el-descriptions-item>
+        </el-descriptions>
+      </div>
+      <el-skeleton v-else-if="loadingBasicInfo" :rows="3" animated />
+      <el-empty v-else description="暂无基本信息" />
+
+      <!-- AI分析建议 -->
+      <div v-if="aiAnalysisData" class="ai-analysis-section">
+        <el-divider>
+          <span style="color: #409eff;">
+            <i class="fa fa-magic"></i> AI分析建议
+          </span>
+        </el-divider>
+        <div class="ai-analysis-content">
+          <el-tag v-if="aiAnalysisData.decision_action" :type="getActionTagType(aiAnalysisData.decision_action)" size="large" style="margin-bottom: 12px;">
+            {{ getActionText(aiAnalysisData.decision_action) }}
+          </el-tag>
+          <div v-if="aiAnalysisData.decision_confidence" class="confidence-info">
+            <span>置信度: </span>
+            <el-progress
+              :percentage="Math.round(aiAnalysisData.decision_confidence * 100)"
+              :color="getConfidenceColor(aiAnalysisData.decision_confidence)"
+              :stroke-width="8"
+              style="width: 200px; display: inline-block; margin-left: 8px;"
+            />
+          </div>
+          <div v-if="aiAnalysisData.decision_reasoning" class="reasoning-content">
+            <h4>分析理由：</h4>
+            <div class="reasoning-text" v-html="formatReasoning(aiAnalysisData.decision_reasoning)"></div>
+          </div>
+          <div v-if="aiAnalysisData.decision_target_price" class="target-price">
+            <strong>目标价格：</strong>{{ aiAnalysisData.decision_target_price }}
+          </div>
+          <el-button
+            type="primary"
+            text
+            @click="goToAIAnalysis"
+            style="margin-top: 12px;"
+          >
+            查看完整AI分析 <i class="fa fa-arrow-right"></i>
+          </el-button>
+        </div>
+      </div>
+      <div v-else-if="loadingAIAnalysis" class="ai-analysis-section">
+        <el-skeleton :rows="2" animated />
+      </div>
+    </el-card>
+
+    <!-- 技术指标图表 - 放在最下面 -->
     <el-card shadow="never">
       <template #header>
         <div class="section-header">
-          <span>指标图表</span>
-          <el-button text type="primary" :disabled="!params.code" @click="loadComponents">
-            <i class="fa fa-refresh" /> 刷新
-          </el-button>
+          <span>技术指标</span>
+          <div class="header-actions">
+            <el-button text type="info" :disabled="!params.code || !filteredIndicators.length" @click="toggleAllIndicators">
+              <i class="fa" :class="allIndicatorsCollapsed ? 'fa-expand' : 'fa-compress'" /> 
+              {{ allIndicatorsCollapsed ? '全部展开' : '全部折叠' }}
+            </el-button>
+            <el-button text type="primary" :disabled="!params.code" @click="loadComponents">
+              <i class="fa fa-refresh" /> 刷新
+            </el-button>
+          </div>
         </div>
       </template>
       <el-empty v-if="!params.code && !loading" description="请从数据表中选择股票查看技术指标" />
@@ -102,37 +188,81 @@
           />
         </el-card>
 
-        <!-- 指标图表 -->
+        <!-- 指标图表 - 只显示重要指标 -->
         <el-card
-          v-for="(indicator, index) in (chartData?.indicators || [])"
-          :key="`indicator-${index}-${indicator.title}`"
+          v-for="indicator in filteredIndicators"
+          :key="`indicator-${indicator.title}`"
           shadow="hover"
           class="chart-card"
         >
           <template #header>
             <div class="chart-header">
-              <span>{{ indicator.title }}</span>
+              <div class="chart-header-left">
+                <el-button
+                  text
+                  type="primary"
+                  @click="toggleIndicatorCollapse(indicator.title)"
+                  class="collapse-btn"
+                >
+                  <i class="fa" :class="collapsedIndicators[indicator.title] ? 'fa-chevron-right' : 'fa-chevron-down'"></i>
+                </el-button>
+                <span>{{ indicator.title }}</span>
+                <el-button
+                  text
+                  type="info"
+                  size="small"
+                  @click="showIndicatorUsage(indicator.title)"
+                  class="usage-btn"
+                  title="查看指标用法"
+                >
+                  <i class="fa fa-question-circle"></i>
+                </el-button>
+              </div>
             </div>
           </template>
-          <v-chart
-            v-if="chartData && chartData.indicators && chartData.dates && chartData.dates.length > 0"
-            :key="`chart-${index}-${indicator.title}-${chartData.dates.length}`"
-            class="chart"
-            :option="getIndicatorOption(indicator)"
-            :autoload="true"
-          />
+          <el-collapse-transition>
+            <div v-show="!collapsedIndicators[indicator.title]">
+              <v-chart
+                v-if="chartData && chartData.dates && chartData.dates.length > 0"
+                :key="`chart-${indicator.title}-${chartData.dates.length}`"
+                class="chart"
+                :option="getIndicatorOption(indicator)"
+                :autoload="true"
+              />
+            </div>
+          </el-collapse-transition>
+          
         </el-card>
       </div>
     </el-card>
+
+    <!-- 指标用法说明对话框 -->
+    <el-dialog
+      v-model="usageDialogVisible"
+      title="指标用法说明"
+      width="600px"
+      :close-on-click-modal="true"
+      :close-on-press-escape="true"
+      :show-close="true"
+      append-to-body
+    >
+      <template #default>
+        <div class="usage-content">
+          <h3>{{ currentUsageIndicator }}</h3>
+          <div v-html="getIndicatorUsage(currentUsageIndicator)"></div>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElDialog, ElCollapseTransition, ElText, ElProgress, ElTag, ElDivider, ElSkeleton, ElEmpty, ElDescriptions, ElDescriptionsItem } from 'element-plus';
 import { computed, nextTick, onMounted, reactive, ref, toRaw, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import * as echarts from 'echarts';
 import http from '@/api/http';
+import { aiAnalysisHttp } from '@/api/http';
 import type { EChartsOption } from 'echarts';
 
 import VChart from 'vue-echarts';
@@ -193,6 +323,45 @@ const loading = ref(false);
 const attentionLoading = ref(false);
 const isAttention = ref(false);
 const error = ref('');
+
+// 重要指标列表 - 只显示最重要的6个指标
+const importantIndicators = ['MACD', 'KDJ', 'RSI', 'BOLL', 'OBV', 'CCI'];
+
+// 过滤后的指标列表
+const filteredIndicators = computed(() => {
+  if (!chartData.value?.indicators || !Array.isArray(chartData.value.indicators)) {
+    return [];
+  }
+  return chartData.value.indicators.filter(indicator => 
+    importantIndicators.includes(indicator.title)
+  );
+});
+
+// 指标折叠状态 - 使用对象而不是Set，确保响应式
+// true表示折叠，false或undefined表示展开
+// 使用指标标题作为key，而不是索引
+const collapsedIndicators = ref<Record<string, boolean>>({});
+
+// 计算是否所有指标都已折叠
+const allIndicatorsCollapsed = computed(() => {
+  const indicators = filteredIndicators.value;
+  if (indicators.length === 0) return false;
+  
+  // 检查是否所有指标都已折叠
+  return indicators.every(indicator => collapsedIndicators.value[indicator.title] === true);
+});
+
+// 指标用法对话框
+const usageDialogVisible = ref(false);
+const currentUsageIndicator = ref('');
+
+// 股票基本信息
+const stockBasicInfo = ref<any>(null);
+const loadingBasicInfo = ref(false);
+
+// AI分析数据
+const aiAnalysisData = ref<any>(null);
+const loadingAIAnalysis = ref(false);
 
 // K 线图配置
 const klineOption = computed(() => {
@@ -627,6 +796,15 @@ const loadComponents = async () => {
         数据点数量: data.dates.length,
         指标数量: (data.indicators || []).length
       });
+      
+      // 默认展开所有指标（不折叠）
+      // 用户可以通过"全部折叠"按钮来折叠所有指标
+      
+      // 加载股票基本信息和AI分析
+      await Promise.all([
+        loadStockBasicInfo(),
+        loadAIAnalysis()
+      ]);
     } else {
       throw new Error('数据格式不正确');
     }
@@ -705,6 +883,272 @@ const goToAIAnalysis = () => {
       ...(params.name ? { name: params.name } : {})
     }
   });
+};
+
+// 切换指标折叠状态
+const toggleIndicatorCollapse = (indicatorTitle: string) => {
+  collapsedIndicators.value[indicatorTitle] = !collapsedIndicators.value[indicatorTitle];
+};
+
+// 显示指标用法
+const showIndicatorUsage = (indicatorTitle: string) => {
+  console.log('showIndicatorUsage called with:', indicatorTitle);
+  console.log('Before: usageDialogVisible =', usageDialogVisible.value);
+  currentUsageIndicator.value = indicatorTitle;
+  usageDialogVisible.value = true;
+  console.log('After: usageDialogVisible =', usageDialogVisible.value);
+  console.log('currentUsageIndicator =', currentUsageIndicator.value);
+};
+
+// 切换所有指标的折叠/展开状态
+const toggleAllIndicators = () => {
+  const indicators = filteredIndicators.value;
+  if (indicators.length === 0) return;
+  
+  // 检查当前是否全部折叠
+  const allCollapsed = indicators.every(indicator => collapsedIndicators.value[indicator.title] === true);
+  
+  // 如果全部折叠，则全部展开；否则全部折叠
+  const targetState = !allCollapsed; // true表示折叠，false表示展开
+  
+  indicators.forEach(indicator => {
+    collapsedIndicators.value[indicator.title] = targetState;
+  });
+};
+
+// 获取指标用法说明
+const getIndicatorUsage = (indicatorTitle: string): string => {
+  const usageMap: Record<string, string> = {
+    'MACD': `
+      <h4>MACD指标用法：</h4>
+      <p><strong>MACD（Moving Average Convergence Divergence）</strong>是趋势跟踪指标。</p>
+      <ul>
+        <li><strong>MACD线</strong>：DIF线，快慢均线的差值</li>
+        <li><strong>信号线</strong>：DEA线，MACD的移动平均</li>
+        <li><strong>柱状图</strong>：MACD柱，MACD与信号线的差值</li>
+      </ul>
+      <h5>买卖信号：</h5>
+      <ul>
+        <li><strong>金叉</strong>：MACD线上穿信号线，买入信号</li>
+        <li><strong>死叉</strong>：MACD线下穿信号线，卖出信号</li>
+        <li><strong>顶背离</strong>：股价创新高，MACD未创新高，看跌</li>
+        <li><strong>底背离</strong>：股价创新低，MACD未创新低，看涨</li>
+      </ul>
+    `,
+    'KDJ': `
+      <h4>KDJ指标用法：</h4>
+      <p><strong>KDJ</strong>是随机指标，用于判断超买超卖。</p>
+      <ul>
+        <li><strong>K值</strong>：快速随机值</li>
+        <li><strong>D值</strong>：K值的移动平均</li>
+        <li><strong>J值</strong>：3K-2D，反映K和D的偏离程度</li>
+      </ul>
+      <h5>买卖信号：</h5>
+      <ul>
+        <li><strong>超买区</strong>：K、D值>80，考虑卖出</li>
+        <li><strong>超卖区</strong>：K、D值<20，考虑买入</li>
+        <li><strong>金叉</strong>：K线上穿D线，买入信号</li>
+        <li><strong>死叉</strong>：K线下穿D线，卖出信号</li>
+      </ul>
+    `,
+    'RSI': `
+      <h4>RSI指标用法：</h4>
+      <p><strong>RSI（Relative Strength Index）</strong>是相对强弱指标，范围0-100。</p>
+      <h5>买卖信号：</h5>
+      <ul>
+        <li><strong>超买</strong>：RSI>70，可能回调，考虑卖出</li>
+        <li><strong>超卖</strong>：RSI<30，可能反弹，考虑买入</li>
+        <li><strong>强势</strong>：RSI>50，多头市场</li>
+        <li><strong>弱势</strong>：RSI<50，空头市场</li>
+      </ul>
+      <p><strong>注意</strong>：在强势市场中，RSI可能长期>70；在弱势市场中，RSI可能长期<30。</p>
+    `,
+    'BOLL': `
+      <h4>BOLL指标用法：</h4>
+      <p><strong>BOLL（Bollinger Bands）</strong>是布林带指标，由三条线组成。</p>
+      <ul>
+        <li><strong>上轨</strong>：中轨+2倍标准差</li>
+        <li><strong>中轨</strong>：移动平均线（通常20日）</li>
+        <li><strong>下轨</strong>：中轨-2倍标准差</li>
+      </ul>
+      <h5>买卖信号：</h5>
+      <ul>
+        <li><strong>触及上轨</strong>：可能超买，考虑卖出</li>
+        <li><strong>触及下轨</strong>：可能超卖，考虑买入</li>
+        <li><strong>突破上轨</strong>：强势突破，可能继续上涨</li>
+        <li><strong>跌破下轨</strong>：弱势跌破，可能继续下跌</li>
+        <li><strong>收口</strong>：波动减小，可能变盘</li>
+        <li><strong>开口</strong>：波动增大，趋势加强</li>
+      </ul>
+    `,
+    'CCI': `
+      <h4>CCI指标用法：</h4>
+      <p><strong>CCI（Commodity Channel Index）</strong>是顺势指标，用于判断超买超卖。</p>
+      <h5>买卖信号：</h5>
+      <ul>
+        <li><strong>超买</strong>：CCI>100，可能回调</li>
+        <li><strong>超卖</strong>：CCI<-100，可能反弹</li>
+        <li><strong>强势</strong>：CCI>0，多头市场</li>
+        <li><strong>弱势</strong>：CCI<0，空头市场</li>
+      </ul>
+    `,
+    'ATR': `
+      <h4>ATR指标用法：</h4>
+      <p><strong>ATR（Average True Range）</strong>是平均真实波幅，衡量市场波动性。</p>
+      <ul>
+        <li><strong>高ATR</strong>：市场波动大，风险高</li>
+        <li><strong>低ATR</strong>：市场波动小，风险低</li>
+      </ul>
+      <p><strong>应用</strong>：用于设置止损位，通常止损距离为2-3倍ATR。</p>
+    `,
+    'ADX': `
+      <h4>ADX指标用法：</h4>
+      <p><strong>ADX（Average Directional Index）</strong>是平均趋向指标，衡量趋势强度。</p>
+      <ul>
+        <li><strong>ADX>25</strong>：趋势明显，适合趋势交易</li>
+        <li><strong>ADX<20</strong>：趋势不明显，适合震荡交易</li>
+        <li><strong>ADX上升</strong>：趋势加强</li>
+        <li><strong>ADX下降</strong>：趋势减弱</li>
+      </ul>
+    `,
+    'OBV': `
+      <h4>OBV指标用法：</h4>
+      <p><strong>OBV（On Balance Volume）</strong>是能量潮指标，通过成交量变化预测价格。</p>
+      <h5>买卖信号：</h5>
+      <ul>
+        <li><strong>OBV上升</strong>：资金流入，看涨</li>
+        <li><strong>OBV下降</strong>：资金流出，看跌</li>
+        <li><strong>顶背离</strong>：股价创新高，OBV未创新高，看跌</li>
+        <li><strong>底背离</strong>：股价创新低，OBV未创新低，看涨</li>
+      </ul>
+    `
+  };
+  
+  return usageMap[indicatorTitle] || `<p>暂无 ${indicatorTitle} 指标的详细用法说明。</p>`;
+};
+
+// 格式化数字
+const formatNumber = (num: number): string => {
+  if (num >= 100000000) {
+    return (num / 100000000).toFixed(2) + '亿';
+  } else if (num >= 10000) {
+    return (num / 10000).toFixed(2) + '万';
+  }
+  return num.toString();
+};
+
+// 获取操作标签类型
+const getActionTagType = (action: string): 'success' | 'danger' | 'warning' | 'info' => {
+  const typeMap: Record<string, 'success' | 'danger' | 'warning' | 'info'> = {
+    'buy': 'success',
+    'sell': 'danger',
+    'hold': 'warning',
+    'wait': 'info'
+  };
+  return typeMap[action.toLowerCase()] || 'info';
+};
+
+// 获取操作文本
+const getActionText = (action: string): string => {
+  const textMap: Record<string, string> = {
+    'buy': '买入',
+    'sell': '卖出',
+    'hold': '持有',
+    'wait': '观望'
+  };
+  return textMap[action.toLowerCase()] || action;
+};
+
+// 获取置信度颜色
+const getConfidenceColor = (confidence: number): string => {
+  if (confidence >= 0.8) return '#67c23a';
+  if (confidence >= 0.6) return '#e6a23c';
+  return '#f56c6c';
+};
+
+// 格式化分析理由
+const formatReasoning = (reasoning: string): string => {
+  if (!reasoning) return '';
+  // 将换行符转换为HTML换行
+  return reasoning.replace(/\n/g, '<br>');
+};
+
+// 加载股票基本信息
+const loadStockBasicInfo = async () => {
+  if (!params.code) return;
+  
+  loadingBasicInfo.value = true;
+  try {
+    // 从指标数据中提取基本信息
+    if (chartData.value && chartData.value.kline) {
+      const kline = chartData.value.kline;
+      const closeArray = kline.close || [];
+      const volumeArray = kline.volume || [];
+      const pChangeArray = chartData.value.kline.p_change || [];
+      
+      if (closeArray.length > 0) {
+        const lastIndex = closeArray.length - 1;
+        
+        stockBasicInfo.value = {
+          code: chartData.value.code,
+          name: chartData.value.name,
+          close: closeArray[lastIndex],
+          p_change: pChangeArray[lastIndex],
+          volume: volumeArray[lastIndex] || 0,
+        };
+      }
+      
+      // 尝试获取更多详细信息
+      try {
+        const res = await http.get('/data/stock', {
+          params: {
+            code: params.code,
+            date: params.date || chartData.value.date
+          }
+        });
+        if (res && res.data) {
+          stockBasicInfo.value = {
+            ...stockBasicInfo.value,
+            ...res.data,
+            market_type: res.data.market_type || (params.code.startsWith('6') ? 'A股' : ((params.code.startsWith('0') || params.code.startsWith('3')) ? 'A股' : '其他'))
+          };
+        }
+      } catch (e) {
+        // 如果获取详细信息失败，使用已有数据
+        console.log('获取详细信息失败，使用基础数据');
+      }
+    }
+  } catch (error) {
+    console.error('加载股票基本信息失败:', error);
+  } finally {
+    loadingBasicInfo.value = false;
+  }
+};
+
+// 加载AI分析数据
+const loadAIAnalysis = async () => {
+  if (!params.code) return;
+  
+  loadingAIAnalysis.value = true;
+  try {
+    const queryParams: any = {
+      code: params.code
+    };
+    if (params.date) {
+      queryParams.date = params.date;
+    }
+    
+    const res: any = await aiAnalysisHttp.get('/api/ai/analysis/existing', { params: queryParams });
+    
+    if (res && res.status === 'success' && res.data) {
+      aiAnalysisData.value = res.data;
+    }
+  } catch (err: any) {
+    // 静默失败，不显示错误
+    console.log('未找到AI分析数据');
+  } finally {
+    loadingAIAnalysis.value = false;
+  }
 };
 
 const toggleAttention = async () => {
@@ -801,6 +1245,120 @@ onMounted(() => {
   justify-content: space-between;
   gap: 12px;
   font-weight: 600;
+}
+
+.chart-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.collapse-btn {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.usage-btn {
+  padding: 4px 8px;
+  font-size: 14px;
+  color: #909399;
+}
+
+.usage-btn:hover {
+  color: #409eff;
+}
+
+.info-card {
+  border-radius: 16px;
+  margin-top: 24px;
+}
+
+.stock-info-section {
+  margin-bottom: 24px;
+}
+
+.ai-analysis-section {
+  margin-top: 24px;
+}
+
+.ai-analysis-content {
+  padding: 16px;
+  background: #f5f7fa;
+  border-radius: 8px;
+}
+
+.confidence-info {
+  margin: 12px 0;
+  display: flex;
+  align-items: center;
+}
+
+.reasoning-content {
+  margin-top: 16px;
+}
+
+.reasoning-content h4 {
+  margin: 0 0 8px 0;
+  color: #303133;
+  font-size: 14px;
+}
+
+.reasoning-text {
+  line-height: 1.8;
+  color: #606266;
+  white-space: pre-wrap;
+}
+
+.target-price {
+  margin-top: 12px;
+  font-size: 16px;
+  color: #303133;
+}
+
+.usage-content {
+  line-height: 1.8;
+}
+
+.usage-content h3 {
+  margin-top: 0;
+  color: #303133;
+}
+
+.usage-content h4 {
+  margin: 16px 0 8px 0;
+  color: #409eff;
+}
+
+.usage-content h5 {
+  margin: 12px 0 8px 0;
+  color: #606266;
+}
+
+.usage-content ul {
+  margin: 8px 0;
+  padding-left: 24px;
+}
+
+.usage-content li {
+  margin: 4px 0;
+}
+
+.collapsed-placeholder {
+  padding: 40px;
+  text-align: center;
+  color: #909399;
+  background: #f5f7fa;
+  border-radius: 8px;
+  margin: 16px 0;
+}
+
+.collapsed-placeholder {
+  padding: 40px;
+  text-align: center;
+  color: #909399;
+  background: #f5f7fa;
+  border-radius: 8px;
+  margin: 16px 0;
 }
 
 .chart {

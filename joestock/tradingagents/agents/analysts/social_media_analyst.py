@@ -1,6 +1,8 @@
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.messages import HumanMessage, AIMessage, ToolMessage
 import time
 import json
+import re
 
 # 导入统一日志系统和分析模块日志装饰器
 from joestock.tradingagents.utils.logging_init import get_logger
@@ -105,8 +107,47 @@ def create_social_media_analyst(llm, toolkit):
         
         if not tools:
             logger.warning(f"[社交媒体分析师] ⚠️ 没有可用的社交媒体工具")
-            # 至少添加一个占位工具，避免错误
-            tools = [toolkit.get_reddit_stock_info] if hasattr(toolkit, 'get_reddit_stock_info') else []
+            # 尝试添加备用工具
+            if hasattr(toolkit, 'get_reddit_stock_info'):
+                tools.append(toolkit.get_reddit_stock_info)
+                logger.info(f"[社交媒体分析师] 使用备用工具: get_reddit_stock_info")
+            elif hasattr(toolkit, 'get_chinese_social_sentiment'):
+                tools.append(toolkit.get_chinese_social_sentiment)
+                logger.info(f"[社交媒体分析师] 使用备用工具: get_chinese_social_sentiment")
+            
+            if not tools:
+                logger.error(f"[社交媒体分析师] ❌ 完全没有可用的社交媒体工具，将无法获取数据")
+                # 返回错误报告而不是崩溃
+                error_report = f"""
+# 社交媒体情绪分析报告 - {ticker} ({company_name})
+
+## ⚠️ 工具不可用
+
+抱歉，当前没有可用的社交媒体数据获取工具。这可能是由于：
+1. 工具未正确初始化
+2. 网络连接问题
+3. API配置问题
+
+## 建议
+
+请检查：
+- 工具配置是否正确
+- 网络连接是否正常
+- API密钥是否有效
+
+## 替代分析建议
+
+在工具恢复之前，建议：
+1. 查看财经新闻分析报告
+2. 参考基本面分析数据
+3. 关注市场技术指标
+
+分析日期: {current_date}
+"""
+                return {
+                    "messages": [AIMessage(content=error_report)],
+                    "sentiment_report": error_report,
+                }
 
         system_message = (
             """您是一位专业的中国市场社交媒体和投资情绪分析师，负责分析中国投资者对特定股票的讨论和情绪变化。
@@ -190,21 +231,65 @@ def create_social_media_analyst(llm, toolkit):
         # 安全地获取工具名称，处理函数和工具对象
         tool_names = []
         for tool in tools:
+            tool_name = None
+            # 尝试多种方式获取工具名称
             if hasattr(tool, 'name'):
-                tool_names.append(tool.name)
+                tool_name = tool.name
             elif hasattr(tool, '__name__'):
-                tool_names.append(tool.__name__)
+                tool_name = tool.__name__
+            elif hasattr(tool, 'func') and hasattr(tool.func, '__name__'):
+                tool_name = tool.func.__name__
+            elif callable(tool):
+                tool_name = getattr(tool, '__name__', str(tool))
             else:
-                tool_names.append(str(tool))
-
-        prompt = prompt.partial(tool_names=", ".join(tool_names))
+                tool_name = str(tool)
+            
+            if tool_name:
+                tool_names.append(tool_name)
+        
+        tool_names_str = ", ".join(tool_names) if tool_names else "无可用工具"
+        logger.info(f"[社交媒体分析师] 可用工具: {tool_names_str}")
+        prompt = prompt.partial(tool_names=tool_names_str)
         prompt = prompt.partial(current_date=current_date)
         prompt = prompt.partial(ticker=ticker)
         prompt = prompt.partial(company_name=company_name)
 
-        chain = prompt | llm.bind_tools(tools)
+        try:
+            chain = prompt | llm.bind_tools(tools)
+            result = chain.invoke(state["messages"])
+        except Exception as e:
+            logger.error(f"[社交媒体分析师] ❌ LLM工具绑定失败: {e}", exc_info=True)
+            # 返回错误报告而不是崩溃
+            error_report = f"""
+# 社交媒体情绪分析报告 - {ticker} ({company_name})
 
-        result = chain.invoke(state["messages"])
+## ⚠️ 分析失败
+
+抱歉，社交媒体情绪分析过程中遇到了技术错误：
+
+**错误信息**: {str(e)}
+
+## 可能的原因
+
+1. LLM模型配置问题
+2. 工具绑定失败
+3. 网络连接问题
+4. API配置错误
+
+## 建议
+
+1. 检查LLM配置是否正确
+2. 验证网络连接
+3. 查看日志获取更多详细信息
+4. 尝试使用其他分析模块（如新闻分析、基本面分析）
+
+分析日期: {current_date}
+"""
+            clean_message = AIMessage(content=error_report)
+            return {
+                "messages": [clean_message],
+                "sentiment_report": error_report,
+            }
 
         # 使用统一的Google工具调用处理器
         if GoogleToolCallHandler.is_google_model(llm):
@@ -232,7 +317,14 @@ def create_social_media_analyst(llm, toolkit):
             logger.info(f"[社交媒体分析师] 非Google模型 ({llm.__class__.__name__})，使用标准处理逻辑")
             
             # 检查工具调用情况
-            tool_call_count = len(result.tool_calls) if hasattr(result, 'tool_calls') else 0
+            if hasattr(result, 'tool_calls'):
+                try:
+                    tool_call_count = len(result.tool_calls) if result.tool_calls else 0
+                except (TypeError, AttributeError):
+                    # 处理Mock对象或其他特殊情况
+                    tool_call_count = 0 if not result.tool_calls else (1 if result.tool_calls else 0)
+            else:
+                tool_call_count = 0
             logger.info(f"[社交媒体分析师] LLM调用了 {tool_call_count} 个工具")
             
             if tool_call_count == 0:
@@ -292,7 +384,6 @@ def create_social_media_analyst(llm, toolkit):
                 # 有工具调用，需要执行工具并获取结果
                 logger.info(f"[社交媒体分析师] 工具调用: {[call.get('name', 'unknown') for call in result.tool_calls]}")
                 
-                from langchain_core.messages import ToolMessage
                 tool_messages = []
                 
                 for tool_call in result.tool_calls:
@@ -306,32 +397,90 @@ def create_social_media_analyst(llm, toolkit):
                         # 查找对应的工具
                         tool_func = None
                         for tool in tools:
-                            tool_func_name = getattr(tool, 'name', None) or getattr(tool, '__name__', None)
-                            if tool_func_name == tool_name:
+                            # 尝试多种方式获取工具名称
+                            tool_func_name = None
+                            if hasattr(tool, 'name'):
+                                tool_func_name = tool.name
+                            elif hasattr(tool, '__name__'):
+                                tool_func_name = tool.__name__
+                            elif hasattr(tool, 'func') and hasattr(tool.func, '__name__'):
+                                tool_func_name = tool.func.__name__
+                            
+                            # 匹配工具名称（支持多种格式）
+                            if tool_func_name and (
+                                tool_func_name == tool_name or 
+                                tool_func_name.replace('_', '') == tool_name.replace('_', '') or
+                                tool_func_name.lower() == tool_name.lower()
+                            ):
                                 tool_func = tool
+                                logger.debug(f"[社交媒体分析师] 找到工具: {tool_name} -> {tool_func_name}")
                                 break
                         
                         if tool_func:
-                            # 执行工具
-                            if hasattr(tool_func, 'invoke'):
-                                tool_result = tool_func.invoke(tool_args)
-                            elif callable(tool_func):
-                                tool_result = tool_func(**tool_args)
-                            else:
-                                tool_result = f"工具类型不支持: {type(tool_func)}"
-                            
-                            logger.info(f"[社交媒体分析师] ✅ 工具 {tool_name} 执行成功，结果长度: {len(str(tool_result))} 字符")
-                            
-                            # 创建工具消息
-                            tool_message = ToolMessage(
-                                content=str(tool_result),
-                                tool_call_id=tool_call_id
-                            )
-                            tool_messages.append(tool_message)
+                            # 执行工具 - 确保参数正确传递
+                            try:
+                                # 标准化参数名（某些LLM可能使用不同的参数名）
+                                normalized_args = {}
+                                for key, value in tool_args.items():
+                                    # 标准化参数名
+                                    if key.lower() in ['ticker', 'stock_code', 'code', 'symbol']:
+                                        normalized_args['ticker'] = value
+                                    elif key.lower() in ['curr_date', 'current_date', 'date', 'trade_date']:
+                                        normalized_args['curr_date'] = value
+                                    else:
+                                        normalized_args[key] = value
+                                
+                                # 确保必需的参数存在
+                                if 'ticker' not in normalized_args:
+                                    normalized_args['ticker'] = ticker
+                                if 'curr_date' not in normalized_args:
+                                    normalized_args['curr_date'] = current_date
+                                
+                                logger.debug(f"[社交媒体分析师] 执行工具 {tool_name}，参数: {normalized_args}")
+                                
+                                # 执行工具
+                                if hasattr(tool_func, 'invoke'):
+                                    tool_result = tool_func.invoke(normalized_args)
+                                elif callable(tool_func):
+                                    tool_result = tool_func(**normalized_args)
+                                else:
+                                    tool_result = f"工具类型不支持: {type(tool_func)}"
+                                
+                                logger.info(f"[社交媒体分析师] ✅ 工具 {tool_name} 执行成功，结果长度: {len(str(tool_result))} 字符")
+                                
+                                # 创建工具消息
+                                tool_message = ToolMessage(
+                                    content=str(tool_result),
+                                    tool_call_id=tool_call_id
+                                )
+                                tool_messages.append(tool_message)
+                            except TypeError as e:
+                                # 参数错误，尝试使用原始参数
+                                logger.warning(f"[社交媒体分析师] ⚠️ 参数错误，尝试使用原始参数: {e}")
+                                try:
+                                    if hasattr(tool_func, 'invoke'):
+                                        tool_result = tool_func.invoke(tool_args)
+                                    elif callable(tool_func):
+                                        tool_result = tool_func(**tool_args)
+                                    else:
+                                        raise
+                                    
+                                    tool_message = ToolMessage(
+                                        content=str(tool_result),
+                                        tool_call_id=tool_call_id
+                                    )
+                                    tool_messages.append(tool_message)
+                                    logger.info(f"[社交媒体分析师] ✅ 工具 {tool_name} 执行成功（使用原始参数）")
+                                except Exception as e2:
+                                    logger.error(f"[社交媒体分析师] ❌ 工具 {tool_name} 执行失败（参数错误）: {e2}")
+                                    tool_messages.append(ToolMessage(
+                                        content=f"工具执行失败: 参数错误 - {str(e2)}",
+                                        tool_call_id=tool_call_id
+                                    ))
                         else:
-                            logger.warning(f"[社交媒体分析师] ⚠️ 未找到工具: {tool_name}")
+                            logger.warning(f"[社交媒体分析师] ⚠️ 未找到工具: {tool_name}，可用工具: {[getattr(t, 'name', getattr(t, '__name__', 'unknown')) for t in tools]}")
                             tool_messages.append(ToolMessage(
-                                content=f"工具 {tool_name} 未找到",
+                                content=f"工具 {tool_name} 未找到。可用工具: {', '.join([getattr(t, 'name', getattr(t, '__name__', 'unknown')) for t in tools])}",
                                 tool_call_id=tool_call_id
                             ))
                     except Exception as e:
@@ -359,7 +508,6 @@ def create_social_media_analyst(llm, toolkit):
                             content = re.sub(r'getstocknewsopenai', '', content, flags=re.IGNORECASE)
                             
                             # 创建清理后的工具消息
-                            from langchain_core.messages import ToolMessage
                             cleaned_msg = ToolMessage(
                                 content=content,
                                 tool_call_id=msg.tool_call_id if hasattr(msg, 'tool_call_id') else ""
@@ -413,7 +561,6 @@ def create_social_media_analyst(llm, toolkit):
                     report = content
         
         # 🔧 修复死循环问题：返回清洁的AIMessage，不包含tool_calls
-        from langchain_core.messages import AIMessage
         clean_message = AIMessage(content=report if report else (result.content if hasattr(result, 'content') else ""))
         
         logger.info(f"[社交媒体分析师] ✅ 返回清洁消息，报告长度: {len(report)} 字符")

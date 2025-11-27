@@ -495,7 +495,7 @@ const dataStats = ref({
 });
 
 const query = reactive({
-  llmProvider: 'deepseek',
+  llmProvider: 'dashscope',
   researchDepth: 3
 });
 

@@ -1,19 +1,21 @@
 <template>
   <div class="config-view">
     <PermissionGuard permission="config:view">
-    <el-card shadow="always" class="hero-card">
+    <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
-        <div>
-          <p class="hero-tagline">joestock · AI 配置管理</p>
-          <h2>AI 分析功能配置</h2>
-          <p class="hero-desc">
-            管理 AI 分析功能的各项配置，包括 LLM 提供商、模型、API 密钥等设置。
-          </p>
+        <h1 class="banner-title">
+          <i class="fa fa-cog banner-icon"></i>
+          AI 配置管理
+        </h1>
+        <p class="banner-subtitle">
+          管理 AI 分析功能的各项配置，包括 LLM 提供商、模型、API 密钥等设置
+        </p>
+        <div class="banner-stats">
+          <el-space wrap>
+            <el-statistic title="配置项" :value="configList.length" />
+            <el-statistic title="分类数" :value="categories.length" />
+          </el-space>
         </div>
-        <el-space wrap>
-          <el-statistic title="配置项" :value="configList.length" />
-          <el-statistic title="分类数" :value="categories.length" />
-        </el-space>
       </div>
     </el-card>
 
@@ -891,16 +893,61 @@ onMounted(() => {
   gap: 24px;
 }
 
-.hero-card {
-  border-radius: 20px;
+/* 顶部横幅 - 与其他页面统一 */
+.hero-banner {
+  margin-bottom: 20px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.hero-banner :deep(.el-card__body) {
+  padding: 30px 20px;
 }
 
 .hero-content {
+  text-align: center;
+  color: white;
+}
+
+.banner-title {
+  font-size: 32px;
+  font-weight: bold;
+  margin: 0 0 10px 0;
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
+  gap: 15px;
+  color: white;
+
+  .banner-icon {
+    font-size: 36px;
+  }
+}
+
+.banner-subtitle {
+  font-size: 16px;
+  margin: 0 0 20px 0;
+  opacity: 0.9;
+  color: white;
+}
+
+.banner-stats {
+  margin-top: 20px;
+  
+  :deep(.el-statistic) {
+    .el-statistic__head {
+      color: rgba(255, 255, 255, 0.8);
+      font-size: 14px;
+    }
+    
+    .el-statistic__number {
+      color: white;
+      font-size: 24px;
+      font-weight: bold;
+    }
+  }
 }
 
 .hero-tagline {
@@ -1102,6 +1149,32 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
+  .hero-banner {
+    .hero-content {
+      .banner-title {
+        font-size: 24px;
+        flex-direction: column;
+        gap: 10px;
+
+        .banner-icon {
+          font-size: 28px;
+        }
+      }
+
+      .banner-subtitle {
+        font-size: 14px;
+      }
+
+      .banner-stats {
+        :deep(.el-statistic) {
+          .el-statistic__number {
+            font-size: 20px;
+          }
+        }
+      }
+    }
+  }
+
   .template-header {
     flex-wrap: wrap;
   }

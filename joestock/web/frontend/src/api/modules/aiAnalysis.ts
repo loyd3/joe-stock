@@ -162,6 +162,20 @@ export interface DeleteAIAnalysisResponse {
 export const deleteAIAnalysis = async (
   params: DeleteAIAnalysisParams
 ): Promise<DeleteAIAnalysisResponse> => {
-  const response = await aiAnalysisHttp.post('/api/ai/analysis/delete', params);
+  // 将参数转换为URLSearchParams格式，因为后端使用get_argument获取参数
+  const formData = new URLSearchParams();
+  formData.append('code', params.code);
+  if (params.date) {
+    formData.append('date', params.date);
+  }
+  if (params.delete_all !== undefined) {
+    formData.append('delete_all', params.delete_all ? 'true' : 'false');
+  }
+  
+  const response = await aiAnalysisHttp.post('/api/ai/analysis/delete', formData, {
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded'
+    }
+  });
   return response;
 };
