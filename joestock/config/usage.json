@@ -128,5 +128,845 @@
     "cost": 0.001639,
     "session_id": "deepseek_1134",
     "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:28:58.850381",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 1241,
+    "output_tokens": 44,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_3377",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:28:59.989514",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 824,
+    "output_tokens": 60,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_9732",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:29:32.895251",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 435,
+    "output_tokens": 1216,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_5917",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:29:38.256303",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 689,
+    "output_tokens": 1364,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_4219",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:29:39.988048",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 1407,
+    "output_tokens": 1442,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_3638",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:31:09.273528",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 4338,
+    "output_tokens": 2208,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_622",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:32:42.289986",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 8768,
+    "output_tokens": 2394,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_7667",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:33:54.721803",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 8992,
+    "output_tokens": 2122,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_2013",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:34:52.440984",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 2725,
+    "output_tokens": 1731,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_630",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:35:32.154942",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 6053,
+    "output_tokens": 955,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_830",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:36:14.861950",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 7958,
+    "output_tokens": 1090,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_4247",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:37:14.695530",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 10109,
+    "output_tokens": 1466,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_4288",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:38:51.746637",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 5927,
+    "output_tokens": 2653,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_1866",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:38:55.815408",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 2938,
+    "output_tokens": 102,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_4717",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:45:00.711203",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 1240,
+    "output_tokens": 44,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_4833",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:45:01.525956",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 818,
+    "output_tokens": 60,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_9717",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:45:24.346814",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 435,
+    "output_tokens": 1044,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_731",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:45:34.273457",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 1213,
+    "output_tokens": 1480,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_5263",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:45:36.030895",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 699,
+    "output_tokens": 1469,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_3074",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:46:56.294434",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 4309,
+    "output_tokens": 2422,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_830",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:48:05.284696",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 9169,
+    "output_tokens": 2288,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_9368",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:48:59.066120",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 9074,
+    "output_tokens": 1798,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_770",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:49:31.169108",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 2402,
+    "output_tokens": 1219,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_5289",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:50:01.998269",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 5512,
+    "output_tokens": 872,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_8911",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:50:38.827005",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 7249,
+    "output_tokens": 1060,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_6136",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:51:12.655707",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 9344,
+    "output_tokens": 947,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_8062",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:52:35.028399",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 4973,
+    "output_tokens": 2664,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_3344",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T09:52:41.987017",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 2949,
+    "output_tokens": 137,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_8103",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:10:17.484684",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 1241,
+    "output_tokens": 44,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_9402",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:10:17.831532",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 824,
+    "output_tokens": 60,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_2894",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:10:48.587520",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 688,
+    "output_tokens": 1248,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_7191",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:10:49.970706",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 435,
+    "output_tokens": 1132,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_3605",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:10:50.265017",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 1118,
+    "output_tokens": 1286,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_5382",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:12:06.728633",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 3983,
+    "output_tokens": 2004,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_1225",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:13:29.364279",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 8005,
+    "output_tokens": 2463,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_5601",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:14:38.004989",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 8503,
+    "output_tokens": 1989,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_3012",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:15:20.780887",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 2592,
+    "output_tokens": 1428,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_60",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:15:55.129561",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 5395,
+    "output_tokens": 868,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_6435",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:16:32.538259",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 7126,
+    "output_tokens": 1047,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_8898",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:17:07.130394",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 9197,
+    "output_tokens": 888,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_3809",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:18:26.831596",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 5091,
+    "output_tokens": 2543,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_543",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:18:29.732464",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 2828,
+    "output_tokens": 96,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_4863",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:21:51.005942",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 1242,
+    "output_tokens": 44,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_3012",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:21:51.291715",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 830,
+    "output_tokens": 60,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_2105",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:22:17.333127",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 1326,
+    "output_tokens": 1070,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_9311",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:22:21.019131",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 435,
+    "output_tokens": 1124,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_2474",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:22:26.387596",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 687,
+    "output_tokens": 1431,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_5957",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:23:37.442439",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 3941,
+    "output_tokens": 1838,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_4026",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:25:07.679611",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 7631,
+    "output_tokens": 2341,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_5687",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:26:27.297837",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 8173,
+    "output_tokens": 2229,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_4089",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:27:09.848088",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 2834,
+    "output_tokens": 1257,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_9994",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:27:56.635538",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 5182,
+    "output_tokens": 1055,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_7912",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:28:45.961565",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 7285,
+    "output_tokens": 1240,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_5742",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:29:35.472143",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 9740,
+    "output_tokens": 1309,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_914",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:31:04.881944",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 6131,
+    "output_tokens": 2524,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_1061",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:31:08.849386",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 2809,
+    "output_tokens": 115,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_2396",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:37:40.072015",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 1241,
+    "output_tokens": 44,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_3463",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:37:41.198038",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 824,
+    "output_tokens": 60,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_3795",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:38:07.815396",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 435,
+    "output_tokens": 1113,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_829",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:38:09.063336",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 1016,
+    "output_tokens": 1230,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_8781",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:38:16.681389",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 696,
+    "output_tokens": 1435,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_2489",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:39:48.542127",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 4095,
+    "output_tokens": 2386,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_5629",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:41:14.788737",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 8881,
+    "output_tokens": 2495,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_9807",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:42:25.362558",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 9028,
+    "output_tokens": 2102,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_4767",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:43:15.796432",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 2705,
+    "output_tokens": 1602,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_8707",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:43:59.275989",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 5682,
+    "output_tokens": 1100,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_6891",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:44:38.653571",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 7877,
+    "output_tokens": 1092,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_4060",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:45:13.202035",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 10036,
+    "output_tokens": 975,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_1604",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:46:47.861579",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 5566,
+    "output_tokens": 2786,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_2885",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:46:50.561937",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 3071,
+    "output_tokens": 81,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_9298",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:50:32.291505",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 824,
+    "output_tokens": 60,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_3403",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:50:32.481021",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 1241,
+    "output_tokens": 44,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_4743",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:51:02.226568",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 1118,
+    "output_tokens": 1200,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_9868",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:51:02.403846",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 435,
+    "output_tokens": 1226,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_2888",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:51:06.453012",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 697,
+    "output_tokens": 1271,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_6509",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:52:45.394056",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 4013,
+    "output_tokens": 2127,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_7940",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:54:19.978847",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 8281,
+    "output_tokens": 2321,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_771",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:55:35.975953",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 8513,
+    "output_tokens": 2095,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_5720",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:56:37.359799",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 2698,
+    "output_tokens": 1590,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_9566",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:57:25.509166",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 5586,
+    "output_tokens": 1004,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_2784",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:58:20.836940",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 7587,
+    "output_tokens": 1297,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_749",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T10:59:09.764776",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 10158,
+    "output_tokens": 1156,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_9452",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T11:00:44.880791",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 5849,
+    "output_tokens": 2440,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_5274",
+    "analysis_type": "stock_analysis"
+  },
+  {
+    "timestamp": "2025-11-28T11:00:50.087925",
+    "provider": "dashscope",
+    "model_name": "qwen-plus",
+    "input_tokens": 2726,
+    "output_tokens": 139,
+    "cost": 0.0,
+    "session_id": "dashscope_openai_8307",
+    "analysis_type": "stock_analysis"
   }
 ]

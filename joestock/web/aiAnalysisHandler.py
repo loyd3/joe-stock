@@ -587,6 +587,27 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 if content is None:
                     content = raw_state.get(key)
                 
+                # 特殊处理：如果 risk_assessment 不存在，尝试从 risk_debate_state 中提取
+                if content is None and key == 'risk_assessment':
+                    risk_debate = raw_state.get('risk_debate_state', {})
+                    if isinstance(risk_debate, dict):
+                        # 从风险辩论的 judge_decision 中提取，或者合并所有风险辩论内容
+                        judge_decision = risk_debate.get('judge_decision', '')
+                        if judge_decision:
+                            # 构建完整的风险评估报告
+                            risk_parts = []
+                            if risk_debate.get('risky_history'):
+                                risk_parts.append(f"激进观点：\n{str(risk_debate.get('risky_history'))}")
+                            if risk_debate.get('neutral_history'):
+                                risk_parts.append(f"中性观点：\n{str(risk_debate.get('neutral_history'))}")
+                            if risk_debate.get('safe_history'):
+                                risk_parts.append(f"保守观点：\n{str(risk_debate.get('safe_history'))}")
+                            if judge_decision:
+                                risk_parts.append(f"风险评估结论：\n{str(judge_decision)}")
+                            
+                            if risk_parts:
+                                content = "\n\n".join(risk_parts)
+                
                 if content is None:
                     return None
                 if isinstance(content, dict):
@@ -622,6 +643,19 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             sentiment_report = get_report_content('sentiment_report')
             news_report = get_report_content('news_report')
             risk_assessment = get_report_content('risk_assessment')
+            
+            # 记录提取结果，便于调试
+            logging.info(f"📊 [报告提取] market_report: {'✓' if market_report else '✗'}, "
+                       f"fundamentals_report: {'✓' if fundamentals_report else '✗'}, "
+                       f"sentiment_report: {'✓' if sentiment_report else '✗'}, "
+                       f"news_report: {'✓' if news_report else '✗'}, "
+                       f"risk_assessment: {'✓' if risk_assessment else '✗'}")
+            
+            # 如果 fundamentals_report 为空，尝试从 raw_state 中直接获取
+            if not fundamentals_report and 'fundamentals_report' in raw_state:
+                fundamentals_report = str(raw_state['fundamentals_report']) if raw_state['fundamentals_report'] else None
+                if fundamentals_report:
+                    logging.info(f"📊 [报告提取] 从 raw_state 中提取 fundamentals_report，长度: {len(fundamentals_report)}")
             
             # 提取投资计划
             investment_plan = get_plan_content('investment_plan')
@@ -1042,6 +1076,29 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         "title": title,
                         "content": str(content),
                         "raw": content
+                    }
+        
+        # 特殊处理：如果 risk_assessment 不存在，从 risk_debate_state 中生成
+        if 'risk_assessment' not in formatted["reports"] and 'risk_debate_state' in state and state['risk_debate_state']:
+            risk_debate = state['risk_debate_state']
+            if isinstance(risk_debate, dict):
+                # 构建完整的风险评估报告
+                risk_parts = []
+                if risk_debate.get('risky_history'):
+                    risk_parts.append(f"## 激进观点\n\n{self._format_debate_history(risk_debate.get('risky_history'))}")
+                if risk_debate.get('neutral_history'):
+                    risk_parts.append(f"## 中性观点\n\n{self._format_debate_history(risk_debate.get('neutral_history'))}")
+                if risk_debate.get('safe_history'):
+                    risk_parts.append(f"## 保守观点\n\n{self._format_debate_history(risk_debate.get('safe_history'))}")
+                if risk_debate.get('judge_decision'):
+                    risk_parts.append(f"## 风险评估结论\n\n{str(risk_debate.get('judge_decision'))}")
+                
+                if risk_parts:
+                    risk_content = "\n\n---\n\n".join(risk_parts)
+                    formatted["reports"]['risk_assessment'] = {
+                        "title": '风险评估报告',
+                        "content": risk_content,
+                        "raw": risk_debate
                     }
         
         # 2. 提取投资计划
