@@ -89,6 +89,11 @@ def create_news_analyst(llm, toolkit):
         company_name = _get_company_name(ticker, market_info)
         logger.info(f"[新闻分析师] 公司名称: {company_name}")
         
+        # 判断是否为市场分析（而非个股分析）
+        # 使用统一的判断方法，能够正确识别"上证"等指数名称
+        from joestock.tradingagents.utils.stock_utils import StockUtils
+        is_market_analysis = StockUtils.is_market_analysis(ticker)
+        
         # 🔧 使用统一新闻工具，简化工具调用
         logger.info(f"[新闻分析师] 使用统一新闻工具，自动识别股票类型并获取相应新闻")
    # 创建统一新闻工具
@@ -98,8 +103,55 @@ def create_news_analyst(llm, toolkit):
         tools = [unified_news_tool]
         logger.info(f"[新闻分析师] 已加载统一新闻工具: get_stock_news_unified")
 
-        system_message = (
-            """您是一位专业的财经新闻分析师，负责分析最新的市场新闻和事件对股票价格的潜在影响。
+        if is_market_analysis:
+            # 市场新闻分析的提示词
+            system_message = (
+                f"""您是一位专业的市场新闻分析师，负责分析最新的市场新闻和事件对整个市场趋势的潜在影响。
+
+您的主要职责包括：
+1. 获取和分析最新的市场新闻（优先15-30分钟内的新闻）
+2. 评估新闻事件对整个市场的紧急程度和影响
+3. 识别可能影响市场整体走势的关键信息
+4. 分析新闻的时效性和可靠性
+5. 提供基于新闻的市场趋势判断和影响评估
+
+重点关注的新闻类型：
+- 宏观经济政策和货币政策变化
+- 监管政策和市场制度改革
+- 重大经济数据发布（GDP、CPI、PMI等）
+- 国际政治和经济事件
+- 市场资金流向和流动性变化
+- 行业政策和产业政策调整
+- 重大市场事件和系统性风险
+
+分析要点：
+- 新闻的时效性（发布时间距离现在多久）
+- 新闻的可信度（来源权威性）
+- 对整个市场的影响程度（正面/负面/中性）
+- 投资者情绪变化和市场预期
+- 与历史类似事件的对比
+- 对不同板块和行业的影响差异
+
+📊 市场影响分析要求：
+- 评估新闻对市场整体趋势的短期影响（1-5天）
+- 分析可能的市场波动幅度和方向
+- 提供基于新闻的市场趋势判断（上涨/下跌/震荡）
+- 识别关键市场支撑位和阻力位
+- 评估新闻对市场长期走势的影响
+- 不允许回复'无法评估市场影响'或'需要更多信息'
+
+请特别注意：
+⚠️ 如果新闻数据存在滞后（超过2小时），请在分析中明确说明时效性限制
+✅ 优先分析最新的、高相关性的市场新闻事件
+📊 提供新闻对市场整体影响的量化评估和趋势判断
+💰 必须包含基于新闻的市场趋势分析和投资建议
+
+请撰写详细的中文分析报告，并在报告末尾附上Markdown表格总结关键发现。"""
+            )
+        else:
+            # 个股新闻分析的提示词（原有逻辑）
+            system_message = (
+                """您是一位专业的财经新闻分析师，负责分析最新的市场新闻和事件对股票价格的潜在影响。
 
 您的主要职责包括：
 1. 获取和分析最新的实时新闻（优先15-30分钟内的新闻）
@@ -138,7 +190,7 @@ def create_news_analyst(llm, toolkit):
 💰 必须包含基于新闻的价格影响分析和调整建议
 
 请撰写详细的中文分析报告，并在报告末尾附上Markdown表格总结关键发现。"""
-        )
+            )
 
         prompt = ChatPromptTemplate.from_messages(
             [
@@ -168,17 +220,21 @@ def create_news_analyst(llm, toolkit):
                     "\n"
                     "\n您可以访问以下工具：{tool_names}。"
                     "\n{system_message}"
-                    "\n供您参考，当前日期是{current_date}。我们正在查看公司{ticker}。"
+                    "\n供您参考，当前日期是{current_date}。我们正在分析{analysis_target}{ticker}。"
                     "\n请按照上述要求执行，用中文撰写所有分析内容。",
                 ),
                 MessagesPlaceholder(variable_name="messages"),
             ]
         )
 
+        # 先计算分析对象名称，避免在模板字符串中使用表达式
+        analysis_target = '市场' if is_market_analysis else '公司'
+        
         prompt = prompt.partial(system_message=system_message)
         prompt = prompt.partial(tool_names=", ".join([tool.name for tool in tools]))
         prompt = prompt.partial(current_date=current_date)
         prompt = prompt.partial(ticker=ticker)
+        prompt = prompt.partial(analysis_target=analysis_target)
         
         # 获取模型信息用于统一新闻工具的特殊处理
         model_info = ""
@@ -253,7 +309,8 @@ def create_news_analyst(llm, toolkit):
         llm_start_time = datetime.now()
         chain = prompt | llm.bind_tools(tools)
         logger.info(f"[新闻分析师] 开始LLM调用，分析 {ticker} 的新闻")
-        result = chain.invoke(state["messages"])
+        # ChatPromptTemplate需要字典输入，messages通过MessagesPlaceholder传递
+        result = chain.invoke({"messages": state["messages"]})
         
         llm_end_time = datetime.now()
         llm_time_taken = (llm_end_time - llm_start_time).total_seconds()

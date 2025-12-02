@@ -13,6 +13,7 @@ from ..config.config_manager import token_tracker
 
 # 导入日志模块
 from joestock.tradingagents.utils.logging_manager import get_logger
+from joestock.tradingagents.utils.content_filter import sanitize_content
 logger = get_logger('agents')
 
 
@@ -53,41 +54,85 @@ class ChatDashScopeOpenAI(ChatOpenAI):
         api_base = getattr(self, 'base_url', None) or getattr(self, 'openai_api_base', None) or kwargs.get('base_url', 'unknown')
         logger.info(f"   API Base: {api_base}")
     
-    def _generate(self, *args, **kwargs):
-        """重写生成方法，添加 token 使用量追踪"""
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        """重写生成方法，添加内容过滤和 token 使用量追踪"""
         
-        # 调用父类的生成方法
-        result = super()._generate(*args, **kwargs)
-        
-        # 追踪 token 使用量
+        # 对消息内容进行清理，避免触发内容审核
         try:
-            # 从结果中提取 token 使用信息
-            if hasattr(result, 'llm_output') and result.llm_output:
-                token_usage = result.llm_output.get('token_usage', {})
-                
-                input_tokens = token_usage.get('prompt_tokens', 0)
-                output_tokens = token_usage.get('completion_tokens', 0)
-                
-                if input_tokens > 0 or output_tokens > 0:
-                    # 生成会话ID
-                    session_id = kwargs.get('session_id', f"dashscope_openai_{hash(str(args))%10000}")
-                    analysis_type = kwargs.get('analysis_type', 'stock_analysis')
-                    
-                    # 使用 TokenTracker 记录使用量
-                    token_tracker.track_usage(
-                        provider="dashscope",
-                        model_name=self.model_name,
-                        input_tokens=input_tokens,
-                        output_tokens=output_tokens,
-                        session_id=session_id,
-                        analysis_type=analysis_type
-                    )
-                    
-        except Exception as track_error:
-            # token 追踪失败不应该影响主要功能
-            logger.error(f"⚠️ Token 追踪失败: {track_error}")
+            if messages and isinstance(messages, list):
+                # 清理每个消息的内容
+                for msg in messages:
+                    if hasattr(msg, 'content'):
+                        # LangChain消息对象，直接清理content
+                        content = str(msg.content) if hasattr(msg, 'content') else str(msg)
+                        sanitized_content = sanitize_content(content, max_length=50000)
+                        if hasattr(msg, 'content'):
+                            msg.content = sanitized_content
+        except Exception as filter_error:
+            logger.warning(f"⚠️ 内容过滤失败，继续使用原始内容: {filter_error}")
         
-        return result
+        try:
+            # 调用父类的生成方法（messages作为位置参数传递）
+            result = super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+            
+            # 追踪 token 使用量
+            try:
+                # 从结果中提取 token 使用信息
+                if hasattr(result, 'llm_output') and result.llm_output:
+                    token_usage = result.llm_output.get('token_usage', {})
+                    
+                    input_tokens = token_usage.get('prompt_tokens', 0)
+                    output_tokens = token_usage.get('completion_tokens', 0)
+                    
+                    if input_tokens > 0 or output_tokens > 0:
+                        # 生成会话ID
+                        session_id = kwargs.get('session_id', f"dashscope_openai_{hash(str(messages))%10000}")
+                        analysis_type = kwargs.get('analysis_type', 'stock_analysis')
+                        
+                        # 使用 TokenTracker 记录使用量
+                        token_tracker.track_usage(
+                            provider="dashscope",
+                            model_name=self.model_name,
+                            input_tokens=input_tokens,
+                            output_tokens=output_tokens,
+                            session_id=session_id,
+                            analysis_type=analysis_type
+                        )
+            except Exception as track_error:
+                # token 追踪失败不应该影响主要功能
+                logger.error(f"⚠️ Token 追踪失败: {track_error}")
+            
+            return result
+            
+        except Exception as e:
+            # 处理DashScope特定的错误
+            error_str = str(e).lower()
+            
+            # 检查是否是内容审核失败
+            if 'data_inspection_failed' in error_str or 'inappropriate content' in error_str:
+                logger.error(f"❌ DashScope内容审核失败: {e}")
+                logger.error(f"   这可能是因为输入内容包含敏感词汇或格式异常")
+                logger.error(f"   建议：检查输入内容，移除可能的敏感词汇")
+                
+                # 尝试使用更保守的内容清理
+                try:
+                    if messages:
+                        # 更激进的清理：截断长内容
+                        for msg in messages:
+                            if hasattr(msg, 'content'):
+                                content = str(msg.content)
+                                if len(content) > 10000:
+                                    msg.content = content[:10000] + "...[内容已截断以避免审核]"
+                        
+                        # 重试一次
+                        logger.info(f"🔄 使用清理后的内容重试...")
+                        result = super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+                        return result
+                except Exception as retry_error:
+                    logger.error(f"❌ 重试也失败: {retry_error}")
+            
+            # 重新抛出原始异常
+            raise
 
 
 # 支持的模型列表

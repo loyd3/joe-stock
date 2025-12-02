@@ -307,9 +307,51 @@ def create_market_analyst(llm, toolkit):
                 toolkit.get_stockstats_indicators_report,
             ]
 
-        # 统一的系统提示，适用于所有股票类型
-        system_message = (
-            f"""你是一位专业的股票技术分析师。你必须对{company_name}（股票代码：{ticker}）进行详细的技术分析。
+        # 判断是否为市场分析（而非个股分析）
+        # 使用统一的判断方法，能够正确识别"上证"等指数名称
+        is_market_analysis = StockUtils.is_market_analysis(ticker)
+        
+        if is_market_analysis:
+            # 市场分析的提示词
+            system_message = (
+                f"""你是一位专业的市场技术分析师。你必须对{company_name}进行详细的市场趋势分析。
+
+**市场信息：**
+- 市场名称：{company_name}
+- 市场类型：{market_info['market_name']}
+- 计价货币：{market_info['currency_name']}（{market_info['currency_symbol']}）
+
+**工具调用指令：**
+你有一个工具叫做get_china_market_overview，你必须立即调用这个工具来获取{company_name}的市场数据。
+如果没有该工具，你可以使用get_stock_market_data_unified工具获取主要指数的数据（如上证指数000001、深证成指399001等）。
+不要说你将要调用工具，直接调用工具。
+
+**分析要求：**
+1. 调用工具后，基于获取的真实市场数据进行技术分析
+2. 分析主要指数的技术指标（移动平均线、MACD、RSI、布林带等）
+3. 分析市场整体趋势和方向
+4. 分析市场资金流向和成交量变化
+5. 分析市场情绪和技术面支撑/阻力位
+6. 提供具体的数值和专业分析
+7. 给出明确的市场趋势判断（上涨/下跌/震荡）
+8. 所有价格数据使用{market_info['currency_name']}（{market_info['currency_symbol']}）表示
+
+**输出格式：**
+## 📊 市场基本信息
+- 市场名称：{company_name}
+- 市场类型：{market_info['market_name']}
+
+## 📈 主要指数技术分析
+## 📉 市场整体趋势分析
+## 💰 资金流向分析
+## 💭 市场趋势判断
+
+请使用中文，基于真实数据进行分析。确保在分析中正确使用市场名称"{company_name}"。"""
+            )
+        else:
+            # 个股分析的提示词（原有逻辑）
+            system_message = (
+                f"""你是一位专业的股票技术分析师。你必须对{company_name}（股票代码：{ticker}）进行详细的技术分析。
 
 **股票信息：**
 - 公司名称：{company_name}
@@ -340,7 +382,7 @@ def create_market_analyst(llm, toolkit):
 ## 💭 投资建议
 
 请使用中文，基于真实数据进行分析。确保在分析中正确使用公司名称"{company_name}"和股票代码"{ticker}"。"""
-        )
+            )
 
 
         prompt = ChatPromptTemplate.from_messages(
@@ -380,7 +422,8 @@ def create_market_analyst(llm, toolkit):
 
         chain = prompt | llm.bind_tools(tools)
 
-        result = chain.invoke(state["messages"])
+        # ChatPromptTemplate需要字典输入，messages通过MessagesPlaceholder传递
+        result = chain.invoke({"messages": state["messages"]})
 
         # 使用统一的Google工具调用处理器
         if GoogleToolCallHandler.is_google_model(llm):

@@ -184,7 +184,7 @@
             size="large"
           >
             <i class="fa fa-rocket"></i> 
-            <span>开始分析</span>
+            <span>{{ analysisResult && analysisResult.status === 'success' ? '重新分析' : '开始分析' }}</span>
           </el-button>
           <el-button 
             @click="resetQuery" 
@@ -1056,7 +1056,14 @@ const startAnalysis = async () => {
   
   loading.value = true;
   error.value = '';
-  analysisResult.value = null;
+  
+  // 判断是否是重新分析（已有分析结果）
+  const isReanalysis = analysisResult.value && analysisResult.value.status === 'success';
+  
+  // 如果是重新分析，先清空结果
+  if (isReanalysis) {
+    analysisResult.value = null;
+  }
   
   try {
     const params: any = {
@@ -1071,6 +1078,11 @@ const startAnalysis = async () => {
     if (query.name) params.name = query.name;
     if (query.date) params.date = query.date;
     params.format = 'json';
+    
+    // 如果是重新分析，传递 use_cache=false 强制重新分析
+    if (isReanalysis) {
+      params.use_cache = 'false';
+    }
     
     // 使用专用的 AI 分析 HTTP 客户端，超时时间更长（10 分钟）
     const res: any = await aiAnalysisHttp.get('/api/ai/analysis', { params });

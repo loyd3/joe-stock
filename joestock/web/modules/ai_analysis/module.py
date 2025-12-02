@@ -10,6 +10,7 @@ AI分析模块
 from typing import List
 import joestock.web.aiAnalysisHandler as aiAnalysisHandler
 import joestock.web.aiConfigHandler as aiConfigHandler
+import joestock.web.marketTrendAnalysisHandler as marketTrendAnalysisHandler
 from .handlers.strategy_screening_handler import StrategyScreeningHandler
 from ..base import BaseModule, ModuleRoute
 
@@ -52,6 +53,13 @@ class AIAnalysisModule(BaseModule):
             
             # 策略筛选 API
             ModuleRoute(r"/joestock/api/ai/strategy-screening", StrategyScreeningHandler),
+            
+            # 市场趋势分析 API
+            ModuleRoute(r"/joestock/api/ai/market-trend", marketTrendAnalysisHandler.MarketTrendAnalysisHandler),
+            ModuleRoute(r"/joestock/api/ai/market-trend/existing", marketTrendAnalysisHandler.GetExistingMarketAnalysisHandler),
+            ModuleRoute(r"/joestock/api/ai/market-trend/sync-summary", marketTrendAnalysisHandler.SyncMarketSummaryHandler),
+            ModuleRoute(r"/joestock/api/ai/market-trend/list", marketTrendAnalysisHandler.GetMarketAnalysisListHandler),
+            ModuleRoute(r"/joestock/api/ai/market-trend/delete", marketTrendAnalysisHandler.DeleteMarketAnalysisHandler),
             
             # AI 配置管理
             ModuleRoute(r"/joestock/ai/config", aiConfigHandler.AIConfigHandler),

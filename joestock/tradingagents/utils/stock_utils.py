@@ -195,6 +195,48 @@ class StockUtils:
             "is_hk": market == StockMarket.HONG_KONG,
             "is_us": market == StockMarket.US
         }
+    
+    @staticmethod
+    def is_market_analysis(ticker: str) -> bool:
+        """
+        判断是否为市场分析（而非个股分析）
+        
+        Args:
+            ticker: 股票代码或市场标识
+            
+        Returns:
+            bool: 是否为市场分析
+        """
+        if not ticker:
+            return False
+        
+        ticker_str = str(ticker).strip()
+        
+        # 1. 检查是否包含市场关键词
+        market_keywords = ['市场', '股市', 'Market', 'market', '大盘', '整体市场']
+        if any(keyword in ticker_str for keyword in market_keywords):
+            return True
+        
+        # 2. 检查是否为指数代码
+        index_codes = {
+            "000001",  # 上证指数
+            "399001",  # 深证成指
+            "399006",  # 创业板指
+            "000688",  # 科创50
+            "000300",  # 沪深300
+            "000905",  # 中证500
+            "399005",  # 中小板指
+        }
+        clean_ticker = ticker_str.replace('.SH', '').replace('.SZ', '').replace('.SS', '').replace('.XSHE', '').replace('.XSHG', '').strip()
+        if clean_ticker in index_codes:
+            return True
+        
+        # 3. 检查是否为指数名称关键词
+        index_name_keywords = ['上证', '深证', '创业板', '科创', '沪深300', '中证500', '中小板', '指数']
+        if any(keyword in ticker_str for keyword in index_name_keywords):
+            return True
+        
+        return False
 
 
 # 便捷函数，保持向后兼容

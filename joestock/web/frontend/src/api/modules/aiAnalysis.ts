@@ -128,6 +128,7 @@ export interface AIAnalysisStockItem {
 
 export interface AIAnalysisStockListResponse {
   status: string;
+  message?: string;
   data: {
     list: AIAnalysisStockItem[];
     total: number;
@@ -173,6 +174,85 @@ export const deleteAIAnalysis = async (
   }
   
   const response = await aiAnalysisHttp.post('/api/ai/analysis/delete', formData, {
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded'
+    }
+  });
+  return response;
+};
+
+/**
+ * 市场分析记录相关 API
+ */
+export interface MarketAnalysisListParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  market_type?: string;
+}
+
+export interface MarketAnalysisItem {
+  id: number;
+  market_type: string;
+  date: string;
+  llm_provider: string;
+  llm_model: string;
+  research_depth: number;
+  market_summary_id?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MarketAnalysisListResponse {
+  status: string;
+  message?: string;
+  data: {
+    list: MarketAnalysisItem[];
+    total: number;
+    page: number;
+    page_size: number;
+    total_pages: number;
+  };
+}
+
+export const getMarketAnalysisList = async (
+  params: MarketAnalysisListParams
+): Promise<MarketAnalysisListResponse> => {
+  const response = await aiAnalysisHttp.get('/api/ai/market-trend/list', { params });
+  return response;
+};
+
+export interface DeleteMarketAnalysisParams {
+  id?: number;
+  market_type?: string;
+  date?: string;
+  delete_all?: boolean;
+}
+
+export interface DeleteMarketAnalysisResponse {
+  status: string;
+  message?: string;
+  deleted_count?: number;
+}
+
+export const deleteMarketAnalysis = async (
+  params: DeleteMarketAnalysisParams
+): Promise<DeleteMarketAnalysisResponse> => {
+  const formData = new URLSearchParams();
+  if (params.id) {
+    formData.append('id', String(params.id));
+  }
+  if (params.market_type) {
+    formData.append('market_type', params.market_type);
+  }
+  if (params.date) {
+    formData.append('date', params.date);
+  }
+  if (params.delete_all !== undefined) {
+    formData.append('delete_all', params.delete_all ? 'true' : 'false');
+  }
+  
+  const response = await aiAnalysisHttp.post('/api/ai/market-trend/delete', formData, {
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded'
     }

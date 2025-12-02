@@ -265,7 +265,8 @@ def create_fundamentals_analyst(llm, toolkit):
                 if "002027" in content:
                     logger.info(f"🔍 [股票代码追踪] 消息 {i} 中包含正确股票代码 002027")
 
-        result = chain.invoke(state["messages"])
+        # ChatPromptTemplate需要字典输入，messages通过MessagesPlaceholder传递
+        result = chain.invoke({"messages": state["messages"]})
         logger.debug(f"📊 [DEBUG] LLM调用完成")
 
         # 使用统一的Google工具调用处理器

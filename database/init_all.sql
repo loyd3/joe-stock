@@ -1073,6 +1073,52 @@ CREATE TABLE IF NOT EXISTS `cn_stock_ai_analysis` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=Dynamic;
 
 -- ============================================
+-- 29. AI市场分析结果表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `ai_market_analysis` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `market_type` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '市场类型（A股、港股、美股等）',
+  `date` VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '分析日期',
+  `llm_provider` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'LLM提供商',
+  `llm_model` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'LLM模型',
+  `research_depth` INT NULL DEFAULT NULL COMMENT '研究深度（1-5级）',
+  `market_summary_id` INT NULL DEFAULT NULL COMMENT '关联的市场概览统计ID',
+  `result` JSON NULL COMMENT '分析结果（JSON格式）',
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `idx_market_date` (`market_type`, `date`) USING BTREE,
+  INDEX `idx_date` (`date`) USING BTREE,
+  INDEX `idx_market_summary_id` (`market_summary_id`) USING BTREE,
+  CONSTRAINT `fk_market_analysis_summary` FOREIGN KEY (`market_summary_id`) REFERENCES `market_summary_daily` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='AI市场分析结果表';
+
+-- ============================================
+-- 30. 市场概览统计表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `market_summary_daily` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `date` DATE NOT NULL COMMENT '统计日期',
+  `market_type` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'A股' COMMENT '市场类型',
+  `total_stocks` INT NULL DEFAULT 0 COMMENT '总股票数',
+  `up_count` INT NULL DEFAULT 0 COMMENT '上涨股票数',
+  `down_count` INT NULL DEFAULT 0 COMMENT '下跌股票数',
+  `flat_count` INT NULL DEFAULT 0 COMMENT '平盘股票数',
+  `avg_change` DECIMAL(10,4) NULL DEFAULT 0.0000 COMMENT '平均涨跌幅（%）',
+  `total_volume` BIGINT NULL DEFAULT 0 COMMENT '总成交量',
+  `total_amount` BIGINT NULL DEFAULT 0 COMMENT '总成交额',
+  `weekly_avg_change` DECIMAL(10,4) NULL DEFAULT 0.0000 COMMENT '一周平均涨跌幅（%）',
+  `weekly_avg_volume` BIGINT NULL DEFAULT 0 COMMENT '一周平均成交量',
+  `weekly_avg_amount` BIGINT NULL DEFAULT 0 COMMENT '一周平均成交额',
+  `data_days` INT NULL DEFAULT 0 COMMENT '数据天数',
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `idx_date_market` (`date`, `market_type`) USING BTREE,
+  INDEX `idx_date` (`date`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='市场概览统计表';
+
+-- ============================================
 -- 初始化完成
 -- ============================================
 -- 数据库和所有表已创建完成
@@ -1410,6 +1456,9 @@ CREATE TABLE IF NOT EXISTS `user_session` (
   KEY `idx_expires_at` (`expires_at`) USING BTREE,
   CONSTRAINT `fk_session_user` FOREIGN KEY (`user_id`) REFERENCES `user_account` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='用户会话表';
+
+
+
 
 -- ============================================
 -- 迁移完成

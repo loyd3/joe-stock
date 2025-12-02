@@ -19,6 +19,7 @@ from ..config.config_manager import token_tracker
 
 # 导入日志模块
 from joestock.tradingagents.utils.logging_manager import get_logger
+from joestock.tradingagents.utils.content_filter import sanitize_content
 logger = get_logger('agents')
 
 
@@ -63,7 +64,7 @@ class ChatDashScope(BaseChatModel):
         return "dashscope"
     
     def _convert_messages_to_dashscope_format(self, messages: List[BaseMessage]) -> List[Dict[str, str]]:
-        """将 LangChain 消息格式转换为 DashScope 格式"""
+        """将 LangChain 消息格式转换为 DashScope 格式（带内容过滤）"""
         dashscope_messages = []
         
         for message in messages:
@@ -86,9 +87,13 @@ class ChatDashScope(BaseChatModel):
                         text_content += item.get("text", "")
                 content = text_content
             
+            # 清理内容，避免触发内容审核
+            content_str = str(content)
+            sanitized_content = sanitize_content(content_str, max_length=50000)
+            
             dashscope_messages.append({
                 "role": role,
-                "content": str(content)
+                "content": sanitized_content
             })
         
         return dashscope_messages
@@ -179,10 +184,26 @@ class ChatDashScope(BaseChatModel):
                 
                 return ChatResult(generations=[generation])
             else:
-                raise Exception(f"DashScope API error: {response.code} - {response.message}")
+                error_code = getattr(response, 'code', 'unknown')
+                error_message = getattr(response, 'message', 'unknown error')
+                
+                # 检查是否是内容审核失败
+                if error_code == 400 and 'data_inspection_failed' in str(error_message).lower():
+                    logger.error(f"❌ DashScope内容审核失败 (code: {error_code}): {error_message}")
+                    logger.error(f"   这可能是因为输入内容包含敏感词汇或格式异常")
+                    logger.error(f"   建议：检查输入内容，移除可能的敏感词汇")
+                    raise Exception(f"DashScope内容审核失败: 输入内容可能包含不当内容。请检查输入数据，移除可能的敏感词汇或异常格式。")
+                else:
+                    raise Exception(f"DashScope API error: {error_code} - {error_message}")
                 
         except Exception as e:
-            raise Exception(f"Error calling DashScope API: {str(e)}")
+            error_str = str(e).lower()
+            # 检查是否是内容审核失败
+            if 'data_inspection_failed' in error_str or 'inappropriate content' in error_str:
+                logger.error(f"❌ DashScope内容审核失败: {e}")
+                raise Exception(f"DashScope内容审核失败: 输入内容可能包含不当内容。请检查输入数据，移除可能的敏感词汇或异常格式。")
+            else:
+                raise Exception(f"Error calling DashScope API: {str(e)}")
     
     async def _agenerate(
         self,

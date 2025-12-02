@@ -8,6 +8,7 @@ import os
 import time
 from typing import Dict, List, Optional, Any
 from enum import Enum
+from datetime import datetime
 import warnings
 import pandas as pd
 
@@ -264,28 +265,317 @@ class DataSourceManager:
             return None
     
     def _get_baostock_adapter(self):
-        """获取BaoStock适配器"""
+        """获取BaoStock适配器（直接使用baostock库）"""
         try:
-            from .baostock_utils import get_baostock_provider
-            return get_baostock_provider()
-        except ImportError as e:
-            logger.error(f"❌ BaoStock适配器导入失败: {e}")
+            import baostock as bs
+            # 返回一个简单的适配器对象
+            class BaoStockAdapter:
+                def __init__(self):
+                    self.connected = True
+                    self.bs = bs
+            return BaoStockAdapter()
+        except ImportError:
+            logger.warning(f"⚠️ BaoStock库未安装")
             return None
+        except Exception as e:
+            logger.error(f"❌ BaoStock适配器初始化失败: {e}")
+            return None
+    
+    def _is_index_code(self, symbol: str) -> bool:
+        """判断是否为指数代码"""
+        # A股主要指数代码
+        index_codes = {
+            "000001",  # 上证指数
+            "399001",  # 深证成指
+            "399006",  # 创业板指
+            "000688",  # 科创50
+            "000300",  # 沪深300
+            "000905",  # 中证500
+            "399005",  # 中小板指
+        }
+        # 移除可能的点号和后缀
+        clean_symbol = str(symbol).replace('.SH', '').replace('.SZ', '').replace('.SS', '').strip()
+        return clean_symbol in index_codes
+    
+    def _get_index_data(self, symbol: str, start_date: str = None, end_date: str = None) -> str:
+        """获取指数数据"""
+        # 指数代码映射
+        index_mapping = {
+            "000001": "000001.SH",  # 上证指数
+            "399001": "399001.SZ",  # 深证成指
+            "399006": "399006.SZ",  # 创业板指
+            "000688": "000688.SH",  # 科创50
+            "000300": "000300.SH",  # 沪深300
+            "000905": "000905.SH",  # 中证500
+            "399005": "399005.SZ",  # 中小板指
+        }
+        
+        # 指数名称映射（用于akshare）
+        index_name_mapping = {
+            "000001": "sh000001",
+            "399001": "sz399001",
+            "399006": "sz399006",
+            "000688": "sh000688",
+            "000300": "sh000300",
+            "000905": "sh000905",
+            "399005": "sz399005",
+        }
+        
+        clean_symbol = str(symbol).replace('.SH', '').replace('.SZ', '').replace('.SS', '').strip()
+        ts_code = index_mapping.get(clean_symbol, f"{clean_symbol}.SH")
+        ak_symbol = index_name_mapping.get(clean_symbol, clean_symbol)
+        
+        logger.info(f"📈 [指数数据] 检测到指数代码: {clean_symbol}, 使用指数数据接口")
+        
+        # 优先使用tushare获取指数数据
+        try:
+            from .tushare_utils import get_tushare_provider
+            provider = get_tushare_provider()
+            if provider and provider.connected:
+                start_date_ts = start_date.replace('-', '') if start_date and '-' in start_date else start_date
+                end_date_ts = end_date.replace('-', '') if end_date and '-' in end_date else end_date
+                
+                try:
+                    # tushare指数日线数据接口
+                    index_data = provider.api.index_daily(
+                        ts_code=ts_code,
+                        start_date=start_date_ts,
+                        end_date=end_date_ts
+                    )
+                    if index_data is not None and not index_data.empty:
+                        logger.info(f"✅ [指数数据] Tushare获取成功: {len(index_data)}条")
+                        return self._format_index_data(index_data, clean_symbol, start_date, end_date)
+                except Exception as e:
+                    logger.warning(f"⚠️ [指数数据] Tushare获取失败，尝试akshare: {e}")
+        except Exception as e:
+            logger.warning(f"⚠️ [指数数据] Tushare不可用，尝试akshare: {e}")
+        
+        # 如果tushare失败，使用akshare（带超时保护）
+        try:
+            import akshare as ak
+            import threading
+            
+            # 格式化日期为akshare需要的格式（YYYYMMDD）
+            start_date_ak = start_date.replace('-', '') if start_date and '-' in start_date else (start_date if start_date else "20240101")
+            end_date_ak = end_date.replace('-', '') if end_date and '-' in end_date else (end_date if end_date else datetime.now().strftime('%Y%m%d'))
+            
+            logger.info(f"📈 [指数数据] 使用AKShare获取指数数据: {ak_symbol}, {start_date_ak} 至 {end_date_ak}")
+            
+            # 使用线程超时保护（60秒超时）
+            result = [None]
+            exception = [None]
+            
+            def fetch_index_data():
+                try:
+                    result[0] = ak.index_zh_a_hist(
+                        symbol=ak_symbol,
+                        period="daily",
+                        start_date=start_date_ak,
+                        end_date=end_date_ak
+                    )
+                except Exception as e:
+                    exception[0] = e
+            
+            # 启动线程
+            thread = threading.Thread(target=fetch_index_data)
+            thread.daemon = True
+            thread.start()
+            
+            # 等待60秒
+            thread.join(timeout=60)
+            
+            if thread.is_alive():
+                # 超时了
+                logger.warning(f"⚠️ [指数数据] AKShare获取超时（60秒），尝试下一个数据源")
+                raise Exception(f"AKShare指数数据获取超时（60秒）")
+            elif exception[0]:
+                # 有异常
+                raise exception[0]
+            else:
+                # 成功
+                index_data = result[0]
+                if index_data is not None and not index_data.empty:
+                    logger.info(f"✅ [指数数据] AKShare获取成功: {len(index_data)}条")
+                    return self._format_index_data(index_data, clean_symbol, start_date, end_date)
+                else:
+                    logger.warning(f"⚠️ [指数数据] AKShare返回空数据")
+        except Exception as e:
+            logger.warning(f"⚠️ [指数数据] AKShare获取失败: {e}")
+        
+        # 如果akshare也失败，尝试使用BaoStock获取指数数据
+        try:
+            import baostock as bs
+            logger.info(f"📈 [指数数据] 尝试使用BaoStock获取指数数据: {clean_symbol}")
+            
+            # BaoStock指数代码格式
+            if clean_symbol.startswith('000'):
+                bs_code = f"sh.{clean_symbol}"  # 上海指数
+            elif clean_symbol.startswith('399'):
+                bs_code = f"sz.{clean_symbol}"  # 深圳指数
+            else:
+                bs_code = f"sh.{clean_symbol}"
+            
+            # 登录BaoStock
+            lg = bs.login()
+            if lg.error_code != '0':
+                logger.warning(f"⚠️ [指数数据] BaoStock登录失败: {lg.error_msg}")
+            else:
+                # 格式化日期（BaoStock需要YYYY-MM-DD格式）
+                if start_date and '-' in start_date:
+                    start_date_bs = start_date
+                elif start_date and len(start_date) == 8:
+                    start_date_bs = f"{start_date[:4]}-{start_date[4:6]}-{start_date[6:8]}"
+                else:
+                    start_date_bs = start_date if start_date else "2024-01-01"
+                
+                if end_date and '-' in end_date:
+                    end_date_bs = end_date
+                elif end_date and len(end_date) == 8:
+                    end_date_bs = f"{end_date[:4]}-{end_date[4:6]}-{end_date[6:8]}"
+                else:
+                    end_date_bs = end_date if end_date else datetime.now().strftime('%Y-%m-%d')
+                
+                logger.info(f"📈 [指数数据] BaoStock查询: {bs_code}, {start_date_bs} 至 {end_date_bs}")
+                
+                # 查询指数历史K线数据
+                rs = bs.query_history_k_data_plus(
+                    bs_code,
+                    "date,code,open,high,low,close,preclose,volume,amount,adjustflag,turn,tradestatus,pctChg",
+                    start_date=start_date_bs,
+                    end_date=end_date_bs,
+                    frequency="d",
+                    adjustflag="3"  # 前复权
+                )
+                
+                if rs is None:
+                    logger.warning(f"⚠️ [指数数据] BaoStock查询返回None")
+                    bs.logout()
+                elif rs.error_code == '0':
+                    # 转换为DataFrame
+                    data_list = []
+                    while (rs.error_code == '0') & rs.next():
+                        data_list.append(rs.get_row_data())
+                    
+                    bs.logout()
+                    
+                    if data_list:
+                        data = pd.DataFrame(data_list, columns=rs.fields)
+                        # 数据类型转换
+                        if 'date' in data.columns:
+                            data['date'] = pd.to_datetime(data['date'])
+                        logger.info(f"✅ [指数数据] BaoStock获取成功: {len(data)}条")
+                        return self._format_index_data(data, clean_symbol, start_date, end_date)
+                    else:
+                        logger.warning(f"⚠️ [指数数据] BaoStock返回空数据")
+                else:
+                    error_msg = rs.error_msg if hasattr(rs, 'error_msg') else "未知错误"
+                    logger.warning(f"⚠️ [指数数据] BaoStock查询失败: {error_msg}")
+                    bs.logout()
+        except Exception as e:
+            logger.warning(f"⚠️ [指数数据] BaoStock获取失败: {e}")
+        
+        return f"❌ 未能获取指数{clean_symbol}的数据"
+    
+    def _format_index_data(self, data: pd.DataFrame, symbol: str, start_date: str, end_date: str) -> str:
+        """格式化指数数据"""
+        try:
+            # 标准化列名 - 处理不同数据源的列名差异
+            # akshare返回的列名通常是中文：日期、开盘、收盘、最高、最低、成交量、成交额、涨跌幅、涨跌额
+            # tushare返回的列名通常是英文：trade_date, open, high, low, close, vol, amount, pct_chg
+            # baostock返回的列名通常是英文：date, open, high, low, close, volume, amount, pctChg
+            
+            # 处理日期列
+            if 'trade_date' in data.columns:
+                data['date'] = pd.to_datetime(data['trade_date'])
+            elif '日期' in data.columns:
+                data['date'] = pd.to_datetime(data['日期'])
+            elif 'date' in data.columns:
+                data['date'] = pd.to_datetime(data['date'])
+            
+            # 标准化列名映射（统一为英文列名）
+            column_mapping = {}
+            if '日期' in data.columns:
+                column_mapping['日期'] = 'date'
+            if '开盘' in data.columns:
+                column_mapping['开盘'] = 'open'
+            if '收盘' in data.columns:
+                column_mapping['收盘'] = 'close'
+            if '最高' in data.columns:
+                column_mapping['最高'] = 'high'
+            if '最低' in data.columns:
+                column_mapping['最低'] = 'low'
+            if '成交量' in data.columns:
+                column_mapping['成交量'] = 'volume'
+            if '成交额' in data.columns:
+                column_mapping['成交额'] = 'amount'
+            if '涨跌幅' in data.columns:
+                column_mapping['涨跌幅'] = 'p_change'
+            if '涨跌额' in data.columns:
+                column_mapping['涨跌额'] = 'change'
+            
+            # 处理pctChg (BaoStock)
+            if 'pctChg' in data.columns:
+                column_mapping['pctChg'] = 'p_change'
+            
+            # 应用列名映射
+            if column_mapping:
+                data = data.rename(columns=column_mapping)
+            
+            result = f"指数代码: {symbol}\n"
+            result += f"数据期间: {start_date} 至 {end_date}\n"
+            result += f"数据条数: {len(data)}条\n\n"
+            
+            # 显示最新3天数据
+            display_rows = min(3, len(data))
+            result += f"最新{display_rows}天数据:\n"
+            
+            # 选择要显示的列
+            display_cols = []
+            if 'date' in data.columns:
+                display_cols.append('date')
+            if 'open' in data.columns:
+                display_cols.append('open')
+            if 'close' in data.columns:
+                display_cols.append('close')
+            if 'high' in data.columns:
+                display_cols.append('high')
+            if 'low' in data.columns:
+                display_cols.append('low')
+            if 'p_change' in data.columns:
+                display_cols.append('p_change')
+            if 'volume' in data.columns:
+                display_cols.append('volume')
+            
+            if display_cols:
+                display_data = data[display_cols].tail(display_rows)
+            else:
+                display_data = data.tail(display_rows)
+            
+            with pd.option_context('display.max_rows', None,
+                                 'display.max_columns', None,
+                                 'display.width', None,
+                                 'display.max_colwidth', None):
+                result += display_data.to_string(index=False)
+            
+            return result
+        except Exception as e:
+            logger.error(f"❌ [指数数据] 格式化失败: {e}", exc_info=True)
+            return f"❌ 指数数据格式化失败: {str(e)}"
     
     def get_stock_data(self, symbol: str, start_date: str = None, end_date: str = None) -> str:
         """
-        获取股票数据的统一接口
+        获取股票数据的统一接口（支持指数代码）
 
         Args:
-            symbol: 股票代码
+            symbol: 股票代码或指数代码
             start_date: 开始日期
             end_date: 结束日期
 
         Returns:
-            str: 格式化的股票数据
+            str: 格式化的股票数据或指数数据
         """
         # 记录详细的输入参数
-        logger.info(f"📊 [数据获取] 开始获取股票数据",
+        logger.info(f"📊 [数据获取] 开始获取数据",
                    extra={
                        'symbol': symbol,
                        'start_date': start_date,
@@ -295,10 +585,23 @@ class DataSourceManager:
                    })
 
         # 添加详细的股票代码追踪日志
-        logger.info(f"🔍 [股票代码追踪] DataSourceManager.get_stock_data 接收到的股票代码: '{symbol}' (类型: {type(symbol)})")
-        logger.info(f"🔍 [股票代码追踪] 股票代码长度: {len(str(symbol))}")
-        logger.info(f"🔍 [股票代码追踪] 股票代码字符: {list(str(symbol))}")
+        logger.info(f"🔍 [股票代码追踪] DataSourceManager.get_stock_data 接收到的代码: '{symbol}' (类型: {type(symbol)})")
+        logger.info(f"🔍 [股票代码追踪] 代码长度: {len(str(symbol))}")
+        logger.info(f"🔍 [股票代码追踪] 代码字符: {list(str(symbol))}")
         logger.info(f"🔍 [股票代码追踪] 当前数据源: {self.current_source.value}")
+
+        # 检查是否为指数代码
+        if self._is_index_code(symbol):
+            logger.info(f"📈 [指数数据] 检测到指数代码: {symbol}")
+            try:
+                result = self._get_index_data(symbol, start_date, end_date)
+                if result and "❌" not in result:
+                    logger.info(f"✅ [指数数据] 成功获取指数数据")
+                    return result
+                else:
+                    logger.warning(f"⚠️ [指数数据] 获取失败，尝试作为普通股票处理")
+            except Exception as e:
+                logger.warning(f"⚠️ [指数数据] 获取异常: {e}，尝试作为普通股票处理")
 
         start_time = time.time()
 
@@ -498,29 +801,131 @@ class DataSourceManager:
     
     def _get_baostock_data(self, symbol: str, start_date: str, end_date: str) -> str:
         """使用BaoStock获取数据"""
-        # 这里需要实现BaoStock的统一接口
-        from .baostock_utils import get_baostock_provider
-        provider = get_baostock_provider()
-        data = provider.get_stock_data(symbol, start_date, end_date)
+        try:
+            import baostock as bs
+        except ImportError:
+            logger.warning(f"⚠️ BaoStock库未安装，无法使用BaoStock数据源")
+            raise ImportError("BaoStock库未安装")
         
-        if data is not None and not data.empty:
-            result = f"股票代码: {symbol}\n"
-            result += f"数据期间: {start_date} 至 {end_date}\n"
-            result += f"数据条数: {len(data)}条\n\n"
+        try:
+            # 登录BaoStock
+            lg = bs.login()
+            if lg.error_code != '0':
+                logger.error(f"❌ BaoStock登录失败: {lg.error_msg}")
+                return f"❌ BaoStock登录失败: {lg.error_msg}"
+            
+            try:
+                # 标准化股票代码格式（BaoStock需要带市场后缀）
+                bs_code = symbol
+                if len(symbol) == 6 and symbol.isdigit():
+                    if symbol.startswith(('60', '68', '90')):
+                        bs_code = f"sh.{symbol}"
+                    elif symbol.startswith(('00', '30', '20')):
+                        bs_code = f"sz.{symbol}"
+                
+                # 格式化日期（BaoStock需要YYYY-MM-DD格式）
+                if start_date and '-' in start_date:
+                    start_date_formatted = start_date
+                elif start_date and len(start_date) == 8:
+                    # YYYYMMDD格式转换为YYYY-MM-DD
+                    start_date_formatted = f"{start_date[:4]}-{start_date[4:6]}-{start_date[6:8]}"
+                else:
+                    start_date_formatted = start_date if start_date else "2024-01-01"
+                
+                if end_date and '-' in end_date:
+                    end_date_formatted = end_date
+                elif end_date and len(end_date) == 8:
+                    # YYYYMMDD格式转换为YYYY-MM-DD
+                    end_date_formatted = f"{end_date[:4]}-{end_date[4:6]}-{end_date[6:8]}"
+                else:
+                    from datetime import datetime
+                    end_date_formatted = end_date if end_date else datetime.now().strftime('%Y-%m-%d')
+                
+                logger.info(f"📊 [BaoStock] 查询数据: {bs_code}, {start_date_formatted} 至 {end_date_formatted}")
+                
+                # 查询历史K线数据
+                rs = bs.query_history_k_data_plus(
+                    bs_code,
+                    "date,code,open,high,low,close,preclose,volume,amount,adjustflag,turn,tradestatus,pctChg,isST",
+                    start_date=start_date_formatted,
+                    end_date=end_date_formatted,
+                    frequency="d",
+                    adjustflag="3"  # 前复权
+                )
+                
+                if rs is None:
+                    logger.error(f"❌ BaoStock查询返回None")
+                    bs.logout()
+                    return f"❌ BaoStock查询返回None"
+                
+                if rs.error_code != '0':
+                    error_msg = rs.error_msg if hasattr(rs, 'error_msg') else "未知错误"
+                    logger.error(f"❌ BaoStock查询失败: {error_msg}")
+                    bs.logout()
+                    return f"❌ BaoStock查询失败: {error_msg}"
+                
+                # 转换为DataFrame
+                data_list = []
+                while (rs.error_code == '0') & rs.next():
+                    data_list.append(rs.get_row_data())
+                
+                if not data_list:
+                    logger.warning(f"⚠️ BaoStock返回空数据: {symbol}")
+                    return f"❌ BaoStock未能获取{symbol}的股票数据"
+                
+                # 创建DataFrame
+                data = pd.DataFrame(data_list, columns=rs.fields)
+                
+                # 数据类型转换
+                if 'date' in data.columns:
+                    data['date'] = pd.to_datetime(data['date'])
+                numeric_columns = ['open', 'high', 'low', 'close', 'preclose', 'volume', 'amount', 'pctChg']
+                for col in numeric_columns:
+                    if col in data.columns:
+                        data[col] = pd.to_numeric(data[col], errors='coerce')
+                
+                # 重命名列以保持一致性
+                column_mapping = {
+                    'date': 'date',
+                    'code': 'code',
+                    'open': 'open',
+                    'high': 'high',
+                    'low': 'low',
+                    'close': 'close',
+                    'volume': 'volume',
+                    'amount': 'amount',
+                    'pctChg': 'p_change'
+                }
+                for old_col, new_col in column_mapping.items():
+                    if old_col in data.columns:
+                        data = data.rename(columns={old_col: new_col})
+                
+                if data is not None and not data.empty:
+                    result = f"股票代码: {symbol}\n"
+                    result += f"数据期间: {start_date} 至 {end_date}\n"
+                    result += f"数据条数: {len(data)}条\n\n"
 
-            # 显示最新3天数据，确保在各种显示环境下都能完整显示
-            display_rows = min(3, len(data))
-            result += f"最新{display_rows}天数据:\n"
+                    # 显示最新3天数据
+                    display_rows = min(3, len(data))
+                    result += f"最新{display_rows}天数据:\n"
 
-            # 使用pandas选项确保显示完整数据
-            with pd.option_context('display.max_rows', None,
-                                 'display.max_columns', None,
-                                 'display.width', None,
-                                 'display.max_colwidth', None):
-                result += data.tail(display_rows).to_string(index=False)
-            return result
-        else:
-            return f"❌ 未能获取{symbol}的股票数据"
+                    # 使用pandas选项确保显示完整数据
+                    with pd.option_context('display.max_rows', None,
+                                         'display.max_columns', None,
+                                         'display.width', None,
+                                         'display.max_colwidth', None):
+                        result += data.tail(display_rows).to_string(index=False)
+                    return result
+                else:
+                    return f"❌ 未能获取{symbol}的股票数据"
+                    
+            finally:
+                # 登出BaoStock
+                bs.logout()
+                
+        except Exception as e:
+            logger.error(f"❌ BaoStock获取数据失败: {e}", exc_info=True)
+            return f"❌ BaoStock获取数据失败: {str(e)}"
     
     def _get_volume_safely(self, data) -> float:
         """安全地获取成交量数据，支持多种列名"""

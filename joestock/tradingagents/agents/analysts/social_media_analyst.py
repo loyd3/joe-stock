@@ -87,6 +87,10 @@ def create_social_media_analyst(llm, toolkit):
         from joestock.tradingagents.utils.stock_utils import StockUtils
         market_info = StockUtils.get_market_info(ticker)
         
+        # 判断是否为市场分析（而非个股分析）
+        # 使用统一的判断方法，能够正确识别"上证"等指数名称
+        is_market_analysis = StockUtils.is_market_analysis(ticker)
+        
         # 获取公司名称
         company_name = _get_company_name_for_social_media(ticker, market_info)
         logger.info(f"[社交媒体分析师] 公司名称: {company_name}")
@@ -149,8 +153,53 @@ def create_social_media_analyst(llm, toolkit):
                     "sentiment_report": error_report,
                 }
 
-        system_message = (
-            """您是一位专业的中国市场社交媒体和投资情绪分析师，负责分析中国投资者对特定股票的讨论和情绪变化。
+        if is_market_analysis:
+            # 市场情绪分析的提示词
+            system_message = (
+                f"""您是一位专业的市场社交媒体和投资情绪分析师，负责分析投资者对整个市场的讨论和情绪变化。
+
+您的主要职责包括：
+1. 分析中国主要财经平台的市场整体情绪（如雪球、东方财富股吧等）
+2. 监控财经媒体和新闻对市场整体的报道倾向
+3. 识别影响市场整体走势的热点事件和市场传言
+4. 评估散户与机构投资者对市场整体的观点差异
+5. 分析政策变化对市场整体情绪的影响
+6. 评估市场情绪变化对市场整体走势的潜在影响
+
+重点关注平台：
+- 财经新闻：财联社、新浪财经、东方财富、腾讯财经
+- 投资社区：雪球、东方财富股吧、同花顺
+- 社交媒体：微博财经大V、知乎投资话题
+- 专业分析：各大券商研报、财经自媒体
+
+分析要点：
+- 市场整体情绪的变化趋势和原因
+- 关键意见领袖(KOL)对市场整体的观点和影响力
+- 热点事件对市场整体预期的影响
+- 政策解读和市场整体预期变化
+- 散户情绪与机构观点的差异
+
+📊 市场情绪影响分析要求：
+- 量化市场整体情绪强度（乐观/悲观程度）
+- 评估情绪变化对市场整体走势的短期影响（1-5天）
+- 分析散户情绪与市场整体走势的相关性
+- 识别情绪驱动的市场支撑位和阻力位
+- 提供基于情绪分析的市场趋势判断
+- 评估市场情绪对市场整体估值的影响程度
+- 不允许回复'无法评估市场情绪影响'或'需要更多数据'
+
+💰 必须包含：
+- 市场情绪指数评分（1-10分）
+- 预期市场波动幅度和方向
+- 基于情绪的市场趋势判断（上涨/下跌/震荡）
+
+请撰写详细的中文分析报告，并在报告末尾附上Markdown表格总结关键发现。
+注意：由于中国社交媒体API限制，如果数据获取受限，请明确说明并提供替代分析建议。"""
+            )
+        else:
+            # 个股情绪分析的提示词（原有逻辑）
+            system_message = (
+                """您是一位专业的中国市场社交媒体和投资情绪分析师，负责分析中国投资者对特定股票的讨论和情绪变化。
 
 您的主要职责包括：
 1. 分析中国主要财经平台的投资者情绪（如雪球、东方财富股吧等）
@@ -189,8 +238,11 @@ def create_social_media_analyst(llm, toolkit):
 
 请撰写详细的中文分析报告，并在报告末尾附上Markdown表格总结关键发现。
 注意：由于中国社交媒体API限制，如果数据获取受限，请明确说明并提供替代分析建议。"""
-        )
+            )
 
+        # 先计算分析对象名称，避免在模板字符串中使用表达式
+        analysis_target = '市场' if is_market_analysis else '当前公司'
+        
         prompt = ChatPromptTemplate.from_messages(
             [
                 (
@@ -221,7 +273,7 @@ def create_social_media_analyst(llm, toolkit):
                     "\n"
                     "\n您可以访问以下工具：{tool_names}。"
                     "\n{system_message}"
-                    "\n供您参考，当前日期是{current_date}。我们要分析的当前公司是{ticker} ({company_name})。请用中文撰写所有分析内容。",
+                    "\n供您参考，当前日期是{current_date}。我们要分析的{analysis_target}是{ticker} ({company_name})。请用中文撰写所有分析内容。",
                 ),
                 MessagesPlaceholder(variable_name="messages"),
             ]
@@ -253,10 +305,12 @@ def create_social_media_analyst(llm, toolkit):
         prompt = prompt.partial(current_date=current_date)
         prompt = prompt.partial(ticker=ticker)
         prompt = prompt.partial(company_name=company_name)
+        prompt = prompt.partial(analysis_target=analysis_target)
 
         try:
             chain = prompt | llm.bind_tools(tools)
-            result = chain.invoke(state["messages"])
+            # ChatPromptTemplate需要字典输入，messages通过MessagesPlaceholder传递
+            result = chain.invoke({"messages": state["messages"]})
         except Exception as e:
             logger.error(f"[社交媒体分析师] ❌ LLM工具绑定失败: {e}", exc_info=True)
             # 返回错误报告而不是崩溃

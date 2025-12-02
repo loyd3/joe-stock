@@ -143,6 +143,12 @@ const aiAnalysisModule: ModuleConfig = {
       component: () => import('@/views/AIAnalysisStockListView.vue'),
       meta: { title: 'AI 分析记录', icon: 'fa fa-list' }
     },
+    {
+      path: '/ai-analysis/market-trend',
+      name: 'market-trend-analysis',
+      component: () => import('@/views/MarketTrendAnalysisView.vue'),
+      meta: { title: '市场趋势分析', icon: 'fa fa-line-chart' }
+    },
     // 保持向后兼容的路由
     {
       path: '/ai-config',
@@ -165,9 +171,10 @@ const aiAnalysisModule: ModuleConfig = {
   ],
   menuItems: [
     { path: '/ai-analysis', name: 'AI 智能分析', icon: 'fa fa-magic', order: 1 },
-    { path: '/ai-analysis/strategy-screening', name: '策略筛选分析', icon: 'fa fa-filter', order: 2 },
-    { path: '/ai-analysis/stock-list', name: 'AI 分析记录', icon: 'fa fa-list', order: 3 },
-    { path: '/ai-config', name: 'AI 配置管理', icon: 'fa fa-cog', order: 4 }
+    { path: '/ai-analysis/market-trend', name: '市场趋势分析', icon: 'fa fa-line-chart', order: 2 },
+    { path: '/ai-analysis/strategy-screening', name: '策略筛选分析', icon: 'fa fa-filter', order: 3 },
+    { path: '/ai-analysis/stock-list', name: 'AI 分析记录', icon: 'fa fa-list', order: 4 },
+    { path: '/ai-config', name: 'AI 配置管理', icon: 'fa fa-cog', order: 5 }
   ],
   apiModule: 'aiAnalysis'
 };

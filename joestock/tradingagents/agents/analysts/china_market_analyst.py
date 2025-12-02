@@ -155,7 +155,8 @@ def create_china_market_analyst(llm, toolkit):
         prompt = prompt.partial(ticker=ticker)
         
         chain = prompt | llm.bind_tools(tools)
-        result = chain.invoke(state["messages"])
+        # ChatPromptTemplate需要字典输入，messages通过MessagesPlaceholder传递
+        result = chain.invoke({"messages": state["messages"]})
         
         # 使用统一的Google工具调用处理器
         if GoogleToolCallHandler.is_google_model(llm):
@@ -266,7 +267,8 @@ def create_china_stock_screener(llm, toolkit):
         prompt = prompt.partial(current_date=current_date)
         
         chain = prompt | llm.bind_tools(tools)
-        result = chain.invoke(state["messages"])
+        # ChatPromptTemplate需要字典输入，messages通过MessagesPlaceholder传递
+        result = chain.invoke({"messages": state["messages"]})
         
         return {
             "messages": [result],

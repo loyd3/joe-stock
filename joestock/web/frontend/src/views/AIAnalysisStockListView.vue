@@ -8,18 +8,40 @@
           AI 分析记录
         </h1>
         <p class="banner-subtitle">
-          查看所有有 AI 分析记录的股票列表
+          查看所有 AI 分析记录（股票分析 & 市场分析）
         </p>
       </div>
+    </el-card>
+
+    <!-- 标签页切换 -->
+    <el-card shadow="hover" class="tabs-card">
+      <el-tabs v-model="activeTab" @tab-change="(name: string | number) => handleTabChange(String(name))">
+        <el-tab-pane label="股票分析记录" name="stock">
+          <template #label>
+            <span>
+              <i class="fa fa-line-chart"></i>
+              股票分析记录
+            </span>
+          </template>
+        </el-tab-pane>
+        <el-tab-pane label="市场分析记录" name="market">
+          <template #label>
+            <span>
+              <i class="fa fa-bar-chart"></i>
+              市场分析记录
+            </span>
+          </template>
+        </el-tab-pane>
+      </el-tabs>
     </el-card>
 
     <!-- 搜索和筛选 -->
     <el-card shadow="hover" class="search-card">
       <el-form :inline="true" class="search-form">
-        <el-form-item label="搜索股票代码">
+        <el-form-item :label="activeTab === 'stock' ? '搜索股票代码' : '搜索市场类型/日期'">
           <el-input
             v-model="searchCode"
-            placeholder="输入股票代码搜索"
+            :placeholder="activeTab === 'stock' ? '输入股票代码搜索' : '输入市场类型或日期搜索'"
             clearable
             @keyup.enter="handleSearch"
             style="width: 300px"
@@ -28,6 +50,18 @@
               <i class="fa fa-search"></i>
             </template>
           </el-input>
+        </el-form-item>
+        <el-form-item v-if="activeTab === 'market'" label="市场类型">
+          <el-select
+            v-model="marketTypeFilter"
+            placeholder="全部"
+            clearable
+            style="width: 150px"
+          >
+            <el-option label="A股" value="A股" />
+            <el-option label="港股" value="港股" />
+            <el-option label="美股" value="美股" />
+          </el-select>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="handleSearch">
@@ -41,7 +75,7 @@
     </el-card>
 
     <!-- 股票列表 -->
-    <el-card shadow="hover" class="list-card">
+    <el-card v-if="activeTab === 'stock'" shadow="hover" class="list-card">
       <template #header>
         <div class="card-header">
           <span>
@@ -74,7 +108,7 @@
         <el-table
           :data="stockList"
           stripe
-          style="width: 100%"
+          :style="{ width: '100%' }"
           @row-click="handleRowClick"
         >
           <el-table-column prop="code" label="股票代码" fixed="left">
@@ -94,7 +128,7 @@
           <el-table-column prop="latest_action" label="最新决策" align="center">
             <template #default="{ row }">
               <el-tag
-                :type="getActionTagType(row.latest_action)"
+                :type="getActionTagType(row.latest_action) as any"
                 size="small"
               >
                 {{ row.latest_action || '-' }}
@@ -186,6 +220,122 @@
         </div>
       </div>
     </el-card>
+
+    <!-- 市场分析列表 -->
+    <el-card v-if="activeTab === 'market'" shadow="hover" class="list-card">
+      <template #header>
+        <div class="card-header">
+          <span>
+            <i class="fa fa-bar-chart"></i>
+            市场分析记录
+            <el-tag type="info" style="margin-left: 10px">
+              共 {{ marketTotal }} 条记录
+            </el-tag>
+          </span>
+          <div class="header-actions">
+            <el-button text size="small" @click="loadMarketList">
+              <i class="fa fa-refresh"></i> 刷新
+            </el-button>
+          </div>
+        </div>
+      </template>
+
+      <el-skeleton v-if="marketLoading" :rows="10" animated />
+
+      <el-empty
+        v-else-if="marketList.length === 0"
+        description="暂无市场分析记录"
+      >
+        <template #image>
+          <i class="fa fa-inbox empty-icon"></i>
+        </template>
+      </el-empty>
+
+      <div v-else class="market-list">
+        <el-table
+          :data="marketList"
+          stripe
+          :style="{ width: '100%' }"
+          @row-click="handleMarketRowClick"
+        >
+          <el-table-column prop="market_type" label="市场类型" fixed="left" width="120">
+            <template #default="{ row }">
+              <el-tag :type="getMarketTypeTagType(row.market_type) as any" size="small">
+                {{ row.market_type }}
+              </el-tag>
+            </template>
+          </el-table-column>
+
+          <el-table-column prop="date" label="分析日期" align="center" width="120">
+            <template #default="{ row }">
+              <span>{{ row.date || '-' }}</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column prop="llm_provider" label="LLM提供商" align="center" width="120">
+            <template #default="{ row }">
+              <el-tag type="info" size="small">
+                {{ row.llm_provider || '-' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+
+          <el-table-column prop="llm_model" label="LLM模型" align="center" width="150">
+            <template #default="{ row }">
+              <span>{{ row.llm_model || '-' }}</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column prop="research_depth" label="研究深度" align="center" width="100">
+            <template #default="{ row }">
+              <el-tag type="warning" size="small">
+                {{ row.research_depth || '-' }}级
+              </el-tag>
+            </template>
+          </el-table-column>
+
+          <el-table-column prop="updated_at" label="最后更新时间" align="center" width="180">
+            <template #default="{ row }">
+              <span>{{ formatDateTime(row.updated_at) }}</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="操作" fixed="right" align="center" width="200">
+            <template #default="{ row }">
+              <div class="action-buttons">
+                <el-button
+                  type="primary"
+                  size="small"
+                  @click.stop="viewMarketAnalysis(row)"
+                >
+                  查看分析
+                </el-button>
+                <el-button
+                  type="danger"
+                  size="small"
+                  @click.stop="handleDeleteMarket(row)"
+                >
+                  删除
+                </el-button>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <!-- 分页 -->
+        <div class="pagination-container" v-if="marketTotal > 0">
+          <el-pagination
+            v-model:current-page="marketCurrentPage"
+            v-model:page-size="marketPageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            :total="marketTotal"
+            layout="total, sizes, prev, pager, next, jumper"
+            @size-change="handleMarketSizeChange"
+            @current-change="handleMarketPageChange"
+          />
+        </div>
+      </div>
+    </el-card>
   </div>
 </template>
 
@@ -193,17 +343,35 @@
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { getAIAnalysisStockList, deleteAIAnalysis, type AIAnalysisStockItem } from '@/api/modules/aiAnalysis';
+import { 
+  getAIAnalysisStockList, 
+  deleteAIAnalysis, 
+  type AIAnalysisStockItem,
+  getMarketAnalysisList,
+  deleteMarketAnalysis,
+  type MarketAnalysisItem
+} from '@/api/modules/aiAnalysis';
 
 const router = useRouter();
 
-// 数据
+// 标签页
+const activeTab = ref('stock');
+
+// 股票分析数据
 const loading = ref(false);
 const stockList = ref<AIAnalysisStockItem[]>([]);
 const total = ref(0);
 const currentPage = ref(1);
 const pageSize = ref(20);
 const searchCode = ref('');
+
+// 市场分析数据
+const marketLoading = ref(false);
+const marketList = ref<MarketAnalysisItem[]>([]);
+const marketTotal = ref(0);
+const marketCurrentPage = ref(1);
+const marketPageSize = ref(20);
+const marketTypeFilter = ref('');
 
 // 加载股票列表
 const loadStockList = async () => {
@@ -235,13 +403,13 @@ const loadStockList = async () => {
 };
 
 // 搜索
-const handleSearch = () => {
+const handleStockSearch = () => {
   currentPage.value = 1;
   loadStockList();
 };
 
 // 重置
-const handleReset = () => {
+const handleStockReset = () => {
   searchCode.value = '';
   currentPage.value = 1;
   loadStockList();
@@ -382,6 +550,158 @@ const handleDeleteCommand = (stock: AIAnalysisStockItem, command: string) => {
   }
 };
 
+// 标签页切换
+const handleTabChange = (tabName: string) => {
+  if (tabName === 'stock') {
+    loadStockList();
+  } else if (tabName === 'market') {
+    loadMarketList();
+  }
+};
+
+// 加载市场分析列表
+const loadMarketList = async () => {
+  marketLoading.value = true;
+  try {
+    const params: any = {
+      page: marketCurrentPage.value,
+      page_size: marketPageSize.value
+    };
+    
+    if (searchCode.value) {
+      params.search = searchCode.value;
+    }
+    
+    if (marketTypeFilter.value) {
+      params.market_type = marketTypeFilter.value;
+    }
+
+    const response = await getMarketAnalysisList(params);
+    
+    if (response.status === 'success') {
+      marketList.value = response.data.list;
+      marketTotal.value = response.data.total;
+    } else {
+      ElMessage.error(response.message || '加载失败');
+    }
+  } catch (error: any) {
+    console.error('加载市场分析列表失败:', error);
+    ElMessage.error('加载市场分析列表失败: ' + (error.message || '未知错误'));
+  } finally {
+    marketLoading.value = false;
+  }
+};
+
+// 市场分析搜索
+const handleMarketSearch = () => {
+  marketCurrentPage.value = 1;
+  loadMarketList();
+};
+
+// 市场分析重置
+const handleMarketReset = () => {
+  searchCode.value = '';
+  marketTypeFilter.value = '';
+  marketCurrentPage.value = 1;
+  loadMarketList();
+};
+
+// 市场分析分页变化
+const handleMarketPageChange = (page: number) => {
+  marketCurrentPage.value = page;
+  loadMarketList();
+};
+
+const handleMarketSizeChange = (size: number) => {
+  marketPageSize.value = size;
+  marketCurrentPage.value = 1;
+  loadMarketList();
+};
+
+// 市场分析行点击
+const handleMarketRowClick = (row: MarketAnalysisItem) => {
+  viewMarketAnalysis(row);
+};
+
+// 查看市场分析
+const viewMarketAnalysis = (analysis: MarketAnalysisItem) => {
+  router.push({
+    path: '/ai-analysis/market-trend',
+    query: {
+      market_type: analysis.market_type,
+      date: analysis.date
+    }
+  });
+};
+
+// 删除市场分析记录
+const handleDeleteMarket = async (analysis: MarketAnalysisItem) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除市场类型 ${analysis.market_type} 在 ${analysis.date} 的分析记录吗？\n\n此操作不可恢复！`,
+      '确认删除',
+      {
+        confirmButtonText: '确定删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+        center: true
+      }
+    );
+
+    const response = await deleteMarketAnalysis({
+      id: analysis.id
+    });
+    
+    if (response.status === 'success') {
+      ElMessage.success({
+        message: response.message || '删除成功',
+        duration: 2000
+      });
+      loadMarketList();
+    } else {
+      ElMessage.error({
+        message: response.message || '删除失败',
+        duration: 3000
+      });
+    }
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      console.error('删除失败:', error);
+      ElMessage.error({
+        message: '删除失败: ' + (error.message || '未知错误'),
+        duration: 3000
+      });
+    }
+  }
+};
+
+// 获取市场类型标签类型
+const getMarketTypeTagType = (marketType: string) => {
+  const typeMap: Record<string, string> = {
+    'A股': 'success',
+    '港股': 'warning',
+    '美股': 'danger'
+  };
+  return typeMap[marketType] || 'info';
+};
+
+// 搜索和重置（根据当前标签页）
+const handleSearch = () => {
+  if (activeTab.value === 'stock') {
+    handleStockSearch();
+  } else {
+    handleMarketSearch();
+  }
+};
+
+const handleReset = () => {
+  if (activeTab.value === 'stock') {
+    handleStockReset();
+  } else {
+    handleMarketReset();
+  }
+};
+
 // 初始化
 onMounted(() => {
   loadStockList();
@@ -428,6 +748,25 @@ onMounted(() => {
         margin: 0;
         opacity: 0.9;
       }
+    }
+  }
+
+  .tabs-card {
+    margin-bottom: 20px;
+    border-radius: 8px;
+
+    :deep(.el-card__body) {
+      padding: 0;
+    }
+
+    :deep(.el-tabs__header) {
+      margin: 0;
+      padding: 0 20px;
+    }
+
+    :deep(.el-tabs__item) {
+      font-size: 16px;
+      font-weight: 500;
     }
   }
 

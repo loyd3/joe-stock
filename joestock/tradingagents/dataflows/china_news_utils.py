@@ -470,7 +470,9 @@ class ChinaNewsProvider:
             
             response = requests.get(search_url, headers=self.headers, timeout=self.timeout)
             if response.status_code == 200:
-                soup = BeautifulSoup(response.text, 'html.parser')
+                # 确保编码正确
+                html_text = self._ensure_encoding(response)
+                soup = BeautifulSoup(html_text, 'html.parser')
                 
                 # 查找新闻链接（多种选择器）
                 news_links = []
@@ -488,7 +490,7 @@ class ChinaNewsProvider:
                             news_links.append(link)
                 
                 for link in news_links[:max_news * 2]:
-                    title = link.get_text(strip=True)
+                    title = self._safe_get_text(link)
                     url = link.get('href', '')
                     
                     if title and len(title) > 5 and url:
@@ -501,10 +503,11 @@ class ChinaNewsProvider:
                         if parent:
                             time_elem = parent.find(['span', 'time', 'em'], class_=lambda x: x and ('time' in x.lower() if x else False))
                             if not time_elem:
-                                time_match = re.search(r'\d{4}[-/]\d{1,2}[-/]\d{1,2}', parent.get_text())
+                                parent_text = self._safe_get_text(parent)
+                                time_match = re.search(r'\d{4}[-/]\d{1,2}[-/]\d{1,2}', parent_text)
                                 time_text = time_match.group() if time_match else ''
                             else:
-                                time_text = time_elem.get_text(strip=True)
+                                time_text = self._safe_get_text(time_elem)
                         
                         news_item = {
                             'title': title,

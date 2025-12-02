@@ -67,7 +67,7 @@ class AKShareProvider:
             logger.info(f"🔧 使用默认超时设置")
     
     def get_stock_data(self, symbol: str, start_date: str = None, end_date: str = None) -> Optional[pd.DataFrame]:
-        """获取股票历史数据"""
+        """获取股票历史数据（带超时保护）"""
         if not self.connected:
             return None
         
@@ -78,21 +78,48 @@ class AKShareProvider:
             else:
                 symbol = symbol.replace('.SZ', '').replace('.SS', '')
             
-            # 获取数据（只尝试一次，不重试）
-            data = self.ak.stock_zh_a_hist(
-                symbol=symbol,
-                period="daily",
-                start_date=start_date.replace('-', '') if start_date else "20240101",
-                end_date=end_date.replace('-', '') if end_date else "20241231",
-                adjust=""
-            )
+            # 使用线程超时保护（60秒超时）
+            import threading
             
-            if data is not None and not data.empty:
-                logger.info(f"✅ AKShare获取股票数据成功: {symbol}, {len(data)}条记录")
-                return data
-            else:
-                logger.warning(f"⚠️ AKShare返回空数据: {symbol}")
+            result = [None]
+            exception = [None]
+            
+            def fetch_data():
+                try:
+                    result[0] = self.ak.stock_zh_a_hist(
+                        symbol=symbol,
+                        period="daily",
+                        start_date=start_date.replace('-', '') if start_date else "20240101",
+                        end_date=end_date.replace('-', '') if end_date else "20241231",
+                        adjust=""
+                    )
+                except Exception as e:
+                    exception[0] = e
+            
+            # 启动线程
+            thread = threading.Thread(target=fetch_data)
+            thread.daemon = True
+            thread.start()
+            
+            # 等待60秒
+            thread.join(timeout=60)
+            
+            if thread.is_alive():
+                # 超时了
+                logger.warning(f"⚠️ AKShare获取股票数据超时（60秒）: {symbol}")
                 return None
+            elif exception[0]:
+                # 有异常
+                raise exception[0]
+            else:
+                # 成功
+                data = result[0]
+                if data is not None and not data.empty:
+                    logger.info(f"✅ AKShare获取股票数据成功: {symbol}, {len(data)}条记录")
+                    return data
+                else:
+                    logger.warning(f"⚠️ AKShare返回空数据: {symbol}")
+                    return None
             
         except Exception as e:
             error_msg = str(e)
