@@ -45,7 +45,11 @@ class DeepSeekAdapter:
             max_tokens: 最大token数
             base_url: API基础URL
         """
-        self.api_key = api_key or os.getenv("DEEPSEEK_API_KEY")
+        # 获取API密钥（优先级：参数传入 > 数据库 > 环境变量）
+        if not api_key:
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            api_key = get_api_key_from_db('deepseek', fallback_to_env=True)
+        self.api_key = api_key
         self.model_name = model
         self.temperature = temperature
         self.max_tokens = max_tokens
@@ -199,7 +203,8 @@ class DeepSeekAdapter:
     @staticmethod
     def is_available() -> bool:
         """检查DeepSeek是否可用"""
-        api_key = os.getenv("DEEPSEEK_API_KEY")
+        from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+        api_key = get_api_key_from_db('deepseek', fallback_to_env=True)
         enabled = os.getenv("DEEPSEEK_ENABLED", "false").lower() == "true"
         
         return bool(api_key and enabled)

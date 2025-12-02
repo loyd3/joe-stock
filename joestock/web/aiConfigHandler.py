@@ -63,7 +63,7 @@ class GetAIConfigListHandler(webBase.BaseHandler, ABC):
             },
             {
                 'config_key': 'analysts_default',
-                'config_value': 'market,social,news,fundamentals',
+                'config_value': 'market,social,news',
                 'config_type': 'string',
                 'description': '默认分析师列表',
                 'category': 'analysis',

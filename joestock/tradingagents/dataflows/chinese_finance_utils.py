@@ -14,6 +14,10 @@ import re
 from bs4 import BeautifulSoup
 import pandas as pd
 
+# 导入日志模块
+from joestock.tradingagents.utils.logging_manager import get_logger
+logger = get_logger('agents')
+
 
 class ChineseFinanceDataAggregator:
     """中国财经数据聚合器"""
@@ -258,7 +262,69 @@ class ChineseFinanceDataAggregator:
 def get_chinese_social_sentiment(ticker: str, curr_date: str) -> str:
     """
     获取中国社交媒体情绪分析的主要接口函数
+    优先使用TrendRadar获取热点数据，备用原有方法
     """
+    # 优先尝试从TrendRadar获取热点数据
+    try:
+        from joestock.tradingagents.dataflows.trendradar_data_service import get_trendradar_service
+        
+        trendradar_service = get_trendradar_service()
+        if trendradar_service.is_available():
+            # 获取股票名称
+            stock_name = ticker  # 默认使用代码，可以后续优化获取真实名称
+            
+            # 从TrendRadar搜索相关热点新闻（这些新闻反映了社交媒体关注度）
+            news_list = trendradar_service.get_news_for_stock(
+                stock_code=ticker,
+                stock_name=stock_name,
+                days=7,
+                limit=20
+            )
+            
+            if news_list and len(news_list) > 0:
+                # 格式化TrendRadar数据
+                result_lines = [f"📱 TrendRadar热点关注（社交媒体情绪指标）\n"]
+                result_lines.append(f"股票代码: {ticker}")
+                result_lines.append(f"分析日期: {curr_date or datetime.now().strftime('%Y-%m-%d')}\n")
+                
+                # 按平台分组统计
+                platform_count = {}
+                for news in news_list:
+                    platform = news.get('platform_name', news.get('platform', '未知平台'))
+                    platform_count[platform] = platform_count.get(platform, 0) + 1
+                
+                result_lines.append("📊 平台分布（反映社交媒体关注度）:")
+                for platform, count in sorted(platform_count.items(), key=lambda x: x[1], reverse=True):
+                    result_lines.append(f"  - {platform}: {count} 条")
+                result_lines.append("")
+                
+                # 列出热点新闻（反映市场情绪）
+                result_lines.append("🔥 热点关注（反映投资者情绪）:")
+                for idx, news in enumerate(news_list[:15], 1):
+                    title = news.get('title', '')
+                    platform = news.get('platform_name', news.get('platform', ''))
+                    rank = news.get('rank', 0)
+                    url = news.get('url', '')
+                    
+                    result_lines.append(f"{idx}. [{platform}] {title}")
+                    if rank > 0:
+                        result_lines.append(f"   热度排名: #{rank}")
+                    if url:
+                        result_lines.append(f"   链接: {url}")
+                    result_lines.append("")
+                
+                result_lines.append("💡 情绪分析说明:")
+                result_lines.append("以上热点新闻反映了社交媒体和投资者对该股票的关注度和讨论热度。")
+                result_lines.append("热点排名越高，说明关注度越大，可能影响市场情绪。")
+                result_lines.append("")
+                result_lines.append(f"生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+                
+                return "\n".join(result_lines)
+    except Exception as e:
+        # TrendRadar获取失败，继续使用原有方法
+        logger.debug(f"[社交媒体情绪] TrendRadar获取失败: {e}，使用原有方法")
+    
+    # 使用原有方法获取情绪分析数据
     aggregator = ChineseFinanceDataAggregator()
     
     try:

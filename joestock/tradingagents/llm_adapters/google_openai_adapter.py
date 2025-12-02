@@ -32,12 +32,17 @@ class ChatGoogleOpenAI(ChatGoogleGenerativeAI):
         kwargs.setdefault("temperature", 0.1)
         kwargs.setdefault("max_tokens", 2000)
         
-        # 检查 API 密钥
-        google_api_key = kwargs.get("google_api_key") or os.getenv("GOOGLE_API_KEY")
+        # 检查 API 密钥（优先级：参数传入 > 数据库 > 环境变量）
+        google_api_key = kwargs.get("google_api_key")
+        if not google_api_key:
+            # 从数据库获取
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            google_api_key = get_api_key_from_db('google', fallback_to_env=True)
+        
         if not google_api_key:
             raise ValueError(
                 "Google API key not found. Please set GOOGLE_API_KEY environment variable "
-                "or pass google_api_key parameter."
+                "or pass google_api_key parameter. You can also set it in the configuration page (top right settings button) as 'api_key_google'."
             )
         
         kwargs["google_api_key"] = google_api_key

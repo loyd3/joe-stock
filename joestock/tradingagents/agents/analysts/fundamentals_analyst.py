@@ -221,10 +221,29 @@ def create_fundamentals_analyst(llm, toolkit):
         if hasattr(llm, '__class__') and 'DashScope' in llm.__class__.__name__:
             logger.debug(f"📊 [DEBUG] 检测到阿里百炼模型，创建新实例以避免工具缓存")
             from joestock.tradingagents.llm_adapters import ChatDashScopeOpenAI
+            
+            # 从原实例提取 API key（尝试多种可能的属性名）
+            api_key = None
+            # LangChain ChatOpenAI 可能使用的属性名
+            if hasattr(llm, 'openai_api_key'):
+                api_key = llm.openai_api_key
+            elif hasattr(llm, 'api_key'):
+                api_key = llm.api_key
+            elif hasattr(llm, '_api_key'):
+                api_key = llm._api_key
+            # 尝试从私有属性获取
+            elif hasattr(llm, '__dict__'):
+                api_key = llm.__dict__.get('openai_api_key') or llm.__dict__.get('api_key')
+            
+            # 如果仍然没有找到，ChatDashScopeOpenAI 会自动从数据库获取
+            logger.debug(f"📊 [DEBUG] 从原实例提取的 API key: {'已找到' if api_key else '未找到，将从数据库获取'}")
+            
+            # 创建新实例，传递 API key（如果找到）
             fresh_llm = ChatDashScopeOpenAI(
                 model=llm.model_name,
                 temperature=llm.temperature,
-                max_tokens=getattr(llm, 'max_tokens', 2000)
+                max_tokens=getattr(llm, 'max_tokens', 2000),
+                api_key=api_key if api_key else None  # 传递 API key，如果为None则从数据库获取
             )
         else:
             fresh_llm = llm

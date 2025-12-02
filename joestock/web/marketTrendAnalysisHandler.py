@@ -63,7 +63,7 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
         # 获取参数
         market_type = self.get_argument("market_type", default="A股", strip=False)
         date = self.get_argument("date", default=None, strip=False)
-        llm_provider = self.get_argument("llm_provider", default="dashscope", strip=False)
+        llm_provider = self.get_argument("llm_provider", default="deepseek", strip=False)
         llm_model = self.get_argument("llm_model", default=None, strip=False)
         research_depth = int(self.get_argument("research_depth", default="3", strip=False))
         use_cache = self.get_argument("use_cache", default="true", strip=False).lower() == "true"
@@ -364,8 +364,8 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
                 config["max_debate_rounds"] = 1
                 config["max_risk_discuss_rounds"] = 1
             elif research_depth >= 4:
-                config["max_debate_rounds"] = 2
-                config["max_risk_discuss_rounds"] = 2
+                config["max_debate_rounds"] = 1
+                config["max_risk_discuss_rounds"] = 1
             else:
                 config["max_debate_rounds"] = 1
                 config["max_risk_discuss_rounds"] = 1

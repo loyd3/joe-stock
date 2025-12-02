@@ -64,13 +64,22 @@ class OpenAICompatibleBase(ChatOpenAI):
         object.__setattr__(self, "_provider_name", provider_name)
         object.__setattr__(self, "_model_name_alias", model)
         
-        # 获取API密钥
+        # 获取API密钥（优先级：参数传入 > 数据库 > 环境变量）
         if api_key is None:
-            api_key = os.getenv(api_key_env_var)
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            # 根据环境变量名推断provider名称
+            provider_map = {
+                'DEEPSEEK_API_KEY': 'deepseek',
+                'DASHSCOPE_API_KEY': 'dashscope',
+                'QIANFAN_API_KEY': 'qianfan',
+                'CUSTOM_OPENAI_API_KEY': 'custom_openai',
+            }
+            provider = provider_map.get(api_key_env_var, api_key_env_var.replace('_API_KEY', '').lower())
+            api_key = get_api_key_from_db(provider, fallback_to_env=True)
             if not api_key:
                 raise ValueError(
                     f"{provider_name} API密钥未找到。"
-                    f"请设置{api_key_env_var}环境变量或传入api_key参数。"
+                    f"请设置{api_key_env_var}环境变量或传入api_key参数。也可以在配置页面（右上角设置按钮）设置相应的配置项。"
                 )
         
         # 设置OpenAI兼容参数
@@ -215,12 +224,15 @@ class ChatQianfanOpenAI(OpenAICompatibleBase):
     ):
         # 千帆新一代API使用单一API Key认证
         # 格式: bce-v3/ALTAK-xxx/xxx
+        if not api_key:
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            api_key = get_api_key_from_db('qianfan', fallback_to_env=True)
         
-        qianfan_api_key = api_key or os.getenv('QIANFAN_API_KEY')
+        qianfan_api_key = api_key
         
         if not qianfan_api_key:
             raise ValueError(
-                "千帆模型需要设置QIANFAN_API_KEY环境变量，格式为: bce-v3/ALTAK-xxx/xxx"
+                "千帆模型需要设置QIANFAN_API_KEY环境变量或在配置页面设置 'api_key_qianfan' 配置项，格式为: bce-v3/ALTAK-xxx/xxx"
             )
         
         if not qianfan_api_key.startswith('bce-v3/'):

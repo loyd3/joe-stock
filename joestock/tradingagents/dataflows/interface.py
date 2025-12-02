@@ -905,10 +905,11 @@ def get_fundamentals_finnhub(ticker, curr_date):
                 logger.debug(f"💾 [DEBUG] 从缓存加载Finnhub基本面数据: {ticker}")
                 return cached_data
         
-        # 获取Finnhub API密钥
-        api_key = os.getenv('FINNHUB_API_KEY')
+        # 获取Finnhub API密钥（从数据库获取）
+        from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+        api_key = get_api_key_from_db('finnhub', fallback_to_env=True)
         if not api_key:
-            return "错误：未配置FINNHUB_API_KEY环境变量"
+            return "错误：未配置FINNHUB_API_KEY环境变量或在配置页面设置 'api_key_finnhub' 配置项"
         
         # 初始化Finnhub客户端
         finnhub_client = finnhub.Client(api_key=api_key)
@@ -1047,7 +1048,8 @@ def get_fundamentals_openai(ticker, curr_date):
         config = get_config()
 
         # 检查是否配置了OpenAI API Key（这是最关键的检查）
-        openai_api_key = os.getenv("OPENAI_API_KEY")
+        from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+        openai_api_key = get_api_key_from_db('openai', fallback_to_env=True)
         if not openai_api_key:
             logger.debug(f"📊 [DEBUG] 未配置OPENAI_API_KEY，跳过OpenAI API，直接使用Finnhub")
             return get_fundamentals_finnhub(ticker, curr_date)

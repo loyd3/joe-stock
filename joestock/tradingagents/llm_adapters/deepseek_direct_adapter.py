@@ -40,10 +40,13 @@ class DeepSeekDirectAdapter:
         self.temperature = temperature
         self.max_tokens = max_tokens
         
-        # 获取API密钥
-        self.api_key = api_key or os.getenv("DEEPSEEK_API_KEY")
+        # 获取API密钥（优先级：参数传入 > 数据库 > 环境变量）
+        if not api_key:
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            api_key = get_api_key_from_db('deepseek', fallback_to_env=True)
+        self.api_key = api_key
         if not self.api_key:
-            raise ValueError("未找到DEEPSEEK_API_KEY，请在.env文件中配置或通过参数传入")
+            raise ValueError("未找到DEEPSEEK_API_KEY，请在.env文件中配置、通过参数传入或在配置页面设置 'api_key_deepseek' 配置项")
         
         # 创建OpenAI客户端
         self.client = OpenAI(

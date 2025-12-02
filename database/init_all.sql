@@ -1119,6 +1119,23 @@ CREATE TABLE IF NOT EXISTS `market_summary_daily` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='市场概览统计表';
 
 -- ============================================
+-- 31. 热点新闻表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `hotspot_news_daily` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `date` DATE NOT NULL COMMENT '新闻日期',
+  `filter_finance` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否过滤财经相关（1=是，0=否）',
+  `news_limit` INT NOT NULL DEFAULT 50 COMMENT '获取的新闻条数',
+  `news_data` JSON NULL COMMENT '新闻数据（JSON数组）',
+  `total_count` INT NULL DEFAULT 0 COMMENT '新闻总数',
+  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `idx_date_filter_limit` (`date`, `filter_finance`, `news_limit`) USING BTREE,
+  INDEX `idx_date` (`date`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='热点新闻每日数据表';
+
+-- ============================================
 -- 初始化完成
 -- ============================================
 -- 数据库和所有表已创建完成

@@ -19,8 +19,6 @@ def create_safe_debator(llm):
         market_research_report = state["market_report"]
         sentiment_report = state["sentiment_report"]
         news_report = state["news_report"]
-        fundamentals_report = state["fundamentals_report"]
-
         trader_decision = state["trader_investment_plan"]
 
         prompt = f"""作为安全/保守风险分析师，您的主要目标是保护资产、最小化波动性，并确保稳定、可靠的增长。您优先考虑稳定性、安全性和风险缓解，仔细评估潜在损失、经济衰退和市场波动。在评估交易员的决策或计划时，请批判性地审查高风险要素，指出决策可能使公司面临不当风险的地方，以及更谨慎的替代方案如何能够确保长期收益。以下是交易员的决策：
@@ -32,10 +30,9 @@ def create_safe_debator(llm):
 市场研究报告：{market_research_report}
 社交媒体情绪报告：{sentiment_report}
 最新世界事务报告：{news_report}
-公司基本面报告：{fundamentals_report}
 以下是当前对话历史：{history} 以下是激进分析师的最后回应：{current_risky_response} 以下是中性分析师的最后回应：{current_neutral_response}。如果其他观点没有回应，请不要虚构，只需提出您的观点。
 
-通过质疑他们的乐观态度并强调他们可能忽视的潜在下行风险来参与讨论。解决他们的每个反驳点，展示为什么保守立场最终是公司资产最安全的道路。专注于辩论和批评他们的论点，证明低风险策略相对于他们方法的优势。请用中文以对话方式输出，就像您在说话一样，不使用任何特殊格式。"""
+请保持辩论的角度和方向，控制字数在150-200字以内。通过简要质疑激进和中性分析师的乐观态度并强调关键下行风险来参与讨论。解决主要反驳点，展示为什么保守立场是最安全的道路。专注于核心辩论点，保持对话风格。请用中文以对话方式输出，就像您在说话一样，不使用任何特殊格式。"""
 
         response = llm.invoke(prompt)
 

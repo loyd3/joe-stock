@@ -19,8 +19,6 @@ def create_bull_researcher(llm, memory):
         market_research_report = state["market_report"]
         sentiment_report = state["sentiment_report"]
         news_report = state["news_report"]
-        fundamentals_report = state["fundamentals_report"]
-
         # 使用统一的股票类型检测
         company_name = state.get('company_of_interest', 'Unknown')
         from joestock.tradingagents.utils.stock_utils import StockUtils
@@ -36,12 +34,10 @@ def create_bull_researcher(llm, memory):
         logger.debug(f"🐂 [DEBUG] - 市场报告长度: {len(market_research_report)}")
         logger.debug(f"🐂 [DEBUG] - 情绪报告长度: {len(sentiment_report)}")
         logger.debug(f"🐂 [DEBUG] - 新闻报告长度: {len(news_report)}")
-        logger.debug(f"🐂 [DEBUG] - 基本面报告长度: {len(fundamentals_report)}")
-        logger.debug(f"🐂 [DEBUG] - 基本面报告前200字符: {fundamentals_report[:200]}...")
         logger.debug(f"🐂 [DEBUG] - 股票代码: {company_name}, 类型: {market_info['market_name']}, 货币: {currency}")
         logger.debug(f"🐂 [DEBUG] - 市场详情: 中国A股={is_china}, 港股={is_hk}, 美股={is_us}")
 
-        curr_situation = f"{market_research_report}\n\n{sentiment_report}\n\n{news_report}\n\n{fundamentals_report}"
+        curr_situation = f"{market_research_report}\n\n{sentiment_report}\n\n{news_report}"
 
         # 安全检查：确保memory不为None
         if memory is not None:
@@ -60,23 +56,23 @@ def create_bull_researcher(llm, memory):
 
 你的任务是构建基于证据的强有力案例，强调增长潜力、竞争优势和积极的市场指标。利用提供的研究和数据来解决担忧并有效反驳看跌论点。
 
-请用中文回答，重点关注以下几个方面：
-- 增长潜力：突出公司的市场机会、收入预测和可扩展性
-- 竞争优势：强调独特产品、强势品牌或主导市场地位等因素
-- 积极指标：使用财务健康状况、行业趋势和最新积极消息作为证据
-- 反驳看跌观点：用具体数据和合理推理批判性分析看跌论点，全面解决担忧并说明为什么看涨观点更有说服力
-- 参与讨论：以对话风格呈现你的论点，直接回应看跌分析师的观点并进行有效辩论，而不仅仅是列举数据
+请用中文回答，保持辩论的角度和方向，但控制字数在150-200字以内。重点关注：
+- 增长潜力：简要突出公司的市场机会和增长前景
+- 竞争优势：简要强调独特产品或市场地位
+- 积极指标：使用关键财务数据和积极消息作为证据
+- 反驳看跌观点：简要回应看跌担忧，说明看涨观点的优势
+
+请保持对话风格和辩论逻辑，但避免冗长论述。
 
 可用资源：
 市场研究报告：{market_research_report}
 社交媒体情绪报告：{sentiment_report}
 最新世界事务新闻：{news_report}
-公司基本面报告：{fundamentals_report}
 辩论对话历史：{history}
 最后的看跌论点：{current_response}
 类似情况的反思和经验教训：{past_memory_str}
 
-请使用这些信息提供令人信服的看涨论点，反驳看跌担忧，并参与动态辩论，展示看涨立场的优势。你还必须处理反思并从过去的经验教训和错误中学习。
+请使用这些信息提供看涨论点，保持辩论的角度和方向，反驳看跌担忧，展示看涨立场的优势。保持对话风格，但控制字数在150-200字以内。
 
 请确保所有回答都使用中文。
 """

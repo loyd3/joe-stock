@@ -95,24 +95,16 @@ class ConfigManager:
 
     def _get_env_api_key(self, provider: str) -> str:
         """从环境变量获取API密钥"""
-        env_key_map = {
-            "dashscope": "DASHSCOPE_API_KEY",
-            "openai": "OPENAI_API_KEY",
-            "google": "GOOGLE_API_KEY",
-            "anthropic": "ANTHROPIC_API_KEY",
-            "deepseek": "DEEPSEEK_API_KEY"
-        }
-
-        env_key = env_key_map.get(provider.lower())
-        if env_key:
-            api_key = os.getenv(env_key, "")
-            # 对OpenAI密钥进行格式验证（始终启用）
-            if provider.lower() == "openai" and api_key:
-                if not self.validate_openai_api_key_format(api_key):
-                    logger.warning(f"⚠️ OpenAI API密钥格式不正确，将被忽略: {api_key[:10]}...")
-                    return ""
-            return api_key
-        return ""
+        # 优先从数据库获取，然后从环境变量获取
+        from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+        api_key = get_api_key_from_db(provider.lower(), fallback_to_env=True) or ""
+        
+        # 对OpenAI密钥进行格式验证（始终启用）
+        if provider.lower() == "openai" and api_key:
+            if not self.validate_openai_api_key_format(api_key):
+                logger.warning(f"⚠️ OpenAI API密钥格式不正确，将被忽略: {api_key[:10]}...")
+                return ""
+        return api_key
     
     def validate_openai_api_key_format(self, api_key: str) -> bool:
         """
@@ -452,7 +444,8 @@ class ConfigManager:
 
         # 合并.env中的其他配置
         env_settings = {
-            "finnhub_api_key": os.getenv("FINNHUB_API_KEY", ""),
+            # API keys 从数据库获取，这里保留环境变量作为兼容
+            "finnhub_api_key": os.getenv("FINNHUB_API_KEY", ""),  # 已迁移到数据库，保留兼容
             "reddit_client_id": os.getenv("REDDIT_CLIENT_ID", ""),
             "reddit_client_secret": os.getenv("REDDIT_CLIENT_SECRET", ""),
             "reddit_user_agent": os.getenv("REDDIT_USER_AGENT", ""),
@@ -483,11 +476,12 @@ class ConfigManager:
         return {
             "env_file_exists": (Path(__file__).parent.parent.parent / ".env").exists(),
             "api_keys": {
-                "dashscope": bool(os.getenv("DASHSCOPE_API_KEY")),
-                "openai": bool(os.getenv("OPENAI_API_KEY")),
-                "google": bool(os.getenv("GOOGLE_API_KEY")),
-                "anthropic": bool(os.getenv("ANTHROPIC_API_KEY")),
-                "finnhub": bool(os.getenv("FINNHUB_API_KEY")),
+                # 从数据库检查API key配置状态
+                "dashscope": bool(self._get_api_key_from_db("api_key_dashscope") or os.getenv("DASHSCOPE_API_KEY")),
+                "openai": bool(self._get_api_key_from_db("api_key_openai") or os.getenv("OPENAI_API_KEY")),
+                "google": bool(self._get_api_key_from_db("api_key_google") or os.getenv("GOOGLE_API_KEY")),
+                "anthropic": bool(self._get_api_key_from_db("api_key_anthropic") or os.getenv("ANTHROPIC_API_KEY")),
+                "finnhub": bool(self._get_api_key_from_db("api_key_finnhub") or os.getenv("FINNHUB_API_KEY")),
             },
             "other_configs": {
                 "reddit_configured": bool(os.getenv("REDDIT_CLIENT_ID") and os.getenv("REDDIT_CLIENT_SECRET")),
@@ -636,9 +630,23 @@ class ConfigManager:
         settings = self.load_settings()
         return settings.get("openai_enabled", False)
     
+    def _get_api_key_from_db(self, config_key: str) -> Optional[str]:
+        """从数据库获取API key（辅助方法）"""
+        try:
+            import joestock.lib.database as mdb
+            db = mdb.DB()
+            sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND is_active = 1 ORDER BY user_id DESC, updated_at DESC LIMIT 1"
+            result = db.query(sql, config_key)
+            if result and len(result) > 0 and result[0].get('config_value'):
+                return result[0]['config_value'].strip()
+        except Exception:
+            pass
+        return None
+
     def get_openai_config_status(self) -> Dict[str, Any]:
         """获取OpenAI配置状态"""
-        openai_key = os.getenv("OPENAI_API_KEY", "")
+        from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+        openai_key = get_api_key_from_db('openai', fallback_to_env=True) or ""
         key_valid = self.validate_openai_api_key_format(openai_key) if openai_key else False
         
         return {

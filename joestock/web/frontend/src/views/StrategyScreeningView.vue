@@ -155,7 +155,6 @@
                     <el-checkbox :label="strategy.name" class="strategy-checkbox">
                       <div class="strategy-content">
                         <div class="strategy-header">
-                          <i class="fa fa-check-square-o strategy-icon"></i>
                           <span class="strategy-name">{{ strategy.cn }}</span>
                         </div>
                         <div class="strategy-desc">

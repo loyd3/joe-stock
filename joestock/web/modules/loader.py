@@ -7,11 +7,12 @@
 """
 
 from .registry import registry
-from .stock_data import StockDataModule
-from .ai_analysis import AIAnalysisModule
-from .system_management import SystemManagementModule
-from .user import UserModule
-from .trade import TradeModule
+from .stock_data.module import StockDataModule
+from .ai_analysis.module import AIAnalysisModule
+from .system_management.module import SystemManagementModule
+from .user.module import UserModule
+from .trade.module import TradeModule
+from .hotspot.module import HotspotModule
 
 
 def load_all_modules():
@@ -30,6 +31,7 @@ def load_all_modules():
     registry.register(SystemManagementModule())
     registry.register(UserModule())
     registry.register(TradeModule())
+    registry.register(HotspotModule())
 
 
 def get_all_routes():

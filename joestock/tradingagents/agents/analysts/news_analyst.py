@@ -12,6 +12,8 @@ from joestock.tradingagents.tools.unified_news_tool import create_unified_news_t
 from joestock.tradingagents.utils.stock_utils import StockUtils
 # 导入Google工具调用处理器
 from joestock.tradingagents.agents.utils.google_tool_handler import GoogleToolCallHandler
+# 导入TrendRadar数据服务
+from joestock.tradingagents.dataflows.trendradar_data_service import TrendRadarDataService
 
 logger = get_logger("analysts.news")
 
@@ -91,8 +93,38 @@ def create_news_analyst(llm, toolkit):
         
         # 判断是否为市场分析（而非个股分析）
         # 使用统一的判断方法，能够正确识别"上证"等指数名称
-        from joestock.tradingagents.utils.stock_utils import StockUtils
+        # StockUtils 已在模块顶部导入，无需重复导入
         is_market_analysis = StockUtils.is_market_analysis(ticker)
+        
+        # 📊 获取TrendRadar热点数据作为前置背景
+        hotspot_background = ""
+        try:
+            logger.info(f"[新闻分析师] 正在获取TrendRadar热点数据作为前置背景...")
+            trendradar_service = TrendRadarDataService()
+            # 获取最新的财经热点（限制20条，避免过多）
+            hotspots = trendradar_service.get_latest_hotspots(
+                platforms=None,  # 所有平台
+                limit=20,  # 限制20条
+                include_url=False,  # 不需要URL
+                filter_finance=True  # 只获取财经相关
+            )
+            
+            if hotspots and len(hotspots) > 0:
+                # 格式化热点数据为文本
+                hotspot_lines = []
+                hotspot_lines.append("=== 当前市场热点背景（TrendRadar数据） ===")
+                for idx, hotspot in enumerate(hotspots[:15], 1):  # 只取前15条
+                    title = hotspot.get('title', '')
+                    platform = hotspot.get('platform_name', hotspot.get('platform', '未知平台'))
+                    hotspot_lines.append(f"{idx}. [{platform}] {title}")
+                
+                hotspot_background = "\n".join(hotspot_lines)
+                logger.info(f"[新闻分析师] ✅ 成功获取 {len(hotspots)} 条热点数据作为背景")
+            else:
+                logger.warning(f"[新闻分析师] ⚠️ 未获取到热点数据")
+        except Exception as e:
+            logger.warning(f"[新闻分析师] ⚠️ 获取TrendRadar热点数据失败: {e}，继续分析")
+            hotspot_background = ""
         
         # 🔧 使用统一新闻工具，简化工具调用
         logger.info(f"[新闻分析师] 使用统一新闻工具，自动识别股票类型并获取相应新闻")
@@ -221,6 +253,8 @@ def create_news_analyst(llm, toolkit):
                     "\n您可以访问以下工具：{tool_names}。"
                     "\n{system_message}"
                     "\n供您参考，当前日期是{current_date}。我们正在分析{analysis_target}{ticker}。"
+                    "\n\n{hotspot_background}"
+                    "\n\n📊 重要提示：上述热点背景信息反映了当前市场的整体关注点和趋势，请在分析时将其作为大背景参考，结合具体股票新闻进行综合分析。"
                     "\n请按照上述要求执行，用中文撰写所有分析内容。",
                 ),
                 MessagesPlaceholder(variable_name="messages"),
@@ -235,6 +269,7 @@ def create_news_analyst(llm, toolkit):
         prompt = prompt.partial(current_date=current_date)
         prompt = prompt.partial(ticker=ticker)
         prompt = prompt.partial(analysis_target=analysis_target)
+        prompt = prompt.partial(hotspot_background=hotspot_background if hotspot_background else "（暂无热点背景数据）")
         
         # 获取模型信息用于统一新闻工具的特殊处理
         model_info = ""
@@ -267,11 +302,15 @@ def create_news_analyst(llm, toolkit):
                     enhanced_prompt = f"""
 您是一位专业的财经新闻分析师。请基于以下已获取的最新新闻数据，对股票 {ticker} 进行详细分析：
 
+{hotspot_background if hotspot_background else ""}
+
 === 最新新闻数据 ===
 {pre_fetched_news}
 
 === 分析要求 ===
 {system_message}
+
+📊 重要提示：请将热点背景信息作为市场大背景参考，结合具体股票新闻进行综合分析。
 
 请基于上述真实新闻数据撰写详细的中文分析报告。注意：新闻数据已经提供，您无需再调用任何工具。
 """

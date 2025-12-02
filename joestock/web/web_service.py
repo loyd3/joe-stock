@@ -290,6 +290,8 @@ def main():
     tornado.options.options.logging = None
 
     http_server = tornado.httpserver.HTTPServer(Application())
+    # 设置连接超时时间为 30 分钟（1800 秒），以支持长时间运行的 AI 分析请求
+    http_server.idle_connection_timeout = 1800
     port = 9988
     http_server.listen(port)
 

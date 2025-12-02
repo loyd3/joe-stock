@@ -180,6 +180,29 @@ const aiAnalysisModule: ModuleConfig = {
 };
 
 /**
+ * 热点一览模块配置
+ */
+const hotspotModule: ModuleConfig = {
+  id: 'hotspot',
+  name: '热点一览',
+  icon: 'fa fa-fire',
+  path: '/hotspot',
+  description: '实时追踪全网热点新闻',
+  routes: [
+    {
+      path: '/hotspot',
+      name: 'hotspot-overview',
+      component: () => import('@/views/HotspotOverviewView.vue'),
+      meta: { title: '热点一览', icon: 'fa fa-fire' }
+    }
+  ],
+  menuItems: [
+    { path: '/hotspot', name: '热点一览', icon: 'fa fa-fire', order: 1 }
+  ],
+  apiModule: 'hotspot'
+};
+
+/**
  * 系统管理模块配置
  */
 const systemManagementModule: ModuleConfig = {
@@ -348,6 +371,7 @@ const tradeModule: ModuleConfig = {
 export const modules: ModuleConfig[] = [
   stockDataModule,
   aiAnalysisModule,
+  hotspotModule,
   systemManagementModule,
   userModule,
   tradeModule

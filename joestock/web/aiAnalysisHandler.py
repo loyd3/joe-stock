@@ -222,7 +222,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         date = self.get_argument("date", default=None, strip=False)
         name = self.get_argument("name", default=None, strip=False)
         market_type = self.get_argument("market_type", default="A股", strip=False)
-        llm_provider = self.get_argument("llm_provider", default="dashscope", strip=False)
+        llm_provider = self.get_argument("llm_provider", default="deepseek", strip=False)
         llm_model = self.get_argument("llm_model", default=None, strip=False)
         use_cache = self.get_argument("use_cache", default="true", strip=False).lower() == "true"
         
@@ -268,7 +268,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         except (ValueError, TypeError):
             research_depth = 3
         
-        analysts_str = self.get_argument("analysts", default="market,social,news,fundamentals", strip=False)
+        analysts_str = self.get_argument("analysts", default="market,social,news", strip=False)
         output_format = self.get_argument("format", default="json", strip=False)
         
         # 参数验证
@@ -285,7 +285,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         # 解析分析师列表
         analysts = [a.strip() for a in analysts_str.split(',') if a.strip()]
         if not analysts:
-            analysts = ['market', 'social', 'news', 'fundamentals']
+            analysts = ['market', 'social', 'news']
         
         # 如果没有指定日期，使用今天
         if not date:
@@ -863,15 +863,15 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                     config["enable_parallel_analysts"] = True  # 启用并行分析师
                     config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
                 elif research_depth == 4:  # 深度分析
-                    config["max_debate_rounds"] = 2
-                    config["max_risk_discuss_rounds"] = 2
+                    config["max_debate_rounds"] = 1
+                    config["max_risk_discuss_rounds"] = 1
                     config["memory_enabled"] = True
                     config["online_tools"] = True
                     config["enable_parallel_analysts"] = True  # 启用并行分析师
                     config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
                 else:  # 全面分析
-                    config["max_debate_rounds"] = 2
-                    config["max_risk_discuss_rounds"] = 2
+                    config["max_debate_rounds"] = 1
+                    config["max_risk_discuss_rounds"] = 1
                     config["memory_enabled"] = True
                     config["online_tools"] = True
                     config["enable_parallel_analysts"] = True  # 启用并行分析师
@@ -1055,7 +1055,6 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         # 1. 提取分析报告（文本内容）
         report_keys = {
             'market_report': '市场分析报告',
-            'fundamentals_report': '基本面分析报告',
             'sentiment_report': '市场情绪分析',
             'news_report': '新闻事件分析',
             'risk_assessment': '风险评估报告'

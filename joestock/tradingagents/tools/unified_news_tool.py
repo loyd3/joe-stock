@@ -92,9 +92,16 @@ class UnifiedNewsAnalyzer:
             return "A股"
     
     def _get_a_share_news(self, stock_code: str, max_news: int, model_info: str = "") -> str:
-        """获取A股新闻（使用国内新闻源）"""
-        logger.info(f"[统一新闻工具] 获取A股 {stock_code} 新闻（使用国内新闻源）")
+        """获取A股新闻（优先使用TrendRadar，备用国内新闻源）"""
+        logger.info(f"[统一新闻工具] 获取A股 {stock_code} 新闻")
         
+        # 优先尝试从TrendRadar获取
+        trendradar_result = self._get_trendradar_news(stock_code, max_news)
+        if trendradar_result:
+            logger.info(f"[统一新闻工具] ✅ TrendRadar新闻获取成功: {len(trendradar_result)} 字符")
+            return self._format_news_result(trendradar_result, "TrendRadar热点", model_info)
+        
+        # 如果TrendRadar不可用，使用国内新闻源
         try:
             # 获取新闻源配置
             news_sources = self._get_news_sources_config()
@@ -116,6 +123,79 @@ class UnifiedNewsAnalyzer:
         except Exception as e:
             logger.error(f"[统一新闻工具] ❌ 国内新闻获取失败: {e}", exc_info=True)
             return f"❌ 无法获取A股 {stock_code} 的新闻数据，错误: {str(e)}"
+    
+    def _get_trendradar_news(self, stock_code: str, max_news: int) -> str:
+        """
+        从TrendRadar获取新闻
+        
+        Args:
+            stock_code: 股票代码
+            max_news: 最大新闻数量
+            
+        Returns:
+            str: 格式化的新闻内容，如果TrendRadar不可用则返回空字符串
+        """
+        try:
+            from joestock.tradingagents.dataflows.trendradar_data_service import get_trendradar_service
+            
+            trendradar_service = get_trendradar_service()
+            if not trendradar_service.is_available():
+                logger.debug(f"[统一新闻工具] TrendRadar服务不可用，跳过")
+                return ""
+            
+            # 获取股票名称（用于搜索）
+            stock_name = self._get_stock_name(stock_code)
+            
+            # 从TrendRadar搜索相关新闻
+            news_list = trendradar_service.get_news_for_stock(
+                stock_code=stock_code,
+                stock_name=stock_name,
+                days=7,
+                limit=max_news
+            )
+            
+            if not news_list:
+                logger.debug(f"[统一新闻工具] TrendRadar未找到 {stock_code} 相关新闻")
+                return ""
+            
+            # 格式化新闻内容
+            result_lines = [f"📰 TrendRadar热点新闻（共 {len(news_list)} 条）:\n"]
+            for i, news in enumerate(news_list, 1):
+                title = news.get('title', '')
+                platform = news.get('platform_name', news.get('platform', '未知平台'))
+                rank = news.get('rank', 0)
+                date = news.get('date', '')
+                url = news.get('url', '')
+                
+                result_lines.append(f"\n{i}. 【{platform}】排名#{rank}")
+                result_lines.append(f"   {title}")
+                if date:
+                    result_lines.append(f"   日期: {date}")
+                if url:
+                    result_lines.append(f"   链接: {url}")
+            
+            result = "\n".join(result_lines)
+            logger.info(f"[统一新闻工具] ✅ TrendRadar获取到 {len(news_list)} 条新闻")
+            return result
+            
+        except Exception as e:
+            logger.warning(f"[统一新闻工具] TrendRadar获取新闻失败: {e}")
+            return ""
+    
+    def _get_stock_name(self, stock_code: str) -> str:
+        """获取股票名称"""
+        try:
+            from joestock.tradingagents.utils.stock_utils import StockUtils
+            market_info = StockUtils.get_market_info(stock_code)
+            
+            if market_info['is_china']:
+                from joestock.tradingagents.dataflows.interface import get_china_stock_info_unified
+                stock_info = get_china_stock_info_unified(stock_code)
+                if "股票名称:" in stock_info:
+                    return stock_info.split("股票名称:")[1].split("\n")[0].strip()
+        except:
+            pass
+        return stock_code
     
     def _get_news_sources_config(self) -> list:
         """
@@ -340,3 +420,47 @@ def create_unified_news_tool(toolkit):
 """
     
     return get_stock_news_unified
+
+
+def create_unified_social_tool(toolkit):
+    """
+    创建统一社交媒体情绪工具
+    
+    Args:
+        toolkit: 包含各种工具的工具包
+        
+    Returns:
+        统一社交媒体情绪工具函数
+    """
+    analyzer = UnifiedNewsAnalyzer(toolkit)
+    
+    def get_social_sentiment_unified(ticker: str, curr_date: str = "") -> str:
+        """
+        统一社交媒体情绪获取工具
+        
+        Args:
+            ticker: 股票代码
+            curr_date: 当前日期
+            
+        Returns:
+            str: 格式化的社交媒体情绪内容
+        """
+        if not ticker:
+            return "❌ 错误: 未提供股票代码"
+        
+        return analyzer.get_social_sentiment_unified(ticker, curr_date, "")
+    
+    # 设置工具属性
+    get_social_sentiment_unified.name = "get_social_sentiment_unified"
+    get_social_sentiment_unified.description = """
+统一社交媒体情绪获取工具 - 优先使用TrendRadar热点数据
+
+功能:
+- 优先使用TrendRadar热点新闻数据（反映社交媒体关注度）
+- 备用中国社交媒体工具（get_chinese_social_sentiment）
+- 自动识别股票类型并获取相应数据
+- 返回格式化的社交媒体情绪内容
+- 包含平台分布、热点关注等信息
+"""
+    
+    return get_social_sentiment_unified

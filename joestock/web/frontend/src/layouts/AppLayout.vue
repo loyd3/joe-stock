@@ -37,7 +37,7 @@ import BreadcrumbNav from '@/components/BreadcrumbNav.vue';
 const router = useRouter();
 const route = useRoute();
 
-const currentRouteTitle = computed(() => route.meta.title ?? '控制台');
+const currentRouteTitle = computed(() => (route.meta?.title as string) ?? '控制台');
 const currentTableFromRoute = computed(
   () => (route.params.tableName as string) || (route.query.table_name as string | undefined)
 );
@@ -92,18 +92,25 @@ const convertUrlToSpaPath = (url: string): { path: string; query?: Record<string
 };
 
 const handleMenuSelect = (path: string) => {
-  if (!path) return;
+  if (!path) {
+    console.warn('handleMenuSelect: path is empty');
+    return;
+  }
+  console.log('handleMenuSelect: path =', path);
   if (path === '/') {
     router.push('/dashboard');
     return;
   }
-  // 支持所有模块化路径
-  if (path.startsWith('/data') || path === '/dashboard' || path.startsWith('/indicators') || 
-      path.startsWith('/management') || path.startsWith('/system/management') || path.startsWith('/introduction') || path.startsWith('/favorites') || 
-      path.startsWith('/ai-analysis') || path.startsWith('/ai-config') || path.startsWith('/stock-data') ||
-      path.startsWith('/system') || path.startsWith('/user') || path.startsWith('/strategy-screening')) {
-    router.push(path);
-    return;
+  // 支持所有模块化路径（包括所有以 / 开头的 SPA 路径）
+  if (path.startsWith('/')) {
+    // 排除外部链接
+    if (!path.startsWith('http')) {
+      console.log('handleMenuSelect: pushing to router:', path);
+      router.push(path).catch(err => {
+        console.error('handleMenuSelect: router.push failed:', err, 'path:', path);
+      });
+      return;
+    }
   }
   if (path.startsWith('http')) {
     window.open(path, '_blank');
@@ -133,10 +140,6 @@ const toggleSidebar = () => {
 </script>
 
 <style scoped>
-.app-shell {
-  /* min-height: 100vh; */
-}
-
 .app-shell__content {
   min-height: calc(100vh - 120px);
   background: #f5f7fb;

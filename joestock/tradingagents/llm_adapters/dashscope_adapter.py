@@ -41,15 +41,17 @@ class ChatDashScope(BaseChatModel):
         """初始化 DashScope 客户端"""
         super().__init__(**kwargs)
         
-        # 设置API密钥
+        # 设置API密钥（优先级：参数传入 > 数据库 > 环境变量）
         api_key = self.api_key
         if api_key is None:
-            api_key = os.getenv("DASHSCOPE_API_KEY")
+            # 从数据库获取
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            api_key = get_api_key_from_db('dashscope', fallback_to_env=True)
         
         if api_key is None:
             raise ValueError(
                 "DashScope API key not found. Please set DASHSCOPE_API_KEY environment variable "
-                "or pass api_key parameter."
+                "or pass api_key parameter. You can also set it in the configuration page (top right settings button) as 'api_key_dashscope'."
             )
         
         # 配置 DashScope

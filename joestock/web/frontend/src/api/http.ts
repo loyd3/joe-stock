@@ -7,10 +7,10 @@ const http = axios.create({
   timeout: 60000 // 增加到 60 秒，因为指标计算可能需要较长时间
 });
 
-// 为 AI 分析创建专用的 HTTP 客户端，使用更长的超时时间（10 分钟）
+// 为 AI 分析创建专用的 HTTP 客户端，使用更长的超时时间（30 分钟）
 export const aiAnalysisHttp = axios.create({
   baseURL: '/joestock',
-  timeout: 600000 // 10 分钟（600 秒），AI 分析可能需要较长时间
+  timeout: 1800000 // 30 分钟（1800 秒），AI 分析可能需要较长时间
 });
 
 // 请求拦截器 - 添加token

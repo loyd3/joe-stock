@@ -577,8 +577,8 @@ const providerDefaultModels: Record<string, string> = {
 const query = reactive({
   marketType: 'A股',
   date: '',
-  llmProvider: 'dashscope',
-  llmModel: 'qwen-plus',
+  llmProvider: 'deepseek',
+  llmModel: 'deepseek-chat',
   researchDepth: 3
 });
 
@@ -716,8 +716,8 @@ const startAnalysis = async () => {
 const resetQuery = () => {
   query.marketType = 'A股';
   query.date = '';
-  query.llmProvider = 'dashscope';
-  query.llmModel = 'qwen-plus';
+  query.llmProvider = 'deepseek';
+  query.llmModel = 'deepseek-chat';
   query.researchDepth = 3;
   analysisResult.value = null;
   error.value = '';

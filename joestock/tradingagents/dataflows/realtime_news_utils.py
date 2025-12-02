@@ -38,10 +38,11 @@ class RealtimeNewsAggregator:
             'User-Agent': 'TradingAgents-CN/1.0'
         }
         
-        # API密钥配置
-        self.finnhub_key = os.getenv('FINNHUB_API_KEY')
-        self.alpha_vantage_key = os.getenv('ALPHA_VANTAGE_API_KEY')
-        self.newsapi_key = os.getenv('NEWSAPI_KEY')
+        # API密钥配置（从数据库获取）
+        from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+        self.finnhub_key = get_api_key_from_db('finnhub', fallback_to_env=True)
+        self.alpha_vantage_key = get_api_key_from_db('alpha_vantage', fallback_to_env=True)
+        self.newsapi_key = get_api_key_from_db('newsapi', fallback_to_env=True)
         
     def get_realtime_stock_news(self, ticker: str, hours_back: int = 6, max_news: int = 10) -> List[NewsItem]:
         """

@@ -111,25 +111,26 @@ class StockDataCache:
         """检查可用的LLM提供商"""
         available_providers = []
         
-        # 检查DashScope
-        dashscope_key = os.getenv("DASHSCOPE_API_KEY")
+        # 检查DashScope（从数据库获取）
+        from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+        dashscope_key = get_api_key_from_db('dashscope', fallback_to_env=True)
         if dashscope_key and dashscope_key.strip():
             available_providers.append('dashscope')
         
-        # 检查OpenAI
-        openai_key = os.getenv("OPENAI_API_KEY")
+        # 检查OpenAI（从数据库获取）
+        openai_key = get_api_key_from_db('openai', fallback_to_env=True)
         if openai_key and openai_key.strip():
             # 简单的格式检查
             if openai_key.startswith('sk-') and len(openai_key) >= 40:
                 available_providers.append('openai')
         
-        # 检查Google AI
-        google_key = os.getenv("GOOGLE_API_KEY")
+        # 检查Google AI（从数据库获取）
+        google_key = get_api_key_from_db('google', fallback_to_env=True)
         if google_key and google_key.strip():
             available_providers.append('google')
         
-        # 检查Anthropic
-        anthropic_key = os.getenv("ANTHROPIC_API_KEY")
+        # 检查Anthropic（从数据库获取）
+        anthropic_key = get_api_key_from_db('anthropic', fallback_to_env=True)
         if anthropic_key and anthropic_key.strip():
             available_providers.append('anthropic')
         

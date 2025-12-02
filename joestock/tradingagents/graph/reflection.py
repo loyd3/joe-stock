@@ -55,9 +55,8 @@ Adhere strictly to these instructions, and ensure your output is detailed, accur
         curr_market_report = current_state["market_report"]
         curr_sentiment_report = current_state["sentiment_report"]
         curr_news_report = current_state["news_report"]
-        curr_fundamentals_report = current_state["fundamentals_report"]
 
-        return f"{curr_market_report}\n\n{curr_sentiment_report}\n\n{curr_news_report}\n\n{curr_fundamentals_report}"
+        return f"{curr_market_report}\n\n{curr_sentiment_report}\n\n{curr_news_report}"
 
     def _reflect_on_component(
         self, component_type: str, report: str, situation: str, returns_losses

@@ -124,8 +124,9 @@ class FinancialSituationMemory:
             self.embedding = "text-embedding-v3"
             self.client = None  # DashScope不需要OpenAI客户端
 
-            # 设置DashScope API密钥
-            dashscope_key = os.getenv('DASHSCOPE_API_KEY')
+            # 设置DashScope API密钥（从数据库获取）
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            dashscope_key = get_api_key_from_db('dashscope', fallback_to_env=True)
             if dashscope_key:
                 try:
                     # 尝试导入和初始化DashScope
@@ -157,7 +158,8 @@ class FinancialSituationMemory:
         elif self.llm_provider == "qianfan":
             # 千帆（文心一言）embedding配置
             # 千帆目前没有独立的embedding API，使用阿里百炼作为降级选项
-            dashscope_key = os.getenv('DASHSCOPE_API_KEY')
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            dashscope_key = get_api_key_from_db('dashscope', fallback_to_env=True)
             if dashscope_key:
                 try:
                     # 使用阿里百炼嵌入服务作为千帆的embedding解决方案
@@ -186,8 +188,9 @@ class FinancialSituationMemory:
             force_openai = os.getenv('FORCE_OPENAI_EMBEDDING', 'false').lower() == 'true'
 
             if not force_openai:
-                # 尝试使用阿里百炼嵌入
-                dashscope_key = os.getenv('DASHSCOPE_API_KEY')
+                # 尝试使用阿里百炼嵌入（从数据库获取）
+                from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+                dashscope_key = get_api_key_from_db('dashscope', fallback_to_env=True)
                 if dashscope_key:
                     try:
                         # 测试阿里百炼是否可用
@@ -209,9 +212,10 @@ class FinancialSituationMemory:
                 dashscope_key = None  # 跳过阿里百炼
 
             if not dashscope_key or force_openai:
-                # 降级到OpenAI嵌入
+                # 降级到OpenAI嵌入（从数据库获取）
                 self.embedding = "text-embedding-3-small"
-                openai_key = os.getenv('OPENAI_API_KEY')
+                from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+                openai_key = get_api_key_from_db('openai', fallback_to_env=True)
                 if openai_key:
                     self.client = OpenAI(
                         api_key=openai_key,
@@ -219,8 +223,8 @@ class FinancialSituationMemory:
                     )
                     logger.warning(f"⚠️ DeepSeek回退到OpenAI嵌入服务")
                 else:
-                    # 最后尝试DeepSeek自己的嵌入
-                    deepseek_key = os.getenv('DEEPSEEK_API_KEY')
+                    # 最后尝试DeepSeek自己的嵌入（从数据库获取）
+                    deepseek_key = get_api_key_from_db('deepseek', fallback_to_env=True)
                     if deepseek_key:
                         try:
                             self.client = OpenAI(
@@ -239,8 +243,9 @@ class FinancialSituationMemory:
                         logger.info(f"🚨 未找到可用的嵌入服务，内存功能已禁用")
         elif self.llm_provider == "google":
             # Google AI使用阿里百炼嵌入（如果可用），否则禁用记忆功能
-            dashscope_key = os.getenv('DASHSCOPE_API_KEY')
-            openai_key = os.getenv('OPENAI_API_KEY')
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            dashscope_key = get_api_key_from_db('dashscope', fallback_to_env=True)
+            openai_key = get_api_key_from_db('openai', fallback_to_env=True)
             
             if dashscope_key:
                 try:
@@ -278,7 +283,8 @@ class FinancialSituationMemory:
                 logger.info(f"💡 系统将继续运行，但不会保存或检索历史记忆")
         elif self.llm_provider == "openrouter":
             # OpenRouter支持：优先使用阿里百炼嵌入，否则禁用记忆功能
-            dashscope_key = os.getenv('DASHSCOPE_API_KEY')
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            dashscope_key = get_api_key_from_db('dashscope', fallback_to_env=True)
             if dashscope_key:
                 try:
                     # 尝试使用阿里百炼嵌入
@@ -307,7 +313,8 @@ class FinancialSituationMemory:
             self.client = OpenAI(base_url=config["backend_url"])
         else:
             self.embedding = "text-embedding-3-small"
-            openai_key = os.getenv('OPENAI_API_KEY')
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            openai_key = get_api_key_from_db('openai', fallback_to_env=True)
             if openai_key:
                 self.client = OpenAI(
                     api_key=openai_key,

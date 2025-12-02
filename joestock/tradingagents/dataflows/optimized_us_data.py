@@ -273,8 +273,9 @@ class OptimizedUSDataProvider:
             from datetime import datetime, timedelta
 
 
-            # 获取API密钥
-            api_key = os.getenv('FINNHUB_API_KEY')
+            # 获取API密钥（从数据库获取）
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            api_key = get_api_key_from_db('finnhub', fallback_to_env=True)
             if not api_key:
                 return None
 

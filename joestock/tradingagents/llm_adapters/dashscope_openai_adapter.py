@@ -29,9 +29,15 @@ class ChatDashScopeOpenAI(ChatOpenAI):
         
         # 设置 DashScope OpenAI 兼容接口的默认配置
         kwargs.setdefault("base_url", "https://dashscope.aliyuncs.com/compatible-mode/v1")
-        # 只有在没有传入 api_key 时才从环境变量读取
+        
+        # 获取 API key 的优先级：1. 参数传入 2. 从数据库获取 3. 环境变量
         if "api_key" not in kwargs or not kwargs.get("api_key"):
-            kwargs["api_key"] = os.getenv("DASHSCOPE_API_KEY")
+            # 尝试从数据库获取（包含环境变量回退）
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            api_key = get_api_key_from_db('dashscope', fallback_to_env=True)
+            if api_key:
+                kwargs["api_key"] = api_key
+        
         kwargs.setdefault("model", "qwen-turbo")
         kwargs.setdefault("temperature", 0.1)
         kwargs.setdefault("max_tokens", 2000)
@@ -44,7 +50,7 @@ class ChatDashScopeOpenAI(ChatOpenAI):
                 "or pass api_key parameter. You can also set it in the configuration page (top right settings button) as 'api_key_dashscope'."
             )
         
-        # 调用父类初始化
+        # 调用父类初始化（必须在检查完所有参数后调用）
         super().__init__(**kwargs)
 
         logger.info(f"✅ 阿里百炼 OpenAI 兼容适配器初始化成功")
@@ -53,6 +59,38 @@ class ChatDashScopeOpenAI(ChatOpenAI):
         # 兼容不同版本的属性名
         api_base = getattr(self, 'base_url', None) or getattr(self, 'openai_api_base', None) or kwargs.get('base_url', 'unknown')
         logger.info(f"   API Base: {api_base}")
+    
+    def _get_api_key_from_db(self, user_id: Optional[int] = None) -> Optional[str]:
+        """
+        从数据库获取 DashScope API key
+        
+        Args:
+            user_id: 用户ID，如果为None则获取全局配置
+            
+        Returns:
+            API key字符串，如果未找到则返回None
+        """
+        try:
+            import joestock.lib.database as mdb
+            db = mdb.DB()
+            
+            if user_id:
+                sql = "SELECT config_value FROM ai_config WHERE config_key = 'api_key_dashscope' AND user_id = %s AND is_active = 1 ORDER BY updated_at DESC LIMIT 1"
+                result = db.query(sql, user_id)
+            else:
+                # 先尝试获取用户配置，再尝试全局配置
+                sql = "SELECT config_value FROM ai_config WHERE config_key = 'api_key_dashscope' AND is_active = 1 ORDER BY user_id DESC, updated_at DESC LIMIT 1"
+                result = db.query(sql)
+            
+            if result and len(result) > 0 and result[0].get('config_value'):
+                api_key = result[0]['config_value'].strip()
+                if api_key:
+                    logger.debug(f"✅ 从数据库获取 DashScope API key 成功")
+                    return api_key
+        except Exception as e:
+            logger.debug(f"从数据库获取 DashScope API key 失败: {e}")
+        
+        return None
     
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         """重写生成方法，添加内容过滤和 token 使用量追踪"""
@@ -89,10 +127,13 @@ class ChatDashScopeOpenAI(ChatOpenAI):
                         session_id = kwargs.get('session_id', f"dashscope_openai_{hash(str(messages))%10000}")
                         analysis_type = kwargs.get('analysis_type', 'stock_analysis')
                         
+                        # 获取模型名称（兼容不同版本的属性名）
+                        model_name = getattr(self, 'model_name', None) or getattr(self, 'model', 'qwen-turbo')
+                        
                         # 使用 TokenTracker 记录使用量
                         token_tracker.track_usage(
                             provider="dashscope",
-                            model_name=self.model_name,
+                            model_name=model_name,
                             input_tokens=input_tokens,
                             output_tokens=output_tokens,
                             session_id=session_id,

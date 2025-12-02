@@ -96,10 +96,10 @@ def create_social_media_analyst(llm, toolkit):
         logger.info(f"[社交媒体分析师] 公司名称: {company_name}")
 
         # 不使用 get_stock_news_openai，改用社交媒体专用工具
-        # 优先使用中国社交媒体数据，如果不可用则回退到Reddit
+        # get_chinese_social_sentiment 内部已优先使用TrendRadar获取数据
         tools = []
         if market_info['is_china']:
-            # 中国股票：优先使用中国社交媒体工具
+            # 中国股票：优先使用中国社交媒体工具（内部已集成TrendRadar）
             if hasattr(toolkit, 'get_chinese_social_sentiment'):
                 tools.append(toolkit.get_chinese_social_sentiment)
             if hasattr(toolkit, 'get_reddit_stock_info'):
@@ -258,7 +258,7 @@ def create_social_media_analyst(llm, toolkit):
                     "\n"
                     "\n✅ 强制执行步骤："
                     "\n1. 您的第一个动作必须是调用可用的社交媒体工具"
-                    "\n2. 对于中国股票，优先调用 get_chinese_social_sentiment 工具"
+                    "\n2. 对于中国股票，优先调用 get_chinese_social_sentiment 工具（该工具已集成TrendRadar热点数据）"
                     "\n3. 对于非中国股票，调用 get_reddit_stock_info 工具"
                     "\n4. 只有在成功获取社交媒体数据后，才能开始分析"
                     "\n5. 您的回答必须基于工具返回的真实数据"
@@ -385,12 +385,12 @@ def create_social_media_analyst(llm, toolkit):
                 logger.warning(f"[社交媒体分析师] ⚠️ {llm.__class__.__name__} 没有调用任何工具，启动补救机制...")
                 
                 try:
-                    # 强制获取社交媒体数据
+                    # 强制获取社交媒体数据（get_chinese_social_sentiment内部已优先使用TrendRadar）
                     logger.info(f"[社交媒体分析师] 🔧 强制调用社交媒体工具获取数据...")
                     
                     # 根据市场类型选择工具
                     if market_info['is_china']:
-                        # 中国股票：优先使用中国社交媒体工具
+                        # 中国股票：使用中国社交媒体工具（内部已集成TrendRadar）
                         if hasattr(toolkit, 'get_chinese_social_sentiment'):
                             forced_data = toolkit.get_chinese_social_sentiment(ticker=ticker, curr_date=current_date)
                         else:

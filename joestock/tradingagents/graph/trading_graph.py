@@ -42,7 +42,7 @@ class TradingAgentsGraph:
 
     def __init__(
         self,
-        selected_analysts=["market", "social", "news", "fundamentals"],
+        selected_analysts=["market", "social", "news"],
         debug=False,
         config: Dict[str, Any] = None,
     ):
@@ -66,9 +66,12 @@ class TradingAgentsGraph:
         )
 
         # Initialize LLMs
+        # 导入API key管理器
+        from joestock.tradingagents.utils.api_key_manager import get_api_key
+        
         if self.config["llm_provider"].lower() == "openai":
-            # 优先从配置中读取 API 密钥，如果没有则从环境变量读取
-            openai_api_key = self.config.get("openai_api_key") or os.getenv('OPENAI_API_KEY')
+            # 优先从配置中读取 API 密钥，如果没有则从数据库获取，最后从环境变量读取
+            openai_api_key = self.config.get("openai_api_key") or get_api_key('openai', fallback_to_config=self.config, fallback_to_env=True)
             if openai_api_key:
                 self.deep_thinking_llm = ChatOpenAI(
                     model=self.config["deep_think_llm"], 
@@ -86,9 +89,9 @@ class TradingAgentsGraph:
                 self.quick_thinking_llm = ChatOpenAI(model=self.config["quick_think_llm"], base_url=self.config["backend_url"])
         elif self.config["llm_provider"] == "siliconflow":
             # SiliconFlow支持：使用OpenAI兼容API
-            siliconflow_api_key = os.getenv('SILICONFLOW_API_KEY')
+            siliconflow_api_key = get_api_key('siliconflow', fallback_to_config=self.config, fallback_to_env=True)
             if not siliconflow_api_key:
-                raise ValueError("使用SiliconFlow需要设置SILICONFLOW_API_KEY环境变量")
+                raise ValueError("使用SiliconFlow需要设置SILICONFLOW_API_KEY环境变量或在配置页面设置 'api_key_siliconflow' 配置项")
 
             logger.info(f"🌐 [SiliconFlow] 使用API密钥: {siliconflow_api_key[:20]}...")
 
@@ -108,9 +111,12 @@ class TradingAgentsGraph:
             )
         elif self.config["llm_provider"] == "openrouter":
             # OpenRouter支持：优先使用OPENROUTER_API_KEY，否则使用OPENAI_API_KEY
-            openrouter_api_key = os.getenv('OPENROUTER_API_KEY') or os.getenv('OPENAI_API_KEY')
+            openrouter_api_key = get_api_key('openrouter', fallback_to_config=self.config, fallback_to_env=True)
             if not openrouter_api_key:
-                raise ValueError("使用OpenRouter需要设置OPENROUTER_API_KEY或OPENAI_API_KEY环境变量")
+                # 如果openrouter没有，尝试使用openai的key
+                openrouter_api_key = get_api_key('openai', fallback_to_config=self.config, fallback_to_env=True)
+            if not openrouter_api_key:
+                raise ValueError("使用OpenRouter需要设置OPENROUTER_API_KEY或OPENAI_API_KEY环境变量，或在配置页面设置相应的配置项")
 
             logger.info(f"🌐 [OpenRouter] 使用API密钥: {openrouter_api_key[:20]}...")
 
@@ -128,8 +134,8 @@ class TradingAgentsGraph:
             self.deep_thinking_llm = ChatOpenAI(model=self.config["deep_think_llm"], base_url=self.config["backend_url"])
             self.quick_thinking_llm = ChatOpenAI(model=self.config["quick_think_llm"], base_url=self.config["backend_url"])
         elif self.config["llm_provider"].lower() == "anthropic":
-            # 优先从配置中读取 API 密钥，如果没有则从环境变量读取
-            anthropic_api_key = self.config.get("anthropic_api_key") or os.getenv('ANTHROPIC_API_KEY')
+            # 优先从配置中读取 API 密钥，如果没有则从数据库获取，最后从环境变量读取
+            anthropic_api_key = self.config.get("anthropic_api_key") or get_api_key('anthropic', fallback_to_config=self.config, fallback_to_env=True)
             if anthropic_api_key:
                 # 如果提供了 API 密钥，使用它
                 self.deep_thinking_llm = ChatAnthropic(
@@ -149,8 +155,8 @@ class TradingAgentsGraph:
         elif self.config["llm_provider"].lower() == "google":
             # 使用 Google OpenAI 兼容适配器，解决工具调用格式不匹配问题
             logger.info(f"🔧 使用Google AI OpenAI 兼容适配器 (解决工具调用问题)")
-            # 优先从配置中读取 API 密钥，如果没有则从环境变量读取
-            google_api_key = self.config.get("google_api_key") or os.getenv('GOOGLE_API_KEY')
+            # 优先从配置中读取 API 密钥，如果没有则从数据库获取，最后从环境变量读取
+            google_api_key = self.config.get("google_api_key") or get_api_key('google', fallback_to_config=self.config, fallback_to_env=True)
             if not google_api_key:
                 raise ValueError("使用Google AI需要设置API密钥。请在配置页面（右上角设置按钮）设置 'api_key_google' 配置项，或设置 GOOGLE_API_KEY 环境变量")
             
@@ -175,8 +181,8 @@ class TradingAgentsGraph:
               "阿里百炼" in self.config["llm_provider"]):
             # 使用 OpenAI 兼容适配器，支持原生 Function Calling
             logger.info(f"🔧 使用阿里百炼 OpenAI 兼容适配器 (支持原生工具调用)")
-            # 优先从配置中读取 API 密钥，如果没有则从环境变量读取
-            dashscope_api_key = self.config.get("dashscope_api_key") or os.getenv('DASHSCOPE_API_KEY')
+            # 优先从配置中读取 API 密钥，如果没有则从数据库获取，最后从环境变量读取
+            dashscope_api_key = self.config.get("dashscope_api_key") or get_api_key('dashscope', fallback_to_config=self.config, fallback_to_env=True)
             if not dashscope_api_key:
                 raise ValueError("使用DashScope需要设置API密钥。请在配置页面（右上角设置按钮）设置 'api_key_dashscope' 配置项，或设置 DASHSCOPE_API_KEY 环境变量")
             
@@ -200,8 +206,8 @@ class TradingAgentsGraph:
             # DeepSeek V3配置 - 使用支持token统计的适配器
             from joestock.tradingagents.llm_adapters.deepseek_adapter import ChatDeepSeek
 
-            # 优先从配置中读取 API 密钥，如果没有则从环境变量读取
-            deepseek_api_key = self.config.get("deepseek_api_key") or os.getenv('DEEPSEEK_API_KEY')
+            # 优先从配置中读取 API 密钥，如果没有则从数据库获取，最后从环境变量读取
+            deepseek_api_key = self.config.get("deepseek_api_key") or get_api_key('deepseek', fallback_to_config=self.config, fallback_to_env=True)
             if not deepseek_api_key:
                 raise ValueError("使用DeepSeek需要设置API密钥。请在配置页面（右上角设置按钮）设置 'api_key_deepseek' 配置项，或设置 DEEPSEEK_API_KEY 环境变量")
 
@@ -228,9 +234,9 @@ class TradingAgentsGraph:
             # 自定义OpenAI端点配置
             from joestock.tradingagents.llm_adapters.openai_compatible_base import create_openai_compatible_llm
             
-            custom_api_key = os.getenv('CUSTOM_OPENAI_API_KEY')
+            custom_api_key = get_api_key('custom_openai', fallback_to_config=self.config, fallback_to_env=True)
             if not custom_api_key:
-                raise ValueError("使用自定义OpenAI端点需要设置CUSTOM_OPENAI_API_KEY环境变量")
+                raise ValueError("使用自定义OpenAI端点需要设置CUSTOM_OPENAI_API_KEY环境变量或在配置页面设置 'api_key_custom_openai' 配置项")
             
             custom_base_url = self.config.get("custom_openai_base_url", "https://api.openai.com/v1")
             

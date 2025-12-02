@@ -436,8 +436,8 @@ const query = reactive({
   name: '',
   date: '',
   marketType: 'A股',
-  llmProvider: 'dashscope',
-  llmModel: 'qwen-plus',
+  llmProvider: 'deepseek',
+  llmModel: 'deepseek-chat',
   researchDepth: 3,
   analysts: ['market', 'social', 'news', 'fundamentals']
 });
@@ -1084,7 +1084,7 @@ const startAnalysis = async () => {
       params.use_cache = 'false';
     }
     
-    // 使用专用的 AI 分析 HTTP 客户端，超时时间更长（10 分钟）
+    // 使用专用的 AI 分析 HTTP 客户端，超时时间更长（30 分钟）
     const res: any = await aiAnalysisHttp.get('/api/ai/analysis', { params });
     
     if (res && res.status === 'success') {
@@ -1117,7 +1117,7 @@ const startAnalysis = async () => {
       // 网络错误或其他错误
       errorMessage = err.message;
       if (errorMessage.includes('timeout') || errorMessage.includes('Network Error')) {
-        errorMessage = '请求超时（已设置 10 分钟超时）。如果分析时间较长，请稍后重试或降低研究深度';
+        errorMessage = '请求超时（已设置 30 分钟超时）。如果分析时间较长，请稍后重试或降低研究深度';
       } else if (errorMessage.includes('ECONNABORTED')) {
         errorMessage = '请求超时。AI 分析可能需要较长时间，请稍后重试或降低研究深度';
       }
@@ -1146,7 +1146,7 @@ const resetQuery = () => {
   query.name = '';
   query.date = '';
   query.marketType = 'A股';
-      query.llmProvider = 'dashscope';
+  query.llmProvider = 'deepseek';
   query.llmModel = 'deepseek-chat';
   query.researchDepth = 3;
   query.analysts = ['market', 'social', 'news', 'fundamentals'];
