@@ -52,7 +52,16 @@
     </el-row>
     
     <el-row :gutter="20" class="module-cards" style="margin-top: 20px">
-      <el-col :xs="24" :sm="12" :md="12">
+      <el-col :xs="24" :sm="12" :md="8">
+        <el-card shadow="hover" class="module-card smart-selection-card" @click="navigateTo('/stock-data/smart-selection')">
+          <div class="card-icon">
+            <i class="fa fa-magic"></i>
+          </div>
+          <h3>智能选股</h3>
+          <p>基于多维度数据分析和AI评分推荐股票</p>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="8">
         <el-card shadow="hover" class="module-card integration-card" @click="navigateTo('/stock-data/integration')">
           <div class="card-icon">
             <i class="fa fa-puzzle-piece"></i>
@@ -145,6 +154,16 @@ const navigateTo = (path: string) => {
   margin: 0;
   color: #666;
   font-size: 0.95rem;
+}
+
+.smart-selection-card {
+  border: 2px solid #f56c6c;
+  background: linear-gradient(135deg, rgba(245, 108, 108, 0.05) 0%, rgba(255, 152, 0, 0.05) 100%);
+}
+
+.smart-selection-card:hover {
+  border-color: #ff9800;
+  background: linear-gradient(135deg, rgba(245, 108, 108, 0.1) 0%, rgba(255, 152, 0, 0.1) 100%);
 }
 
 .integration-card {

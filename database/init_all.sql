@@ -1094,6 +1094,35 @@ CREATE TABLE IF NOT EXISTS `ai_market_analysis` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='AI市场分析结果表';
 
 -- ============================================
+-- 29.1. 智能选股推荐结果表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `cn_stock_recommendation` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `date` DATE NOT NULL COMMENT '分析日期',
+  `code` VARCHAR(6) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '股票代码',
+  `name` VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '股票名称',
+  `total_score` FLOAT NULL DEFAULT NULL COMMENT '总分',
+  `fundamental_score` FLOAT NULL DEFAULT NULL COMMENT '基本面评分',
+  `technical_score` FLOAT NULL DEFAULT NULL COMMENT '技术面评分',
+  `capital_score` FLOAT NULL DEFAULT NULL COMMENT '资金面评分',
+  `news_score` FLOAT NULL DEFAULT NULL COMMENT '新闻评分',
+  `market_score` FLOAT NULL DEFAULT NULL COMMENT '市场环境评分',
+  `risk_level` VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '风险等级（low/medium/high）',
+  `recommendation` VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '推荐等级（strong_buy/buy/hold/sell/strong_sell）',
+  `details` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '详细评分信息（JSON格式）',
+  `ai_analysis` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT 'AI分析结果（JSON格式）',
+  `ai_confidence` FLOAT NULL DEFAULT NULL COMMENT 'AI置信度',
+  `ai_risk_score` FLOAT NULL DEFAULT NULL COMMENT 'AI风险评分',
+  `create_time` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_date_code` (`date`, `code`) USING BTREE,
+  INDEX `idx_total_score` (`total_score`) USING BTREE,
+  INDEX `idx_recommendation` (`recommendation`) USING BTREE,
+  INDEX `idx_date` (`date`) USING BTREE,
+  INDEX `idx_code` (`code`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='智能选股推荐结果表' ROW_FORMAT=Dynamic;
+
+-- ============================================
 -- 30. 市场概览统计表
 -- ============================================
 CREATE TABLE IF NOT EXISTS `market_summary_daily` (

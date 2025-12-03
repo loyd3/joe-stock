@@ -55,12 +55,12 @@ const stockDataModule: ModuleConfig = {
       component: () => import('@/views/DataTableView.vue'),
       meta: { title: '数据表' }
     },
-    {
-      path: '/indicators',
-      name: 'indicators',
-      component: () => import('@/views/IndicatorsView.vue'),
-      meta: { title: '技术指标' }
-    },
+    // {
+    //   path: '/indicators',
+    //   name: 'indicators',
+    //   component: () => import('@/views/IndicatorsView.vue'),
+    //   meta: { title: '技术指标' }
+    // },
     // 新的模块化路由
     {
       path: '/stock-data/basic',
@@ -87,6 +87,12 @@ const stockDataModule: ModuleConfig = {
       meta: { title: '股票策略数据', icon: 'fa fa-check-square-o' }
     },
     {
+      path: '/stock-data/smart-selection',
+      name: 'stock-data-smart-selection',
+      component: () => import('@/modules/stock-data/views/SmartStockSelectionView.vue'),
+      meta: { title: '智能选股', icon: 'fa fa-magic' }
+    },
+    {
       path: '/stock-data/table/:tableName?',
       name: 'stock-data-table',
       component: () => import('@/views/DataTableView.vue'),
@@ -98,19 +104,20 @@ const stockDataModule: ModuleConfig = {
       component: () => import('@/views/IndicatorsView.vue'),
       meta: { title: '技术指标' }
     },
-    {
-      path: '/stock-data/integration',
-      name: 'stock-data-integration',
-      component: () => import('@/modules/stock-data/views/StockDataIntegrationView.vue'),
-      meta: { title: '数据整合', icon: 'fa fa-puzzle-piece' }
-    }
+    // {
+    //   path: '/stock-data/integration',
+    //   name: 'stock-data-integration',
+    //   component: () => import('@/modules/stock-data/views/StockDataIntegrationView.vue'),
+    //   meta: { title: '数据整合', icon: 'fa fa-puzzle-piece' }
+    // }
   ],
   menuItems: [
     { path: '/stock-data/basic', name: '股票基本数据', icon: 'fa fa-book', order: 1 },
     { path: '/stock-data/indicator', name: '股票指标数据', icon: 'fa fa-list', order: 2 },
     { path: '/stock-data/kline', name: '股票K线形态', icon: 'fa fa-tag', order: 3 },
     { path: '/stock-data/strategy', name: '股票策略数据', icon: 'fa fa-check-square-o', order: 4 },
-    { path: '/stock-data/integration', name: '数据整合', icon: 'fa fa-puzzle-piece', order: 5 }
+    { path: '/stock-data/smart-selection', name: '智能选股', icon: 'fa fa-magic', order: 5 },
+    // { path: '/stock-data/integration', name: '数据整合', icon: 'fa fa-puzzle-piece', order: 6 }
   ],
   apiModule: 'dashboard'
 };
@@ -197,7 +204,7 @@ const hotspotModule: ModuleConfig = {
     }
   ],
   menuItems: [
-    { path: '/hotspot', name: '热点一览', icon: 'fa fa-fire', order: 1 }
+    { path: '/hotspot', name: '热点新闻', icon: 'fa fa-fire', order: 1 }
   ],
   apiModule: 'hotspot'
 };

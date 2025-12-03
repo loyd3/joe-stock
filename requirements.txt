@@ -54,6 +54,7 @@ urllib3_secure_extra==0.1.0
 # xmlrpclib - Python 3 中已重命名为 xmlrpc.client，是标准库的一部分，无需安装
 # 如果代码中使用 xmlrpclib，需要改为: from xmlrpc.client import ...
 openpyxl==3.1.2
+vaderSentiment==3.3.2
 
 # ==================== AI 分析功能依赖 ====================
 # LangChain 核心框架（添加版本上限以避免依赖冲突）

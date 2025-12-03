@@ -15,14 +15,7 @@
     <!-- Tab导航栏 - 独立显示 -->
     <div class="tabs-container">
       <el-tabs v-model="activeTab" class="enhanced-tabs standalone-tabs">
-        <el-tab-pane name="indicators">
-          <template #label>
-            <span class="tab-label">
-              <i class="fa fa-line-chart tab-icon"></i>
-              <span>技术指标</span>
-            </span>
-          </template>
-        </el-tab-pane>
+        
         <el-tab-pane name="cn_stock_indicators">
           <template #label>
             <span class="tab-label">

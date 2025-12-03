@@ -13,6 +13,7 @@ from .system_management.module import SystemManagementModule
 from .user.module import UserModule
 from .trade.module import TradeModule
 from .hotspot.module import HotspotModule
+from .stock_recommendation.module import StockRecommendationModule
 
 
 def load_all_modules():
@@ -28,10 +29,11 @@ def load_all_modules():
     """
     registry.register(StockDataModule())
     registry.register(AIAnalysisModule())
-    registry.register(SystemManagementModule())
     registry.register(UserModule())
     registry.register(TradeModule())
     registry.register(HotspotModule())
+    registry.register(SystemManagementModule())
+    registry.register(StockRecommendationModule())
 
 
 def get_all_routes():

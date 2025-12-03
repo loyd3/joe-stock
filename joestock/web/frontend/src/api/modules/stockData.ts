@@ -77,3 +77,28 @@ export const exportIntegratedData = async (data: any): Promise<void> => {
   window.URL.revokeObjectURL(url);
 };
 
+/**
+ * 股票推荐参数
+ */
+export interface StockRecommendationParams {
+  filters: {
+    date?: string;
+    marketType?: string;
+    code?: string;
+  };
+  minScore?: number;
+  maxRecommendations?: number;
+  recommendationTypes?: string[];
+  saveToDatabase?: boolean;
+}
+
+/**
+ * 获取股票推荐
+ */
+export const getStockRecommendations = async (
+  params: StockRecommendationParams
+): Promise<{ data: any }> => {
+  const response = await http.post('/api/stock/recommendation', params);
+  return response;
+};
+
