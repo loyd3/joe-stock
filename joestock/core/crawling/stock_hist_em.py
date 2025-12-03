@@ -7,9 +7,141 @@ Desc: 东方财富网-行情首页-沪深京 A 股
 import requests
 import pandas as pd
 from functools import lru_cache
+import time
+import logging
 
 __author__ = 'joe '
 __date__ = '2023/5/22 '
+
+
+def check_eastmoney_api_status() -> dict:
+    """
+    检测东方财富网API连接状态，判断是否IP被封禁
+    
+    Returns:
+        dict: {
+            'status': 'ok' | 'blocked' | 'error',
+            'message': str,
+            'suggestions': list
+        }
+    """
+    logger = logging.getLogger(__name__)
+    url = "http://82.push2.eastmoney.com/api/qt/clist/get"
+    params = {
+        "pn": "1",
+        "pz": "10",  # 只请求少量数据用于测试
+        "po": "1",
+        "np": "1",
+        "ut": "bd1d9ddb04089700cf9c27f6f7426281",
+        "fltt": "2",
+        "invt": "2",
+        "fid": "f3",
+        "fs": "m:0 t:6",
+        "fields": "f12,f14",
+        "_": str(int(time.time() * 1000)),
+    }
+    
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Referer": "https://quote.eastmoney.com/",
+        "Accept": "application/json, text/plain, */*",
+    }
+    
+    # 检查是否配置了代理
+    proxies = None
+    import os
+    proxy_url = os.environ.get('EASTMONEY_PROXY') or os.environ.get('HTTP_PROXY') or os.environ.get('HTTPS_PROXY')
+    if proxy_url:
+        logger.info(f"使用代理: {proxy_url}")
+        proxies = {
+            'http': proxy_url,
+            'https': proxy_url,
+        }
+    
+    try:
+        r = requests.get(url, params=params, headers=headers, timeout=10, proxies=proxies)
+        status_code = r.status_code
+        
+        if status_code == 200:
+            try:
+                data_json = r.json()
+                if data_json.get("data") and data_json["data"].get("diff"):
+                    return {
+                        'status': 'ok',
+                        'message': 'API连接正常',
+                        'suggestions': []
+                    }
+                else:
+                    return {
+                        'status': 'error',
+                        'message': 'API返回数据为空',
+                        'suggestions': ['检查API参数是否正确', '稍后重试']
+                    }
+            except ValueError:
+                return {
+                    'status': 'error',
+                    'message': 'API返回非JSON格式数据',
+                    'suggestions': ['可能API接口变更', '检查网络连接']
+                }
+        elif status_code == 403:
+            return {
+                'status': 'blocked',
+                'message': 'HTTP 403: 访问被拒绝，可能IP被封禁',
+                'suggestions': [
+                    '等待30-60分钟后重试',
+                    '更换网络环境或使用代理',
+                    '检查是否触发了反爬虫机制',
+                    '尝试使用浏览器访问 https://quote.eastmoney.com/ 确认是否正常'
+                ]
+            }
+        elif status_code == 429:
+            return {
+                'status': 'blocked',
+                'message': 'HTTP 429: 请求频率过高，被限流',
+                'suggestions': [
+                    '等待10-30分钟后重试',
+                    '降低请求频率',
+                    '增加请求间隔时间'
+                ]
+            }
+        else:
+            return {
+                'status': 'error',
+                'message': f'HTTP {status_code}: 未知错误',
+                'suggestions': ['检查网络连接', '稍后重试']
+            }
+            
+    except requests.exceptions.ConnectionError as e:
+        error_msg = str(e)
+        if "RemoteDisconnected" in error_msg or "Connection aborted" in error_msg:
+            return {
+                'status': 'blocked',
+                'message': '连接被服务器主动关闭，可能IP被封禁或限流',
+                'suggestions': [
+                    '等待30-60分钟后重试',
+                    '更换网络环境或使用代理',
+                    '检查防火墙设置',
+                    '尝试使用浏览器访问 https://quote.eastmoney.com/ 确认是否正常'
+                ]
+            }
+        else:
+            return {
+                'status': 'error',
+                'message': f'网络连接错误: {error_msg}',
+                'suggestions': ['检查网络连接', '检查防火墙设置', '稍后重试']
+            }
+    except requests.exceptions.Timeout:
+        return {
+            'status': 'error',
+            'message': '请求超时',
+            'suggestions': ['检查网络连接', '稍后重试', '增加超时时间']
+        }
+    except Exception as e:
+        return {
+            'status': 'error',
+            'message': f'未知错误: {str(e)}',
+            'suggestions': ['检查日志', '稍后重试']
+        }
 
 
 def stock_zh_a_spot_em() -> pd.DataFrame:
@@ -19,6 +151,10 @@ def stock_zh_a_spot_em() -> pd.DataFrame:
     :return: 实时行情
     :rtype: pandas.DataFrame
     """
+    import time
+    import logging
+    logger = logging.getLogger(__name__)
+    
     url = "http://82.push2.eastmoney.com/api/qt/clist/get"
     params = {
         "pn": "1",
@@ -33,11 +169,124 @@ def stock_zh_a_spot_em() -> pd.DataFrame:
         "fields": "f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f14,f15,f16,f17,f18,f20,f21,f22,f23,f24,f25,f26,f37,f38,f39,f40,f41,f45,f46,f48,f49,f57,f61,f100,f112,f113,f114,f115,f221",
         "_": "1623833739532",
     }
-    r = requests.get(url, params=params)
-    data_json = r.json()
-    if not data_json["data"]["diff"]:
+    
+    # 添加请求头，模拟浏览器访问
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Referer": "https://quote.eastmoney.com/",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+        "Connection": "keep-alive",
+    }
+    
+    # 检查是否配置了代理
+    proxies = None
+    import os
+    proxy_url = os.environ.get('EASTMONEY_PROXY') or os.environ.get('HTTP_PROXY') or os.environ.get('HTTPS_PROXY')
+    if proxy_url:
+        logger.info(f"使用代理: {proxy_url}")
+        proxies = {
+            'http': proxy_url,
+            'https': proxy_url,
+        }
+    
+    # 重试机制 - 增加延迟和重试次数
+    max_retries = 5  # 增加到5次
+    retry_delay = 5  # 增加到5秒基础延迟
+    consecutive_failures = 0
+    
+    # 在首次请求前添加延迟，避免立即请求
+    time.sleep(1)
+    
+    for attempt in range(max_retries):
+        try:
+            # 添加超时设置，如果配置了代理则使用代理
+            r = requests.get(url, params=params, headers=headers, timeout=30, proxies=proxies)
+            
+            # 检查HTTP状态码
+            status_code = r.status_code
+            if status_code == 403:
+                logger.error("❌ HTTP 403: 可能IP被封禁或被限制访问，建议：")
+                logger.error("   1. 等待30-60分钟后重试")
+                logger.error("   2. 更换网络/IP地址")
+                logger.error("   3. 检查是否触发了反爬虫机制")
+                return pd.DataFrame()
+            elif status_code == 429:
+                logger.warning(f"⚠️ HTTP 429: 请求频率过高，等待更长时间...")
+                if attempt < max_retries - 1:
+                    wait_time = retry_delay * (attempt + 2) * 2  # 更长的等待时间
+                    logger.warning(f"等待 {wait_time} 秒后重试...")
+                    time.sleep(wait_time)
+                    continue
+            
+            r.raise_for_status()  # 检查其他HTTP错误
+            
+            data_json = r.json()
+            if not data_json.get("data") or not data_json["data"].get("diff"):
+                logger.warning("东方财富API返回数据为空")
+                return pd.DataFrame()
+            
+            temp_df = pd.DataFrame(data_json["data"]["diff"])
+            logger.info(f"✅ 成功获取东方财富数据，共 {len(temp_df)} 条记录")
+            break  # 成功获取数据，退出重试循环
+            
+        except requests.exceptions.ConnectionError as e:
+            error_msg = str(e)
+            consecutive_failures += 1
+            
+            if "RemoteDisconnected" in error_msg or "Connection aborted" in error_msg:
+                if consecutive_failures >= 3:
+                    logger.error("❌ 连续3次连接被关闭，可能IP被封禁，建议：")
+                    logger.error("   1. 等待30-60分钟后重试")
+                    logger.error("   2. 更换网络环境或使用代理")
+                    logger.error("   3. 检查防火墙或网络设置")
+                    if attempt < max_retries - 1:
+                        wait_time = retry_delay * (attempt + 2) * 3  # 更长的等待时间
+                        logger.warning(f"等待 {wait_time} 秒后继续尝试...")
+                        time.sleep(wait_time)
+                        continue
+                    else:
+                        logger.error(f"❌ 连接失败，已重试 {max_retries} 次，可能IP被封禁")
+                        return pd.DataFrame()
+                else:
+                    if attempt < max_retries - 1:
+                        wait_time = retry_delay * (attempt + 1) * 2  # 递增等待时间，更保守
+                        logger.warning(f"⚠️ 连接被服务器关闭，{wait_time}秒后重试 (尝试 {attempt + 1}/{max_retries}): {e}")
+                        logger.warning(f"   连续失败次数: {consecutive_failures}/3")
+                        time.sleep(wait_time)
+                        continue
+                    else:
+                        logger.error(f"❌ 连接失败，已重试 {max_retries} 次")
+                        return pd.DataFrame()
+            else:
+                logger.error(f"网络连接错误: {e}")
+                return pd.DataFrame()
+                
+        except requests.exceptions.Timeout as e:
+            if attempt < max_retries - 1:
+                wait_time = retry_delay * (attempt + 1)
+                logger.warning(f"请求超时，{wait_time}秒后重试 (尝试 {attempt + 1}/{max_retries}): {e}")
+                time.sleep(wait_time)
+                continue
+            else:
+                logger.error(f"请求超时，已重试 {max_retries} 次: {e}")
+                return pd.DataFrame()
+                
+        except requests.exceptions.RequestException as e:
+            logger.error(f"请求异常: {e}")
+            return pd.DataFrame()
+            
+        except (KeyError, ValueError) as e:
+            logger.error(f"数据解析错误: {e}")
+            return pd.DataFrame()
+            
+        except Exception as e:
+            logger.error(f"未知错误: {e}", exc_info=True)
+            return pd.DataFrame()
+    else:
+        # 所有重试都失败了
+        logger.error(f"获取股票数据失败，已重试 {max_retries} 次")
         return pd.DataFrame()
-    temp_df = pd.DataFrame(data_json["data"]["diff"])
     temp_df.columns = [
         "最新价",
         "涨跌幅",

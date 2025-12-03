@@ -103,11 +103,27 @@ class GetStockDataHandler(webBase.BaseHandler, ABC):
                     search_sql = f"{search_sql} AND `{item}` like '%%{val}%%'"
             search_idx = search_idx + 1
 
-        if not isHasDate and date is not None:
-            if search_idx == 0:
-                search_sql = f" WHERE `date` = '{date}'"
+        # 如果没有在搜索条件中指定日期，且没有传入date参数，则默认使用最后一个交易日
+        if not isHasDate:
+            if date is not None:
+                # 使用传入的日期
+                if search_idx == 0:
+                    search_sql = f" WHERE `date` = '{date}'"
+                else:
+                    search_sql = f"{search_sql} AND `date` = '{date}'"
             else:
-                search_sql = f"{search_sql} AND `date` = '{date}'"
+                # 默认使用最后一个交易日
+                run_date, run_date_nph = trd.get_trade_date_last()
+                # 根据是否实时数据决定使用哪个日期
+                if web_module_data.is_realtime:
+                    default_date = run_date_nph.strftime("%Y-%m-%d")
+                else:
+                    default_date = run_date.strftime("%Y-%m-%d")
+                
+                if search_idx == 0:
+                    search_sql = f" WHERE `date` = '{default_date}'"
+                else:
+                    search_sql = f"{search_sql} AND `date` = '{default_date}'"
 
         order_by_sql = ""
         # 增加排序。

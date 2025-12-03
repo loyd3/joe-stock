@@ -309,21 +309,71 @@ def tool_trade_date_hist_sina() -> pd.DataFrame:
     :return: 交易日历
     :rtype: pandas.DataFrame
     """
+    import logging
+    logger = logging.getLogger(__name__)
+    
     url = "https://finance.sina.com.cn/realstock/company/klc_td_sh.txt"
-    r = requests.get(url)
-    js_code = py_mini_racer.MiniRacer()
-    js_code.eval(hk_js_decode)
-    dict_list = js_code.call(
-        "d", r.text.split("=")[1].split(";")[0].replace('"', "")
-    )  # 执行js解密代码
-    temp_df = pd.DataFrame(dict_list)
-    temp_df.columns = ["trade_date"]
-    temp_df["trade_date"] = pd.to_datetime(temp_df["trade_date"]).dt.date
-    temp_list = temp_df["trade_date"].to_list()
-    temp_list.append(datetime.date(1992, 5, 4))  # 是交易日但是交易日历缺失该日期
-    temp_list.sort()
-    temp_df = pd.DataFrame(temp_list, columns=["trade_date"])
-    return temp_df
+    js_code = None
+    
+    try:
+        # 获取数据
+        r = requests.get(url, timeout=10)
+        r.raise_for_status()
+        
+        # 尝试初始化 MiniRacer，添加错误处理
+        try:
+            js_code = py_mini_racer.MiniRacer()
+        except Exception as init_error:
+            logger.error(f"py_mini_racer.MiniRacer() 初始化失败: {init_error}")
+            # 返回一个基本的交易日 DataFrame（包含今天）
+            today = datetime.date.today()
+            temp_df = pd.DataFrame([today], columns=["trade_date"])
+            return temp_df
+        
+        # 执行 JavaScript 解密
+        try:
+            js_code.eval(hk_js_decode)
+            dict_list = js_code.call(
+                "d", r.text.split("=")[1].split(";")[0].replace('"', "")
+            )  # 执行js解密代码
+        except Exception as eval_error:
+            logger.error(f"JavaScript 执行失败: {eval_error}")
+            # 返回一个基本的交易日 DataFrame（包含今天）
+            today = datetime.date.today()
+            temp_df = pd.DataFrame([today], columns=["trade_date"])
+            return temp_df
+        
+        # 处理数据
+        temp_df = pd.DataFrame(dict_list)
+        temp_df.columns = ["trade_date"]
+        temp_df["trade_date"] = pd.to_datetime(temp_df["trade_date"]).dt.date
+        temp_list = temp_df["trade_date"].to_list()
+        temp_list.append(datetime.date(1992, 5, 4))  # 是交易日但是交易日历缺失该日期
+        temp_list.sort()
+        temp_df = pd.DataFrame(temp_list, columns=["trade_date"])
+        return temp_df
+        
+    except requests.RequestException as e:
+        logger.error(f"获取交易日历数据失败: {e}")
+        # 返回一个基本的交易日 DataFrame（包含今天）
+        today = datetime.date.today()
+        temp_df = pd.DataFrame([today], columns=["trade_date"])
+        return temp_df
+    except Exception as e:
+        logger.error(f"处理交易日历数据异常: {e}", exc_info=True)
+        # 返回一个基本的交易日 DataFrame（包含今天）
+        today = datetime.date.today()
+        temp_df = pd.DataFrame([today], columns=["trade_date"])
+        return temp_df
+    finally:
+        # 确保资源清理
+        if js_code is not None:
+            try:
+                # 尝试清理，但忽略清理时的错误
+                del js_code
+            except Exception:
+                # 忽略清理时的错误，避免二次异常
+                pass
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 class HotspotOverviewHandler(webBase.BaseHandler, ABC):
     """热点一览Handler"""
     
-    def _get_cached_news(self, target_date: date, filter_finance: bool, limit: int) -> Optional[List[Dict]]:
+    def _get_cached_news(self, target_date: date, filter_finance: bool, limit: int, max_cache_hours: int = 2) -> Optional[List[Dict]]:
         """
         从数据库获取缓存的热点新闻
         
@@ -30,13 +30,14 @@ class HotspotOverviewHandler(webBase.BaseHandler, ABC):
             target_date: 目标日期
             filter_finance: 是否过滤财经相关
             limit: 新闻条数限制
+            max_cache_hours: 缓存最大有效时间（小时），超过此时间则视为过期，默认2小时
             
         Returns:
-            新闻列表，如果不存在则返回None
+            新闻列表，如果不存在或已过期则返回None
         """
         try:
             sql = """
-                SELECT news_data, total_count 
+                SELECT news_data, total_count, updated_at 
                 FROM hotspot_news_daily 
                 WHERE date = %s AND filter_finance = %s AND news_limit = %s
                 ORDER BY updated_at DESC 
@@ -46,12 +47,30 @@ class HotspotOverviewHandler(webBase.BaseHandler, ABC):
             if result and len(result) > 0:
                 row = result[0]
                 news_data = row.get('news_data')
+                updated_at = row.get('updated_at')
+                
+                # 检查缓存是否过期
+                if updated_at:
+                    if isinstance(updated_at, str):
+                        updated_at = datetime.strptime(updated_at, "%Y-%m-%d %H:%M:%S")
+                    elif hasattr(updated_at, 'replace'):
+                        # 处理 datetime 对象
+                        pass
+                    
+                    # 计算时间差
+                    time_diff = datetime.now() - updated_at
+                    hours_diff = time_diff.total_seconds() / 3600
+                    
+                    if hours_diff > max_cache_hours:
+                        logger.info(f"缓存数据已过期（{hours_diff:.1f}小时前更新），需要重新获取")
+                        return None
+                
                 if news_data:
                     if isinstance(news_data, str):
                         news_list = json.loads(news_data)
                     else:
                         news_list = news_data
-                    logger.info(f"从数据库获取缓存的热点新闻: {target_date}, 共 {len(news_list)} 条")
+                    logger.info(f"从数据库获取缓存的热点新闻: {target_date}, 共 {len(news_list)} 条（{hours_diff:.1f}小时前更新）")
                     return news_list
         except Exception as e:
             logger.warning(f"从数据库获取缓存新闻失败: {e}")

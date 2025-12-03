@@ -57,6 +57,75 @@ def is_open_with_line(price):
     return price != '-'
 
 
+def _get_stocks_from_database(date):
+    """
+    从数据库读取缓存的股票数据（降级方案）
+    
+    Args:
+        date: 日期对象或字符串
+        
+    Returns:
+        DataFrame: 股票数据，如果失败则返回None
+    """
+    try:
+        import joestock.lib.database as mdb
+        
+        # 转换日期格式
+        if date is None:
+            date_str = datetime.datetime.now().strftime("%Y-%m-%d")
+        elif isinstance(date, datetime.datetime):
+            date_str = date.strftime("%Y-%m-%d")
+        elif isinstance(date, datetime.date):
+            date_str = date.strftime("%Y-%m-%d")
+        else:
+            date_str = str(date)
+        
+        table_name = tbs.TABLE_CN_STOCK_SPOT['name']
+        
+        # 检查表是否存在
+        if not mdb.checkTableIsExist(table_name):
+            logging.warning(f"数据库表 {table_name} 不存在")
+            return None
+        
+        # 使用 torndb 方式查询
+        db = mdb.DB()
+        
+        # 查询指定日期的数据
+        sql = f"""
+            SELECT * FROM `{table_name}` 
+            WHERE `date` = %s
+            ORDER BY `code`
+        """
+        result = db.query(sql, date_str)
+        
+        if result and len(result) > 0:
+            # 转换为DataFrame（torndb返回的是字典列表）
+            df = pd.DataFrame(result)
+            if len(df) > 0:
+                logging.info(f"✅ 从数据库读取到 {len(df)} 条股票数据（日期: {date_str}）")
+                return df
+        
+        # 如果没有指定日期的数据，尝试获取最近的数据
+        sql = f"""
+            SELECT * FROM `{table_name}` 
+            WHERE `date` = (SELECT MAX(`date`) FROM `{table_name}`)
+            ORDER BY `code`
+        """
+        result = db.query(sql)
+        if result and len(result) > 0:
+            df = pd.DataFrame(result)
+            latest_date = df['date'].iloc[0] if 'date' in df.columns else 'unknown'
+            logging.info(f"✅ 从数据库读取到 {len(df)} 条股票数据（最近日期: {latest_date}）")
+            return df
+        
+        logging.warning(f"⚠️ 数据库中没有找到股票数据（日期: {date_str}）")
+        return None
+        
+    except Exception as e:
+        logging.error(f"❌ 从数据库读取股票数据失败: {e}", exc_info=True)
+        return None
+
+
 # 读取股票交易日历数据
 def fetch_stocks_trade_date():
     try:
@@ -90,20 +159,98 @@ def fetch_etfs(date):
 
 # 读取当天股票数据
 def fetch_stocks(date):
+    """
+    从多个数据源获取股票实时行情数据，自动降级
+    
+    Args:
+        date: 日期对象，如果为None则使用今天
+        
+    Returns:
+        DataFrame: 标准化的股票数据
+    """
     try:
-        data = she.stock_zh_a_spot_em()
+        # 使用多数据源获取器
+        from joestock.core.crawling.stock_spot_multi_source import get_multi_source_fetcher
+        
+        fetcher = get_multi_source_fetcher()
+        data = fetcher.fetch_stock_spot_data(date)
+        
         if data is None or len(data.index) == 0:
+            logging.warning("stockfetch.fetch_stocks: 所有数据源都失败，无法获取股票数据")
             return None
+        
+        # 确保日期字段
         if date is None:
-            data.insert(0, 'date', datetime.datetime.now().strftime("%Y-%m-%d"))
+            date_str = datetime.datetime.now().strftime("%Y-%m-%d")
+        elif isinstance(date, datetime.datetime):
+            date_str = date.strftime("%Y-%m-%d")
+        elif isinstance(date, datetime.date):
+            date_str = date.strftime("%Y-%m-%d")
         else:
-            data.insert(0, 'date', date.strftime("%Y-%m-%d"))
-        data.columns = list(tbs.TABLE_CN_STOCK_SPOT['columns'])
-        data = data.loc[data['code'].apply(is_a_stock)].loc[data['new_price'].apply(is_open)]
-        return data
+            date_str = str(date)
+        
+        if 'date' not in data.columns:
+            data.insert(0, 'date', date_str)
+        
+        # 确保列名匹配数据库表结构
+        # 如果数据已经是标准格式，直接使用
+        if 'code' in data.columns and 'name' in data.columns:
+            # 过滤股票（只保留A股）
+            data = data.loc[data['code'].apply(is_a_stock)]
+            # 过滤有效价格
+            if 'new_price' in data.columns:
+                data = data.loc[data['new_price'].apply(is_open)]
+            elif 'close' in data.columns:
+                data = data.loc[data['close'].apply(is_open)]
+            
+            # 确保列名与数据库表结构匹配
+            expected_columns = list(tbs.TABLE_CN_STOCK_SPOT['columns'].keys())
+            
+            # 创建列名映射（将标准字段名映射到数据库字段名）
+            # 注意：多数据源管理器已经将数据标准化，字段名应该已经匹配
+            # 但为了兼容性，我们只保留数据库表中存在的列
+            available_columns = [col for col in expected_columns if col in data.columns]
+            
+            # 如果缺少必要字段，尝试从其他字段映射
+            if 'new_price' not in available_columns and 'close' in data.columns:
+                data['new_price'] = data['close']
+                available_columns.append('new_price')
+            
+            if available_columns:
+                # 确保包含必要字段
+                required_fields = ['date', 'code', 'name']
+                for field in required_fields:
+                    if field not in available_columns and field in data.columns:
+                        available_columns.append(field)
+                
+                data = data[available_columns]
+            
+            # 确保列顺序与数据库表结构一致
+            final_columns = [col for col in expected_columns if col in data.columns]
+            if final_columns:
+                data = data[final_columns]
+            
+            logging.info(f"stockfetch.fetch_stocks: 成功获取 {len(data)} 条股票数据")
+            return data
+        else:
+            logging.error("stockfetch.fetch_stocks: 数据格式不正确，缺少必要字段")
+            return None
+            
     except Exception as e:
-        logging.error(f"stockfetch.fetch_stocks处理异常：{e}")
-    return None
+        error_msg = str(e)
+        logging.error(f"stockfetch.fetch_stocks处理异常：{e}", exc_info=True)
+        
+        # 最后的降级方案：尝试从数据库读取
+        try:
+            logging.info("🔄 尝试从数据库读取缓存的股票数据（最后降级方案）...")
+            cached_data = _get_stocks_from_database(date)
+            if cached_data is not None and len(cached_data) > 0:
+                logging.info(f"✅ 从数据库获取到 {len(cached_data)} 条缓存数据")
+                return cached_data
+        except Exception as db_e:
+            logging.error(f"数据库降级方案也失败: {db_e}")
+        
+        return None
 
 
 # 读取股票资金流向
