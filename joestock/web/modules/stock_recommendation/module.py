@@ -35,9 +35,14 @@ class StockRecommendationModule(BaseModule):
             路由列表
         """
         return [
-            # 股票推荐API
+            # 股票推荐API（POST用于生成推荐）
             ModuleRoute(
                 r"/joestock/api/stock/recommendation",
+                StockRecommendationHandler
+            ),
+            # 历史推荐记录API（GET用于获取历史记录）
+            ModuleRoute(
+                r"/joestock/api/stock/recommendation/history",
                 StockRecommendationHandler
             ),
         ]

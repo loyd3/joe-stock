@@ -31,7 +31,7 @@ class StockRecommendationService:
         news_data: Optional[Dict[str, List[Dict[str, Any]]]] = None,
         market_data: Optional[Dict[str, Any]] = None,
         analysis_date: Optional[str] = None,
-        min_score: float = 60.0,
+        min_score: float = 45.0,  # 降低默认最低评分阈值
         max_recommendations: int = 50,
         recommendation_types: Optional[List[str]] = None
     ) -> List[StockScore]:
@@ -394,6 +394,9 @@ class StockRecommendationService:
         formatted = []
         
         for rec in recommendations:
+            # 生成推荐原因
+            recommendation_reason = self._generate_recommendation_reason(rec)
+            
             formatted.append({
                 'code': rec.code,
                 'name': rec.name,
@@ -408,10 +411,81 @@ class StockRecommendationService:
                 'recommendation': rec.recommendation,
                 'recommendation_cn': self._get_recommendation_cn(rec.recommendation),
                 'risk_level_cn': self._get_risk_level_cn(rec.risk_level),
+                'recommendation_reason': recommendation_reason,
                 'details': rec.details,
             })
         
         return formatted
+    
+    def _generate_recommendation_reason(self, rec: StockScore) -> str:
+        """
+        生成推荐原因说明
+        
+        Args:
+            rec: 股票评分结果
+            
+        Returns:
+            str: 推荐原因说明
+        """
+        reasons = []
+        details = rec.details
+        
+        # 基本面原因
+        if rec.fundamental_score >= 25:
+            reasons.append("基本面优秀")
+        elif rec.fundamental_score >= 20:
+            reasons.append("基本面良好")
+        
+        fundamental_details = details.get('fundamental', {})
+        if fundamental_details.get('roe', {}).get('score', 0) >= 8:
+            reasons.append("ROE较高")
+        if fundamental_details.get('pe', {}).get('value') and fundamental_details['pe']['value'] <= 20:
+            reasons.append("估值合理")
+        
+        # 技术面原因
+        if rec.technical_score >= 20:
+            reasons.append("技术面强势")
+        elif rec.technical_score >= 15:
+            reasons.append("技术面良好")
+        
+        technical_details = details.get('technical', {})
+        if technical_details.get('macd', {}).get('score', 0) > 0:
+            reasons.append("MACD看涨")
+        if technical_details.get('kdj', {}).get('score', 0) > 0:
+            reasons.append("KDJ指标良好")
+        if technical_details.get('kline_patterns', {}).get('score', 0) > 0:
+            reasons.append("K线形态看涨")
+        if technical_details.get('strategy_matches', {}).get('value'):
+            strategy_count = len(technical_details['strategy_matches']['value'])
+            if strategy_count > 0:
+                reasons.append(f"符合{strategy_count}个策略")
+        
+        # 资金面原因
+        if rec.capital_score >= 12:
+            reasons.append("资金面活跃")
+        
+        # 新闻原因
+        if rec.news_score >= 10:
+            reasons.append("新闻面积极")
+        elif rec.news_score >= 7:
+            reasons.append("新闻面良好")
+        
+        # 市场原因
+        if rec.market_score >= 12:
+            reasons.append("市场环境有利")
+        
+        # 如果没有具体原因，使用通用说明
+        if not reasons:
+            if rec.total_score >= 80:
+                reasons.append("综合评分优秀")
+            elif rec.total_score >= 70:
+                reasons.append("综合评分良好")
+            elif rec.total_score >= 60:
+                reasons.append("综合评分中等")
+            else:
+                reasons.append("综合评分一般")
+        
+        return "；".join(reasons[:5])  # 最多显示5个原因
     
     def _get_recommendation_cn(self, recommendation: str) -> str:
         """获取推荐等级中文"""

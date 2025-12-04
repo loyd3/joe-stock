@@ -55,12 +55,12 @@ const stockDataModule: ModuleConfig = {
       component: () => import('@/views/DataTableView.vue'),
       meta: { title: '数据表' }
     },
-    // {
-    //   path: '/indicators',
-    //   name: 'indicators',
-    //   component: () => import('@/views/IndicatorsView.vue'),
-    //   meta: { title: '技术指标' }
-    // },
+    {
+      path: '/indicators',
+      name: 'indicators',
+      component: () => import('@/views/IndicatorsView.vue'),
+      meta: { title: '技术指标' }
+    },
     // 新的模块化路由
     {
       path: '/stock-data/basic',

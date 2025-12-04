@@ -159,52 +159,56 @@ class StockScoringEngine:
             pe_score = 0.0
             pb_score = 0.0
             
-            # PE评分 (5分)
+            # PE评分 (5分) - 放宽标准
             pe = basic_data.get('pe9') or basic_data.get('pe')
             if pe and pe > 0:
-                if pe <= 15:
+                if pe <= 20:
                     pe_score = 5.0
-                elif pe <= 20:
-                    pe_score = 4.0
                 elif pe <= 30:
-                    pe_score = 3.0
+                    pe_score = 4.5
                 elif pe <= 50:
+                    pe_score = 4.0
+                elif pe <= 80:
+                    pe_score = 3.0
+                elif pe <= 100:
                     pe_score = 2.0
                 else:
-                    pe_score = 1.0
+                    pe_score = 1.5  # 即使PE很高也给基础分
             details['pe'] = {'value': pe, 'score': pe_score}
             
-            # PB评分 (5分)
+            # PB评分 (5分) - 放宽标准
             pb = basic_data.get('pb') or basic_data.get('pbnewmrq')
             if pb and pb > 0:
-                if pb <= 1.5:
+                if pb <= 2:
                     pb_score = 5.0
-                elif pb <= 3:
+                elif pb <= 4:
+                    pb_score = 4.5
+                elif pb <= 6:
                     pb_score = 4.0
-                elif pb <= 5:
-                    pb_score = 3.0
                 elif pb <= 10:
+                    pb_score = 3.0
+                elif pb <= 15:
                     pb_score = 2.0
                 else:
-                    pb_score = 1.0
+                    pb_score = 1.5  # 即使PB很高也给基础分
             details['pb'] = {'value': pb, 'score': pb_score}
             
             score += pe_score + pb_score
             
-            # 2. 盈利能力评分 (10分)
-            roe_score = 0.0
+            # 2. 盈利能力评分 (10分) - 放宽标准，给基础分
+            roe_score = 2.0  # 基础分，即使没有ROE数据也给基础分
             roe = basic_data.get('roe_weight') or basic_data.get('roe')
             if roe:
-                if roe >= 20:
+                if roe >= 15:
                     roe_score = 10.0
-                elif roe >= 15:
-                    roe_score = 8.0
                 elif roe >= 10:
-                    roe_score = 6.0
+                    roe_score = 8.0
                 elif roe >= 5:
+                    roe_score = 6.0
+                elif roe >= 0:
                     roe_score = 4.0
                 else:
-                    roe_score = 2.0
+                    roe_score = 2.0  # 即使ROE为负也给基础分
             details['roe'] = {'value': roe, 'score': roe_score}
             
             score += roe_score
@@ -212,43 +216,53 @@ class StockScoringEngine:
             # 3. 财务质量评分 (10分)
             quality_score = 0.0
             
-            # 毛利率 (3分)
+            # 毛利率 (3分) - 放宽标准，给基础分
             gross_margin = basic_data.get('sale_gpr')
             if gross_margin:
-                if gross_margin >= 40:
+                if gross_margin >= 30:
                     quality_score += 3.0
-                elif gross_margin >= 30:
-                    quality_score += 2.5
                 elif gross_margin >= 20:
-                    quality_score += 2.0
+                    quality_score += 2.5
                 elif gross_margin >= 10:
+                    quality_score += 2.0
+                elif gross_margin >= 0:
                     quality_score += 1.0
+            else:
+                quality_score += 0.5  # 没有数据也给基础分
             details['gross_margin'] = {'value': gross_margin, 'score': quality_score}
             
-            # 资产负债率 (3分) - 越低越好
+            # 资产负债率 (3分) - 越低越好，放宽标准
             debt_ratio = basic_data.get('debt_asset_ratio')
             if debt_ratio is not None:
-                if debt_ratio <= 30:
+                if debt_ratio <= 40:
                     quality_score += 3.0
-                elif debt_ratio <= 50:
+                elif debt_ratio <= 60:
                     quality_score += 2.5
-                elif debt_ratio <= 70:
+                elif debt_ratio <= 75:
                     quality_score += 2.0
-                elif debt_ratio <= 85:
-                    quality_score += 1.0
+                elif debt_ratio <= 90:
+                    quality_score += 1.5
+                else:
+                    quality_score += 0.5  # 即使负债率高也给基础分
+            else:
+                quality_score += 1.0  # 没有数据也给基础分
             details['debt_ratio'] = {'value': debt_ratio, 'score': quality_score - details.get('gross_margin', {}).get('score', 0)}
             
-            # 净利润增长率 (4分)
+            # 净利润增长率 (4分) - 放宽标准，给基础分
             profit_growth = basic_data.get('netprofit_yoy_ratio')
             if profit_growth is not None:
-                if profit_growth >= 30:
+                if profit_growth >= 20:
                     quality_score += 4.0
-                elif profit_growth >= 20:
-                    quality_score += 3.0
                 elif profit_growth >= 10:
-                    quality_score += 2.0
+                    quality_score += 3.0
                 elif profit_growth >= 0:
+                    quality_score += 2.0
+                elif profit_growth >= -10:
                     quality_score += 1.0
+                else:
+                    quality_score += 0.5  # 即使负增长也给基础分
+            else:
+                quality_score += 1.0  # 没有数据也给基础分
             details['profit_growth'] = {'value': profit_growth, 'score': quality_score - (details.get('gross_margin', {}).get('score', 0) + details.get('debt_ratio', {}).get('score', 0))}
             
             score += quality_score
@@ -292,7 +306,7 @@ class StockScoringEngine:
             # 1. 趋势指标评分 (10分)
             trend_score = 0.0
             
-            # MACD (3分)
+            # MACD (3分) - 放宽标准，给基础分
             if indicators_data:
                 macd = indicators_data.get('macd')
                 macds = indicators_data.get('macds')
@@ -301,35 +315,49 @@ class StockScoringEngine:
                     if macd > macds and macdh > 0:
                         trend_score += 3.0
                     elif macd > macds:
-                        trend_score += 2.0
+                        trend_score += 2.5
                     elif macdh > 0:
-                        trend_score += 1.0
+                        trend_score += 2.0
+                    else:
+                        trend_score += 1.0  # 即使MACD不理想也给基础分
+                else:
+                    trend_score += 0.5  # 没有MACD数据也给基础分
+            else:
+                trend_score += 1.0  # 没有指标数据也给基础分
                 details['macd'] = {'value': {'macd': macd, 'macds': macds, 'macdh': macdh}, 'score': trend_score}
             
-            # KDJ (3分)
+            # KDJ (3分) - 放宽标准，给基础分
             if indicators_data:
                 kdj_k = indicators_data.get('kdj_k')
                 kdj_d = indicators_data.get('kdj_d')
                 kdj_j = indicators_data.get('kdj_j')
                 if kdj_k and kdj_d and kdj_j:
-                    if kdj_k > kdj_d and kdj_k < 80:
+                    if kdj_k > kdj_d and kdj_k < 85:
                         trend_score += 3.0
                     elif kdj_k > kdj_d:
+                        trend_score += 2.5
+                    elif kdj_k < 25:
                         trend_score += 2.0
-                    elif kdj_k < 20:
-                        trend_score += 1.0
+                    else:
+                        trend_score += 1.0  # 即使KDJ不理想也给基础分
+                else:
+                    trend_score += 0.5  # 没有KDJ数据也给基础分
                 details['kdj'] = {'value': {'k': kdj_k, 'd': kdj_d, 'j': kdj_j}, 'score': trend_score - details.get('macd', {}).get('score', 0)}
             
-            # RSI (4分)
+            # RSI (4分) - 放宽标准，给基础分
             if indicators_data:
                 rsi = indicators_data.get('rsi')
                 if rsi:
-                    if 30 <= rsi <= 70:
+                    if 25 <= rsi <= 75:
                         trend_score += 4.0
-                    elif 20 <= rsi < 30 or 70 < rsi <= 80:
+                    elif 20 <= rsi < 25 or 75 < rsi <= 85:
+                        trend_score += 3.0
+                    elif 15 <= rsi < 20 or 85 < rsi <= 90:
                         trend_score += 2.0
-                    elif rsi < 20 or rsi > 80:
-                        trend_score += 1.0
+                    else:
+                        trend_score += 1.0  # 即使RSI极端也给基础分
+                else:
+                    trend_score += 1.0  # 没有RSI数据也给基础分
                 details['rsi'] = {'value': rsi, 'score': trend_score - (details.get('macd', {}).get('score', 0) + details.get('kdj', {}).get('score', 0))}
             
             score += min(trend_score, 10.0)
@@ -366,32 +394,41 @@ class StockScoringEngine:
             # 2. 价格趋势评分 (8分)
             price_score = 0.0
             
-            # 涨跌幅 (4分)
+            # 涨跌幅 (4分) - 放宽标准，给基础分
             change_rate = basic_data.get('change_rate', 0)
             if change_rate > 0:
-                if change_rate >= 5:
+                if change_rate >= 3:
                     price_score += 4.0
-                elif change_rate >= 3:
-                    price_score += 3.0
                 elif change_rate >= 1:
-                    price_score += 2.0
+                    price_score += 3.0
+                elif change_rate >= 0.5:
+                    price_score += 2.5
                 else:
-                    price_score += 1.0
-            elif change_rate < -5:
-                price_score -= 2.0
+                    price_score += 2.0  # 即使涨幅很小也给分
+            elif change_rate >= -3:
+                price_score += 1.0  # 小幅下跌也给基础分
+            elif change_rate >= -5:
+                price_score += 0.5  # 中等下跌给少量分
+            # 大幅下跌（<-5%）才扣分
             details['change_rate'] = {'value': change_rate, 'score': price_score}
             
-            # 60日涨跌幅 (4分)
+            # 60日涨跌幅 (4分) - 放宽标准，给基础分
             speed_60d = basic_data.get('speed_increase_60')
             if speed_60d:
-                if speed_60d >= 20:
+                if speed_60d >= 15:
                     price_score += 4.0
-                elif speed_60d >= 10:
-                    price_score += 3.0
+                elif speed_60d >= 5:
+                    price_score += 3.5
                 elif speed_60d >= 0:
+                    price_score += 3.0
+                elif speed_60d >= -5:
                     price_score += 2.0
-                elif speed_60d >= -10:
+                elif speed_60d >= -15:
                     price_score += 1.0
+                else:
+                    price_score += 0.5  # 即使大幅下跌也给基础分
+            else:
+                price_score += 1.0  # 没有数据也给基础分
             details['speed_60d'] = {'value': speed_60d, 'score': price_score - details.get('change_rate', {}).get('score', 0)}
             
             score += min(price_score, 8.0)
@@ -399,28 +436,38 @@ class StockScoringEngine:
             # 3. 成交量评分 (7分)
             volume_score = 0.0
             
-            # 量比 (4分)
+            # 量比 (4分) - 放宽标准，给基础分
             volume_ratio = basic_data.get('volume_ratio')
             if volume_ratio:
-                if 1.2 <= volume_ratio <= 3:
+                if 1.0 <= volume_ratio <= 4:
                     volume_score += 4.0
-                elif 1 <= volume_ratio < 1.2 or 3 < volume_ratio <= 5:
+                elif 0.8 <= volume_ratio < 1.0 or 4 < volume_ratio <= 6:
+                    volume_score += 3.5
+                elif volume_ratio > 6:
                     volume_score += 3.0
-                elif volume_ratio > 5:
+                elif volume_ratio >= 0.5:
                     volume_score += 2.0
                 else:
-                    volume_score += 1.0
+                    volume_score += 1.0  # 即使量比很低也给基础分
+            else:
+                volume_score += 1.5  # 没有数据也给基础分
             details['volume_ratio'] = {'value': volume_ratio, 'score': volume_score}
             
-            # 换手率 (3分)
+            # 换手率 (3分) - 放宽标准，给基础分
             turnover = basic_data.get('turnoverrate')
             if turnover:
-                if 3 <= turnover <= 10:
+                if 2 <= turnover <= 12:
                     volume_score += 3.0
-                elif 1 <= turnover < 3 or 10 < turnover <= 20:
+                elif 1 <= turnover < 2 or 12 < turnover <= 25:
+                    volume_score += 2.5
+                elif turnover > 25:
                     volume_score += 2.0
-                elif turnover > 20:
-                    volume_score += 1.0
+                elif turnover >= 0.5:
+                    volume_score += 1.5
+                else:
+                    volume_score += 1.0  # 即使换手率很低也给基础分
+            else:
+                volume_score += 1.0  # 没有数据也给基础分
             details['turnover'] = {'value': turnover, 'score': volume_score - details.get('volume_ratio', {}).get('score', 0)}
             
             score += min(volume_score, 7.0)
@@ -440,40 +487,46 @@ class StockScoringEngine:
         details = {}
         
         try:
-            # 1. 成交额评分 (8分)
-            amount_score = 0.0
+            # 1. 成交额评分 (8分) - 放宽标准，给基础分
+            amount_score = 2.0  # 基础分
             deal_amount = basic_data.get('deal_amount') or basic_data.get('amount')
             if deal_amount:
                 # 成交额越大，流动性越好
-                if deal_amount >= 10_0000_0000:  # 10亿
+                if deal_amount >= 5_0000_0000:  # 5亿
                     amount_score = 8.0
-                elif deal_amount >= 5_0000_0000:  # 5亿
-                    amount_score = 6.0
                 elif deal_amount >= 1_0000_0000:  # 1亿
-                    amount_score = 4.0
+                    amount_score = 7.0
                 elif deal_amount >= 5000_0000:  # 5000万
-                    amount_score = 2.0
+                    amount_score = 6.0
+                elif deal_amount >= 2000_0000:  # 2000万
+                    amount_score = 4.0
+                elif deal_amount >= 1000_0000:  # 1000万
+                    amount_score = 3.0
                 else:
-                    amount_score = 1.0
+                    amount_score = 2.0  # 即使成交额很小也给基础分
+            # 没有数据时使用基础分
             details['deal_amount'] = {'value': deal_amount, 'score': amount_score}
             
             score += amount_score
             
-            # 2. 市值评分 (7分)
-            market_cap_score = 0.0
+            # 2. 市值评分 (7分) - 放宽标准，给基础分
+            market_cap_score = 3.0  # 基础分
             total_mv = basic_data.get('total_market_cap') or basic_data.get('total_mv')
             if total_mv:
-                # 中等市值（100-500亿）通常更稳定
-                if 100_0000_0000 <= total_mv <= 500_0000_0000:  # 100-500亿
+                # 中等市值（50-500亿）通常更稳定
+                if 50_0000_0000 <= total_mv <= 500_0000_0000:  # 50-500亿
                     market_cap_score = 7.0
-                elif 50_0000_0000 <= total_mv < 100_0000_0000 or 500_0000_0000 < total_mv <= 1000_0000_0000:
-                    market_cap_score = 6.0
+                elif 20_0000_0000 <= total_mv < 50_0000_0000 or 500_0000_0000 < total_mv <= 1000_0000_0000:
+                    market_cap_score = 6.5
                 elif total_mv > 1000_0000_0000:  # 1000亿以上
+                    market_cap_score = 6.0
+                elif 10_0000_0000 <= total_mv < 20_0000_0000:
                     market_cap_score = 5.0
-                elif 20_0000_0000 <= total_mv < 50_0000_0000:
+                elif 5_0000_0000 <= total_mv < 10_0000_0000:
                     market_cap_score = 4.0
                 else:
-                    market_cap_score = 2.0
+                    market_cap_score = 3.0  # 即使市值很小也给基础分
+            # 没有数据时使用基础分
             details['market_cap'] = {'value': total_mv, 'score': market_cap_score}
             
             score += market_cap_score
@@ -493,13 +546,13 @@ class StockScoringEngine:
         name: str,
         news_data: Optional[List[Dict[str, Any]]]
     ) -> tuple:
-        """计算新闻评分 (0-15分)"""
-        score = 0.0
+        """计算新闻评分 (0-15分) - 放宽标准，无新闻也给基础分"""
+        score = 5.0  # 基础分，即使没有新闻也给基础分
         details = {}
         
         try:
             if not news_data:
-                details['message'] = '无新闻数据'
+                details['message'] = '无新闻数据，给予基础分'
                 return score, details
             
             # 分析新闻情绪
@@ -523,27 +576,28 @@ class StockScoringEngine:
             
             total_news = len(news_data)
             if total_news > 0:
-                # 正面新闻占比 (10分)
+                # 正面新闻占比 (10分) - 在基础分上增加
                 positive_ratio = positive_count / total_news
-                if positive_ratio >= 0.7:
-                    score += 10.0
-                elif positive_ratio >= 0.5:
-                    score += 7.0
-                elif positive_ratio >= 0.3:
+                if positive_ratio >= 0.6:
                     score += 5.0
-                elif positive_ratio >= 0.1:
+                elif positive_ratio >= 0.4:
+                    score += 4.0
+                elif positive_ratio >= 0.2:
                     score += 3.0
+                elif positive_ratio >= 0.1:
+                    score += 2.0
                 else:
-                    score += 1.0
+                    score += 1.0  # 即使没有正面新闻也加分
                 
-                # 负面新闻占比 (扣分)
+                # 负面新闻占比 (扣分) - 减少扣分力度
                 negative_ratio = negative_count / total_news
                 if negative_ratio >= 0.7:
-                    score -= 5.0
+                    score -= 3.0  # 减少扣分
                 elif negative_ratio >= 0.5:
-                    score -= 3.0
+                    score -= 2.0
                 elif negative_ratio >= 0.3:
                     score -= 1.0
+                # 负面新闻占比低于30%不扣分
                 
                 # 新闻相关性 (5分)
                 avg_relevance = total_relevance / total_news
@@ -657,23 +711,24 @@ class StockScoringEngine:
             if rsi > 80:
                 risk_factors += 1
         
-        if risk_factors >= 3:
+        # 放宽风险等级判断标准
+        if risk_factors >= 4:  # 从3提高到4
             return 'high'
-        elif risk_factors >= 2:
+        elif risk_factors >= 3:  # 从2提高到3
             return 'medium'
         else:
             return 'low'
     
     def _determine_recommendation(self, total_score: float, risk_level: str) -> str:
-        """确定推荐等级"""
-        # 根据总分和风险等级确定推荐
-        if total_score >= 80 and risk_level == 'low':
+        """确定推荐等级（放宽标准，让更多股票能进入推荐）"""
+        # 根据总分和风险等级确定推荐（降低阈值）
+        if total_score >= 70 and risk_level == 'low':
             return 'strong_buy'
-        elif total_score >= 70 and risk_level in ['low', 'medium']:
+        elif total_score >= 60 and risk_level in ['low', 'medium']:
             return 'buy'
-        elif total_score >= 60:
-            return 'hold'
         elif total_score >= 50:
+            return 'hold'
+        elif total_score >= 40:
             return 'sell'
         else:
             return 'strong_sell'

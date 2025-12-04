@@ -47,7 +47,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
             # 获取参数
             filters = data.get('filters', {})
             analysis_date = filters.get('date')
-            min_score = data.get('minScore', 50.0)  # 降低默认评分阈值
+            min_score = data.get('minScore', 40.0)  # 进一步降低默认评分阈值
             max_recommendations = data.get('maxRecommendations', 50)
             recommendation_types = data.get('recommendationTypes', ['strong_buy', 'buy', 'hold'])
             
@@ -506,4 +506,79 @@ class StockRecommendationHandler(webBase.BaseHandler):
         except Exception as e:
             logging.error(f"保存推荐结果到数据库失败：{e}", exc_info=True)
             raise  # 重新抛出异常，让调用者知道失败
+    
+    @gen.coroutine
+    def get(self):
+        """获取历史推荐记录"""
+        try:
+            date_param = self.get_argument('date', None)
+            limit = int(self.get_argument('limit', 50))
+            
+            where_parts = []
+            params = []
+            
+            if date_param:
+                where_parts.append('date = %s')
+                params.append(date_param)
+            
+            where_clause = ' AND '.join(where_parts) if where_parts else '1=1'
+            
+            sql = f"""
+                SELECT date, code, name, total_score, fundamental_score, 
+                       technical_score, capital_score, news_score, market_score,
+                       risk_level, recommendation, details, ai_analysis,
+                       ai_confidence, ai_risk_score, create_time
+                FROM cn_stock_recommendation
+                WHERE {where_clause}
+                ORDER BY date DESC, total_score DESC
+                LIMIT %s
+            """
+            
+            params.append(limit)
+            rows = self.db.query(sql, *params)
+            
+            if not rows:
+                rows = []
+            
+            # 格式化结果
+            formatted_recommendations = []
+            for row in rows:
+                formatted_recommendations.append({
+                    'date': str(row.get('date', '')),
+                    'code': row.get('code', ''),
+                    'name': row.get('name', ''),
+                    'total_score': float(row.get('total_score', 0)),
+                    'fundamental_score': float(row.get('fundamental_score', 0)),
+                    'technical_score': float(row.get('technical_score', 0)),
+                    'capital_score': float(row.get('capital_score', 0)),
+                    'news_score': float(row.get('news_score', 0)),
+                    'market_score': float(row.get('market_score', 0)),
+                    'risk_level': row.get('risk_level', 'medium'),
+                    'recommendation': row.get('recommendation', 'hold'),
+                    'recommendation_cn': self.recommendation_service._get_recommendation_cn(
+                        row.get('recommendation', 'hold')
+                    ),
+                    'risk_level_cn': self.recommendation_service._get_risk_level_cn(
+                        row.get('risk_level', 'medium')
+                    ),
+                    'create_time': str(row.get('create_time', ''))
+                })
+            
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(json.dumps({
+                'status': 'success',
+                'data': {
+                    'recommendations': formatted_recommendations,
+                    'total': len(formatted_recommendations)
+                }
+            }, cls=MyEncoder, ensure_ascii=False))
+            
+        except Exception as e:
+            logging.error(f"获取历史推荐记录失败：{e}", exc_info=True)
+            self.set_status(500)
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(json.dumps({
+                'status': 'error',
+                'message': str(e)
+            }, ensure_ascii=False))
 

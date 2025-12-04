@@ -39,7 +39,7 @@
             :step="5"
             style="width: 120px"
           />
-          <span style="margin-left: 8px; color: #999; font-size: 12px;">（建议：50-60）</span>
+          <span style="margin-left: 8px; color: #999; font-size: 12px;">（建议：40-50，已放宽标准）</span>
         </el-form-item>
         <el-form-item label="推荐类型">
           <el-select
@@ -113,13 +113,94 @@
       <template #header>
         <div class="card-header">
           <span><i class="fa fa-list"></i> 推荐结果</span>
-          <span class="result-count">共 {{ recommendations.length }} 只股票</span>
+          <div class="header-actions">
+            <span class="result-count">共 {{ recommendations.length }} 只股票</span>
+            <el-button-group style="margin-left: 12px">
+              <el-button size="small" @click="exportToExcel" :disabled="!recommendations.length">
+                <i class="fa fa-file-excel-o"></i> 导出Excel
+              </el-button>
+              <el-button size="small" @click="exportToCsv" :disabled="!recommendations.length">
+                <i class="fa fa-file-text-o"></i> 导出CSV
+              </el-button>
+              <el-button size="small" @click="viewHistory" v-if="analysisDate">
+                <i class="fa fa-history"></i> 历史记录
+              </el-button>
+            </el-button-group>
+          </div>
         </div>
       </template>
 
+      <!-- 统计信息 -->
+      <div v-if="recommendations.length" class="statistics-section">
+        <el-row :gutter="16">
+          <el-col :span="6">
+            <el-statistic title="平均评分" :value="averageScore.toFixed(1)">
+              <template #suffix>
+                <span style="font-size: 14px">分</span>
+              </template>
+            </el-statistic>
+          </el-col>
+          <el-col :span="6">
+            <el-statistic title="强烈买入" :value="recommendationStats.strong_buy">
+              <template #suffix>
+                <span style="font-size: 14px">只</span>
+              </template>
+            </el-statistic>
+          </el-col>
+          <el-col :span="6">
+            <el-statistic title="买入" :value="recommendationStats.buy">
+              <template #suffix>
+                <span style="font-size: 14px">只</span>
+              </template>
+            </el-statistic>
+          </el-col>
+          <el-col :span="6">
+            <el-statistic title="持有" :value="recommendationStats.hold">
+              <template #suffix>
+                <span style="font-size: 14px">只</span>
+              </template>
+            </el-statistic>
+          </el-col>
+        </el-row>
+      </div>
+
+      <!-- 筛选栏 -->
+      <div v-if="recommendations.length" class="filter-bar">
+        <el-input
+          v-model="searchText"
+          placeholder="搜索股票代码或名称"
+          clearable
+          style="width: 200px; margin-right: 12px"
+        >
+          <template #prefix>
+            <i class="fa fa-search"></i>
+          </template>
+        </el-input>
+        <el-select
+          v-model="filterRecommendation"
+          placeholder="筛选推荐类型"
+          clearable
+          style="width: 150px; margin-right: 12px"
+        >
+          <el-option label="强烈买入" value="strong_buy" />
+          <el-option label="买入" value="buy" />
+          <el-option label="持有" value="hold" />
+        </el-select>
+        <el-select
+          v-model="filterRiskLevel"
+          placeholder="筛选风险等级"
+          clearable
+          style="width: 150px"
+        >
+          <el-option label="低风险" value="low" />
+          <el-option label="中风险" value="medium" />
+          <el-option label="高风险" value="high" />
+        </el-select>
+      </div>
+
       <el-table
         v-loading="loading"
-        :data="recommendations"
+        :data="filteredRecommendations"
         stripe
         border
         style="width: 100%"
@@ -184,6 +265,13 @@
             <el-tag :type="getRiskType(row.risk_level)" size="small">
               {{ row.risk_level_cn }}
             </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="recommendation_reason" label="推荐原因" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            <el-tooltip :content="row.recommendation_reason || '暂无推荐原因'" placement="top">
+              <span class="reason-text">{{ row.recommendation_reason || '-' }}</span>
+            </el-tooltip>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="200" fixed="right">
@@ -279,6 +367,58 @@
         </el-descriptions>
       </div>
     </el-dialog>
+
+    <!-- 历史记录对话框 -->
+    <el-dialog
+      v-model="historyDialogVisible"
+      title="历史推荐记录"
+      width="1200px"
+    >
+      <el-table
+        v-loading="historyLoading"
+        :data="historyData"
+        stripe
+        border
+        style="width: 100%"
+        max-height="500"
+      >
+        <el-table-column prop="date" label="日期" width="120" />
+        <el-table-column prop="code" label="代码" width="100" />
+        <el-table-column prop="name" label="名称" width="120" />
+        <el-table-column prop="total_score" label="总分" width="100" sortable>
+          <template #default="{ row }">
+            <span :style="{ color: getScoreColor(row.total_score) }">
+              {{ row.total_score.toFixed(1) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="recommendation_cn" label="推荐" width="120">
+          <template #default="{ row }">
+            <el-tag :type="getRecommendationType(row.recommendation)" size="small">
+              {{ row.recommendation_cn }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="risk_level_cn" label="风险" width="100">
+          <template #default="{ row }">
+            <el-tag :type="getRiskType(row.risk_level)" size="small">
+              {{ row.risk_level_cn }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="150">
+          <template #default="{ row }">
+            <el-button
+              type="primary"
+              size="small"
+              @click="viewStock(row.code, row.name)"
+            >
+              <i class="fa fa-chart-line"></i> 查看
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
@@ -287,6 +427,7 @@ import { ref, reactive, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { getStockRecommendations } from '@/api/modules/stockData';
+import http from '@/api/http';
 
 const router = useRouter();
 
@@ -294,7 +435,7 @@ const router = useRouter();
 const filters = reactive({
   date: '',
   marketType: 'A股',
-  minScore: 50,  // 降低默认评分阈值（从60降到50）
+  minScore: 40,  // 进一步降低默认评分阈值（从50降到40）
   maxRecommendations: 50,
   recommendationTypes: ['strong_buy', 'buy', 'hold'] as string[],
   enableAIAnalysis: false,  // 默认不启用AI分析（耗时较长）
@@ -310,6 +451,16 @@ const analysisDate = ref('');
 // 详情对话框
 const detailDialogVisible = ref(false);
 const selectedStock = ref<any>(null);
+
+// 筛选和搜索
+const searchText = ref('');
+const filterRecommendation = ref('');
+const filterRiskLevel = ref('');
+
+// 历史记录对话框
+const historyDialogVisible = ref(false);
+const historyData = ref<any[]>([]);
+const historyLoading = ref(false);
 
 // 生成推荐
 const generateRecommendations = async () => {
@@ -353,7 +504,7 @@ const generateRecommendations = async () => {
 const resetFilters = () => {
   filters.date = '';
   filters.marketType = 'A股';
-  filters.minScore = 50;  // 降低默认评分阈值
+  filters.minScore = 40;  // 进一步降低默认评分阈值
   filters.maxRecommendations = 50;
   filters.recommendationTypes = ['strong_buy', 'buy', 'hold'];
   filters.enableAIAnalysis = false;
@@ -404,6 +555,145 @@ const getRiskType = (riskLevel: string): string => {
     high: 'danger'
   };
   return typeMap[riskLevel] || 'info';
+};
+
+// 过滤后的推荐列表
+const filteredRecommendations = computed(() => {
+  let filtered = [...recommendations.value];
+  
+  // 搜索过滤
+  if (searchText.value) {
+    const search = searchText.value.toLowerCase();
+    filtered = filtered.filter(item => 
+      item.code.toLowerCase().includes(search) || 
+      item.name.toLowerCase().includes(search)
+    );
+  }
+  
+  // 推荐类型过滤
+  if (filterRecommendation.value) {
+    filtered = filtered.filter(item => item.recommendation === filterRecommendation.value);
+  }
+  
+  // 风险等级过滤
+  if (filterRiskLevel.value) {
+    filtered = filtered.filter(item => item.risk_level === filterRiskLevel.value);
+  }
+  
+  return filtered;
+});
+
+// 统计信息
+const averageScore = computed(() => {
+  if (recommendations.value.length === 0) return 0;
+  const sum = recommendations.value.reduce((acc, item) => acc + (item.total_score || 0), 0);
+  return sum / recommendations.value.length;
+});
+
+const recommendationStats = computed(() => {
+  const stats = {
+    strong_buy: 0,
+    buy: 0,
+    hold: 0,
+    sell: 0,
+    strong_sell: 0
+  };
+  recommendations.value.forEach(item => {
+    const rec = item.recommendation;
+    if (rec && stats.hasOwnProperty(rec)) {
+      stats[rec as keyof typeof stats]++;
+    }
+  });
+  return stats;
+});
+
+// 导出到Excel
+const exportToExcel = () => {
+  if (!recommendations.value.length) {
+    ElMessage.warning('没有可导出的数据');
+    return;
+  }
+  
+  try {
+    // 构建导出数据
+    const exportData = recommendations.value.map(item => ({
+      '股票代码': item.code,
+      '股票名称': item.name,
+      '分析日期': item.date || analysisDate.value,
+      '总分': item.total_score.toFixed(2),
+      '基本面评分': item.fundamental_score.toFixed(2),
+      '技术面评分': item.technical_score.toFixed(2),
+      '资金面评分': item.capital_score.toFixed(2),
+      '新闻评分': item.news_score.toFixed(2),
+      '市场评分': item.market_score.toFixed(2),
+      '推荐等级': item.recommendation_cn,
+      '风险等级': item.risk_level_cn,
+      '推荐原因': item.recommendation_reason || ''
+    }));
+    
+    // 转换为CSV格式（Excel可以打开CSV）
+    const headers = Object.keys(exportData[0]);
+    const csvContent = [
+      headers.join(','),
+      ...exportData.map(row => 
+        headers.map(header => {
+          const value = row[header as keyof typeof row];
+          // 处理包含逗号的值
+          return typeof value === 'string' && value.includes(',') 
+            ? `"${value}"` 
+            : value;
+        }).join(',')
+      )
+    ].join('\n');
+    
+    // 添加BOM以支持中文
+    const BOM = '\uFEFF';
+    const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `股票推荐_${analysisDate.value || new Date().toISOString().split('T')[0]}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    
+    ElMessage.success('导出成功');
+  } catch (error) {
+    console.error('导出失败:', error);
+    ElMessage.error('导出失败，请重试');
+  }
+};
+
+// 导出到CSV
+const exportToCsv = () => {
+  exportToExcel(); // 使用相同的逻辑
+};
+
+// 查看历史记录
+const viewHistory = async () => {
+  historyDialogVisible.value = true;
+  historyLoading.value = true;
+  try {
+    // 调用历史记录API
+    const response = await http.get('/api/stock/recommendation/history', {
+      params: {
+        date: analysisDate.value || undefined,
+        limit: 100
+      }
+    });
+    
+    if (response && response.status === 'success') {
+      historyData.value = response.data.recommendations || [];
+    } else {
+      ElMessage.warning('暂无历史记录');
+      historyData.value = [];
+    }
+  } catch (error: any) {
+    console.error('获取历史记录失败:', error);
+    ElMessage.error('获取历史记录失败');
+    historyData.value = [];
+  } finally {
+    historyLoading.value = false;
+  }
 };
 
 // 格式化市场情绪
@@ -511,6 +801,37 @@ const getTrendType = (trend: string): string => {
 
 :deep(.el-progress-bar__outer) {
   background-color: #f0f0f0;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+}
+
+.statistics-section {
+  margin-bottom: 16px;
+  padding: 16px;
+  background: #f5f7fa;
+  border-radius: 4px;
+}
+
+.filter-bar {
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+}
+
+.reason-text {
+  color: #606266;
+  font-size: 12px;
+  cursor: help;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
 }
 </style>
 

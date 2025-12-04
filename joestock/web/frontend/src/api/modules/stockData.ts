@@ -102,3 +102,16 @@ export const getStockRecommendations = async (
   return response;
 };
 
+/**
+ * 获取历史推荐记录
+ */
+export const getStockRecommendationHistory = async (
+  params: {
+    date?: string;
+    limit?: number;
+  }
+): Promise<{ data: any }> => {
+  const response = await http.get('/api/stock/recommendation/history', { params });
+  return response;
+};
+
