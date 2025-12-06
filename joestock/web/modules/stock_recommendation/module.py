@@ -40,7 +40,7 @@ class StockRecommendationModule(BaseModule):
                 r"/joestock/api/stock/recommendation",
                 StockRecommendationHandler
             ),
-            # 历史推荐记录API（GET用于获取历史记录）
+            # 历史推荐记录API（GET用于获取历史记录，DELETE用于删除记录）
             ModuleRoute(
                 r"/joestock/api/stock/recommendation/history",
                 StockRecommendationHandler

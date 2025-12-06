@@ -402,18 +402,15 @@ const exportCsv = () => {
 };
 
 const openIndicator = (row: Record<string, any>) => {
-  const code = row.code;
-  if (!code) return;
-  const query: Record<string, string> = { code };
-  if (row.date) {
-    query.date = row.date;
-  } else if (filters.date) {
-    query.date = filters.date;
+  // 跳转到股票详情页面
+  if (row.code) {
+    router.push({
+      path: `/stock-data/detail/${row.code}`,
+      query: {
+        name: row.name || ''
+      }
+    });
   }
-  if (row.name) {
-    query.name = row.name;
-  }
-  router.push({ path: '/indicators', query });
 };
 
 watch(

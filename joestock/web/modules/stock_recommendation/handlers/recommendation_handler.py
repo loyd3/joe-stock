@@ -47,9 +47,12 @@ class StockRecommendationHandler(webBase.BaseHandler):
             # 获取参数
             filters = data.get('filters', {})
             analysis_date = filters.get('date')
-            min_score = data.get('minScore', 40.0)  # 进一步降低默认评分阈值
+            min_score = data.get('minScore', 0.0)  # 去掉评分限制，默认不过滤
             max_recommendations = data.get('maxRecommendations', 50)
-            recommendation_types = data.get('recommendationTypes', ['strong_buy', 'buy', 'hold'])
+            # 如果没有指定推荐类型，默认包含所有类型（不过滤）
+            recommendation_types = data.get('recommendationTypes', [])
+            if not recommendation_types or len(recommendation_types) == 0:
+                recommendation_types = ['strong_buy', 'buy', 'hold', 'sell', 'strong_sell']
             
             logging.info(f"筛选条件: filters={filters}, min_score={min_score}, max_recommendations={max_recommendations}")
             
@@ -77,6 +80,10 @@ class StockRecommendationHandler(webBase.BaseHandler):
             strategy_data = yield self._get_strategy_data(filters)
             logging.info(f"获取到 {len(strategy_data) if strategy_data else 0} 条策略数据")
             
+            # 获取买入/卖出信号数据（包含计数指标）
+            buy_sell_signals = yield self._get_buy_sell_signals(filters)
+            logging.info(f"获取到 {len(buy_sell_signals) if buy_sell_signals else 0} 条买入/卖出信号数据")
+            
             # 获取新闻数据（集成新闻分析模块）
             news_data = yield self._get_news_data(stocks_data)
             logging.info(f"获取到 {len(news_data) if news_data else 0} 条新闻数据")
@@ -86,13 +93,15 @@ class StockRecommendationHandler(webBase.BaseHandler):
             market_data = self.recommendation_service.get_market_environment(analysis_date, market_type)
             logging.info(f"市场环境数据: {market_data}")
             
-            # 合并K线形态和策略数据到基本数据中
+            # 合并K线形态、策略数据和买入/卖出信号到基本数据中
             for stock in stocks_data:
                 code = stock.get('code')
                 if code in kline_patterns_data:
                     stock.update(kline_patterns_data[code])
                 if code in strategy_data:
                     stock['strategy_matches'] = strategy_data[code]
+                if code in buy_sell_signals:
+                    stock.update(buy_sell_signals[code])
             
             # 生成推荐
             logging.info("开始生成推荐...")
@@ -112,14 +121,38 @@ class StockRecommendationHandler(webBase.BaseHandler):
             ai_analysis_results = {}
             if data.get('enableAIAnalysis', False) and recommendations:
                 logging.info("开始AI分析推荐股票...")
-                ai_analysis_results = yield self._run_ai_analysis_for_recommendations(
-                    recommendations[:10],  # 只分析前10只
-                    market_type,
-                    data.get('llmProvider', 'deepseek'),
-                    data.get('llmModel'),
-                    data.get('researchDepth', 2)
-                )
-                logging.info(f"AI分析完成，共分析 {len(ai_analysis_results)} 只股票")
+                # 只分析高分股票（按总分排序，取前5只或分数>=60的）
+                high_score_recommendations = [
+                    rec for rec in recommendations 
+                    if rec.total_score >= 60
+                ]
+                # 如果高分股票少于5只，取前5只（按分数降序）
+                if len(high_score_recommendations) < 5:
+                    high_score_recommendations = sorted(
+                        recommendations, 
+                        key=lambda x: x.total_score, 
+                        reverse=True
+                    )[:5]
+                else:
+                    # 只取前5只高分股票
+                    high_score_recommendations = sorted(
+                        high_score_recommendations,
+                        key=lambda x: x.total_score,
+                        reverse=True
+                    )[:5]
+                
+                if high_score_recommendations:
+                    logging.info(f"筛选出 {len(high_score_recommendations)} 只高分股票进行AI分析（分数范围: {min(r.total_score for r in high_score_recommendations):.2f} - {max(r.total_score for r in high_score_recommendations):.2f}）")
+                    ai_analysis_results = yield self._run_ai_analysis_for_recommendations(
+                        high_score_recommendations,
+                        market_type,
+                        data.get('llmProvider', 'deepseek'),
+                        data.get('llmModel'),
+                        data.get('researchDepth', 2)
+                    )
+                    logging.info(f"AI分析完成，共分析 {len(ai_analysis_results)} 只股票")
+                else:
+                    logging.info("没有高分股票需要AI分析")
             
             # 格式化结果
             formatted_recommendations = self.recommendation_service.format_recommendations_for_display(
@@ -135,6 +168,20 @@ class StockRecommendationHandler(webBase.BaseHandler):
             # 保存到数据库（默认保存）
             save_to_db = data.get('saveToDatabase', True)  # 默认保存
             if save_to_db:
+                # 确保 analysis_date 不为 None
+                if not analysis_date:
+                    # 优先从推荐结果中获取日期（每个推荐结果都有date字段）
+                    if recommendations and len(recommendations) > 0:
+                        analysis_date = recommendations[0].date
+                    # 如果推荐结果也没有日期，使用股票数据中的日期
+                    if not analysis_date and stocks_data and len(stocks_data) > 0:
+                        analysis_date = stocks_data[0].get('date')
+                    # 最后使用今天日期
+                    if not analysis_date:
+                        analysis_date = datetime.date.today().strftime('%Y-%m-%d')
+                    logging.info(f"analysis_date 为空，使用默认日期: {analysis_date}")
+                
+                # 按日期分组保存推荐结果（支持不同日期的推荐结果）
                 yield self._save_recommendations_to_db(recommendations, analysis_date, ai_analysis_results if ai_analysis_results else None)
             
             # 返回结果
@@ -274,11 +321,34 @@ class StockRecommendationHandler(webBase.BaseHandler):
             
             sql = """
                 SELECT code, date,
-                       tow_crows, three_black_crows, dark_cloud_cover,
-                       evening_doji_star, hanging_man, shooting_star,
-                       engulfing_pattern, abandoned_baby, doji,
-                       hammer, harami_pattern, morning_star,
-                       piercing_pattern, three_white_soldiers
+                       -- 强烈看涨形态
+                       three_white_soldiers, morning_star, morning_doji_star,
+                       engulfing_pattern, abandoned_baby, piercing_pattern,
+                       -- 中等看涨形态
+                       hammer, inverted_hammer, dragonfly_doji,
+                       three_inside_up_down, three_outside_up_down, breakaway,
+                       belt_hold, three_stars_in_the_south, ladder_bottom,
+                       matching_low, homing_pigeon, concealing_baby_swallow,
+                       -- 轻微看涨形态
+                       harami_pattern, harami_cross_pattern, takuri,
+                       long_line_candle, mat_hold, counterattack,
+                       -- 强烈看跌形态
+                       three_black_crows, evening_star, evening_doji_star,
+                       dark_cloud_cover, three_line_strike,
+                       -- 中等看跌形态
+                       hanging_man, shooting_star, gravestone_doji,
+                       tow_crows, upside_gap_two_crows, identical_three_crows,
+                       hikkake_pattern, modified_hikkake_pattern, in_neck_pattern,
+                       on_neck_pattern, thrusting_pattern, stalled_pattern,
+                       advance_block, high_wave_candle,
+                       -- 轻微看跌形态
+                       doji, doji_Star, spinning_top, short_line_candle,
+                       rickshaw_man, marubozu, closing_marubozu,
+                       -- 中性形态（用于组合分析）
+                       up_down_gap, upside_downside_gap, tasuki_gap,
+                       tristar_pattern, unique_3_river, rising_falling_three,
+                       separating_lines, kicking, kicking_bull_bear,
+                       stick_sandwich
                 FROM cn_stock_pattern
                 WHERE """ + where_clause + """
             """
@@ -355,20 +425,203 @@ class StockRecommendationHandler(webBase.BaseHandler):
             return {}
     
     @gen.coroutine
+    def _get_buy_sell_signals(self, filters: dict):
+        """获取买入/卖出信号数据（包含计数指标：连续买入/卖出天数）"""
+        try:
+            where_parts = []
+            params = []
+            
+            # 日期条件
+            target_date = filters.get('date')
+            if not target_date:
+                # 如果没有指定日期，使用当前日期
+                import datetime
+                target_date = datetime.date.today().strftime('%Y-%m-%d')
+            
+            where_parts.append('date = %s')
+            params.append(target_date)
+            
+            where_clause = ' AND '.join(where_parts) if where_parts else '1=1'
+            
+            signals_dict = {}
+            
+            # 1. 获取当日买入信号
+            try:
+                sql_buy = f"""
+                    SELECT code, date, name
+                    FROM cn_stock_indicators_buy
+                    WHERE {where_clause}
+                """
+                buy_rows = self.db.query(sql_buy, *params)
+                buy_codes = set()
+                for row in buy_rows:
+                    code = row.get('code')
+                    if code:
+                        buy_codes.add(code)
+                        signals_dict[code] = {
+                            'has_buy_signal': True,
+                            'has_sell_signal': False,
+                            'buy_signal_date': target_date
+                        }
+            except Exception as e:
+                logging.debug(f"查询买入信号表失败: {e}")
+            
+            # 2. 获取当日卖出信号
+            try:
+                sql_sell = f"""
+                    SELECT code, date, name
+                    FROM cn_stock_indicators_sell
+                    WHERE {where_clause}
+                """
+                sell_rows = self.db.query(sql_sell, *params)
+                sell_codes = set()
+                for row in sell_rows:
+                    code = row.get('code')
+                    if code:
+                        sell_codes.add(code)
+                        if code not in signals_dict:
+                            signals_dict[code] = {
+                                'has_buy_signal': False,
+                                'has_sell_signal': True,
+                                'sell_signal_date': target_date
+                            }
+                        else:
+                            signals_dict[code]['has_sell_signal'] = True
+                            signals_dict[code]['sell_signal_date'] = target_date
+            except Exception as e:
+                logging.debug(f"查询卖出信号表失败: {e}")
+            
+            # 3. 计算连续买入/卖出天数（计数指标）
+            # 对于有信号的股票，计算连续天数
+            all_codes = set(signals_dict.keys())
+            
+            for code in all_codes:
+                try:
+                    # 计算连续买入天数（计数指标）
+                    if signals_dict[code].get('has_buy_signal'):
+                        # 查询最近30天内的买入信号，手动计算连续天数
+                        sql_recent_buy = """
+                            SELECT date
+                            FROM cn_stock_indicators_buy
+                            WHERE code = %s AND date <= %s
+                            ORDER BY date DESC
+                            LIMIT 30
+                        """
+                        recent_buy_dates = self.db.query(sql_recent_buy, code, target_date)
+                        if recent_buy_dates:
+                            consecutive_buy_days = self._calculate_consecutive_days(recent_buy_dates, target_date)
+                            signals_dict[code]['consecutive_buy_days'] = consecutive_buy_days
+                        else:
+                            signals_dict[code]['consecutive_buy_days'] = 1  # 当天有信号，至少1天
+                    
+                    # 计算连续卖出天数（计数指标）
+                    if signals_dict[code].get('has_sell_signal'):
+                        sql_recent_sell = """
+                            SELECT date
+                            FROM cn_stock_indicators_sell
+                            WHERE code = %s AND date <= %s
+                            ORDER BY date DESC
+                            LIMIT 30
+                        """
+                        recent_sell_dates = self.db.query(sql_recent_sell, code, target_date)
+                        if recent_sell_dates:
+                            consecutive_sell_days = self._calculate_consecutive_days(recent_sell_dates, target_date)
+                            signals_dict[code]['consecutive_sell_days'] = consecutive_sell_days
+                        else:
+                            signals_dict[code]['consecutive_sell_days'] = 1  # 当天有信号，至少1天
+                    
+                except Exception as e:
+                    logging.debug(f"计算股票 {code} 连续天数失败: {e}")
+                    # 设置默认值
+                    if signals_dict[code].get('has_buy_signal'):
+                        signals_dict[code]['consecutive_buy_days'] = 1
+                    if signals_dict[code].get('has_sell_signal'):
+                        signals_dict[code]['consecutive_sell_days'] = 1
+            
+            return signals_dict
+            
+        except Exception as e:
+            logging.error(f"获取买入/卖出信号数据失败：{e}", exc_info=True)
+            return {}
+    
+    def _calculate_consecutive_days(self, date_rows, target_date):
+        """计算连续天数"""
+        try:
+            import datetime
+            
+            if not date_rows:
+                return 0
+            
+            # 将日期字符串转换为date对象
+            dates = []
+            for row in date_rows:
+                date_str = row.get('date')
+                if isinstance(date_str, str):
+                    date_obj = datetime.datetime.strptime(date_str, '%Y-%m-%d').date()
+                elif isinstance(date_str, datetime.date):
+                    date_obj = date_str
+                else:
+                    continue
+                dates.append(date_obj)
+            
+            if not dates:
+                return 0
+            
+            # 排序（降序）
+            dates.sort(reverse=True)
+            
+            # 计算连续天数
+            consecutive_days = 1
+            target = datetime.datetime.strptime(target_date, '%Y-%m-%d').date() if isinstance(target_date, str) else target_date
+            
+            # 从目标日期开始向前查找连续日期
+            current_date = target
+            for i, date in enumerate(dates):
+                if date == current_date:
+                    if i < len(dates) - 1:
+                        next_date = dates[i + 1]
+                        # 检查是否是连续的前一天
+                        if (current_date - next_date).days == 1:
+                            consecutive_days += 1
+                            current_date = next_date
+                        else:
+                            break
+                    else:
+                        break
+                elif date < current_date:
+                    # 如果日期不连续，停止计数
+                    break
+            
+            return consecutive_days
+            
+        except Exception as e:
+            logging.debug(f"计算连续天数失败: {e}")
+            return 1  # 默认返回1天
+    
+    @gen.coroutine
     def _get_news_data(self, stocks_data: list):
-        """获取新闻数据（集成新闻分析模块）"""
+        """获取新闻数据（从数据库热点新闻表获取）"""
         try:
             news_dict = {}
             
-            # 只获取前50只股票的新闻（避免过多请求）
-            stocks_to_analyze = stocks_data[:50]
+            # 获取分析日期
+            analysis_date = None
+            if stocks_data and len(stocks_data) > 0:
+                analysis_date = stocks_data[0].get('date')
             
-            for stock in stocks_to_analyze:
+            # 获取所有股票的新闻（从数据库批量获取）
+            for stock in stocks_data:
                 code = stock.get('code')
                 name = stock.get('name', '')
                 if code and name:
                     try:
-                        news = self.recommendation_service.get_stock_news(code, name, max_news=5)
+                        # 从数据库获取新闻
+                        news = self.recommendation_service.get_stock_news(
+                            code, 
+                            name, 
+                            max_news=5,
+                            analysis_date=analysis_date
+                        )
                         if news:
                             news_dict[code] = news
                     except Exception as e:
@@ -395,48 +648,158 @@ class StockRecommendationHandler(webBase.BaseHandler):
         
         try:
             # 导入AI分析模块
-            from joestock.web.aiAnalysisHandler import AIAnalysisHandler
+            try:
+                from joestock.web.aiAnalysisHandler import AIAnalysisHandler
+            except ImportError as e:
+                logging.error(f"无法导入AIAnalysisHandler: {e}")
+                return {}
             
-            # 创建临时handler实例（仅用于调用分析方法）
-            temp_handler = AIAnalysisHandler()
+            # 检查TradingAgents是否可用
+            try:
+                from joestock.tradingagents.utils.stock_validator import prepare_stock_data
+                from joestock.tradingagents.default_config import DEFAULT_CONFIG
+                from joestock.tradingagents.graph.trading_graph import TradingAgentsGraph
+            except ImportError as e:
+                logging.error(f"TradingAgents模块不可用: {e}")
+                return {}
             
-            # 并行分析（限制并发数）
-            from concurrent.futures import ThreadPoolExecutor, as_completed
-            
-            with ThreadPoolExecutor(max_workers=3) as executor:
-                futures = []
-                
-                for rec in recommendations:
-                    code = rec.code
-                    name = rec.name
+            # 串行分析（逐个处理，避免并行）
+            # 定义辅助函数来运行分析（避免实例化RequestHandler）
+            def run_ai_analysis(code, date, name, market_type, llm_provider, llm_model, research_depth):
+                """运行AI分析的辅助函数"""
+                try:
+                    logging.info(f"开始AI分析股票: {code} {name}")
                     
-                    future = executor.submit(
-                        temp_handler._run_analysis,
+                    # 准备股票数据
+                    period_days = 30 if research_depth >= 4 else 25
+                    preparation_result = prepare_stock_data(
+                        stock_code=code,
+                        market_type=market_type,
+                        period_days=period_days,
+                        analysis_date=date
+                    )
+                    
+                    if not preparation_result.is_valid:
+                        return {
+                            "status": "error",
+                            "message": f"股票数据验证失败: {preparation_result.error_message}",
+                            "code": code,
+                            "date": date
+                        }
+                    
+                    # 创建配置
+                    config = DEFAULT_CONFIG.copy()
+                    config["llm_provider"] = llm_provider
+                    config["deep_think_llm"] = llm_model
+                    config["quick_think_llm"] = llm_model
+                    
+                    # 根据研究深度调整配置
+                    if research_depth == 1:
+                        config["max_debate_rounds"] = 1
+                        config["max_risk_discuss_rounds"] = 1
+                    elif research_depth == 2:
+                        config["max_debate_rounds"] = 1
+                        config["max_risk_discuss_rounds"] = 1
+                    else:
+                        config["max_debate_rounds"] = 2
+                        config["max_risk_discuss_rounds"] = 2
+                    
+                    # 创建分析图并运行
+                    graph = TradingAgentsGraph(config=config)
+                    result = graph.run(
+                        stock_data=preparation_result.stock_data,
+                        analysts=['market', 'fundamentals']
+                    )
+                    
+                    decision = result.get('decision', {})
+                    state = result.get('state', {})
+                    
+                    # 格式化决策结果（包含平衡机制）
+                    action_translation = {
+                        'BUY': '买入',
+                        'SELL': '卖出',
+                        'HOLD': '持有',
+                        'buy': '买入',
+                        'sell': '卖出',
+                        'hold': '持有',
+                        '买入': '买入',
+                        '卖出': '卖出',
+                        '持有': '持有'
+                    }
+                    
+                    if isinstance(decision, str):
+                        original_action = action_translation.get(decision.strip(), '持有')
+                        confidence = 0.7
+                        reasoning = f"基于AI分析，建议{original_action}"
+                    elif isinstance(decision, dict):
+                        action = decision.get('action', 'HOLD')
+                        original_action = action_translation.get(action, '持有')
+                        confidence = decision.get('confidence', 0.5)
+                        reasoning = decision.get('reasoning', '暂无分析推理')
+                    else:
+                        original_action = '持有'
+                        confidence = 0.5
+                        reasoning = f"分析结果: {str(decision)}"
+                    
+                    # 应用平衡机制（使用类方法）
+                    balanced = AIAnalysisHandler._balance_decision(original_action, confidence, reasoning)
+                    
+                    # 构建格式化决策
+                    formatted_decision = {
+                        "action": balanced['action'],
+                        "confidence": balanced['confidence'],
+                        "risk_score": decision.get('risk_score', 0.3) if isinstance(decision, dict) else 0.3,
+                        "reasoning": balanced['reasoning']
+                    }
+                    
+                    # 如果有目标价格，保留它
+                    if isinstance(decision, dict) and decision.get('target_price'):
+                        formatted_decision["target_price"] = decision.get('target_price')
+                    
+                    logging.info(f"AI分析完成: {code} {name}, 建议: {formatted_decision.get('action')}, 置信度: {formatted_decision.get('confidence'):.2f}")
+                    
+                    return {
+                        "status": "success",
+                        "code": code,
+                        "name": name,
+                        "date": date,
+                        "decision": formatted_decision,
+                        "state": state
+                    }
+                except Exception as e:
+                    logging.error(f"AI分析执行失败 (code={code}): {e}", exc_info=True)
+                    return {
+                        "status": "error",
+                        "message": f"分析执行失败: {str(e)}",
+                        "code": code,
+                        "date": date
+                    }
+            
+            # 串行处理：逐个分析股票
+            for rec in recommendations:
+                code = rec.code
+                name = rec.name
+                
+                try:
+                    result = run_ai_analysis(
                         code=code,
                         date=rec.date,
                         name=name,
                         market_type=market_type,
                         llm_provider=llm_provider,
                         llm_model=llm_model,
-                        research_depth=research_depth,
-                        analysts=['market', 'fundamentals'],  # 只使用市场和基本面分析
-                        api_keys=None
+                        research_depth=research_depth
                     )
-                    futures.append((code, future))
-                
-                # 收集结果
-                for code, future in futures:
-                    try:
-                        result = future.result(timeout=300)  # 5分钟超时
-                        if result and result.get('status') == 'success':
-                            ai_results[code] = {
-                                'decision': result.get('decision', {}),
-                                'confidence': result.get('decision', {}).get('confidence', 0),
-                                'risk_score': result.get('risk_assessment', {}).get('overall_risk', 0),
-                            }
-                    except Exception as e:
-                        logging.warning(f"股票 {code} AI分析失败: {e}")
-                        continue
+                    
+                    if result and result.get('status') == 'success':
+                        ai_results[code] = {
+                            'decision': result.get('decision', {}),
+                            'confidence': result.get('decision', {}).get('confidence', 0),
+                            'risk_score': result.get('decision', {}).get('risk_score', 0.3),
+                        }
+                except Exception as e:
+                    logging.warning(f"股票 {code} AI分析失败: {e}")
+                    continue
             
         except Exception as e:
             logging.error(f"AI分析执行失败: {e}", exc_info=True)
@@ -444,11 +807,25 @@ class StockRecommendationHandler(webBase.BaseHandler):
         return ai_results
     
     @gen.coroutine
-    def _save_recommendations_to_db(self, recommendations: list, analysis_date: str, ai_analysis_results: dict = None):
-        """保存推荐结果到数据库（包含AI分析结果）"""
+    def _save_recommendations_to_db(self, recommendations: list, default_date: str = None, ai_analysis_results: dict = None):
+        """
+        保存推荐结果到数据库（包含AI分析结果）
+        支持按日期分组保存，每个推荐结果使用自己的日期字段
+        
+        Args:
+            recommendations: 推荐结果列表（每个结果都有date字段）
+            default_date: 默认日期（如果推荐结果没有日期则使用此日期）
+            ai_analysis_results: AI分析结果字典
+        """
         try:
             if not recommendations:
+                logging.warning("推荐结果为空，跳过保存")
                 return
+            
+            # 确保 default_date 不为 None
+            if not default_date:
+                default_date = datetime.date.today().strftime('%Y-%m-%d')
+                logging.warning(f"default_date 为空，使用今天日期: {default_date}")
             
             table_name = 'cn_stock_recommendation'
             
@@ -458,50 +835,69 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 logging.error(error_msg)
                 raise Exception(error_msg)
             
-            # 删除该日期的旧数据
-            del_sql = f"DELETE FROM `{table_name}` WHERE `date` = %s"
-            mdb.executeSql(del_sql, (analysis_date,))
-            
-            # 插入新数据
+            # 按日期分组推荐结果
+            recommendations_by_date = {}
             for rec in recommendations:
-                # 获取AI分析结果
-                ai_analysis = None
-                ai_confidence = None
-                ai_risk_score = None
-                
-                if ai_analysis_results and rec.code in ai_analysis_results:
-                    ai_data = ai_analysis_results[rec.code]
-                    ai_analysis = json.dumps(ai_data, ensure_ascii=False)
-                    ai_confidence = ai_data.get('confidence')
-                    ai_risk_score = ai_data.get('risk_score')
-                
-                # 插入数据（包含AI分析字段，如果表有这些字段）
-                insert_sql = f"""
-                    INSERT INTO `{table_name}` 
-                    (date, code, name, total_score, fundamental_score, technical_score,
-                     capital_score, news_score, market_score, risk_level, recommendation, 
-                     details, ai_analysis, ai_confidence, ai_risk_score)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                """
-                mdb.executeSql(insert_sql, (
-                    analysis_date,
-                    rec.code,
-                    rec.name,
-                    rec.total_score,
-                    rec.fundamental_score,
-                    rec.technical_score,
-                    rec.capital_score,
-                    rec.news_score,
-                    rec.market_score,
-                    rec.risk_level,
-                    rec.recommendation,
-                    json.dumps(rec.details, ensure_ascii=False),
-                    ai_analysis,
-                    ai_confidence,
-                    ai_risk_score
-                ))
+                # 使用推荐结果自己的日期，如果没有则使用默认日期
+                rec_date = rec.date if hasattr(rec, 'date') and rec.date else default_date
+                if rec_date not in recommendations_by_date:
+                    recommendations_by_date[rec_date] = []
+                recommendations_by_date[rec_date].append(rec)
             
-            logging.info(f"推荐结果已保存到数据库，日期: {analysis_date}, 数量: {len(recommendations)}")
+            # 按日期分别保存
+            total_saved = 0
+            for date_key, date_recommendations in recommendations_by_date.items():
+                # 删除该日期的旧数据
+                del_sql = f"DELETE FROM `{table_name}` WHERE `date` = %s"
+                mdb.executeSql(del_sql, (date_key,))
+                logging.info(f"已删除日期 {date_key} 的旧推荐数据")
+                
+                # 插入新数据
+                for rec in date_recommendations:
+                    # 获取AI分析结果
+                    ai_analysis = None
+                    ai_confidence = None
+                    ai_risk_score = None
+                    
+                    if ai_analysis_results and rec.code in ai_analysis_results:
+                        ai_data = ai_analysis_results[rec.code]
+                        ai_analysis = json.dumps(ai_data, ensure_ascii=False)
+                        ai_confidence = ai_data.get('confidence')
+                        ai_risk_score = ai_data.get('risk_score')
+                    
+                    # 使用推荐结果自己的日期（确保每个推荐结果使用正确的日期）
+                    rec_date = rec.date if hasattr(rec, 'date') and rec.date else date_key
+                    
+                    # 插入数据（包含AI分析字段，如果表有这些字段）
+                    insert_sql = f"""
+                        INSERT INTO `{table_name}` 
+                        (date, code, name, total_score, fundamental_score, technical_score,
+                         capital_score, news_score, market_score, risk_level, recommendation, 
+                         details, ai_analysis, ai_confidence, ai_risk_score)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """
+                    mdb.executeSql(insert_sql, (
+                        rec_date,
+                        rec.code,
+                        rec.name,
+                        rec.total_score,
+                        rec.fundamental_score,
+                        rec.technical_score,
+                        rec.capital_score,
+                        rec.news_score,
+                        rec.market_score,
+                        rec.risk_level,
+                        rec.recommendation,
+                        json.dumps(rec.details, ensure_ascii=False),
+                        ai_analysis,
+                        ai_confidence,
+                        ai_risk_score
+                    ))
+                    total_saved += 1
+                
+                logging.info(f"日期 {date_key} 的推荐结果已保存到数据库，数量: {len(date_recommendations)}")
+            
+            logging.info(f"所有推荐结果已保存到数据库，共 {len(recommendations_by_date)} 个日期，总计 {total_saved} 条记录")
             
         except Exception as e:
             logging.error(f"保存推荐结果到数据库失败：{e}", exc_info=True)
@@ -513,6 +909,10 @@ class StockRecommendationHandler(webBase.BaseHandler):
         try:
             date_param = self.get_argument('date', None)
             limit = int(self.get_argument('limit', 50))
+            recommendation_param = self.get_argument('recommendation', None)
+            risk_level_param = self.get_argument('riskLevel', None)
+            code_param = self.get_argument('code', None)
+            min_score = self.get_argument('minScore', None)
             
             where_parts = []
             params = []
@@ -521,13 +921,33 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 where_parts.append('date = %s')
                 params.append(date_param)
             
+            if recommendation_param:
+                where_parts.append('recommendation = %s')
+                params.append(recommendation_param)
+            
+            if risk_level_param:
+                where_parts.append('risk_level = %s')
+                params.append(risk_level_param)
+            
+            if code_param:
+                where_parts.append('code = %s')
+                params.append(code_param)
+            
+            if min_score:
+                try:
+                    min_score_float = float(min_score)
+                    where_parts.append('total_score >= %s')
+                    params.append(min_score_float)
+                except ValueError:
+                    pass
+            
             where_clause = ' AND '.join(where_parts) if where_parts else '1=1'
             
             sql = f"""
                 SELECT date, code, name, total_score, fundamental_score, 
                        technical_score, capital_score, news_score, market_score,
                        risk_level, recommendation, details, ai_analysis,
-                       ai_confidence, ai_risk_score, create_time
+                       ai_confidence, ai_risk_score, create_time, id
                 FROM cn_stock_recommendation
                 WHERE {where_clause}
                 ORDER BY date DESC, total_score DESC
@@ -535,7 +955,13 @@ class StockRecommendationHandler(webBase.BaseHandler):
             """
             
             params.append(limit)
-            rows = self.db.query(sql, *params)
+            
+            # 执行数据库查询
+            logging.debug(f"查询推荐记录: SQL={sql}, Params={params}")
+            if params:
+                rows = self.db.query(sql, *params)
+            else:
+                rows = self.db.query(sql)
             
             if not rows:
                 rows = []
@@ -543,26 +969,56 @@ class StockRecommendationHandler(webBase.BaseHandler):
             # 格式化结果
             formatted_recommendations = []
             for row in rows:
-                formatted_recommendations.append({
-                    'date': str(row.get('date', '')),
-                    'code': row.get('code', ''),
-                    'name': row.get('name', ''),
-                    'total_score': float(row.get('total_score', 0)),
-                    'fundamental_score': float(row.get('fundamental_score', 0)),
-                    'technical_score': float(row.get('technical_score', 0)),
-                    'capital_score': float(row.get('capital_score', 0)),
-                    'news_score': float(row.get('news_score', 0)),
-                    'market_score': float(row.get('market_score', 0)),
-                    'risk_level': row.get('risk_level', 'medium'),
-                    'recommendation': row.get('recommendation', 'hold'),
-                    'recommendation_cn': self.recommendation_service._get_recommendation_cn(
-                        row.get('recommendation', 'hold')
-                    ),
-                    'risk_level_cn': self.recommendation_service._get_risk_level_cn(
-                        row.get('risk_level', 'medium')
-                    ),
-                    'create_time': str(row.get('create_time', ''))
-                })
+                try:
+                    # torndb 返回的是字典，可以直接使用 get 方法
+                    # 解析 details JSON 字段
+                    details_str = row.get('details', '{}')
+                    details = {}
+                    if details_str:
+                        try:
+                            if isinstance(details_str, str):
+                                details = json.loads(details_str)
+                            else:
+                                details = details_str
+                        except:
+                            details = {}
+                    
+                    # 生成推荐理由（从 details 中提取或重新生成）
+                    recommendation_reason = self._generate_recommendation_reason_from_details(
+                        row.get('total_score', 0),
+                        row.get('fundamental_score', 0),
+                        row.get('technical_score', 0),
+                        row.get('capital_score', 0),
+                        row.get('market_score', 0),
+                        row.get('recommendation', 'hold'),
+                        details
+                    )
+                    
+                    formatted_recommendations.append({
+                        'date': str(row.get('date', '')),
+                        'code': row.get('code', ''),
+                        'name': row.get('name', ''),
+                        'total_score': float(row.get('total_score') or 0),
+                        'fundamental_score': float(row.get('fundamental_score') or 0),
+                        'technical_score': float(row.get('technical_score') or 0),
+                        'capital_score': float(row.get('capital_score') or 0),
+                        'news_score': float(row.get('news_score') or 0),
+                        'market_score': float(row.get('market_score') or 0),
+                        'risk_level': row.get('risk_level', 'medium'),
+                        'recommendation': row.get('recommendation', 'hold'),
+                        'recommendation_cn': self.recommendation_service._get_recommendation_cn(
+                            row.get('recommendation', 'hold')
+                        ),
+                        'risk_level_cn': self.recommendation_service._get_risk_level_cn(
+                            row.get('risk_level', 'medium')
+                        ),
+                        'recommendation_reason': recommendation_reason,
+                        'details': details,
+                        'create_time': str(row.get('create_time', ''))
+                    })
+                except Exception as row_error:
+                    logging.error(f"格式化推荐记录行失败: {row_error}, row: {row}, row_type: {type(row)}", exc_info=True)
+                    continue
             
             self.set_header('Content-Type', 'application/json; charset=utf-8')
             self.write(json.dumps({
@@ -574,11 +1030,162 @@ class StockRecommendationHandler(webBase.BaseHandler):
             }, cls=MyEncoder, ensure_ascii=False))
             
         except Exception as e:
-            logging.error(f"获取历史推荐记录失败：{e}", exc_info=True)
+            error_msg = str(e)
+            logging.error(f"获取历史推荐记录失败：{error_msg}", exc_info=True)
             self.set_status(500)
             self.set_header('Content-Type', 'application/json; charset=utf-8')
             self.write(json.dumps({
                 'status': 'error',
-                'message': str(e)
+                'message': f'获取推荐记录失败: {error_msg}',
+                'error': error_msg
             }, ensure_ascii=False))
+    
+    @gen.coroutine
+    def delete(self):
+        """删除推荐记录"""
+        try:
+            # 获取参数
+            data = tornado.escape.json_decode(self.request.body) if self.request.body else {}
+            date_param = data.get('date') or self.get_argument('date', None)
+            code_param = data.get('code') or self.get_argument('code', None)
+            
+            if not date_param and not code_param:
+                self.set_status(400)
+                self.set_header('Content-Type', 'application/json; charset=utf-8')
+                self.write(json.dumps({
+                    'status': 'error',
+                    'message': '至少需要提供日期或股票代码'
+                }, ensure_ascii=False))
+                return
+            
+            # 构建删除SQL
+            where_parts = []
+            params = []
+            
+            if date_param:
+                where_parts.append('date = %s')
+                params.append(date_param)
+            
+            if code_param:
+                where_parts.append('code = %s')
+                params.append(code_param)
+            
+            where_clause = ' AND '.join(where_parts)
+            
+            # 先查询要删除的记录数量
+            count_sql = f"SELECT COUNT(*) as cnt FROM cn_stock_recommendation WHERE {where_clause}"
+            if params:
+                count_result = self.db.query(count_sql, *params)
+            else:
+                count_result = self.db.query(count_sql)
+            
+            deleted_count = 0
+            if count_result and len(count_result) > 0:
+                deleted_count = count_result[0].get('cnt', 0) if isinstance(count_result[0], dict) else count_result[0][0]
+            
+            # 执行删除（torndb 使用 execute 方法）
+            delete_sql = f"DELETE FROM cn_stock_recommendation WHERE {where_clause}"
+            if params:
+                self.db.execute(delete_sql, *params)
+            else:
+                self.db.execute(delete_sql)
+            
+            logging.info(f"删除推荐记录: date={date_param}, code={code_param}, deleted_count={deleted_count}")
+            
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(json.dumps({
+                'status': 'success',
+                'message': f'成功删除 {deleted_count} 条推荐记录',
+                'deleted_count': deleted_count
+            }, cls=MyEncoder, ensure_ascii=False))
+            
+        except Exception as e:
+            error_msg = str(e)
+            logging.error(f"删除推荐记录失败：{error_msg}", exc_info=True)
+            self.set_status(500)
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(json.dumps({
+                'status': 'error',
+                'message': f'删除推荐记录失败: {error_msg}',
+                'error': error_msg
+            }, ensure_ascii=False))
+    
+    def _generate_recommendation_reason_from_details(
+        self, 
+        total_score: float,
+        fundamental_score: float,
+        technical_score: float,
+        capital_score: float,
+        market_score: float,
+        recommendation: str,
+        details: dict
+    ) -> str:
+        """
+        根据评分详情生成推荐理由
+        
+        Args:
+            total_score: 总分
+            fundamental_score: 基本面评分
+            technical_score: 技术面评分
+            capital_score: 资金面评分
+            market_score: 市场评分
+            recommendation: 推荐等级
+            details: 详细评分信息
+            
+        Returns:
+            str: 推荐理由
+        """
+        reasons = []
+        
+        # 基本面原因
+        if fundamental_score >= 25:
+            reasons.append("基本面优秀")
+        elif fundamental_score >= 20:
+            reasons.append("基本面良好")
+        
+        fundamental_details = details.get('fundamental', {})
+        if fundamental_details.get('roe', {}).get('score', 0) >= 8:
+            reasons.append("ROE较高")
+        if fundamental_details.get('pe', {}).get('value') and fundamental_details['pe']['value'] <= 20:
+            reasons.append("估值合理")
+        
+        # 技术面原因
+        if technical_score >= 40:
+            reasons.append("技术面强势")
+        elif technical_score >= 30:
+            reasons.append("技术面良好")
+        
+        technical_details = details.get('technical', {})
+        if technical_details.get('macd', {}).get('score', 0) > 0:
+            reasons.append("MACD看涨")
+        if technical_details.get('kdj', {}).get('score', 0) > 0:
+            reasons.append("KDJ指标良好")
+        if technical_details.get('kline_patterns', {}).get('score', 0) > 0:
+            reasons.append("K线形态看涨")
+        if technical_details.get('strategy_matches', {}).get('value'):
+            strategy_count = len(technical_details['strategy_matches']['value'])
+            if strategy_count > 0:
+                reasons.append(f"符合{strategy_count}个策略")
+        
+        # 资金面原因
+        if capital_score >= 12:
+            reasons.append("资金面活跃")
+        
+        # 市场原因
+        if market_score >= 12:
+            reasons.append("市场环境有利")
+        
+        # 如果没有具体原因，根据总分和推荐等级生成通用原因
+        if not reasons:
+            if recommendation in ['strong_buy', 'buy']:
+                if total_score >= 80:
+                    reasons.append("综合评分优秀")
+                elif total_score >= 60:
+                    reasons.append("综合评分良好")
+            elif recommendation == 'hold':
+                reasons.append("综合评分中等")
+            elif recommendation in ['sell', 'strong_sell']:
+                reasons.append("综合评分偏低")
+        
+        return "；".join(reasons) if reasons else "暂无推荐理由"
 

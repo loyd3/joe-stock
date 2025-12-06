@@ -1,0 +1,661 @@
+<template>
+  <div class="recommendation-history-view">
+    <el-card shadow="always" class="hero-banner">
+      <div class="hero-content">
+        <h1 class="banner-title">
+          <i class="fa fa-history banner-icon"></i>
+          推荐记录
+        </h1>
+        <p class="banner-subtitle">
+          查看历史股票推荐记录和分析结果
+        </p>
+      </div>
+    </el-card>
+
+    <!-- 筛选条件 -->
+    <el-card shadow="hover" class="filter-card">
+      <el-form :model="filters" label-width="120px" inline>
+        <el-form-item label="分析日期">
+          <el-date-picker
+            v-model="filters.date"
+            type="date"
+            placeholder="选择日期（留空显示全部）"
+            format="YYYY-MM-DD"
+            value-format="YYYY-MM-DD"
+            style="width: 200px"
+            clearable
+          />
+        </el-form-item>
+        <el-form-item label="推荐类型">
+          <el-select
+            v-model="filters.recommendation"
+            placeholder="选择推荐类型"
+            style="width: 150px"
+            clearable
+          >
+            <el-option label="强烈买入" value="strong_buy" />
+            <el-option label="买入" value="buy" />
+            <el-option label="持有" value="hold" />
+            <el-option label="卖出" value="sell" />
+            <el-option label="强烈卖出" value="strong_sell" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="风险等级">
+          <el-select
+            v-model="filters.riskLevel"
+            placeholder="选择风险等级"
+            style="width: 150px"
+            clearable
+          >
+            <el-option label="低风险" value="low" />
+            <el-option label="中等风险" value="medium" />
+            <el-option label="高风险" value="high" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="显示数量">
+          <el-input-number
+            v-model="filters.limit"
+            :min="10"
+            :max="500"
+            :step="10"
+            style="width: 120px"
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="loadRecommendations" :loading="loading">
+            <i class="fa fa-search"></i> 查询
+          </el-button>
+          <el-button @click="resetFilters">
+            <i class="fa fa-refresh"></i> 重置
+          </el-button>
+          <el-button 
+            type="danger" 
+            @click="handleBatchDeleteByDate" 
+            :disabled="!filters.date || loading"
+            v-if="filters.date"
+          >
+            <i class="fa fa-trash"></i> 删除该日期所有记录
+          </el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <!-- 统计信息 -->
+    <el-row :gutter="20" class="stats-row" v-if="statistics">
+      <el-col :xs="24" :sm="12" :md="6">
+        <el-card shadow="hover" class="stat-card">
+          <div class="stat-content">
+            <div class="stat-value">{{ statistics.total || 0 }}</div>
+            <div class="stat-label">总记录数</div>
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="6">
+        <el-card shadow="hover" class="stat-card">
+          <div class="stat-content">
+            <div class="stat-value">{{ statistics.strongBuy || 0 }}</div>
+            <div class="stat-label">强烈买入</div>
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="6">
+        <el-card shadow="hover" class="stat-card">
+          <div class="stat-content">
+            <div class="stat-value">{{ statistics.buy || 0 }}</div>
+            <div class="stat-label">买入</div>
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="6">
+        <el-card shadow="hover" class="stat-card">
+          <div class="stat-content">
+            <div class="stat-value">{{ statistics.avgScore ? statistics.avgScore.toFixed(1) : 0 }}</div>
+            <div class="stat-label">平均评分</div>
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <!-- 推荐记录表格 -->
+    <el-card shadow="hover" class="table-card">
+      <el-table
+        v-loading="loading"
+        :data="recommendations"
+        stripe
+        border
+        style="width: 100%"
+        :default-sort="{ prop: 'date', order: 'descending' }"
+        @sort-change="handleSortChange"
+      >
+        <el-table-column prop="date" label="日期" width="120" sortable="custom" fixed="left">
+          <template #default="{ row }">
+            {{ formatDate(row.date) }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="code" label="代码" width="100" fixed="left">
+          <template #default="{ row }">
+            <el-link type="primary" :underline="false" @click="viewStockDetail(row.code, row.name)">
+              {{ row.code }}
+            </el-link>
+          </template>
+        </el-table-column>
+        <el-table-column prop="name" label="名称" width="120" fixed="left" />
+        <el-table-column prop="total_score" label="总分" width="120" sortable="custom">
+          <template #default="{ row }">
+            <el-progress
+              :percentage="formatPercentage((row.total_score / 120) * 100)"
+              :color="getScoreColor(row.total_score)"
+              :stroke-width="20"
+              :format="() => row.total_score.toFixed(2)"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column prop="fundamental_score" label="基本面" width="100" sortable="custom">
+          <template #default="{ row }">
+            <span :style="{ color: getScoreColor(row.fundamental_score, 30) }">
+              {{ row.fundamental_score.toFixed(2) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="technical_score" label="技术面" width="100" sortable="custom">
+          <template #default="{ row }">
+            <span :style="{ color: getScoreColor(row.technical_score, 60) }">
+              {{ row.technical_score.toFixed(2) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="capital_score" label="资金面" width="100" sortable="custom">
+          <template #default="{ row }">
+            <span :style="{ color: getScoreColor(row.capital_score, 15) }">
+              {{ row.capital_score.toFixed(2) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="market_score" label="市场" width="100" sortable="custom">
+          <template #default="{ row }">
+            <span :style="{ color: getScoreColor(row.market_score, 15) }">
+              {{ row.market_score.toFixed(2) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="recommendation_cn" label="推荐" width="120">
+          <template #default="{ row }">
+            <el-tag :type="getRecommendationType(row.recommendation)" size="large">
+              {{ row.recommendation_cn }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="risk_level_cn" label="风险" width="100">
+          <template #default="{ row }">
+            <el-tag :type="getRiskType(row.risk_level)" size="small">
+              {{ row.risk_level_cn }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="create_time" label="创建时间" width="180" sortable="custom">
+          <template #default="{ row }">
+            {{ formatDateTime(row.create_time) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="250" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              type="primary"
+              size="small"
+              @click="viewDetails(row)"
+            >
+              <i class="fa fa-eye"></i> 详情
+            </el-button>
+            <el-button
+              type="success"
+              size="small"
+              @click="viewStock(row.code, row.name)"
+            >
+              <i class="fa fa-chart-line"></i> 分析
+            </el-button>
+            <el-button
+              type="danger"
+              size="small"
+              @click="handleDelete(row)"
+            >
+              <i class="fa fa-trash"></i> 删除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <!-- 详情对话框 -->
+    <el-dialog
+      v-model="detailDialogVisible"
+      title="评分详情"
+      width="80%"
+      :close-on-click-modal="false"
+      modal-append-to-body="true"
+      append-to-body="true"
+      lock-scroll="true"
+    >
+      <div v-if="selectedStock" class="detail-content">
+        <el-descriptions :column="2" border>
+          <el-descriptions-item label="股票代码">{{ selectedStock.code }}</el-descriptions-item>
+          <el-descriptions-item label="股票名称">{{ selectedStock.name }}</el-descriptions-item>
+          <el-descriptions-item label="分析日期">{{ formatDate(selectedStock.date) }}</el-descriptions-item>
+          <el-descriptions-item label="创建时间">{{ formatDateTime(selectedStock.create_time) }}</el-descriptions-item>
+          <el-descriptions-item label="总分" :span="2">
+            {{ selectedStock.total_score.toFixed(2) }} / 120
+            <el-progress
+              :percentage="formatPercentage((selectedStock.total_score / 112) * 100)"
+              :color="getScoreColor(selectedStock.total_score)"
+            />
+          </el-descriptions-item>
+          <el-descriptions-item label="基本面评分">
+            {{ selectedStock.fundamental_score.toFixed(2) }} / 30
+            <el-progress
+              :percentage="formatPercentage((selectedStock.fundamental_score / 30) * 100)"
+              :color="getScoreColor(selectedStock.fundamental_score, 30)"
+            />
+          </el-descriptions-item>
+          <el-descriptions-item label="技术面评分">
+            {{ selectedStock.technical_score.toFixed(2) }} / 55
+            <el-progress
+              :percentage="formatPercentage((selectedStock.technical_score / 55) * 100)"
+              :color="getScoreColor(selectedStock.technical_score, 55)"
+            />
+          </el-descriptions-item>
+          <el-descriptions-item label="资金面评分">
+            {{ selectedStock.capital_score.toFixed(2) }} / 15
+            <el-progress
+              :percentage="formatPercentage((selectedStock.capital_score / 15) * 100)"
+              :color="getScoreColor(selectedStock.capital_score, 15)"
+            />
+          </el-descriptions-item>
+          <el-descriptions-item label="市场环境评分">
+            {{ selectedStock.market_score.toFixed(2) }} / 15
+            <el-progress
+              :percentage="formatPercentage((selectedStock.market_score / 15) * 100)"
+              :color="getScoreColor(selectedStock.market_score, 15)"
+            />
+          </el-descriptions-item>
+          <el-descriptions-item label="推荐等级">
+            <el-tag :type="getRecommendationType(selectedStock.recommendation)" size="large">
+              {{ selectedStock.recommendation_cn }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="风险等级">
+            <el-tag :type="getRiskType(selectedStock.risk_level)" size="large">
+              {{ selectedStock.risk_level_cn }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="推荐理由" :span="2">
+            <div class="recommendation-reason">
+              {{ selectedStock.recommendation_reason || '暂无推荐理由' }}
+            </div>
+          </el-descriptions-item>
+        </el-descriptions>
+      </div>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, onMounted, computed } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { getStockRecommendationHistory, deleteStockRecommendation } from '@/api/modules/stockData';
+import { useRouter } from 'vue-router';
+
+const router = useRouter();
+
+// 数据
+const loading = ref(false);
+const recommendations = ref<any[]>([]);
+const selectedStock = ref<any>(null);
+const detailDialogVisible = ref(false);
+
+// 筛选条件
+const filters = reactive({
+  date: null as string | null,
+  recommendation: null as string | null,
+  riskLevel: null as string | null,
+  limit: 100
+});
+
+// 统计信息
+const statistics = computed(() => {
+  if (!recommendations.value || recommendations.value.length === 0) {
+    return null;
+  }
+  
+  const stats = {
+    total: recommendations.value.length,
+    strongBuy: 0,
+    buy: 0,
+    hold: 0,
+    sell: 0,
+    strongSell: 0,
+    avgScore: 0
+  };
+  
+  let totalScore = 0;
+  recommendations.value.forEach((rec: any) => {
+    totalScore += rec.total_score || 0;
+    switch (rec.recommendation) {
+      case 'strong_buy':
+        stats.strongBuy++;
+        break;
+      case 'buy':
+        stats.buy++;
+        break;
+      case 'hold':
+        stats.hold++;
+        break;
+      case 'sell':
+        stats.sell++;
+        break;
+      case 'strong_sell':
+        stats.strongSell++;
+        break;
+    }
+  });
+  
+  stats.avgScore = totalScore / recommendations.value.length;
+  
+  return stats;
+});
+
+// 加载推荐记录
+const loadRecommendations = async () => {
+  loading.value = true;
+  try {
+    const params: any = {
+      limit: filters.limit
+    };
+    
+    if (filters.date) {
+      params.date = filters.date;
+    }
+    
+    const response = await getStockRecommendationHistory(params);
+    
+    // http 拦截器已经返回了 response.data，所以这里 response 就是后端返回的 JSON 数据
+    if (response && response.status === 'success') {
+      let data = response.data?.recommendations || [];
+      
+      // 前端过滤推荐类型和风险等级
+      if (filters.recommendation) {
+        data = data.filter((item: any) => item.recommendation === filters.recommendation);
+      }
+      
+      if (filters.riskLevel) {
+        data = data.filter((item: any) => item.risk_level === filters.riskLevel);
+      }
+      
+      recommendations.value = data;
+      
+      if (data.length === 0) {
+        ElMessage.info('未找到符合条件的推荐记录');
+      }
+    } else {
+      ElMessage.error(response?.message || '获取推荐记录失败');
+    }
+  } catch (error: any) {
+    console.error('加载推荐记录失败:', error);
+    ElMessage.error('加载推荐记录失败: ' + (error.message || '未知错误'));
+  } finally {
+    loading.value = false;
+  }
+};
+
+// 重置筛选条件
+const resetFilters = () => {
+  filters.date = null;
+  filters.recommendation = null;
+  filters.riskLevel = null;
+  filters.limit = 100;
+  loadRecommendations();
+};
+
+// 查看详情
+const viewDetails = (row: any) => {
+  selectedStock.value = row;
+  detailDialogVisible.value = true;
+};
+
+// 查看股票详情
+const viewStockDetail = (code: string, name: string) => {
+  router.push({
+    path: `/stock-data/detail/${code}`,
+    query: { name }
+  });
+};
+
+// 查看股票分析
+const viewStock = (code: string, name: string) => {
+  router.push({
+    path: '/stock-data/basic',
+    query: { code, name }
+  });
+};
+
+// 删除单条记录
+const handleDelete = async (row: any) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除股票 ${row.code} ${row.name} 在 ${row.date} 的推荐记录吗？`,
+      '确认删除',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning',
+      }
+    );
+    
+    const response = await deleteStockRecommendation({
+      date: row.date,
+      code: row.code
+    });
+    
+    if (response && response.status === 'success') {
+      ElMessage.success(response.message || '删除成功');
+      // 重新加载数据
+      loadRecommendations();
+    } else {
+      ElMessage.error(response?.message || '删除失败');
+    }
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      console.error('删除推荐记录失败:', error);
+      ElMessage.error('删除失败: ' + (error.message || '未知错误'));
+    }
+  }
+};
+
+// 批量删除（按日期删除所有记录）
+const handleBatchDeleteByDate = async () => {
+  if (!filters.date) {
+    ElMessage.warning('请先选择日期');
+    return;
+  }
+  
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除日期 ${filters.date} 的所有推荐记录吗？此操作不可恢复！`,
+      '确认批量删除',
+      {
+        confirmButtonText: '确定删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+        dangerouslyUseHTMLString: false
+      }
+    );
+    
+    const response = await deleteStockRecommendation({
+      date: filters.date
+    });
+    
+    if (response && response.status === 'success') {
+      ElMessage.success(response.message || `成功删除 ${response.deleted_count || 0} 条记录`);
+      // 重新加载数据
+      loadRecommendations();
+    } else {
+      ElMessage.error(response?.message || '删除失败');
+    }
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      console.error('批量删除失败:', error);
+      ElMessage.error('删除失败: ' + (error.message || '未知错误'));
+    }
+  }
+};
+
+// 排序变化
+const handleSortChange = ({ prop, order }: any) => {
+  if (!order) {
+    return;
+  }
+  
+  recommendations.value.sort((a: any, b: any) => {
+    const aVal = a[prop];
+    const bVal = b[prop];
+    
+    if (order === 'ascending') {
+      return aVal > bVal ? 1 : -1;
+    } else {
+      return aVal < bVal ? 1 : -1;
+    }
+  });
+};
+
+// 格式化日期
+const formatDate = (dateStr: string) => {
+  if (!dateStr) return '-';
+  return dateStr;
+};
+
+// 格式化日期时间
+const formatDateTime = (dateTimeStr: string) => {
+  if (!dateTimeStr) return '-';
+  return dateTimeStr;
+};
+
+// 格式化百分比
+const formatPercentage = (value: number): number => {
+  return Math.round(value * 100) / 100;
+};
+
+// 获取评分颜色
+const getScoreColor = (score: number, max: number = 100): string => {
+  const percentage = (score / max) * 100;
+  if (percentage >= 80) return '#67C23A';
+  if (percentage >= 60) return '#E6A23C';
+  if (percentage >= 40) return '#F56C6C';
+  return '#909399';
+};
+
+// 获取推荐类型标签
+const getRecommendationType = (recommendation: string): string => {
+  const typeMap: Record<string, string> = {
+    'strong_buy': 'success',
+    'buy': 'success',
+    'hold': 'info',
+    'sell': 'warning',
+    'strong_sell': 'danger'
+  };
+  return typeMap[recommendation] || 'info';
+};
+
+// 获取风险类型标签
+const getRiskType = (riskLevel: string): string => {
+  const typeMap: Record<string, string> = {
+    'low': 'success',
+    'medium': 'warning',
+    'high': 'danger'
+  };
+  return typeMap[riskLevel] || 'info';
+};
+
+// 初始化
+onMounted(() => {
+  loadRecommendations();
+});
+</script>
+
+<style scoped lang="scss">
+.recommendation-history-view {
+  padding: 20px;
+  
+  .hero-banner {
+    margin-bottom: 20px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border: none;
+    
+    .hero-content {
+      text-align: center;
+      color: white;
+      
+      .banner-title {
+        font-size: 32px;
+        font-weight: bold;
+        margin: 0 0 10px 0;
+        
+        .banner-icon {
+          margin-right: 10px;
+        }
+      }
+      
+      .banner-subtitle {
+        font-size: 16px;
+        margin: 0;
+        opacity: 0.9;
+      }
+    }
+  }
+  
+  .filter-card {
+    margin-bottom: 20px;
+  }
+  
+  .stats-row {
+    margin-bottom: 20px;
+    
+    .stat-card {
+      .stat-content {
+        text-align: center;
+        
+        .stat-value {
+          font-size: 32px;
+          font-weight: bold;
+          color: #409EFF;
+          margin-bottom: 8px;
+        }
+        
+        .stat-label {
+          font-size: 14px;
+          color: #666;
+        }
+      }
+    }
+  }
+  
+  .table-card {
+    .el-table {
+      font-size: 14px;
+    }
+  }
+  
+  .detail-content {
+    padding: 20px 0;
+    
+    .recommendation-reason {
+      padding: 12px;
+      background-color: #f5f7fa;
+      border-radius: 4px;
+      line-height: 1.6;
+      color: #606266;
+      font-size: 14px;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+  }
+}
+</style>
+

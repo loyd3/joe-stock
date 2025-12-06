@@ -93,6 +93,18 @@ const stockDataModule: ModuleConfig = {
       meta: { title: '智能选股', icon: 'fa fa-magic' }
     },
     {
+      path: '/stock-data/recommendation-history',
+      name: 'stock-data-recommendation-history',
+      component: () => import('@/modules/stock-data/views/RecommendationHistoryView.vue'),
+      meta: { title: '推荐记录', icon: 'fa fa-history' }
+    },
+    {
+      path: '/stock-data/detail/:code',
+      name: 'stock-data-detail',
+      component: () => import('@/modules/stock-data/views/StockDetailView.vue'),
+      meta: { title: '股票详情', icon: 'fa fa-info-circle' }
+    },
+    {
       path: '/stock-data/table/:tableName?',
       name: 'stock-data-table',
       component: () => import('@/views/DataTableView.vue'),
@@ -117,7 +129,8 @@ const stockDataModule: ModuleConfig = {
     { path: '/stock-data/kline', name: '股票K线形态', icon: 'fa fa-tag', order: 3 },
     { path: '/stock-data/strategy', name: '股票策略数据', icon: 'fa fa-check-square-o', order: 4 },
     { path: '/stock-data/smart-selection', name: '智能选股', icon: 'fa fa-magic', order: 5 },
-    // { path: '/stock-data/integration', name: '数据整合', icon: 'fa fa-puzzle-piece', order: 6 }
+    { path: '/stock-data/recommendation-history', name: '推荐记录', icon: 'fa fa-history', order: 6 },
+    // { path: '/stock-data/integration', name: '数据整合', icon: 'fa fa-puzzle-piece', order: 7 }
   ],
   apiModule: 'dashboard'
 };

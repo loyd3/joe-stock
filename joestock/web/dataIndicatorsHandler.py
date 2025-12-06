@@ -10,6 +10,7 @@ import joestock.core.stockfetch as stf
 import joestock.core.kline.visualization as vis
 import joestock.web.base as webBase
 import pandas as pd
+import joestock.lib.database as mdb
 
 __author__ = 'joe '
 __date__ = '2023/3/10 '
@@ -22,6 +23,7 @@ class GetDataIndicatorsHandler(webBase.BaseHandler, ABC):
         code = self.get_argument("code", default=None, strip=False)
         date = self.get_argument("date", default=None, strip=False)
         name = self.get_argument("name", default=None, strip=False)
+        source = self.get_argument("source", default="auto", strip=False)
         output_format = self.get_argument("format", default=None, strip=False)
         comp_list = []
         status = "success"
@@ -55,19 +57,55 @@ class GetDataIndicatorsHandler(webBase.BaseHandler, ABC):
                 GetDataIndicatorsHandler._executor = ThreadPoolExecutor(max_workers=4)
             
             # 获取股票数据（在线程池中执行）
-            logging.info(f"开始获取股票数据: code={code}, date={date}, 类型={'ETF' if code.startswith(('1', '5')) else '股票'}")
-            if code.startswith(('1', '5')):
-                stock = yield IOLoop.current().run_in_executor(
-                    GetDataIndicatorsHandler._executor,
-                    stf.fetch_etf_hist,
-                    (date, code)
-                )
+            logging.info(f"开始获取股票数据: code={code}, date={date}, source={source}")
+
+            # If caller requests precomputed indicators from DB, try to load historical indicator rows
+            if source == 'db':
+                # attempt to read joined cn_stock_spot + cn_stock_indicators historical rows
+                try:
+                    # limit rows to a reasonable threshold (same as visualization threshold)
+                    threshold = 360
+                    sql = f"""
+                        SELECT s.date as date,
+                               s.open_price as open,
+                               s.high_price as high,
+                               s.low_price as low,
+                               s.new_price as close,
+                               s.volume as volume,
+                               s.deal_amount as amount,
+                               s.change_rate as p_change,
+                               i.*
+                        FROM `cn_stock_spot` s
+                        LEFT JOIN `cn_stock_indicators` i ON s.code = i.code AND s.date = i.date
+                        WHERE s.code = %s
+                        ORDER BY s.date DESC
+                        LIMIT %s
+                    """
+                    df = pd.read_sql(sql=sql, con=mdb.engine(), params=(code, threshold))
+                    if df is None or df.empty:
+                        stock = None
+                    else:
+                        # sort ascending by date to match visualization expectations
+                        df = df.sort_values(by='date', ascending=True).reset_index(drop=True)
+                        stock = df
+                        logging.info(f"从数据库读取预计算指标历史数据成功: code={code}, rows={len(df)}")
+                except Exception as e:
+                    logging.warning(f"从数据库读取预计算指标失败，降级为计算指标: {e}")
+                    stock = None
             else:
-                stock = yield IOLoop.current().run_in_executor(
-                    GetDataIndicatorsHandler._executor,
-                    stf.fetch_stock_hist,
-                    (date, code)
-                )
+                logging.info(f"开始从历史数据或外部源计算指标: code={code}, date={date}")
+                if code.startswith(('1', '5')):
+                    stock = yield IOLoop.current().run_in_executor(
+                        GetDataIndicatorsHandler._executor,
+                        stf.fetch_etf_hist,
+                        (date, code)
+                    )
+                else:
+                    stock = yield IOLoop.current().run_in_executor(
+                        GetDataIndicatorsHandler._executor,
+                        stf.fetch_stock_hist,
+                        (date, code)
+                    )
             
             # 详细记录数据获取结果
             if stock is None:
@@ -89,13 +127,77 @@ class GetDataIndicatorsHandler(webBase.BaseHandler, ABC):
                 message += "，请检查代码是否正确或尝试其他日期"
                 logging.warning(f"未找到数据: code={code}, date={date}")
             else:
-                # 获取指标数据（在线程池中执行）
-                logging.info(f"开始获取指标数据: code={code}, 数据行数={len(stock.index) if hasattr(stock, 'index') else 'N/A'}")
-                indicator_data = yield IOLoop.current().run_in_executor(
-                    GetDataIndicatorsHandler._executor,
-                    vis.get_indicator_data,
-                    code, stock, date, name
-                )
+                # If we loaded historical precomputed indicator rows from DB, transform to visualization format
+                if source == 'db' and isinstance(stock, pd.DataFrame):
+                    try:
+                        df = stock.copy()
+                        # helper to ensure numeric lists
+                        def to_list_safe(col):
+                            if col not in df.columns:
+                                return []
+                            ser = df[col].fillna(0)
+                            return [float(v) if (v is not None and not pd.isna(v)) else 0.0 for v in ser.tolist()]
+
+                        indicator_data = {
+                            'code': str(code),
+                            'name': str(name) if name else (str(df['name'].iloc[-1]) if 'name' in df.columns and len(df) > 0 else ''),
+                            'date': str(date) if date else (str(df['date'].iloc[-1]) if 'date' in df.columns and len(df) > 0 else ''),
+                            'dates': [str(d) for d in df['date'].tolist()] if 'date' in df.columns else [],
+                            'kline': {
+                                'open': to_list_safe('open'),
+                                'high': to_list_safe('high'),
+                                'low': to_list_safe('low'),
+                                'close': to_list_safe('close'),
+                                'volume': to_list_safe('volume'),
+                                'amount': to_list_safe('amount'),
+                                'p_change': to_list_safe('p_change') if 'p_change' in df.columns else to_list_safe('change_rate')
+                            },
+                            'ma': {
+                                'ma10': to_list_safe('ma10'),
+                                'ma20': to_list_safe('ma20'),
+                                'ma50': to_list_safe('ma50'),
+                                'ma200': to_list_safe('ma200')
+                            },
+                            'volume_ma': {
+                                'vol_5': to_list_safe('vol_5'),
+                                'vol_10': to_list_safe('vol_10')
+                            },
+                            'indicators': []
+                        }
+
+                        # populate indicators according to iwd.indicators_dic if available
+                        try:
+                            import joestock.core.kline.indicator_web_dic as iwd
+                            for conf in iwd.indicators_dic:
+                                indicator_data_map = {}
+                                for field in conf.get('dic', []):
+                                    if field in df.columns:
+                                        indicator_data_map[field] = to_list_safe(field)
+                                if indicator_data_map:
+                                    indicator_data['indicators'].append({
+                                        'title': str(conf.get('title')),
+                                        'desc': str(conf.get('desc')),
+                                        'fields': [str(f) for f in conf.get('dic', [])],
+                                        'data': indicator_data_map
+                                    })
+                        except Exception:
+                            # if indicator dictionary unavailable, skip building indicators list
+                            logging.debug('无法加载 indicator_web_dic，略过指标分组构建')
+
+                        logging.info(f"从数据库构建指标可视化数据: code={code}, 点数={len(indicator_data.get('dates', []))}")
+                    except Exception as e:
+                        logging.error(f"从数据库构建指标数据失败: {e}", exc_info=True)
+                        status = 'error'
+                        message = '从数据库读取指标数据失败'
+                        indicator_data = None
+                else:
+                    # 获取指标数据（在线程池中执行）
+                    logging.info(f"开始获取指标数据: code={code}, 数据行数={len(stock.index) if hasattr(stock, 'index') else 'N/A'}")
+                    indicator_data = yield IOLoop.current().run_in_executor(
+                        GetDataIndicatorsHandler._executor,
+                        vis.get_indicator_data,
+                        code, stock, date, name
+                    )
                 
                 # 详细记录数据获取结果
                 if indicator_data is None:

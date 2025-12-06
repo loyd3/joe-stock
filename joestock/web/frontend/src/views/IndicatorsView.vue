@@ -258,7 +258,7 @@
 
 <script setup lang="ts">
 import { ElMessage, ElDialog, ElCollapseTransition, ElText, ElProgress, ElTag, ElDivider, ElSkeleton, ElEmpty, ElDescriptions, ElDescriptionsItem } from 'element-plus';
-import { computed, nextTick, onMounted, reactive, ref, toRaw, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, toRaw, watch, defineProps } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import * as echarts from 'echarts';
 import http from '@/api/http';
@@ -309,6 +309,8 @@ interface IndicatorsResponse {
   date?: string;
   name?: string;
 }
+
+const props = defineProps<{ source?: string }>();
 
 const route = useRoute();
 const router = useRouter();
@@ -736,13 +738,18 @@ const loadComponents = async () => {
   loading.value = true;
   error.value = '';
   try {
+    const requestParams: any = {
+      code: params.code,
+      date: params.date,
+      name: params.name,
+      format: 'json'
+    };
+    if (props.source) {
+      requestParams.source = props.source;
+    }
+
     const res = (await http.get('/data/indicators', {
-      params: {
-        code: params.code,
-        date: params.date,
-        name: params.name,
-        format: 'json'
-      }
+      params: requestParams
     })) as IndicatorsResponse;
     
     // 记录响应数据用于调试

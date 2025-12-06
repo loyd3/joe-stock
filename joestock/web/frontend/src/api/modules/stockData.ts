@@ -109,9 +109,27 @@ export const getStockRecommendationHistory = async (
   params: {
     date?: string;
     limit?: number;
+    recommendation?: string;
+    riskLevel?: string;
+    code?: string;
+    minScore?: number;
   }
-): Promise<{ data: any }> => {
+): Promise<any> => {
+  // http 拦截器已经返回了 response.data，所以这里直接返回
   const response = await http.get('/api/stock/recommendation/history', { params });
+  return response;
+};
+
+/**
+ * 删除推荐记录
+ */
+export const deleteStockRecommendation = async (
+  params: {
+    date?: string;
+    code?: string;
+  }
+): Promise<any> => {
+  const response = await http.delete('/api/stock/recommendation/history', { data: params });
   return response;
 };
 

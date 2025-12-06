@@ -31,7 +31,7 @@ class StockRecommendationService:
         news_data: Optional[Dict[str, List[Dict[str, Any]]]] = None,
         market_data: Optional[Dict[str, Any]] = None,
         analysis_date: Optional[str] = None,
-        min_score: float = 45.0,  # 降低默认最低评分阈值
+        min_score: float = 0.0,  # 去掉评分限制，设置为0表示不过滤
         max_recommendations: int = 50,
         recommendation_types: Optional[List[str]] = None
     ) -> List[StockScore]:
@@ -52,9 +52,12 @@ class StockRecommendationService:
             List[StockScore]: 推荐股票列表（按评分降序）
         """
         logger.info(f"开始生成股票推荐，股票数量: {len(stocks_data)}")
+        logger.info(f"推荐类型过滤: {recommendation_types}")
         
-        if recommendation_types is None:
-            recommendation_types = ['strong_buy', 'buy', 'hold']
+        # 如果没有指定推荐类型，默认包含所有类型（不过滤）
+        if recommendation_types is None or len(recommendation_types) == 0:
+            recommendation_types = ['strong_buy', 'buy', 'hold', 'sell', 'strong_sell']
+            logger.info("未指定推荐类型，默认包含所有类型")
         
         recommendations = []
         
@@ -89,15 +92,21 @@ class StockRecommendationService:
                 futures.append((code, future))
             
             # 收集结果
+            recommendation_stats = {}  # 统计推荐类型分布
             for code, future in futures:
                 try:
                     score = future.result(timeout=30)
                     
-                    # 过滤条件
-                    if score.total_score < min_score:
-                        continue
+                    # 统计推荐类型
+                    rec_type = score.recommendation
+                    recommendation_stats[rec_type] = recommendation_stats.get(rec_type, 0) + 1
+                    
+                    # 过滤条件（去掉评分限制，只保留推荐类型过滤）
+                    # if score.total_score < min_score:
+                    #     continue
                     
                     if score.recommendation not in recommendation_types:
+                        logger.debug(f"股票 {code} 推荐类型 {rec_type} 不在允许的类型 {recommendation_types} 中，已过滤")
                         continue
                     
                     recommendations.append(score)
@@ -105,6 +114,11 @@ class StockRecommendationService:
                 except Exception as e:
                     logger.error(f"计算股票 {code} 评分失败: {e}", exc_info=True)
                     continue
+            
+            # 记录推荐类型统计
+            logger.info(f"推荐类型统计: {recommendation_stats}")
+            logger.info(f"允许的推荐类型: {recommendation_types}")
+            logger.info(f"过滤后剩余: {len(recommendations)} 只股票")
         
         # 按评分降序排序
         recommendations.sort(key=lambda x: x.total_score, reverse=True)
@@ -164,30 +178,118 @@ class StockRecommendationService:
             }
     
     def _get_market_data_from_db(self, analysis_date: Optional[str], market_type: str) -> Optional[Dict[str, Any]]:
-        """从数据库获取市场分析数据"""
+        """从数据库获取市场分析数据（基于近一周市场走势分析）"""
         try:
             import joestock.lib.database as mdb
+            import datetime
             
             date_str = analysis_date or date.today().strftime('%Y-%m-%d')
+            date_obj = datetime.datetime.strptime(date_str, '%Y-%m-%d').date()
             
-            # 查询市场分析结果表（如果存在）
-            sql = """
-                SELECT sentiment, trend, industry_performance, market_index_change
-                FROM market_analysis_summary
-                WHERE date = %s AND market_type = %s
-                ORDER BY create_time DESC
-                LIMIT 1
-            """
-            result = mdb.query(sql, (date_str, market_type))
-            if result:
-                return {
-                    'sentiment': float(result[0].get('sentiment', 0)),
-                    'trend': result[0].get('trend', 'neutral'),
-                    'industry_performance': float(result[0].get('industry_performance', 0)),
-                    'market_index_change': float(result[0].get('market_index_change', 0)),
-                }
+            # 1. 从 market_summary_daily 表获取近一周市场走势数据
+            market_summary = None
+            try:
+                sql_summary = """
+                    SELECT 
+                        weekly_avg_change,
+                        weekly_avg_volume,
+                        weekly_avg_amount,
+                        avg_change,
+                        up_count,
+                        down_count,
+                        total_stocks
+                    FROM market_summary_daily
+                    WHERE date = %s AND market_type = %s
+                    ORDER BY date DESC
+                    LIMIT 1
+                """
+                result = mdb.executeSqlFetch(sql_summary, (date_str, market_type))
+                if result and len(result) > 0:
+                    market_summary = result[0]
+            except Exception as e:
+                logger.debug(f"查询market_summary_daily表失败: {e}")
+            
+            # 2. 从 cn_stock_fund_flow_industry 表获取近一周行业资金流向数据，找出热门板块
+            hot_industries = []
+            try:
+                # 查询近7天的行业资金流向数据
+                start_date = (date_obj - datetime.timedelta(days=7)).strftime('%Y-%m-%d')
+                sql_industry = """
+                    SELECT 
+                        name as industry_name,
+                        AVG(change_rate) as avg_change_rate,
+                        SUM(fund_amount) as total_fund_amount,
+                        AVG(fund_rate) as avg_fund_rate,
+                        AVG(change_rate_5) as avg_change_rate_5,
+                        SUM(fund_amount_5) as total_fund_amount_5
+                    FROM cn_stock_fund_flow_industry
+                    WHERE date >= %s AND date <= %s
+                    GROUP BY name
+                    HAVING AVG(fund_rate) > 0 OR SUM(fund_amount) > 0
+                    ORDER BY AVG(fund_rate) DESC, SUM(fund_amount) DESC
+                    LIMIT 10
+                """
+                industry_result = mdb.executeSqlFetch(sql_industry, (start_date, date_str))
+                if industry_result:
+                    hot_industries = [
+                        {
+                            'name': row.get('industry_name', ''),
+                            'avg_change_rate': float(row.get('avg_change_rate', 0) or 0),
+                            'total_fund_amount': float(row.get('total_fund_amount', 0) or 0),
+                            'avg_fund_rate': float(row.get('avg_fund_rate', 0) or 0),
+                            'avg_change_rate_5': float(row.get('avg_change_rate_5', 0) or 0),
+                            'total_fund_amount_5': float(row.get('total_fund_amount_5', 0) or 0),
+                        }
+                        for row in industry_result
+                    ]
+            except Exception as e:
+                logger.debug(f"查询cn_stock_fund_flow_industry表失败: {e}")
+            
+            # 3. 计算市场情绪和趋势
+            sentiment = 0.0
+            trend = 'neutral'
+            market_index_change = 0.0
+            industry_performance = 0.0
+            
+            if market_summary:
+                weekly_avg_change = float(market_summary.get('weekly_avg_change', 0) or 0)
+                avg_change = float(market_summary.get('avg_change', 0) or 0)
+                up_count = int(market_summary.get('up_count', 0) or 0)
+                down_count = int(market_summary.get('down_count', 0) or 0)
+                total_stocks = int(market_summary.get('total_stocks', 1) or 1)
+                
+                # 基于一周平均涨跌幅计算市场情绪
+                market_index_change = weekly_avg_change if weekly_avg_change != 0 else avg_change
+                sentiment = min(1.0, max(-1.0, market_index_change / 5.0))  # 归一化到-1到1
+                
+                # 基于涨跌股票比例判断趋势
+                if total_stocks > 0:
+                    up_ratio = up_count / total_stocks
+                    if up_ratio > 0.6 and market_index_change > 1:
+                        trend = 'bull'
+                    elif up_ratio < 0.4 and market_index_change < -1:
+                        trend = 'bear'
+                    else:
+                        trend = 'neutral'
+            
+            # 4. 基于热门板块计算行业表现
+            if hot_industries:
+                # 计算热门板块的平均表现
+                avg_hot_industry_change = sum(ind.get('avg_change_rate', 0) for ind in hot_industries) / len(hot_industries)
+                avg_hot_industry_fund_rate = sum(ind.get('avg_fund_rate', 0) for ind in hot_industries) / len(hot_industries)
+                industry_performance = min(1.0, max(-1.0, (avg_hot_industry_change / 10.0 + avg_hot_industry_fund_rate / 100.0)))
+            
+            return {
+                'sentiment': sentiment,
+                'trend': trend,
+                'industry_performance': industry_performance,
+                'market_index_change': market_index_change,
+                'hot_industries': hot_industries,  # 热门板块列表
+                'weekly_avg_change': market_summary.get('weekly_avg_change', 0) if market_summary else 0,
+            }
+            
         except Exception as e:
-            logger.debug(f"从数据库获取市场数据失败（可能表不存在）: {e}")
+            logger.debug(f"从数据库获取市场数据失败: {e}")
         return None
     
     def _get_market_data_simple(self, analysis_date: Optional[str], market_type: str) -> Optional[Dict[str, Any]]:
@@ -290,93 +392,239 @@ class StockRecommendationService:
         self,
         code: str,
         name: str,
-        max_news: int = 10
+        max_news: int = 10,
+        analysis_date: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """
-        获取股票新闻（集成新闻分析模块）
+        获取股票新闻（从数据库热点新闻表获取）
         
         Args:
             code: 股票代码
             name: 股票名称
             max_news: 最大新闻数量
+            analysis_date: 分析日期（可选）
             
         Returns:
             List[Dict]: 新闻列表，包含 sentiment, relevance 等字段
         """
         try:
-            from joestock.tradingagents.dataflows.china_news_utils import get_china_stock_news
+            import joestock.lib.database as mdb
+            import pymysql.cursors
+            from datetime import date, datetime
             
-            # 获取新闻文本
-            news_text = get_china_stock_news(code, max_news=max_news)
+            # 确定查询日期
+            if analysis_date:
+                target_date = analysis_date
+            else:
+                target_date = date.today().strftime('%Y-%m-%d')
             
-            if not news_text or "❌" in news_text:
-                logger.debug(f"未获取到股票 {code} 的新闻")
+            # 从数据库获取热点新闻
+            sql = """
+                SELECT news_data, total_count, updated_at
+                FROM hotspot_news_daily
+                WHERE date = %s AND filter_finance = 1
+                ORDER BY updated_at DESC
+                LIMIT 1
+            """
+            
+            # 使用 DictCursor 获取字典格式的结果
+            conn = mdb.get_connection()
+            if conn is None:
+                logger.error("无法获取数据库连接")
                 return []
             
-            # 解析新闻文本并提取情绪
-            news_list = self._parse_news_text(news_text, code, name)
+            try:
+                with conn.cursor(pymysql.cursors.DictCursor) as cursor:
+                    cursor.execute(sql, (target_date,))
+                    result = cursor.fetchall()
+                    
+                    if not result or len(result) == 0:
+                        logger.debug(f"未找到日期 {target_date} 的热点新闻数据")
+                        return []
+                    
+                    row = result[0]
+                    news_data_json = row.get('news_data')
+                    if not news_data_json:
+                        logger.debug(f"日期 {target_date} 的热点新闻数据为空")
+                        return []
+            finally:
+                conn.close()
             
-            logger.info(f"获取到股票 {code} 的 {len(news_list)} 条新闻")
-            return news_list
+            # 解析JSON数据
+            if isinstance(news_data_json, str):
+                import json
+                all_news = json.loads(news_data_json)
+            else:
+                all_news = news_data_json
             
-        except ImportError:
-            logger.warning("新闻模块不可用，跳过新闻分析")
-            return []
+            if not all_news or not isinstance(all_news, list):
+                logger.debug(f"日期 {target_date} 的热点新闻数据格式错误")
+                return []
+            
+            # 匹配与股票相关的新闻
+            matched_news = self._match_stock_news(all_news, code, name, max_news)
+            
+            logger.info(f"从数据库获取到股票 {code} 的 {len(matched_news)} 条相关新闻")
+            return matched_news
+            
         except Exception as e:
-            logger.error(f"获取股票 {code} 新闻失败: {e}", exc_info=True)
+            logger.error(f"从数据库获取股票 {code} 新闻失败: {e}", exc_info=True)
             return []
     
-    def _parse_news_text(self, news_text: str, code: str, name: str) -> List[Dict[str, Any]]:
-        """解析新闻文本，提取情绪和相关性"""
-        news_list = []
+    def _match_stock_news(
+        self,
+        all_news: List[Dict[str, Any]],
+        code: str,
+        name: str,
+        max_news: int = 10
+    ) -> List[Dict[str, Any]]:
+        """
+        从热点新闻中匹配与股票相关的新闻
+        
+        Args:
+            all_news: 所有热点新闻列表
+            code: 股票代码
+            name: 股票名称
+            max_news: 最大新闻数量
+            
+        Returns:
+            List[Dict]: 匹配的新闻列表
+        """
+        matched_news = []
         
         try:
-            # 简单的新闻解析（可以根据实际格式调整）
-            lines = news_text.split('\n')
-            current_news = None
+            # 提取股票代码的纯数字部分（用于匹配）
+            code_digits = ''.join(filter(str.isdigit, code))
             
-            for line in lines:
-                line = line.strip()
-                if not line:
+            for news_item in all_news:
+                if not isinstance(news_item, dict):
                     continue
                 
-                # 检测新闻标题（通常包含日期或特殊标记）
-                if any(keyword in line for keyword in ['日期', '时间', '来源', '标题']):
-                    if current_news:
-                        news_list.append(current_news)
-                    current_news = {
-                        'title': line,
-                        'content': '',
-                        'sentiment': 'neutral',
-                        'relevance': 0.5,
+                # 获取新闻标题和内容
+                title = news_item.get('title', '') or news_item.get('text', '') or ''
+                content = news_item.get('content', '') or news_item.get('summary', '') or ''
+                url = news_item.get('url', '') or news_item.get('link', '')
+                
+                if not title:
+                    continue
+                
+                # 计算相关性
+                relevance = self._calculate_news_relevance(title, content, code, code_digits, name)
+                
+                # 只保留相关性较高的新闻
+                if relevance >= 0.3:
+                    # 分析情绪
+                    sentiment = self._analyze_news_sentiment(title, content)
+                    
+                    matched_news.append({
+                        'title': title,
+                        'content': content,
+                        'url': url,
+                        'sentiment': sentiment,
+                        'relevance': relevance,
                         'code': code,
-                        'name': name
-                    }
-                elif current_news:
-                    current_news['content'] += line + ' '
-                    
-                    # 简单情绪分析
-                    positive_words = ['涨', '升', '利好', '增长', '盈利', '突破', '上涨']
-                    negative_words = ['跌', '降', '利空', '下降', '亏损', '下跌', '风险']
-                    
-                    if any(word in line for word in positive_words):
-                        current_news['sentiment'] = 'positive'
-                        current_news['relevance'] = 0.8
-                    elif any(word in line for word in negative_words):
-                        current_news['sentiment'] = 'negative'
-                        current_news['relevance'] = 0.8
-                    
-                    # 如果包含股票代码或名称，提高相关性
-                    if code in line or name in line:
-                        current_news['relevance'] = min(1.0, current_news['relevance'] + 0.2)
+                        'name': name,
+                        'source': news_item.get('source', '热点新闻'),
+                        'date': news_item.get('date', '') or news_item.get('time', '')
+                    })
             
-            if current_news:
-                news_list.append(current_news)
+            # 按相关性排序，取前max_news条
+            matched_news.sort(key=lambda x: x['relevance'], reverse=True)
+            matched_news = matched_news[:max_news]
             
         except Exception as e:
-            logger.error(f"解析新闻文本失败: {e}", exc_info=True)
+            logger.error(f"匹配股票新闻失败: {e}", exc_info=True)
         
-        return news_list
+        return matched_news
+    
+    def _calculate_news_relevance(
+        self,
+        title: str,
+        content: str,
+        code: str,
+        code_digits: str,
+        name: str
+    ) -> float:
+        """
+        计算新闻与股票的相关性
+        
+        Args:
+            title: 新闻标题
+            content: 新闻内容
+            code: 股票代码
+            code_digits: 股票代码数字部分
+            name: 股票名称
+            
+        Returns:
+            float: 相关性评分 (0-1)
+        """
+        relevance = 0.0
+        text = (title + ' ' + content).lower()
+        
+        # 1. 标题或内容中直接包含股票代码（高分）
+        if code in text or code_digits in text:
+            relevance += 0.5
+            logger.debug(f"新闻标题/内容包含股票代码 {code}: +0.5")
+        
+        # 2. 标题或内容中直接包含股票名称（高分）
+        if name and name in text:
+            relevance += 0.4
+            logger.debug(f"新闻标题/内容包含股票名称 {name}: +0.4")
+        
+        # 3. 标题中包含股票代码或名称（额外加分）
+        if code in title.lower() or code_digits in title.lower():
+            relevance += 0.2
+        if name and name in title:
+            relevance += 0.2
+        
+        # 4. 检查财经相关关键词（提高相关性）
+        finance_keywords = ['业绩', '财报', '公告', '重组', '并购', '分红', '派息',
+                           '高管', '董事', '股东', '增持', '减持', '回购',
+                           '年报', '季报', '半年报', '业绩预告', '业绩快报',
+                           '停牌', '复牌', '涨停', '跌停', '限售解禁']
+        
+        keyword_count = sum(1 for keyword in finance_keywords if keyword in text)
+        if keyword_count > 0:
+            relevance += min(0.3, keyword_count * 0.1)
+            logger.debug(f"检测到 {keyword_count} 个财经关键词: +{min(0.3, keyword_count * 0.1)}")
+        
+        # 确保相关性在0-1范围内
+        relevance = min(1.0, relevance)
+        
+        return relevance
+    
+    def _analyze_news_sentiment(self, title: str, content: str) -> str:
+        """
+        分析新闻情绪
+        
+        Args:
+            title: 新闻标题
+            content: 新闻内容
+            
+        Returns:
+            str: 情绪类型 (positive, negative, neutral)
+        """
+        text = (title + ' ' + content).lower()
+        
+        # 正面关键词
+        positive_words = ['涨', '升', '利好', '增长', '盈利', '突破', '上涨', '上涨',
+                         '大涨', '飙升', '创新高', '超预期', '业绩', '增长', '盈利',
+                         '分红', '派息', '增持', '回购', '合作', '签约', '中标']
+        
+        # 负面关键词
+        negative_words = ['跌', '降', '利空', '下降', '亏损', '下跌', '风险', '下跌',
+                         '大跌', '暴跌', '创新低', '不及预期', '亏损', '下降', '减持',
+                         '违规', '处罚', '调查', '风险', '警告', '退市']
+        
+        positive_count = sum(1 for word in positive_words if word in text)
+        negative_count = sum(1 for word in negative_words if word in text)
+        
+        if positive_count > negative_count:
+            return 'positive'
+        elif negative_count > positive_count:
+            return 'negative'
+        else:
+            return 'neutral'
     
     def format_recommendations_for_display(
         self,
@@ -464,15 +712,11 @@ class StockRecommendationService:
         if rec.capital_score >= 12:
             reasons.append("资金面活跃")
         
-        # 新闻原因
-        if rec.news_score >= 10:
-            reasons.append("新闻面积极")
-        elif rec.news_score >= 7:
-            reasons.append("新闻面良好")
-        
-        # 市场原因
+        # 市场原因（移除新闻原因）
         if rec.market_score >= 12:
             reasons.append("市场环境有利")
+        elif rec.market_score >= 10:
+            reasons.append("市场环境良好")
         
         # 如果没有具体原因，使用通用说明
         if not reasons:

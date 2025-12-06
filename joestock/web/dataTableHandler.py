@@ -12,6 +12,7 @@ import joestock.lib.version as version
 import joestock.lib.trade_time as trd
 import joestock.core.singleton_stock_web_module_data as sswmd
 import joestock.web.base as webBase
+import joestock.core.stockfetch as stf
 
 __author__ = 'joe '
 __date__ = '2023/3/10 '
@@ -167,6 +168,7 @@ class GetStockDataHandler(webBase.BaseHandler, ABC):
 
 class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
     def get(self):
+        source = self.get_argument("source", default=None, strip=False)
         name = self.get_argument("table_name", default=None, strip=False)
         if name is None:
             name = self.get_argument("name", default=None, strip=False)
@@ -179,6 +181,47 @@ class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
         except KeyError:
             self.write(json.dumps({"status": "error", "message": f"未找到表 {name}"}))
             return
+
+        # 如果请求的是实时行情来源（如东方财富/Tushare），优先从数据源获取
+        if web_module_data.table_name == 'cn_stock_spot' and source == 'live':
+            try:
+                code = self.get_argument('code', default=None, strip=False)
+                if not code:
+                    self.write(json.dumps({"status": "error", "message": "参数 code 不能为空（source=live 时）"}))
+                    return
+                # fetch_stocks 返回 pandas.DataFrame
+                df = stf.fetch_stocks(date=None)
+                if df is None or df.empty:
+                    self.write(json.dumps({"status": "error", "message": "未能获取实时行情数据"}))
+                    return
+                # 支持 code 精确匹配
+                rows = df[df['code'] == code]
+                if rows.empty:
+                    # 也尝试用 symbol 字段匹配
+                    if 'symbol' in df.columns:
+                        rows = df[df['symbol'] == code]
+                if rows.empty:
+                    self.write(json.dumps({"status": "error", "message": f"未找到代码 {code} 的实时行情"}))
+                    return
+                # 取最后一行
+                row = rows.iloc[-1].to_dict()
+                result = {
+                    "status": "success",
+                    "tableName": web_module_data.table_name,
+                    "displayName": web_module_data.name,
+                    "columns": list(web_module_data.columns),
+                    "columnNames": list(web_module_data.column_names),
+                    "data": [row],
+                    "total": 1,
+                    "page": 1,
+                    "pageSize": 1
+                }
+                self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                self.write(json.dumps(result, cls=MyEncoder))
+                return
+            except Exception as e:
+                self.write(json.dumps({"status": "error", "message": f"获取实时行情失败: {e}"}))
+                return
 
         page = int(self.get_argument("page", default="1", strip=False) or 1)
         if page < 1:

@@ -62,6 +62,15 @@
         </el-card>
       </el-col>
       <el-col :xs="24" :sm="12" :md="8">
+        <el-card shadow="hover" class="module-card" @click="navigateTo('/stock-data/recommendation-history')">
+          <div class="card-icon">
+            <i class="fa fa-history"></i>
+          </div>
+          <h3>推荐记录</h3>
+          <p>查看历史股票推荐记录和分析结果</p>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="8">
         <el-card shadow="hover" class="module-card integration-card" @click="navigateTo('/stock-data/integration')">
           <div class="card-icon">
             <i class="fa fa-puzzle-piece"></i>

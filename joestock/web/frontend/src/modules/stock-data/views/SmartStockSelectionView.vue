@@ -39,7 +39,7 @@
             :step="5"
             style="width: 120px"
           />
-          <span style="margin-left: 8px; color: #999; font-size: 12px;">（建议：40-50，已放宽标准）</span>
+          <span style="margin-left: 8px; color: #999; font-size: 12px;">（0表示不过滤，显示所有股票）</span>
         </el-form-item>
         <el-form-item label="推荐类型">
           <el-select
@@ -206,7 +206,13 @@
         style="width: 100%"
         :default-sort="{ prop: 'total_score', order: 'descending' }"
       >
-        <el-table-column prop="code" label="代码" width="100" fixed="left" />
+        <el-table-column prop="code" label="代码" width="100" fixed="left">
+          <template #default="{ row }">
+            <el-link type="primary" :underline="false" @click="viewStockDetail(row.code, row.name)">
+              {{ row.code }}
+            </el-link>
+          </template>
+        </el-table-column>
         <el-table-column prop="name" label="名称" width="120" fixed="left" />
         <el-table-column prop="total_score" label="总分" width="100" sortable>
           <template #default="{ row }">
@@ -300,6 +306,9 @@
       v-model="detailDialogVisible"
       title="评分详情"
       width="800px"
+      :modal-append-to-body="true"
+      :append-to-body="true"
+      :lock-scroll="true"
     >
       <div v-if="selectedStock">
         <el-descriptions title="基本信息" :column="2" border>
@@ -317,35 +326,35 @@
           <el-descriptions-item label="基本面评分">
             {{ selectedStock.fundamental_score }} / 30
             <el-progress
-              :percentage="(selectedStock.fundamental_score / 30) * 100"
+              :percentage="formatPercentage(selectedStock.fundamental_score, 30)"
               :color="getScoreColor(selectedStock.fundamental_score)"
             />
           </el-descriptions-item>
           <el-descriptions-item label="技术面评分">
-            {{ selectedStock.technical_score }} / 25
+            {{ selectedStock.technical_score }} / 55
             <el-progress
-              :percentage="(selectedStock.technical_score / 25) * 100"
+              :percentage="formatPercentage(selectedStock.technical_score, 55)"
               :color="getScoreColor(selectedStock.technical_score)"
             />
           </el-descriptions-item>
           <el-descriptions-item label="资金面评分">
             {{ selectedStock.capital_score }} / 15
             <el-progress
-              :percentage="(selectedStock.capital_score / 15) * 100"
+              :percentage="formatPercentage(selectedStock.capital_score, 15)"
               :color="getScoreColor(selectedStock.capital_score)"
             />
           </el-descriptions-item>
           <el-descriptions-item label="新闻评分">
             {{ selectedStock.news_score }} / 15
             <el-progress
-              :percentage="(selectedStock.news_score / 15) * 100"
+              :percentage="formatPercentage(selectedStock.news_score, 15)"
               :color="getScoreColor(selectedStock.news_score)"
             />
           </el-descriptions-item>
           <el-descriptions-item label="市场环境评分">
             {{ selectedStock.market_score }} / 15
             <el-progress
-              :percentage="(selectedStock.market_score / 15) * 100"
+              :percentage="formatPercentage(selectedStock.market_score, 15)"
               :color="getScoreColor(selectedStock.market_score)"
             />
           </el-descriptions-item>
@@ -435,9 +444,9 @@ const router = useRouter();
 const filters = reactive({
   date: '',
   marketType: 'A股',
-  minScore: 40,  // 进一步降低默认评分阈值（从50降到40）
+  minScore: 0,  // 去掉评分限制，默认不过滤
   maxRecommendations: 50,
-  recommendationTypes: ['strong_buy', 'buy', 'hold'] as string[],
+  recommendationTypes: [] as string[],  // 空数组表示不过滤，包含所有类型
   enableAIAnalysis: false,  // 默认不启用AI分析（耗时较长）
   saveToDatabase: true  // 默认保存到数据库
 });
@@ -504,9 +513,9 @@ const generateRecommendations = async () => {
 const resetFilters = () => {
   filters.date = '';
   filters.marketType = 'A股';
-  filters.minScore = 40;  // 进一步降低默认评分阈值
+  filters.minScore = 0;  // 去掉评分限制
   filters.maxRecommendations = 50;
-  filters.recommendationTypes = ['strong_buy', 'buy', 'hold'];
+  filters.recommendationTypes = [];  // 空数组表示不过滤
   filters.enableAIAnalysis = false;
   filters.saveToDatabase = true;
   recommendations.value = [];
@@ -519,6 +528,14 @@ const viewDetails = (row: any) => {
   detailDialogVisible.value = true;
 };
 
+// 查看股票详情
+const viewStockDetail = (code: string, name: string) => {
+  router.push({
+    path: `/stock-data/detail/${code}`,
+    query: { name }
+  });
+};
+
 // 查看股票分析
 const viewStock = (code: string, name: string) => {
   router.push({
@@ -528,6 +545,14 @@ const viewStock = (code: string, name: string) => {
 };
 
 // 获取评分颜色
+// 格式化百分比，保留两位小数，避免精度问题
+const formatPercentage = (value: number, max: number): number => {
+  if (max === 0) return 0;
+  const percentage = (value / max) * 100;
+  // 保留两位小数，避免浮点数精度问题
+  return Math.round(percentage * 100) / 100;
+};
+
 const getScoreColor = (score: number): string => {
   if (score >= 80) return '#67c23a';
   if (score >= 60) return '#409eff';
