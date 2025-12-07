@@ -88,6 +88,8 @@ chromadb>=1.0.12,<2.0.0
 python-dotenv>=1.0.0,<2.0.0
 requests>=2.32.4,<3.0.0
 
+stockstats
+baostock
 # ==================== 可选依赖（增强功能）====================
 # 类型提示（pandas-stubs 需要，已安装 pandas-stubs 时建议安装）
 types-pytz>=2022.1.1

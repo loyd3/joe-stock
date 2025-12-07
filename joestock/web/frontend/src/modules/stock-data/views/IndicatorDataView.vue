@@ -45,8 +45,7 @@
 
     <!-- 内容区域 -->
     <el-card shadow="hover" class="content-card">
-      <IndicatorsView v-if="activeTab === 'indicators'" />
-      <DataTableView v-else :table-name="activeTab" />
+      <DataTableView :table-name="activeTab" />
     </el-card>
   </div>
 </template>
@@ -56,7 +55,7 @@ import { ref } from 'vue';
 import IndicatorsView from '@/views/IndicatorsView.vue';
 import DataTableView from '@/views/DataTableView.vue';
 
-const activeTab = ref('indicators');
+const activeTab = ref('cn_stock_indicators');
 </script>
 
 <style scoped>

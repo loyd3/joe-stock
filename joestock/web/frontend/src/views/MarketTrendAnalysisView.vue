@@ -173,7 +173,6 @@
 
     <!-- 加载状态 -->
     <el-card shadow="hover" v-if="loading" class="loading-card">
-      <el-skeleton :rows="10" animated />
       <div class="loading-container">
         <div class="loading-spinner">
           <i class="fa fa-spinner fa-spin fa-3x"></i>

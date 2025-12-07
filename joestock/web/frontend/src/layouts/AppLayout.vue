@@ -62,26 +62,8 @@ const convertUrlToSpaPath = (url: string): { path: string; query?: Record<string
     }
     return { path: '/data' };
   }
+
   
-  // 处理 /joestock/data/management 格式
-  if (url.startsWith('/joestock/data/management')) {
-    return { path: '/system/management' };
-  }
-  
-  // 处理 /joestock/introduction 格式
-  if (url.startsWith('/joestock/introduction')) {
-    return { path: '/introduction' };
-  }
-  
-  // 处理 /joestock/data/indicators 格式
-  if (url.startsWith('/joestock/data/indicators')) {
-    const urlObj = new URL(url, window.location.origin);
-    const query: Record<string, string> = {};
-    urlObj.searchParams.forEach((value, key) => {
-      query[key] = value;
-    });
-    return { path: '/indicators', query };
-  }
   
   // 如果已经是 SPA 路径格式（以 / 开头但不是 /joestock），直接返回
   if (url.startsWith('/') && !url.startsWith('/joestock/')) {
