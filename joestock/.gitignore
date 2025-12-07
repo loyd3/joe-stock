@@ -162,3 +162,4 @@ log/
 test/
 /tradingagents/dataflows/data_cache/
 /tradingagents/dataflows/data_cache/metadata/
+/config/
