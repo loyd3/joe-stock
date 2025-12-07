@@ -400,10 +400,15 @@ const checkFavoriteStatus = async () => {
 
   try {
     const response = await http.get('/api/favorites');
-    if (response && Array.isArray(response)) {
-      isFavorite.value = response.some((fav: any) => fav.code === stockCode.value);
-    } else if (response && response.data && Array.isArray(response.data)) {
-      isFavorite.value = response.data.some((fav: any) => fav.code === stockCode.value);
+    if (response) {
+      // response may be an array or an object with .data
+      if (Array.isArray(response)) {
+        isFavorite.value = response.some((fav: any) => fav.code === stockCode.value);
+      } else if (response.data && Array.isArray(response.data)) {
+        isFavorite.value = response.data.some((fav: any) => fav.code === stockCode.value);
+      } else {
+        isFavorite.value = false;
+      }
     }
   } catch (error: any) {
     console.error('检查收藏状态失败:', error);

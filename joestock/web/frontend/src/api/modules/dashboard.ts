@@ -25,10 +25,28 @@ export interface TableQueryResult {
 let cachedSections: MenuSection[] | null = null;
 let moduleMap: Record<string, MenuItem> = {};
 
-const buildSections = (items: MenuItem[]): MenuSection[] => {
+const normalizeMenuItem = (raw: any): MenuItem => {
+  // Accept both snake_case from backend and camelCase expected by frontend
+  return {
+    type: raw.type || raw['type'] || '其他',
+    name: raw.name || raw['name'] || '',
+    url: raw.url || raw['url'] || '',
+    icon: raw.icon || raw['icon'] || '',
+    tableName: raw.tableName || raw['table_name'] || raw['table_name'.toString()] || undefined,
+    spaPath: raw.spaPath || raw['spa_path'] || null,
+    columns: raw.columns || raw['columns'] || [],
+    columnNames: raw.columnNames || raw['column_names'] || [],
+    orderColumns: raw.orderColumns || raw['order_columns'] || null,
+    orderBy: raw.orderBy || raw['order_by'] || null,
+    isRealtime: raw.isRealtime !== undefined ? raw.isRealtime : (raw['is_realtime'] !== undefined ? Boolean(raw['is_realtime']) : false)
+  } as MenuItem;
+};
+
+const buildSections = (items: MenuItem[] | any[]): MenuSection[] => {
   moduleMap = {};
   const sections: MenuSection[] = [];
-  items.forEach(item => {
+  items.forEach((it: any) => {
+    const item = (it && (it.type || it.name)) ? normalizeMenuItem(it) : normalizeMenuItem(it || {});
     if (item.tableName) {
       moduleMap[item.tableName] = item;
     }
@@ -45,11 +63,27 @@ const buildSections = (items: MenuItem[]): MenuSection[] => {
 const getMenuItemsFromAPI = async (): Promise<MenuItem[]> => {
   try {
     const response = await http.get('/api/menu');
-    if (response?.status === 'success' && Array.isArray(response.data)) {
-      return response.data;
+    // response is already response.data due to http interceptor, but could be either:
+    // 1) { status: 'success', data: [...] }
+    // 2) [...] (direct array)
+    if (!response) return [];
+
+    if (Array.isArray(response)) {
+      return response.map(normalizeMenuItem);
     }
+
+    if (response?.status === 'success' && Array.isArray(response.data)) {
+      return response.data.map(normalizeMenuItem);
+    }
+
+    // If the backend returned an object with a top-level 'data' that's not an array,
+    // try to handle some common shapes (e.g., {menu_items: [...]})
+    if (response?.data && Array.isArray(response.data.menu_items)) {
+      return response.data.menu_items.map(normalizeMenuItem);
+    }
+
     // eslint-disable-next-line no-console
-    console.warn('Menu API returned invalid data:', response);
+    console.warn('Menu API returned invalid data shape:', response);
     return [];
   } catch (error) {
     // 捕获所有可能的错误，确保不会影响应用运行
@@ -57,22 +91,6 @@ const getMenuItemsFromAPI = async (): Promise<MenuItem[]> => {
     console.warn('Error fetching menu items from API:', error instanceof Error ? error.message : String(error));
     return [];
   }
-};
-
-export const fetchDashboardStats = async (): Promise<Record<string, string>> => {
-  try {
-    const data = await http.get('/api/database/info');
-    if (data?.status === 'success') {
-      return {
-        tables: String(data.table_count ?? data.tableCount ?? '-'),
-        strategies: '12+',
-        indicators: '32'
-      };
-    }
-  } catch (error) {
-    console.warn('Failed to load stats', error);
-  }
-  return { tables: '-', strategies: '12+', indicators: '32' };
 };
 
 export const fetchTableData = async (params: TableQueryParams): Promise<TableQueryResult> => {
@@ -128,6 +146,11 @@ export const fetchMenuSections = async (): Promise<MenuSection[]> => {
     console.warn('Error fetching menu sections:', error instanceof Error ? error.message : String(error));
     return [];
   }
+};
+
+export const invalidateMenuCache = () => {
+  cachedSections = null;
+  moduleMap = {};
 };
 
 export const getModuleMeta = async (tableName: string): Promise<MenuItem | undefined> => {

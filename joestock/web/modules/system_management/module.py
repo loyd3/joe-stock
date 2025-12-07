@@ -11,6 +11,72 @@ import joestock.web.base as webBase
 from tornado import gen
 import tornado.escape
 import logging
+from tornado import gen
+
+
+class MenuHandler(webBase.BaseHandler):
+    """菜单管理 API
+
+    GET  /joestock/api/menu            -> 返回菜单项数组
+    POST /joestock/api/menu            -> 保存整个菜单列表（数组）
+    """
+
+    @gen.coroutine
+    def get(self):
+        try:
+            try:
+                menu_items = self.db.query("""
+                    SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled
+                    FROM system_menu
+                    ORDER BY `order` ASC, id ASC
+                """)
+                if menu_items is None:
+                    menu_items = []
+            except Exception as e:
+                logging.warning(f"system_menu表可能不存在或查询失败: {e}")
+                menu_items = []
+
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(tornado.escape.json_encode({
+                'status': 'success',
+                'data': menu_items
+            }))
+        except Exception as e:
+            logging.error(f"MenuHandler.get异常: {e}", exc_info=True)
+            self.set_status(500)
+            self.write(tornado.escape.json_encode({'status': 'error', 'message': str(e)}))
+
+    @gen.coroutine
+    def post(self):
+        try:
+            import json
+            payload = json.loads(self.request.body.decode('utf-8') or '{}')
+            items = payload.get('menu_items') or payload.get('data') or []
+
+            # 保存：删除全部并插入
+            try:
+                self.db.execute('START TRANSACTION')
+                self.db.execute('DELETE FROM system_menu')
+                for idx, it in enumerate(items):
+                    self.db.execute("""
+                        INSERT INTO system_menu (type, name, url, icon, table_name, spa_path, `order`, is_enabled)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    """, (
+                        it.get('type', '其他'), it.get('name', ''), it.get('url', ''), it.get('icon', ''),
+                        it.get('table_name'), it.get('spa_path'), it.get('order', idx), int(bool(it.get('is_enabled', True)))
+                    ))
+                self.db.execute('COMMIT')
+            except Exception as e:
+                self.db.execute('ROLLBACK')
+                raise
+
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(tornado.escape.json_encode({'status': 'success', 'message': '保存成功'}))
+        except Exception as e:
+            logging.error(f"MenuHandler.post异常: {e}", exc_info=True)
+            self.set_status(500)
+            self.write(tornado.escape.json_encode({'status': 'error', 'message': str(e)}))
+
 
 
 class SystemSettingsHandler(webBase.BaseHandler):
@@ -464,6 +530,197 @@ class SystemLogsHandler(webBase.BaseHandler):
             return 'INFO'
 
 
+class MenuHandler(webBase.BaseHandler):
+    """
+    菜单管理接口
+    GET  /joestock/api/menu         -> 返回菜单数组
+    POST /joestock/api/menu         -> 接受 { menu_items: [...] } 并替换系统菜单表
+    """
+    @gen.coroutine
+    def get(self):
+        try:
+            try:
+                raw_items = self.db.query("""
+                    SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_columns, order_by
+                    FROM system_menu
+                    ORDER BY `order` ASC, id ASC
+                """)
+                if raw_items is None:
+                    raw_items = []
+                # normalize keys to include both snake_case (for admin UI) and camelCase (for frontend types)
+                menu_items = []
+                for it in raw_items:
+                    mapped = dict(it)
+                    # camelCase aliases
+                    mapped['tableName'] = it.get('table_name')
+                    mapped['spaPath'] = it.get('spa_path')
+                    mapped['isRealtime'] = bool(it.get('is_realtime')) if it.get('is_realtime') is not None else None
+                    mapped['orderColumns'] = it.get('order_columns')
+                    mapped['orderBy'] = it.get('order_by')
+                    mapped['isEnabled'] = bool(it.get('is_enabled')) if it.get('is_enabled') is not None else None
+                    menu_items.append(mapped)
+            except Exception as e:
+                logging.warning(f"system_menu 表可能不存在: {e}")
+                menu_items = []
+
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(tornado.escape.json_encode({
+                'status': 'success',
+                'data': menu_items
+            }))
+        except Exception as e:
+            logging.error(f"MenuHandler.get 处理异常：{e}", exc_info=True)
+            self.set_status(500)
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(tornado.escape.json_encode({ 'status': 'error', 'message': str(e) }))
+
+    @gen.coroutine
+    def post(self):
+        try:
+            import json
+            body = json.loads(self.request.body.decode('utf-8') or '{}')
+            menu_items = body.get('menu_items', [])
+
+            # 简单替换：清空并插入新记录（事务）
+            self.db.execute('START TRANSACTION')
+            try:
+                self.db.execute('DELETE FROM system_menu')
+                for idx, item in enumerate(menu_items):
+                    self.db.execute("""
+                        INSERT INTO system_menu
+                        (type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_columns, order_by)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """, (
+                        item.get('type', '其他'),
+                        item.get('name', ''),
+                        item.get('url', ''),
+                        item.get('icon', ''),
+                        item.get('table_name'),
+                        item.get('spa_path'),
+                        item.get('order', idx),
+                        item.get('is_enabled', 1),
+                        item.get('is_realtime', 0),
+                        item.get('order_columns'),
+                        item.get('order_by')
+                    ))
+                self.db.execute('COMMIT')
+                self.set_header('Content-Type', 'application/json; charset=utf-8')
+                self.write(tornado.escape.json_encode({'status': 'success', 'message': '保存成功'}))
+            except Exception as e:
+                self.db.execute('ROLLBACK')
+                raise
+        except Exception as e:
+            logging.error(f"MenuHandler.post 处理异常：{e}", exc_info=True)
+            self.set_status(500)
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(tornado.escape.json_encode({ 'status': 'error', 'message': str(e) }))
+
+
+class MenuCreateHandler(webBase.BaseHandler):
+    """Create a single menu item
+    POST /joestock/api/menu/create
+    Body: JSON object for a single menu item
+    """
+    @gen.coroutine
+    def post(self):
+        try:
+            import json
+            data = json.loads(self.request.body.decode('utf-8') or '{}')
+            # validate
+            name = data.get('name')
+            if not name:
+                self.set_status(400)
+                return self.write(tornado.escape.json_encode({'status': 'error', 'message': 'name 不能为空'}))
+
+            params = (
+                data.get('type', '其他'),
+                name,
+                data.get('url', ''),
+                data.get('icon', ''),
+                data.get('table_name'),
+                data.get('spa_path'),
+                data.get('order', 0),
+                data.get('is_enabled', 1),
+                data.get('is_realtime', 0),
+                data.get('order_columns'),
+                data.get('order_by')
+            )
+            self.db.execute("""
+                INSERT INTO system_menu
+                (type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_columns, order_by)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            """, params)
+
+            # return the last inserted row
+            item = self.db.query("SELECT * FROM system_menu ORDER BY id DESC LIMIT 1")
+            item = item[0] if item else None
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(tornado.escape.json_encode({'status': 'success', 'data': item}))
+        except Exception as e:
+            logging.error(f"MenuCreateHandler.post 处理异常：{e}", exc_info=True)
+            self.set_status(500)
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(tornado.escape.json_encode({'status': 'error', 'message': str(e)}))
+
+
+class MenuItemHandler(webBase.BaseHandler):
+    """Handle single menu item by id: GET, PUT, DELETE
+    /joestock/api/menu/{id}
+    """
+    @gen.coroutine
+    def get(self, item_id):
+        try:
+            row = self.db.get('SELECT * FROM system_menu WHERE id = %s', item_id)
+            if not row:
+                self.set_status(404)
+                return self.write(tornado.escape.json_encode({'status': 'error', 'message': 'not found'}))
+            self.write(tornado.escape.json_encode({'status': 'success', 'data': row}))
+        except Exception as e:
+            logging.error(f"MenuItemHandler.get 异常：{e}", exc_info=True)
+            self.set_status(500)
+            self.write(tornado.escape.json_encode({'status': 'error', 'message': str(e)}))
+
+    @gen.coroutine
+    def put(self, item_id):
+        try:
+            import json
+            data = json.loads(self.request.body.decode('utf-8') or '{}')
+            # validate existence
+            if not self.db.get('SELECT 1 FROM system_menu WHERE id = %s', item_id):
+                self.set_status(404)
+                return self.write(tornado.escape.json_encode({'status': 'error', 'message': 'not found'}))
+
+            # prepare update set
+            fields = []
+            params = []
+            allowed = ['type','name','url','icon','table_name','spa_path','order','is_enabled','is_realtime','order_columns','order_by']
+            for k in allowed:
+                if k in data:
+                    fields.append(f"`{k}` = %s")
+                    params.append(data[k])
+            if not fields:
+                return self.write(tornado.escape.json_encode({'status': 'success', 'message': 'no changes'}))
+            params.append(item_id)
+            sql = f"UPDATE system_menu SET {', '.join(fields)} WHERE id = %s"
+            self.db.execute(sql, tuple(params))
+            row = self.db.get('SELECT * FROM system_menu WHERE id = %s', item_id)
+            self.write(tornado.escape.json_encode({'status': 'success', 'data': row}))
+        except Exception as e:
+            logging.error(f"MenuItemHandler.put 异常：{e}", exc_info=True)
+            self.set_status(500)
+            self.write(tornado.escape.json_encode({'status': 'error', 'message': str(e)}))
+
+    @gen.coroutine
+    def delete(self, item_id):
+        try:
+            self.db.execute('DELETE FROM system_menu WHERE id = %s', item_id)
+            self.write(tornado.escape.json_encode({'status': 'success', 'message': 'deleted'}))
+        except Exception as e:
+            logging.error(f"MenuItemHandler.delete 异常：{e}", exc_info=True)
+            self.set_status(500)
+            self.write(tornado.escape.json_encode({'status': 'error', 'message': str(e)}))
+
+
 class SystemManagementModule(BaseModule):
     """系统管理模块"""
     
@@ -479,5 +736,8 @@ class SystemManagementModule(BaseModule):
         return [
             ModuleRoute(r"/joestock/api/system/settings", SystemSettingsHandler),
             ModuleRoute(r"/joestock/api/system/logs", SystemLogsHandler),
+            ModuleRoute(r"/joestock/api/menu", MenuHandler),
+            ModuleRoute(r"/joestock/api/menu/create", MenuCreateHandler),
+            ModuleRoute(r"/joestock/api/menu/([0-9]+)", MenuItemHandler),
         ]
 

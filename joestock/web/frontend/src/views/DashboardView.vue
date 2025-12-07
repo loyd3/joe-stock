@@ -65,20 +65,20 @@
                 <i class="fa fa-arrow-right"></i>
               </el-button>
             </div>
-            <div class="module-card__body">
-              <div class="module-card__stat" v-for="stat in module.stats" :key="stat.label">
+              <div class="module-card__body">
+              <div class="module-card__stat" v-for="stat in (module.stats || [])" :key="stat.label">
                 <div class="label" style="background-color: #f0f2f5;box-shadow: 0 5px 10px rgba(15, 23, 42, 0.08);">{{ stat.label }}</div>
                 <div class="value">{{ stat.value }}</div>
               </div>
             </div>
             <div
-              v-if="module.actions.length"
+              v-if="module.actions && module.actions.length"
               class="module-card__actions"
             >
               <span class="actions-title">快捷入口</span>
               <div class="actions-list">
                 <el-button
-                  v-for="action in module.actions"
+                  v-for="action in (module.actions || [])"
                   :key="action.path"
                   size="small"
                   class="module-action-btn"
@@ -100,7 +100,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { fetchDashboardStats } from '@/api/modules/dashboard';
 import { modules } from '@/config/modules';
 
 const router = useRouter();
@@ -118,24 +117,30 @@ const heroStats = ref([
  * 模块卡片数据
  * 从模块配置中生成模块概览卡片，包含模块信息、统计数据和快捷入口
  */
-const moduleCards = computed(() =>
-  modules.map(module => ({
-    id: module.id,
-    name: module.name,
-    icon: module.icon,
-    path: module.path,
-    description: module.description ?? '',
-    stats: [
-      { label: '入口', value: module.routes.length },
-      { label: '功能', value: module.menuItems?.length ?? 0 }
-    ],
-    actions: (module.menuItems ?? []).map(item => ({
-      path: item.path,
-      name: item.name,
-      icon: item.icon || 'fa fa-circle-o'
-    }))
-  }))
-);
+const moduleCards = computed(() => {
+  // defensive: ensure `modules` is an array
+  const src = Array.isArray(modules) ? modules : [];
+  return src.map((module: any) => {
+    const routes = Array.isArray(module.routes) ? module.routes : [];
+    const menuItems = Array.isArray(module.menuItems) ? module.menuItems : [];
+    return {
+      id: module.id,
+      name: module.name,
+      icon: module.icon,
+      path: module.path,
+      description: module.description ?? '',
+      stats: [
+        { label: '入口', value: routes.length },
+        { label: '功能', value: menuItems.length }
+      ],
+      actions: menuItems.map((item: any) => ({
+        path: item.path,
+        name: item.name,
+        icon: item.icon || 'fa fa-circle-o'
+      }))
+    };
+  });
+});
 
 /**
  * 导航到指定路径
@@ -164,27 +169,10 @@ const navigateToIndicators = () => {
   });
 };
 
-/**
- * 刷新统计数据
- * 从后端获取最新的统计数据并更新显示
- */
-const refreshStats = async () => {
-  try {
-    const stats = await fetchDashboardStats();
-    heroStats.value = heroStats.value.map(item => {
-      if (stats[item.key] !== undefined) {
-        return { ...item, value: stats[item.key] };
-      }
-      return item;
-    });
-  } catch (error) {
-    // 静默处理错误，不影响页面显示
-    console.error('获取统计数据失败:', error);
-  }
-};
+
 
 onMounted(() => {
-  refreshStats();
+
 });
 </script>
 

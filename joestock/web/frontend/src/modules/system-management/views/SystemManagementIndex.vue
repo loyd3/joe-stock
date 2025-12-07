@@ -32,6 +32,15 @@
           <p>查看和管理系统日志</p>
         </el-card>
       </el-col>
+      <el-col :xs="24" :sm="12" :md="8">
+        <el-card shadow="hover" class="module-card" @click="navigateTo('/system/menu')">
+          <div class="card-icon">
+            <i class="fa fa-list"></i>
+          </div>
+          <h3>菜单管理</h3>
+          <p>管理右侧边栏菜单的显示、排序和链接</p>
+        </el-card>
+      </el-col>
     </el-row>
   </div>
 </template>

@@ -129,6 +129,7 @@ import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { fetchTableData, getModuleMeta } from '@/api/modules/dashboard';
 import type { MenuItem } from '@/types/menu';
+import fieldSchemas from '@/config/fieldSchemas';
 
 const route = useRoute();
 const router = useRouter();
@@ -251,17 +252,30 @@ const calculateColumnWidth = (prop: string, label: string, data: Record<string, 
 };
 
 const tableColumns = computed(() => {
+  // 优先使用预定义的字段 Schema（在 frontend config 中维护），便于不依赖 menu 提供的 columns
+  const schema = fieldSchemas[currentTable.value];
+  if (schema && schema.length > 0) {
+    return schema.map((col) => {
+      const calculatedWidth = col.minWidth ?? calculateColumnWidth(col.prop, col.label, rows.value);
+      return {
+        prop: col.prop,
+        label: col.label,
+        minWidth: calculatedWidth,
+        width: undefined,
+        fixed: col.fixed ? 'left' : false
+      };
+    });
+  }
+
+  // 回退：仍然支持通过 moduleInfo.columns/moduleInfo.columnNames 渲染（兼容旧逻辑）
   if (!moduleInfo.value?.columns) {
     return [];
   }
-  
-  // 需要固定的列：date、code、name
+
   const fixedColumns = ['date', 'code', 'name'];
-  
-  // 分离固定列和其他列
   const fixedCols: Array<{ prop: string; index: number }> = [];
   const otherCols: Array<{ prop: string; index: number }> = [];
-  
+
   moduleInfo.value.columns.forEach((prop, index) => {
     if (fixedColumns.includes(prop.toLowerCase())) {
       fixedCols.push({ prop, index });
@@ -269,8 +283,7 @@ const tableColumns = computed(() => {
       otherCols.push({ prop, index });
     }
   });
-  
-  // 按照固定列顺序排序：date -> code -> name
+
   const fixedOrder = ['date', 'code', 'name'];
   fixedCols.sort((a, b) => {
     const aIndex = fixedOrder.indexOf(a.prop.toLowerCase());
@@ -280,24 +293,19 @@ const tableColumns = computed(() => {
     if (bIndex === -1) return -1;
     return aIndex - bIndex;
   });
-  
-  // 合并列：固定列在前，其他列在后
+
   const allCols = [...fixedCols, ...otherCols];
-  
+
   return allCols.map(({ prop, index }) => {
     const label = moduleInfo.value?.columnNames?.[index] ?? prop;
-    // 根据列名长度和实际数据内容计算宽度
     const calculatedWidth = calculateColumnWidth(prop, label, rows.value);
-    
-    // 判断是否为固定列
     const isFixed = fixedColumns.includes(prop.toLowerCase());
-    
     return {
       prop,
       label,
       minWidth: calculatedWidth,
-      width: undefined, // 不设置固定宽度，让表格自适应
-      fixed: isFixed ? 'left' : false // 固定列固定在左侧
+      width: undefined,
+      fixed: isFixed ? 'left' : false
     };
   });
 });
@@ -305,7 +313,21 @@ const tableColumns = computed(() => {
 const tableDisplayName = computed(() => moduleInfo.value?.name ?? currentTable.value);
 
 const ensureModuleMeta = async () => {
-  moduleInfo.value = await getModuleMeta(currentTable.value);
+  const meta = await getModuleMeta(currentTable.value);
+  if (!meta) {
+    // provide a safe fallback so templates and code don't break when menu metadata is missing
+    moduleInfo.value = {
+      type: '其他',
+      name: currentTable.value,
+      url: '',
+      tableName: currentTable.value,
+      columns: [],
+      columnNames: [],
+      isRealtime: false
+    } as unknown as MenuItem;
+  } else {
+    moduleInfo.value = meta;
+  }
   
   // 如果表有 date 字段，且当前没有设置排序，则默认按 date 倒序排序
   if (moduleInfo.value?.columns && moduleInfo.value.columns.includes('date')) {

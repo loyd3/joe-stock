@@ -846,8 +846,12 @@ const checkAttentionStatus = async () => {
   try {
     const response = await http.get('/api/favorites');
     if (response.status === 'success' && response.data) {
-      const favorites = response.data as any[];
-      isAttention.value = favorites.some((fav: any) => fav.code === params.code);
+      const favorites = response.data as any;
+      if (Array.isArray(favorites)) {
+        isAttention.value = favorites.some((fav: any) => fav.code === params.code);
+      } else {
+        isAttention.value = false;
+      }
     } else {
       isAttention.value = false;
     }

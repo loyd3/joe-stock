@@ -1179,24 +1179,54 @@ USE `stock`;
 
 CREATE TABLE IF NOT EXISTS `system_menu` (
   `id` INT NOT NULL AUTO_INCREMENT,
-  `type` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '菜单类型/分组',
-  `name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '菜单名称',
-  `url` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '菜单URL',
-  `icon` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '菜单图标',
-  `table_name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '关联的数据表名',
-  `spa_path` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'SPA路径',
-  `order` INT NULL DEFAULT 0 COMMENT '排序顺序',
-  `is_enabled` TINYINT(1) NULL DEFAULT 1 COMMENT '是否启用',
-  `is_realtime` TINYINT(1) NULL DEFAULT 0 COMMENT '是否实时数据',
-  `order_columns` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '排序列',
-  `order_by` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '排序方式',
-  `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  PRIMARY KEY (`id`) USING BTREE,
-  INDEX `idx_type` (`type`) USING BTREE,
-  INDEX `idx_order` (`order`) USING BTREE,
-  INDEX `idx_enabled` (`is_enabled`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='系统菜单管理表';
+  `type` VARCHAR(64) DEFAULT NULL,
+  `name` VARCHAR(255) DEFAULT NULL,
+  `url` VARCHAR(512) DEFAULT NULL,
+  `icon` VARCHAR(128) DEFAULT NULL,
+  `table_name` VARCHAR(128) DEFAULT NULL,
+  `spa_path` VARCHAR(255) DEFAULT NULL,
+  `order` INT DEFAULT 0,
+  `is_enabled` TINYINT(1) DEFAULT 1,
+  `is_realtime` TINYINT(1) DEFAULT 0,
+  `order_columns` TEXT,
+  `order_by` VARCHAR(255) DEFAULT NULL,
+  `created_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_table_name` (`table_name`),
+  UNIQUE KEY `uk_spa_path` (`spa_path`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Seed menu items migrated from in-code definitions
+INSERT IGNORE INTO `system_menu` (`type`, `name`, `url`, `icon`, `table_name`, `spa_path`, `order`, `is_enabled`, `is_realtime`)
+VALUES ('AI分析', 'AI 智能分析', '/joestock/ai-analysis', 'fa fa-magic', NULL, '/ai-analysis', 9999, 1, 0);
+
+-- Inserts migrated from current in-code menus
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票基本数据','每日股票数据','/joestock/data?table_name=cn_stock_spot','fa fa-book','cn_stock_spot','/joestock/data?table_name=cn_stock_spot','0','1','1','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_spot`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票基本数据','股票资金流向','/joestock/data?table_name=cn_stock_fund_flow','fa fa-book','cn_stock_fund_flow','/joestock/data?table_name=cn_stock_fund_flow','1','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_fund_flow`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票基本数据','股票分红配送','/joestock/data?table_name=cn_stock_bonus','fa fa-book','cn_stock_bonus','/joestock/data?table_name=cn_stock_bonus','2','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_bonus`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票基本数据','股票龙虎榜','/joestock/data?table_name=cn_stock_top','fa fa-book','cn_stock_top','/joestock/data?table_name=cn_stock_top','3','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_top`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票基本数据','股票大宗交易','/joestock/data?table_name=cn_stock_blocktrade','fa fa-book','cn_stock_blocktrade','/joestock/data?table_name=cn_stock_blocktrade','4','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_blocktrade`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票基本数据','行业资金流向','/joestock/data?table_name=cn_stock_fund_flow_industry','fa fa-book','cn_stock_fund_flow_industry','/joestock/data?table_name=cn_stock_fund_flow_industry','5','1','0',NULL,' `fund_amount` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票基本数据','概念资金流向','/joestock/data?table_name=cn_stock_fund_flow_concept','fa fa-book','cn_stock_fund_flow_concept','/joestock/data?table_name=cn_stock_fund_flow_concept','6','1','0',NULL,' `fund_amount` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票基本数据','每日ETF数据','/joestock/data?table_name=cn_etf_spot','fa fa-book','cn_etf_spot','/joestock/data?table_name=cn_etf_spot','7','1','1',NULL,' `change_rate` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票指标数据','股票指标数据','/joestock/data?table_name=cn_stock_indicators','fa fa-indent','cn_stock_indicators','/joestock/data?table_name=cn_stock_indicators','8','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_indicators`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票指标数据','股票指标买入','/joestock/data?table_name=cn_stock_indicators_buy','fa fa-indent','cn_stock_indicators_buy','/joestock/data?table_name=cn_stock_indicators_buy','9','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_indicators_buy`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票指标数据','股票指标卖出','/joestock/data?table_name=cn_stock_indicators_sell','fa fa-indent','cn_stock_indicators_sell','/joestock/data?table_name=cn_stock_indicators_sell','10','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_indicators_sell`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票K线形态','股票K线形态','/joestock/data?table_name=cn_stock_pattern','fa fa-tag','cn_stock_pattern','/joestock/data?table_name=cn_stock_pattern','11','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_pattern`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票策略数据','基本面选股','/joestock/data?table_name=cn_stock_spot_buy','fa fa-check-square-o','cn_stock_spot_buy','/joestock/data?table_name=cn_stock_spot_buy','12','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_spot_buy`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票策略数据','放量上涨','/joestock/data?table_name=cn_stock_strategy_enter','fa fa-check-square-o','cn_stock_strategy_enter','/joestock/data?table_name=cn_stock_strategy_enter','13','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_strategy_enter`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票策略数据','均线多头','/joestock/data?table_name=cn_stock_strategy_keep_increasing','fa fa-check-square-o','cn_stock_strategy_keep_increasing','/joestock/data?table_name=cn_stock_strategy_keep_increasing','14','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_strategy_keep_increasing`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票策略数据','停机坪','/joestock/data?table_name=cn_stock_strategy_parking_apron','fa fa-check-square-o','cn_stock_strategy_parking_apron','/joestock/data?table_name=cn_stock_strategy_parking_apron','15','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_strategy_parking_apron`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票策略数据','回踩年线','/joestock/data?table_name=cn_stock_strategy_backtrace_ma250','fa fa-check-square-o','cn_stock_strategy_backtrace_ma250','/joestock/data?table_name=cn_stock_strategy_backtrace_ma250','16','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_strategy_backtrace_ma250`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票策略数据','突破平台','/joestock/data?table_name=cn_stock_strategy_breakthrough_platform','fa fa-check-square-o','cn_stock_strategy_breakthrough_platform','/joestock/data?table_name=cn_stock_strategy_breakthrough_platform','17','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_strategy_breakthrough_platform`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票策略数据','无大幅回撤','/joestock/data?table_name=cn_stock_strategy_low_backtrace_increase','fa fa-check-square-o','cn_stock_strategy_low_backtrace_increase','/joestock/data?table_name=cn_stock_strategy_low_backtrace_increase','18','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_strategy_low_backtrace_increase`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票策略数据','海龟交易法则','/joestock/data?table_name=cn_stock_strategy_turtle_trade','fa fa-check-square-o','cn_stock_strategy_turtle_trade','/joestock/data?table_name=cn_stock_strategy_turtle_trade','19','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_strategy_turtle_trade`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票策略数据','高而窄的旗形','/joestock/data?table_name=cn_stock_strategy_high_tight_flag','fa fa-check-square-o','cn_stock_strategy_high_tight_flag','/joestock/data?table_name=cn_stock_strategy_high_tight_flag','20','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_strategy_high_tight_flag`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票策略数据','放量跌停','/joestock/data?table_name=cn_stock_strategy_climax_limitdown','fa fa-check-square-o','cn_stock_strategy_climax_limitdown','/joestock/data?table_name=cn_stock_strategy_climax_limitdown','21','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_strategy_climax_limitdown`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票策略数据','低ATR成长','/joestock/data?table_name=cn_stock_strategy_low_atr','fa fa-check-square-o','cn_stock_strategy_low_atr','/joestock/data?table_name=cn_stock_strategy_low_atr','22','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_strategy_low_atr`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('股票策略数据','N型低吸模式','/joestock/data?table_name=cn_stock_strategy_n_shape_low_buy','fa fa-check-square-o','cn_stock_strategy_n_shape_low_buy','/joestock/data?table_name=cn_stock_strategy_n_shape_low_buy','23','1','0','(SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_strategy_n_shape_low_buy`.`code`) AS `cdatetime`',' `cdatetime` DESC');
+INSERT IGNORE INTO `system_menu` (`type`,`name`,`url`,`icon`,`table_name`,`spa_path`,`order`,`is_enabled`,`is_realtime`,`order_columns`,`order_by`) VALUES ('系统管理','数据管理','/joestock/data/management','fa fa-cog','data_management','/joestock/data/management','24','1','0',NULL,NULL);
 
 
 

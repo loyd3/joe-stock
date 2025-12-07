@@ -10,7 +10,6 @@ import datetime
 import tornado.escape
 import joestock.lib.version as version
 import joestock.lib.trade_time as trd
-import joestock.core.singleton_stock_web_module_data as sswmd
 import joestock.web.base as webBase
 import joestock.core.stockfetch as stf
 
@@ -36,7 +35,7 @@ class GetStockHtmlHandler(webBase.BaseHandler, ABC):
     @gen.coroutine
     def get(self):
         name = self.get_argument("table_name", default=None, strip=False)
-        web_module_data = sswmd.stock_web_module_data().get_data(name)
+        web_module_data = webBase.GetWebModuleData(name)
         run_date, run_date_nph = trd.get_trade_date_last()
         if web_module_data.is_realtime:
             date_now_str = run_date_nph.strftime("%Y-%m-%d")
@@ -57,7 +56,7 @@ class GetStockDataHandler(webBase.BaseHandler, ABC):
         length_param = self.get_argument("length", default=10, strip=False)
         name = self.get_argument("name", default=None, strip=False)
         date = self.get_argument("date", default=None, strip=False)
-        web_module_data = sswmd.stock_web_module_data().get_data(name)
+        web_module_data = webBase.GetWebModuleData(name)
         # https://datatables.net/manual/server-side
         self.set_header('Content-Type', 'application/json;charset=UTF-8')
         order_by_column = []
@@ -177,7 +176,7 @@ class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
             return
 
         try:
-            web_module_data = sswmd.stock_web_module_data().get_data(name)
+            web_module_data = webBase.GetWebModuleData(name)
         except KeyError:
             self.write(json.dumps({"status": "error", "message": f"未找到表 {name}"}))
             return

@@ -260,6 +260,16 @@ const systemManagementModule: ModuleConfig = {
         requireAdmin: true
       }
     },
+    {
+      path: '/system/menu',
+      name: 'system-menu',
+      component: () => import('@/modules/system-management/views/MenuManagementView.vue'),
+      meta: {
+        title: '菜单管理',
+        requiresAuth: true,
+        requireAdmin: true
+      }
+    },
     /**
      * 数据管理页面路由（已隐藏）
      * 如需恢复，取消以下注释即可

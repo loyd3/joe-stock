@@ -45,7 +45,7 @@ const breadcrumbItems = computed<BreadcrumbItem[]>(() => {
   }
   
   // 查找当前路由所属的模块
-  const currentModule = modules.find(module => {
+  const currentModule = (Array.isArray(modules) ? modules : []).find((module: any) => {
     return route.path.startsWith(module.path);
   });
   
