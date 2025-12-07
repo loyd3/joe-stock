@@ -7,6 +7,42 @@ import type { MenuItem, MenuSection } from '@/types/menu';
 import { modules, getAllModuleMenuItems } from '@/config/modules';
 
 /**
+ * 将平面菜单数据转换为树形结构
+ */
+function buildMenuTree(items: MenuItem[]): MenuItem[] {
+  const menuMap = new Map<number, MenuItem>();
+  const tree: MenuItem[] = [];
+
+  // 先将所有有有效id的菜单项放入映射表
+  items.forEach(item => {
+    if (item.id != null) {
+      menuMap.set(item.id, { ...item, children: [] });
+    }
+  });
+
+  // 构建树形结构
+  menuMap.forEach(item => {
+    if (item.parentId && menuMap.has(item.parentId)) {
+      // 如果有父菜单且父菜单存在，则添加为子菜单
+      const parent = menuMap.get(item.parentId);
+      parent?.children?.push(item);
+    } else {
+      // 否则作为顶级菜单
+      tree.push(item);
+    }
+  });
+
+  // 添加没有有效id的菜单项作为顶级菜单
+  items.forEach(item => {
+    if (item.id == null) {
+      tree.push({ ...item, children: [] });
+    }
+  });
+
+  return tree;
+}
+
+/**
  * 将后端菜单项转换为前端菜单格式
  * 同时合并模块化菜单配置
  */
@@ -56,6 +92,9 @@ export function mergeMenuSections(backendSections: MenuSection[]): MenuSection[]
         .forEach(item => {
           if (!existingPaths.has(item.path)) {
             existingSection.items.push({
+              id: undefined,
+              parentId: null,
+              children: [],
               type: moduleMenu.moduleName,
               name: item.name,
               url: item.path,
@@ -64,27 +103,24 @@ export function mergeMenuSections(backendSections: MenuSection[]): MenuSection[]
             });
           }
         });
-      // 按 order 字段排序菜单项
-      existingSection.items.sort((a, b) => {
-        const aOrder = moduleMenu.items.find(mi => mi.path === (a.spaPath || a.url))?.order || 999;
-        const bOrder = moduleMenu.items.find(mi => mi.path === (b.spaPath || b.url))?.order || 999;
-        return aOrder - bOrder;
-      });
     } else {
       // 如果不存在，创建新的菜单分组
       sectionMap.set(moduleMenu.moduleName, {
         type: moduleMenu.moduleName,
         icon: moduleMenu.moduleIcon,
         items: moduleMenu.items
-          // 过滤掉已隐藏的菜单项
-          .filter(item => item.name !== '数据管理' && item.name !== '系统设置')
-          .map(item => ({
-            type: moduleMenu.moduleName,
-            name: item.name,
-            url: item.path,
-            icon: item.icon,
-            spaPath: item.path
-          }))
+        // 过滤掉已隐藏的菜单项
+        .filter(item => item.name !== '数据管理' && item.name !== '系统设置')
+        .map(item => ({
+          id: undefined,
+          parentId: null,
+          children: [],
+          type: moduleMenu.moduleName,
+          name: item.name,
+          url: item.path,
+          icon: item.icon,
+          spaPath: item.path
+        }))
       });
     }
   });
@@ -103,6 +139,13 @@ export function mergeMenuSections(backendSections: MenuSection[]): MenuSection[]
            section.type !== '股票指标数据' && 
            section.type !== '股票K线形态' && 
            section.type !== '股票策略数据';
+  });
+
+  /**
+   * 将每个section中的菜单项转换为树形结构
+   */
+  filteredSections.forEach(section => {
+    section.items = buildMenuTree(section.items);
   });
 
   /**

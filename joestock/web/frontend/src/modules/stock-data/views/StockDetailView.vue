@@ -443,7 +443,7 @@ const toggleFavorite = async () => {
   }
 };
 
-// 运行AI分析
+// 跳转到AI分析
 const runAIAnalysis = async () => {
   if (!stockCode.value) return;
 

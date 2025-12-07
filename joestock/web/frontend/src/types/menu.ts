@@ -1,4 +1,6 @@
 export interface MenuItem {
+  id?: number | null;
+  parentId?: number | null;
   type: string;
   name: string;
   url: string;
@@ -7,9 +9,11 @@ export interface MenuItem {
   spaPath?: string | null;
   columns?: string[];
   columnNames?: string[];
-  orderColumns?: string | null;
+  order?: number;
   orderBy?: string | null;
   isRealtime?: boolean;
+  isEnabled?: boolean;
+  children?: MenuItem[];
 }
 
 export interface MenuSection {

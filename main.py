@@ -51,12 +51,6 @@ def _latest_mtime(target: Path) -> float:
 
 
 def ensure_frontend_assets(force_build: bool = False, skip_check: bool = False) -> bool:
-    npm_cmd = shutil.which("npm.cmd" if sys.platform == 'win32' else "npm") or shutil.which("npm")
-    if not npm_cmd:
-        logger.error("未检测到 npm，请先安装 Node.js 并确保 npm 在系统 PATH 中")
-        logger.error("可从 https://nodejs.org/ 下载 LTS 版本")
-        logger.error("安装完毕后需要重新打开终端")
-        return False
     """确保前端构建产物存在"""
     if skip_check:
         logger.info("跳过前端构建检查 (--skip-frontend-check)")
@@ -68,6 +62,37 @@ def ensure_frontend_assets(force_build: bool = False, skip_check: bool = False) 
     if not frontend_dir.exists():
         logger.debug("未检测到前端源码目录，跳过前端检查")
         return True
+
+    # 查找 npm 命令，优先使用 nvm 安装的版本
+    npm_cmd = None
+    if sys.platform != 'win32':
+        # 优先查找 nvm 安装的 Node.js
+        nvm_dir = os.environ.get('NVM_DIR', os.path.expanduser('~/.nvm'))
+        nvm_versions_path = os.path.join(nvm_dir, 'versions', 'node')
+        if os.path.exists(nvm_versions_path):
+            try:
+                versions = [d for d in os.listdir(nvm_versions_path) 
+                          if os.path.isdir(os.path.join(nvm_versions_path, d))]
+                if versions:
+                    # 按版本号排序，取最新的
+                    versions.sort(reverse=True)
+                    latest_version = versions[0]
+                    nvm_npm = os.path.join(nvm_versions_path, latest_version, 'bin', 'npm')
+                    if os.path.exists(nvm_npm):
+                        npm_cmd = nvm_npm
+                        logger.debug(f"使用 nvm Node.js 版本: {latest_version}")
+            except (OSError, ValueError):
+                pass
+    
+    # 如果没找到 nvm 的 npm，使用系统 PATH 中的 npm
+    if not npm_cmd:
+        npm_cmd = shutil.which("npm.cmd" if sys.platform == 'win32' else "npm") or shutil.which("npm")
+    
+    if not npm_cmd:
+        logger.error("未检测到 npm，请先安装 Node.js 并确保 npm 在系统 PATH 中")
+        logger.error("可从 https://nodejs.org/ 下载 LTS 版本")
+        logger.error("安装完毕后需要重新打开终端")
+        return False
 
     need_build = force_build or not dist_entry.exists()
 
@@ -85,6 +110,47 @@ def ensure_frontend_assets(force_build: bool = False, skip_check: bool = False) 
 
     logger.info("开始构建前端资源 (npm run build)...")
 
+    # 准备环境变量，确保继承当前 shell 的环境
+    env = os.environ.copy()
+    # 在 macOS/Linux 上，确保 PATH 包含常见的 Node.js 安装路径
+    if sys.platform != 'win32':
+        # 如果 npm_cmd 是完整路径，确保其所在目录在 PATH 中
+        if os.path.isabs(npm_cmd):
+            npm_dir = os.path.dirname(npm_cmd)
+            env['PATH'] = f"{npm_dir}:{env.get('PATH', '')}"
+        
+        # 查找所有可能的 nvm node 版本路径
+        nvm_dir = os.environ.get('NVM_DIR', os.path.expanduser('~/.nvm'))
+        nvm_versions_path = os.path.join(nvm_dir, 'versions', 'node')
+        
+        # 添加常见的 Node.js 安装路径到 PATH
+        common_node_paths = [
+            '/usr/local/bin',
+            '/opt/homebrew/bin',
+            os.path.expanduser('~/.local/bin'),
+        ]
+        
+        if os.path.exists(nvm_versions_path):
+            # 添加所有 nvm node 版本的 bin 目录（优先使用最新版本）
+            try:
+                versions = [d for d in os.listdir(nvm_versions_path) 
+                          if os.path.isdir(os.path.join(nvm_versions_path, d))]
+                if versions:
+                    # 按版本号排序，最新的放在最前面
+                    versions.sort(reverse=True)
+                    for version in versions:
+                        version_bin = os.path.join(nvm_versions_path, version, 'bin')
+                        if os.path.isdir(version_bin):
+                            common_node_paths.insert(0, version_bin)
+            except OSError:
+                pass
+        
+        current_path = env.get('PATH', '')
+        for path in common_node_paths:
+            if path not in current_path and os.path.exists(path):
+                current_path = f"{path}:{current_path}"
+        env['PATH'] = current_path
+
     node_modules = frontend_dir / "node_modules"
     if not node_modules.exists():
         logger.info("未检测到 node_modules，正在执行 npm install ...")
@@ -96,7 +162,8 @@ def ensure_frontend_assets(force_build: bool = False, skip_check: bool = False) 
             stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
-            errors="ignore"
+            errors="ignore",
+            env=env
         )
         if result.returncode != 0:
             logger.error("npm install 失败，请确认已安装 Node.js / npm")
@@ -113,11 +180,18 @@ def ensure_frontend_assets(force_build: bool = False, skip_check: bool = False) 
         stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
-        errors="ignore"
+        errors="ignore",
+        env=env
     )
     if result.returncode != 0:
         logger.error("npm run build 失败，输出如下：")
-        logger.error(result.stderr.strip())
+        # 同时输出 stdout 和 stderr，因为错误信息可能在任一输出中
+        if result.stdout.strip():
+            logger.error("标准输出：")
+            logger.error(result.stdout.strip())
+        if result.stderr.strip():
+            logger.error("错误输出：")
+            logger.error(result.stderr.strip())
         return False
 
     if dist_entry.exists():

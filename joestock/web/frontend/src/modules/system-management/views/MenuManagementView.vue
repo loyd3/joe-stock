@@ -8,274 +8,757 @@
     </el-card>
 
     <el-card class="content-card" shadow="hover">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <div class="card-header">
         <div>
-          <el-button type="primary" @click="addRow">新增菜单</el-button>
+          <el-button type="primary" @click="addMenu" class="add-btn">
+            <i class="fa fa-plus"></i> 新增菜单
+          </el-button>
         </div>
         <div>
-          <el-button type="success" @click="saveAll" :loading="saving">保存</el-button>
+          <el-button type="success" @click="saveAll" :loading="saving" class="save-all-btn">
+            <i class="fa fa-save"></i> 保存所有
+          </el-button>
         </div>
       </div>
 
-      <el-table :data="rows" style="width:100%" border>
-        <el-table-column prop="type" label="类型" width="130">
-          <template #default="{ row }">
-            <el-input v-model="row.type" placeholder="类型" />
-          </template>
-        </el-table-column>
-        <el-table-column prop="name" label="名称" width="200">
-          <template #default="{ row }">
-            <el-input v-model="row.name" placeholder="菜单名称" />
-          </template>
-        </el-table-column>
-        <el-table-column prop="spa_path" label="SPA 路径">
-          <template #default="{ row }">
-            <el-input v-model="row.spa_path" placeholder="如 /stock-data/basic 或留空" />
-          </template>
-        </el-table-column>
-        <el-table-column prop="url" label="外链 URL" width="240">
-          <template #default="{ row }">
-            <el-input v-model="row.url" placeholder="外部链接可选" />
-          </template>
-        </el-table-column>
-        <el-table-column prop="icon" label="图标" width="160">
-          <template #default="{ row }">
-            <el-input v-model="row.icon" placeholder="fa fa-..." />
-          </template>
-        </el-table-column>
-        <el-table-column prop="order" label="排序" width="100">
-          <template #default="{ row }">
-            <el-input-number v-model="row.order" :min="0" />
-          </template>
-        </el-table-column>
-        <el-table-column prop="is_enabled" label="显示" width="100">
-          <template #default="{ row }">
-            <el-switch v-model="row.is_enabled" active-text="显示" inactive-text="隐藏" />
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="220">
-          <template #default="{ row, $index }">
-            <el-button type="text" @click="moveUp($index)">上移</el-button>
-            <el-button type="text" @click="moveDown($index)">下移</el-button>
-            <el-button type="text" @click="saveRow(row, $index)">保存</el-button>
-            <el-button type="text" class="danger" @click="removeRow($index)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <!-- 树形菜单结构 -->
+      <el-tree
+        ref="treeRef"
+        :data="treeData"
+        :props="treeProps"
+        :default-expanded-keys="expandedKeys"
+        node-key="id"
+        class="menu-tree"
+      >
+        <template #default="{ node, data }">
+          <div class="tree-node-content">
+            <!-- 菜单名称和图标 -->
+            <div class="node-info">
+              <i :class="['menu-icon', data.icon]" v-if="data.icon"></i>
+              <span class="menu-name">{{ data.name }}</span>
+              <span class="menu-type" v-if="node.level === 1">({{ data.type }})</span>
+            </div>
+            
+            <!-- 操作按钮 -->
+            <div class="node-actions">
+              <!-- 显示开关 -->
+              <el-switch 
+                v-if="node.level !== 1"
+                v-model="data.isEnabled" 
+                active-text="" 
+                inactive-text="" 
+                class="switch-btn"
+                disabled
+              />
+              
+              <!-- 编辑按钮 -->
+              <el-button 
+                type="primary" 
+                size="small" 
+                @click.prevent.stop="editMenu(data)"
+                class="action-btn"
+                v-if="node.level !== 1"
+              >
+                <i class="fa fa-edit"></i> 编辑
+              </el-button>
+              
+              <!-- 新增子菜单按钮 -->
+              <el-button 
+                type="info" 
+                size="small" 
+                @click.prevent.stop="addSubMenu(data)"
+                class="action-btn"
+                v-if="node.level === 1"
+              >
+                <i class="fa fa-plus"></i> 子菜单
+              </el-button>
+              
+              <!-- 删除按钮 -->
+              <el-button 
+                type="danger" 
+                size="small" 
+                @click.prevent.stop="removeMenu(data, node)"
+                class="action-btn"
+                v-if="node.level !== 1"
+              >
+                <i class="fa fa-trash"></i> 删除
+              </el-button>
+            </div>
+          </div>
+        </template>
+      </el-tree>
+
+      <!-- 菜单编辑对话框 -->
+      <el-dialog
+        v-model="dialogVisible"
+        :title="editingMenu.id ? '编辑菜单' : '新增菜单'"
+        width="500px"
+        :modal-append-to-body="true"
+        :append-to-body="true"
+      >
+        <el-form :model="editingMenu" :rules="menuRules" ref="formRef" label-width="100px">
+          <el-form-item label="类型" prop="type">
+            <el-input v-model="editingMenu.type" placeholder="菜单类型" />
+          </el-form-item>
+          <el-form-item label="名称" prop="name">
+            <el-input v-model="editingMenu.name" placeholder="菜单名称" />
+          </el-form-item>
+          <el-form-item label="SPA路径">
+            <el-input v-model="editingMenu.spaPath" placeholder="如 /stock-data/basic" />
+          </el-form-item>
+          <el-form-item label="外部链接">
+            <el-input v-model="editingMenu.url" placeholder="外部链接" />
+          </el-form-item>
+          <el-form-item label="图标">
+            <el-input v-model="editingMenu.icon" placeholder="fa fa-..." />
+          </el-form-item>
+          <el-form-item label="排序">
+            <el-input-number v-model="editingMenu.order" :min="0" :max="999" />
+          </el-form-item>
+          <el-form-item label="显示">
+            <el-switch v-model="editingMenu.isEnabled" active-text="显示" inactive-text="隐藏" />
+          </el-form-item>
+          <el-form-item label="实时数据">
+            <el-switch v-model="editingMenu.isRealtime" active-text="是" inactive-text="否" />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <span class="dialog-footer">
+            <el-button @click="dialogVisible = false">取消</el-button>
+            <el-button type="primary" @click="saveMenu" :loading="savingDialog">
+              保存
+            </el-button>
+          </span>
+        </template>
+      </el-dialog>
     </el-card>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import http, { aiAnalysisHttp } from '@/api/http';
+import { ref, onMounted, computed } from 'vue';
+import http from '@/api/http';
 import { invalidateMenuCache } from '@/api/modules/dashboard';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox, FormInstance } from 'element-plus';
 
 const rows = ref<any[]>([]);
+const treeData = ref<any[]>([]);
+const expandedKeys = ref<string[]>([]);
 const saving = ref(false);
+const savingDialog = ref(false);
+const loading = ref(false);
+const dialogVisible = ref(false);
+const treeRef = ref<any>(null);
+const formRef = ref<FormInstance | null>(null);
 
+// 菜单类型定义
+interface MenuItem {
+  id: number | null;
+  type: string;
+  name: string;
+  url: string | null;
+  spaPath: string | null;
+  icon: string | null;
+  order: number;
+  isEnabled: number;
+  isRealtime: number;
+  orderBy?: string | null;
+  tableName: string | null;
+  parentId: number | null;
+  is_new?: boolean;
+  is_edited?: boolean;
+  children?: MenuItem[];
+  is_parent?: boolean;
+}
+
+// 编辑菜单表单数据
+const editingMenu = ref<MenuItem>({
+  id: null,
+  type: '其他',
+  name: '',
+  url: null,
+  spaPath: null,
+  icon: null,
+  order: 0,
+  isEnabled: 1,
+  isRealtime: 0,
+  orderBy: null,
+  tableName: null,
+  parentId: null
+});
+
+// 表单验证规则
+const menuRules = {
+  name: [
+    { required: true, message: '请输入菜单名称', trigger: 'blur' },
+    { min: 1, max: 50, message: '菜单名称长度在 1 到 50 个字符', trigger: 'blur' }
+  ]
+};
+
+// 树形组件配置
+const treeProps = {
+  children: 'children',
+  label: 'name'
+};
+
+// 加载菜单数据
 const load = async () => {
+  loading.value = true;
   try {
     const res: any = await http.get('/api/menu');
+    // 注意：HTTP响应拦截器已经将响应转换为response.data
+    // 所以API响应的{ status: 'success', data: [...] }结构现在直接存储在res变量中
     if (res && res.status === 'success' && Array.isArray(res.data)) {
-      rows.value = res.data.map((r: any) => ({ ...r }));
+      rows.value = res.data.map((r: any) => ({
+        ...r,
+        is_edited: false,
+        is_new: false
+      }));
+      
+      // 构建树形数据
+      buildTreeData();
     } else {
       rows.value = [];
+      treeData.value = [];
+      ElMessage.warning('未获取到菜单数据');
     }
   } catch (e) {
-    console.error(e);
+    console.error('加载菜单失败:', e);
     rows.value = [];
-    ElMessage.error('读取菜单失败');
+    treeData.value = [];
+    ElMessage.error('读取菜单失败，请稍后重试');
+  } finally {
+    loading.value = false;
   }
 };
 
-const addRow = async () => {
-  // create server-side immediately to obtain an id
-  const newItem = {
-    type: '其他',
-    name: '新菜单',
-    url: null,
-    spa_path: null,
-    icon: null,
-    order: rows.value.length,
-    is_enabled: 1,
-    is_realtime: 0,
-    order_columns: null,
-    order_by: null,
-    table_name: null
-  } as any;
-  try {
-    const res: any = await http.post('/api/menu/create', newItem);
-    if (res && res.status === 'success') {
-      // if API returns created row in res.data, use it; otherwise merge
-      const created = res.data || res;
-      rows.value.push({ ...created });
-      ElMessage.success('已创建新菜单');
-    } else {
-      // fallback: push local row without id
-      rows.value.push({ ...newItem });
-      ElMessage.warning('本地创建菜单（未同步）');
+// 根据菜单类型构建树形结构
+const buildTreeData = () => {
+  const tree: any[] = [];
+  const typeMap: Record<string, any> = {};
+  
+  // 按类型分组
+  rows.value.forEach(menu => {
+    if (!typeMap[menu.type]) {
+      // 创建类型节点作为父节点
+      typeMap[menu.type] = {
+        id: `type-${menu.type}`,
+        name: menu.type,
+        type: menu.type,
+        is_parent: true,
+        isEnabled: 1,
+        children: [],
+        order: menu.order
+      };
+      tree.push(typeMap[menu.type]);
     }
-  } catch (e) {
-    console.error(e);
-    rows.value.push({ ...newItem });
-    ElMessage.warning('本地创建菜单（请求失败）');
-  }
+    
+    // 添加菜单作为子节点
+    typeMap[menu.type].children.push(menu);
+  });
+  
+  // 按order排序父节点和子节点
+  tree.sort((a, b) => a.order - b.order);
+  tree.forEach(typeNode => {
+    typeNode.children.sort((a: any, b: any) => a.order - b.order);
+    // 默认展开所有父节点
+    expandedKeys.value.push(typeNode.id);
+  });
+  
+  treeData.value = tree;
 };
 
-const removeRow = async (idx: number) => {
-  const row = rows.value[idx];
-  if (row && row.id) {
+// 打开菜单编辑对话框
+const openEditDialog = (menu?: any) => {
+  if (menu) {
+    // 编辑现有菜单
+    editingMenu.value = { ...menu };
+  } else {
+    // 新增菜单
+    editingMenu.value = {
+      id: null,
+      type: '其他',
+      name: '',
+      url: null,
+      spaPath: null,
+      icon: null,
+      order: rows.value.length,
+      isEnabled: 1,
+      isRealtime: 0,
+      orderBy: null,
+      tableName: null,
+      parentId: null
+    };
+  }
+  dialogVisible.value = true;
+};
+
+// 新增菜单
+const addMenu = () => {
+  openEditDialog();
+};
+
+// 新增子菜单
+const addSubMenu = (parentMenu: any) => {
+  const newMenu = {
+    id: null,
+    type: parentMenu.type,
+    name: '',
+    url: null,
+    spaPath: null,
+    icon: null,
+    order: 0,
+    isEnabled: 1,
+    isRealtime: 0,
+    orderBy: null,
+    tableName: null,
+    parentId: null
+  };
+  openEditDialog(newMenu);
+};
+
+// 编辑菜单
+const editMenu = (menu: any) => {
+  openEditDialog(menu);
+};
+
+// 保存菜单
+const saveMenu = async () => {
+  // 表单验证
+  if (!formRef.value) return;
+  await formRef.value.validate(async (valid) => {
+    if (!valid) return;
+    
+    savingDialog.value = true;
     try {
-      const res: any = await http.delete(`/api/menu/${row.id}`);
-      if (res && res.status === 'success') {
-        rows.value.splice(idx, 1);
-        ElMessage.success('已删除');
+      const payload = {
+        type: editingMenu.value.type || '其他',
+        name: (editingMenu.value.name || '').trim(),
+        url: editingMenu.value.url ? editingMenu.value.url.trim() : null,
+        spaPath: editingMenu.value.spaPath ? editingMenu.value.spaPath.trim() : null,
+        icon: editingMenu.value.icon ? editingMenu.value.icon.trim() : null,
+        order: editingMenu.value.order || 0,
+        isEnabled: editingMenu.value.isEnabled ? 1 : 0,
+        isRealtime: editingMenu.value.isRealtime ? 1 : 0,
+        orderBy: editingMenu.value.orderBy || null,
+        tableName: editingMenu.value.tableName || null
+      } as any;
+
+      let res: any;
+      if (editingMenu.value.id) {
+        // 更新现有菜单
+        res = await http.put(`/api/menu/${editingMenu.value.id}`, payload);
+      } else {
+        // 创建新菜单
+        res = await http.post('/api/menu/create', payload);
+      }
+      
+      // 注意：HTTP响应拦截器已经将响应转换为response.data
+      if (res && (res.status === 'success' || res.status === 200)) {
+        dialogVisible.value = false;
+        ElMessage.success(editingMenu.value.id ? '菜单更新成功' : '菜单创建成功');
+        invalidateMenuCache();
+        await load(); // 重新加载数据
+      } else {
+        ElMessage.error(res?.message || '保存失败');
+      }
+    } catch (e) {
+      console.error('保存菜单失败:', e);
+      ElMessage.error('保存失败，请检查网络连接');
+    } finally {
+      savingDialog.value = false;
+    }
+  });
+};
+
+// 删除菜单
+const removeMenu = async (menu: any, node: any) => {
+  // 确认删除
+  await ElMessageBox.confirm(
+    `确定要删除菜单「${menu.name}」吗？`,
+    '删除确认',
+    {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    }
+  );
+  
+  if (menu && menu.id) {
+    try {
+      const res: any = await http.delete(`/api/menu/${menu.id}`);
+      // 注意：HTTP响应拦截器已经将响应转换为response.data
+      if (res && (res.status === 'success' || res.status === 200)) {
+        ElMessage.success('菜单已删除');
+        invalidateMenuCache();
+        await load(); // 重新加载数据
       } else {
         ElMessage.error(res?.message || '删除失败');
       }
     } catch (e) {
-      console.error(e);
-      ElMessage.error('删除失败');
+      console.error('删除菜单失败:', e);
+      ElMessage.error('删除失败，请检查网络连接');
     }
-  } else {
-    rows.value.splice(idx, 1);
   }
 };
 
-const saveRow = async (row: any, idx: number) => {
-  if (!row || !row.name || String(row.name).trim() === '') {
-    ElMessage.error('名称不能为空');
+// 保存所有菜单
+const saveAll = async () => {
+  // 验证所有必填字段
+  const invalidRows = rows.value.filter(row => !row.name || row.name.trim() === '');
+  if (invalidRows.length > 0) {
+    ElMessage.error('请填写所有菜单的名称');
     return;
   }
-  const payload = {
-    type: row.type,
-    name: row.name,
-    url: row.url || null,
-    spa_path: row.spa_path || null,
-    icon: row.icon || null,
-    order: row.order || 0,
-    is_enabled: row.is_enabled ? 1 : 0,
-    is_realtime: row.is_realtime ? 1 : 0,
-    order_columns: row.order_columns || row.orderColumns || null,
-    order_by: row.order_by || row.orderBy || null,
-    table_name: row.table_name || row.tableName || null
-  } as any;
-
-  try {
-    if (row.id) {
-      const res: any = await http.put(`/api/menu/${row.id}`, payload);
-      if (res && res.status === 'success') {
-        // clear menu cache so other parts of app will refresh
-        try { invalidateMenuCache(); } catch (e) { /* noop */ }
-        ElMessage.success('保存成功');
-      } else {
-        ElMessage.error(res?.message || '保存失败');
-      }
-    } else {
-      const res: any = await http.post('/api/menu/create', payload);
-      if (res && res.status === 'success') {
-        const created = res.data || res;
-        // replace local row with server-created row
-        rows.value[idx] = { ...created };
-        try { invalidateMenuCache(); } catch (e) { /* noop */ }
-        ElMessage.success('已保存并同步');
-      } else {
-        ElMessage.error(res?.message || '创建失败');
-      }
-    }
-  } catch (e) {
-    console.error(e);
-    ElMessage.error('保存失败');
-  }
-};
-
-const moveUp = (idx: number) => {
-  if (idx <= 0) return;
-  const a = rows.value[idx - 1];
-  rows.value[idx - 1] = rows.value[idx];
-  rows.value[idx] = a;
-  // update order values and persist for items with id
-  const upper = rows.value[idx - 1];
-  const lower = rows.value[idx];
-  if (upper && lower) {
-    // recalc orders
-    upper.order = idx - 1;
-    lower.order = idx;
-    if (upper.id) {
-      http.put(`/api/menu/${upper.id}`, { order: upper.order }).catch(console.error);
-    }
-    if (lower.id) {
-      http.put(`/api/menu/${lower.id}`, { order: lower.order }).catch(console.error);
-    }
-  }
-};
-
-const moveDown = (idx: number) => {
-  if (idx >= rows.value.length - 1) return;
-  const a = rows.value[idx + 1];
-  rows.value[idx + 1] = rows.value[idx];
-  rows.value[idx] = a;
-  // update order values and persist for items with id
-  const lower = rows.value[idx + 1];
-  const upper = rows.value[idx];
-  if (upper && lower) {
-    upper.order = idx;
-    lower.order = idx + 1;
-    if (upper.id) {
-      http.put(`/api/menu/${upper.id}`, { order: upper.order }).catch(console.error);
-    }
-    if (lower.id) {
-      http.put(`/api/menu/${lower.id}`, { order: lower.order }).catch(console.error);
-    }
-  }
-};
-
-const saveAll = async () => {
+  
   saving.value = true;
   try {
-    // Save items one-by-one: create new ones, update existing.
+    const savedItems = [];
+    
     for (const r of rows.value) {
       const payload = {
-        type: r.type,
-        name: r.name,
-        url: r.url || null,
-        spa_path: r.spa_path || null,
-        icon: r.icon || null,
+        type: r.type || '其他',
+        name: r.name.trim(),
+        url: r.url ? r.url.trim() : null,
+        spaPath: r.spaPath ? r.spaPath.trim() : null,
+        icon: r.icon ? r.icon.trim() : null,
         order: r.order || 0,
-        is_enabled: r.is_enabled ? 1 : 0,
-        is_realtime: r.is_realtime ? 1 : 0,
-        order_columns: r.orderColumns || r.order_columns || null,
-        order_by: r.orderBy || r.order_by || null,
-        table_name: r.tableName || r.table_name || null
+        isEnabled: r.isEnabled ? 1 : 0,
+        isRealtime: r.isRealtime ? 1 : 0,
+        orderBy: r.orderBy || null,
+        tableName: r.tableName || null
       } as any;
 
+      let res;
       if (r.id) {
-        await http.put(`/api/menu/${r.id}`, payload);
+        res = await http.put(`/api/menu/${r.id}`, payload);
       } else {
-        await http.post('/api/menu/create', payload);
+        res = await http.post('/api/menu/create', payload);
+      }
+      
+      if (res && res.data && res.data.status === 'success') {
+        savedItems.push(res.data.data || res.data);
+      } else {
+        throw new Error(res?.data?.message || '保存失败');
       }
     }
-    ElMessage.success('保存成功');
-    try { invalidateMenuCache(); } catch (e) { /* noop */ }
+    
+    ElMessage.success('所有菜单已保存成功');
+    invalidateMenuCache();
     await load();
-  } catch (e) {
-    console.error(e);
-    ElMessage.error('保存失败');
+  } catch (e: any) {
+    console.error('批量保存失败:', e);
+    ElMessage.error(e.message || '保存失败，请稍后重试');
   } finally {
     saving.value = false;
   }
 };
 
+// 页面加载时初始化数据
 onMounted(() => {
   load();
 });
 </script>
 
 <style scoped>
-.hero-banner { margin-bottom: 18px; }
-.banner-title { font-weight: 700; }
-.content-card { padding: 16px; }
-.danger { color: #f56c6c; }
+.menu-management {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+  background-color: #f5f7fa;
+  min-height: 100vh;
+}
+
+.hero-banner {
+  margin-bottom: 24px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.hero-content {
+  padding: 32px 24px;
+  text-align: center;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+}
+
+.banner-title {
+  font-size: 28px;
+  font-weight: 700;
+  margin: 0 0 12px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.banner-icon {
+  font-size: 32px;
+}
+
+.banner-subtitle {
+  font-size: 16px;
+  margin: 0;
+  opacity: 0.9;
+  font-weight: 400;
+}
+
+.content-card {
+  border-radius: 8px;
+  padding: 24px;
+  background-color: white;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.add-btn,
+.save-all-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  font-weight: 500;
+}
+
+.add-btn {
+  background-color: #409eff;
+  border-color: #409eff;
+}
+
+.add-btn:hover {
+  background-color: #66b1ff;
+  border-color: #66b1ff;
+}
+
+.save-all-btn {
+  background-color: #67c23a;
+  border-color: #67c23a;
+}
+
+.save-all-btn:hover {
+  background-color: #85ce61;
+  border-color: #85ce61;
+}
+
+/* 树形菜单样式 */
+.menu-tree {
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background-color: #fafafa;
+  padding: 10px;
+}
+
+.tree-node-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: 4px;
+  transition: background-color 0.2s;
+}
+
+.tree-node-content:hover {
+  background-color: #f0f9ff;
+}
+
+.node-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+
+.menu-icon {
+  font-size: 16px;
+  width: 20px;
+  text-align: center;
+  color: #409eff;
+}
+
+.menu-name {
+  font-weight: 500;
+  color: #303133;
+}
+
+.menu-type {
+  font-size: 12px;
+  color: #909399;
+  font-weight: normal;
+}
+
+.node-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.7;
+  transition: opacity 0.2s;
+}
+
+.tree-node-content:hover .node-actions {
+  opacity: 1;
+}
+
+.switch-btn {
+  margin: 0;
+}
+
+.action-btn {
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  margin: 0;
+}
+
+/* 一级节点样式 */
+:deep(.el-tree-node__content.level-1) .tree-node-content {
+  background-color: #ecf5ff;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+:deep(.el-tree-node__content.level-1):hover .tree-node-content {
+  background-color: #d9ecff;
+}
+
+/* 二级节点样式 */
+:deep(.el-tree-node__content.level-2) .tree-node-content {
+  margin-left: 10px;
+  background-color: white;
+}
+
+/* 按钮样式 */
+:deep(.el-button) {
+  border-radius: 4px;
+  margin-right: 8px;
+  padding: 6px 12px;
+}
+
+:deep(.el-button:last-child) {
+  margin-right: 0;
+}
+
+:deep(.el-button--primary) {
+  background-color: #409eff;
+  border-color: #409eff;
+}
+
+:deep(.el-button--primary:hover) {
+  background-color: #66b1ff;
+  border-color: #66b1ff;
+}
+
+:deep(.el-button--success) {
+  background-color: #67c23a;
+  border-color: #67c23a;
+}
+
+:deep(.el-button--success:hover) {
+  background-color: #85ce61;
+  border-color: #85ce61;
+}
+
+:deep(.el-button--danger) {
+  background-color: #f56c6c;
+  border-color: #f56c6c;
+}
+
+:deep(.el-button--danger:hover) {
+  background-color: #f78989;
+  border-color: #f78989;
+}
+
+:deep(.el-button--info) {
+  background-color: #909399;
+  border-color: #909399;
+}
+
+:deep(.el-button--info:hover) {
+  background-color: #a6a9ad;
+  border-color: #a6a9ad;
+}
+
+:deep(.el-button[disabled]) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 开关样式 */
+:deep(.el-switch) {
+  margin: 0;
+}
+
+/* 对话框样式 */
+:deep(.el-dialog__header) {
+  background-color: #f5f7fa;
+  border-radius: 8px 8px 0 0;
+}
+
+:deep(.el-dialog__title) {
+  font-weight: 600;
+  color: #303133;
+}
+
+:deep(.el-form-item__label) {
+  font-weight: 500;
+  color: #606266;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .menu-management {
+    padding: 12px;
+  }
+  
+  .hero-content {
+    padding: 24px 16px;
+  }
+  
+  .banner-title {
+    font-size: 24px;
+  }
+  
+  .content-card {
+    padding: 16px;
+  }
+  
+  .card-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  
+  .add-btn,
+  .save-all-btn {
+    justify-content: center;
+  }
+  
+  /* 树形菜单响应式 */
+  .tree-node-content {
+    flex-direction: column;
+    height: auto;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px;
+  }
+  
+  .node-actions {
+    width: 100%;
+    justify-content: flex-start;
+    opacity: 1;
+  }
+  
+  /* 对话框响应式 */
+  :deep(.el-dialog) {
+    width: 90% !important;
+    margin: 20px auto !important;
+  }
+}
 </style>

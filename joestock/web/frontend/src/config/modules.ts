@@ -275,12 +275,6 @@ const systemManagementModule: ModuleConfig = {
      * 如需恢复，取消以下注释即可
      */
     // {
-    //   path: '/management',
-    //   name: 'management',
-    //   component: () => import('@/views/DataManagementView.vue'),
-    //   meta: { title: '数据管理' }
-    // },
-    // {
     //   path: '/system/management',
     //   name: 'system-management-data',
     //   component: () => import('@/views/DataManagementView.vue'),
@@ -298,8 +292,8 @@ const systemManagementModule: ModuleConfig = {
      * 如需恢复，取消以下注释即可
      */
     // { path: '/system/management', name: '数据管理', icon: 'fa fa-cog', order: 1 },
-    // { path: '/system/settings', name: '系统设置', icon: 'fa fa-cog', order: 2 },
-    { path: '/system/logs', name: '系统日志', icon: 'fa fa-file-text', order: 3 }
+    { path: '/system/menu', name: '菜单管理', icon: 'fa fa-cog', order: 1 },
+    { path: '/system/logs', name: '系统日志', icon: 'fa fa-file-text', order: 2 }
   ],
   apiModule: 'management'
 };

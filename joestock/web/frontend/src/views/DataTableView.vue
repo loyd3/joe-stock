@@ -65,8 +65,8 @@
         <div class="card-header">
           <span>{{ tableDisplayName }}</span>
           <el-button-group>
-            <el-button @click="refresh">刷新</el-button>
-            <el-button @click="exportCsv">导出 CSV</el-button>
+            <!-- <el-button @click="refresh">刷新</el-button> -->
+            <!-- <el-button @click="exportCsv">导出 CSV</el-button> -->
           </el-button-group>
         </div>
       </template>

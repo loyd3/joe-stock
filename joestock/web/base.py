@@ -32,7 +32,7 @@ class LeftMenu:
         try:
             if _database.checkTableIsExist('system_menu'):
                 rows = _database.executeSqlFetch(
-                    "SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_columns, order_by FROM system_menu WHERE is_enabled=1 ORDER BY `order` ASC, id ASC"
+                    "SELECT id, type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by FROM system_menu WHERE is_enabled=1 ORDER BY `order` ASC, id ASC"
                 )
                 if rows:
                     for r in rows:
@@ -45,13 +45,11 @@ class LeftMenu:
                         column_names = tuple()
                         primary_key = []
                         is_realtime = bool(r[9]) if r[9] is not None else False
-                        order_columns = r[10]
                         order_by = r[11]
                         wm = wmd.web_module_data(mode=mode, type=type_, ico=ico, name=name,
                                                  table_name=table_name, columns=columns,
                                                  column_names=column_names, primary_key=primary_key,
-                                                 is_realtime=is_realtime, order_columns=order_columns,
-                                                 order_by=order_by)
+                                                 is_realtime=is_realtime, order_by=order_by)
                         if r[3]:
                             wm.url = r[3]
                         self.leftMenuList.append(wm)
@@ -74,34 +72,54 @@ def SerializeLeftMenu(left_menu):
     serialized = []
     try:
         if _database.checkTableIsExist('system_menu'):
+            # Updated query to include parent_id
             rows = _database.executeSqlFetch(
-                "SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_columns, order_by FROM system_menu ORDER BY `order` ASC, id ASC"
+                "SELECT id, type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by FROM system_menu ORDER BY `order` ASC, id ASC"
             )
             if rows:
+                # Create a dictionary to map menu items by ID for easy parent-child linking
+                menu_dict = {}
+                root_menu = []
+                
+                # First pass: create all menu items and store in dictionary
                 for r in rows:
                     # rows are tuples from executeSqlFetch; map by index
                     # fetch column order from the SELECT above
                     mapped = {
+                        'id': r[0],
                         'type': r[1],
                         'icon': r[4],
                         'name': r[2],
                         'url': r[3],
                         'tableName': r[5],
                         'spaPath': r[6],
+                        'order': r[7],
+                        'parentId': r[8],  # Add parent_id field
+                        'children': [],     # Initialize children array
                         'columns': [],
                         'columnNames': [],
-                        'isRealtime': bool(r[9]) if r[9] is not None else False,
-                        'orderColumns': r[10],
-                        'orderBy': r[11]
+                        'isRealtime': bool(r[10]) if r[10] is not None else False,
+                        'orderBy': r[12],
+                        'isEnabled': bool(r[9]) if r[9] is not None else False
                     }
-                    serialized.append(mapped)
-                return serialized
+                    menu_dict[r[0]] = mapped
+                    
+                    # If no parent_id, it's a root menu item
+                    if r[8] is None:
+                        root_menu.append(mapped)
+                
+                # Second pass: link child menu items to their parents
+                for r in rows:
+                    if r[8] is not None and r[8] in menu_dict:
+                        menu_dict[r[8]]['children'].append(menu_dict[r[0]])
+                
+                return root_menu
     except Exception:
         # fallback to in-code generation
         pass
 
     # Fallback: previous behavior (generate from singleton)
-    for module in left_menu.leftMenuList:
+    for idx, module in enumerate(left_menu.leftMenuList):
         columns = list(module.columns) if module.columns else []
         column_names = list(module.column_names) if module.column_names else []
         spa_path = None
@@ -111,6 +129,8 @@ def SerializeLeftMenu(left_menu):
             elif columns:
                 spa_path = f"/data/{module.table_name}"
         serialized.append({
+            "id": -idx - 1,  # Negative ID for fallback menu items
+            "isEnabled": True,
             "type": module.type,
             "icon": module.ico,
             "name": module.name,
@@ -120,7 +140,6 @@ def SerializeLeftMenu(left_menu):
             "columns": columns,
             "columnNames": column_names,
             "isRealtime": module.is_realtime,
-            "orderColumns": module.order_columns,
             "orderBy": module.order_by
         })
 
@@ -135,7 +154,6 @@ def SerializeLeftMenu(left_menu):
         "columns": [],
         "columnNames": [],
         "isRealtime": False,
-        "orderColumns": None,
         "orderBy": None
     })
     
@@ -154,7 +172,7 @@ def GetWebModuleData(name):
     try:
         if _database.checkTableIsExist('system_menu'):
             rows = _database.executeSqlFetch(
-                "SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_columns, order_by FROM system_menu WHERE table_name=%s LIMIT 1",
+                "SELECT id, type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by FROM system_menu WHERE table_name=%s LIMIT 1",
                 (name,)
             )
             if rows and len(rows) > 0:
@@ -168,13 +186,11 @@ def GetWebModuleData(name):
                 column_names = tuple()
                 primary_key = []
                 is_realtime = bool(r[9]) if r[9] is not None else False
-                order_columns = r[10]
                 order_by = r[11]
                 wm = wmd.web_module_data(mode=mode, type=type_, ico=ico, name=display_name,
                                          table_name=table_name, columns=columns,
                                          column_names=column_names, primary_key=primary_key,
-                                         is_realtime=is_realtime, order_columns=order_columns,
-                                         order_by=order_by)
+                                         is_realtime=is_realtime, order_by=order_by)
                 if r[3]:
                     wm.url = r[3]
                 return wm

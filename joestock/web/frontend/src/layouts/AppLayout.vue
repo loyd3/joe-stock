@@ -53,17 +53,6 @@ const activeMenuPath = computed(() => {
 const convertUrlToSpaPath = (url: string): { path: string; query?: Record<string, string> } | null => {
   if (!url || url.startsWith('http')) return null;
   
-  // 处理 /joestock/data?table_name=xxx 格式
-  if (url.startsWith('/joestock/data')) {
-    const urlObj = new URL(url, window.location.origin);
-    const tableName = urlObj.searchParams.get('table_name');
-    if (tableName) {
-      return { path: `/data/${tableName}` };
-    }
-    return { path: '/data' };
-  }
-
-  
   
   // 如果已经是 SPA 路径格式（以 / 开头但不是 /joestock），直接返回
   if (url.startsWith('/') && !url.startsWith('/joestock/')) {

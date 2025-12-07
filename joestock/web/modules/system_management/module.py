@@ -17,19 +17,32 @@ from tornado import gen
 class MenuHandler(webBase.BaseHandler):
     """菜单管理 API
 
-    GET  /joestock/api/menu            -> 返回菜单项数组
-    POST /joestock/api/menu            -> 保存整个菜单列表（数组）
+    GET  /joestock/api/menu                    -> 返回菜单项数组
+    GET  /joestock/api/menu/type-([^/]+)       -> 返回特定类型的菜单项
+    POST /joestock/api/menu                    -> 保存整个菜单列表（数组）
     """
 
     @gen.coroutine
-    def get(self):
+    def get(self, menu_type=None):
         try:
             try:
-                menu_items = self.db.query("""
-                    SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled
-                    FROM system_menu
-                    ORDER BY `order` ASC, id ASC
-                """)
+                if menu_type:
+                    # 移除前缀"type-"并解码URL编码的类型名
+                    menu_type = menu_type.replace('type-', '')
+                    menu_items = self.db.query("""
+                        SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled
+                        FROM system_menu
+                        WHERE type = %s
+                        ORDER BY `order` ASC, id ASC
+                    """, menu_type)
+                else:
+                    # 获取所有菜单
+                    menu_items = self.db.query("""
+                        SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled
+                        FROM system_menu
+                        ORDER BY `order` ASC, id ASC
+                    """)
+                    
                 if menu_items is None:
                     menu_items = []
             except Exception as e:
@@ -537,25 +550,37 @@ class MenuHandler(webBase.BaseHandler):
     POST /joestock/api/menu         -> 接受 { menu_items: [...] } 并替换系统菜单表
     """
     @gen.coroutine
-    def get(self):
+    def get(self, menu_type=None):
         try:
             try:
-                raw_items = self.db.query("""
-                    SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_columns, order_by
-                    FROM system_menu
-                    ORDER BY `order` ASC, id ASC
-                """)
+                if menu_type:
+                    # 移除前缀"type-"并解码URL编码的类型名
+                    menu_type = menu_type.replace('type-', '')
+                    raw_items = self.db.query("""
+                        SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_by
+                        FROM system_menu
+                        WHERE type = %s
+                        ORDER BY `order` ASC, id ASC
+                    """, menu_type)
+                else:
+                    # 获取所有菜单
+                    raw_items = self.db.query("""
+                        SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_by
+                        FROM system_menu
+                        ORDER BY `order` ASC, id ASC
+                    """)
+                
                 if raw_items is None:
                     raw_items = []
                 # normalize keys to include both snake_case (for admin UI) and camelCase (for frontend types)
                 menu_items = []
                 for it in raw_items:
+                    # normalize keys to include both snake_case (for admin UI) and camelCase (for frontend types)
                     mapped = dict(it)
                     # camelCase aliases
                     mapped['tableName'] = it.get('table_name')
                     mapped['spaPath'] = it.get('spa_path')
                     mapped['isRealtime'] = bool(it.get('is_realtime')) if it.get('is_realtime') is not None else None
-                    mapped['orderColumns'] = it.get('order_columns')
                     mapped['orderBy'] = it.get('order_by')
                     mapped['isEnabled'] = bool(it.get('is_enabled')) if it.get('is_enabled') is not None else None
                     menu_items.append(mapped)
@@ -642,13 +667,12 @@ class MenuCreateHandler(webBase.BaseHandler):
                 data.get('order', 0),
                 data.get('is_enabled', 1),
                 data.get('is_realtime', 0),
-                data.get('order_columns'),
                 data.get('order_by')
             )
             self.db.execute("""
                 INSERT INTO system_menu
-                (type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_columns, order_by)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                (type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_by)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             """, params)
 
             # return the last inserted row
@@ -674,6 +698,10 @@ class MenuItemHandler(webBase.BaseHandler):
             if not row:
                 self.set_status(404)
                 return self.write(tornado.escape.json_encode({'status': 'error', 'message': 'not found'}))
+            # Convert datetime objects to strings
+            for key, value in row.items():
+                if hasattr(value, 'strftime'):
+                    row[key] = value.strftime('%Y-%m-%d %H:%M:%S')
             self.write(tornado.escape.json_encode({'status': 'success', 'data': row}))
         except Exception as e:
             logging.error(f"MenuItemHandler.get 异常：{e}", exc_info=True)
@@ -693,7 +721,7 @@ class MenuItemHandler(webBase.BaseHandler):
             # prepare update set
             fields = []
             params = []
-            allowed = ['type','name','url','icon','table_name','spa_path','order','is_enabled','is_realtime','order_columns','order_by']
+            allowed = ['type','name','url','icon','table_name','spa_path','order','is_enabled','is_realtime','order_by']
             for k in allowed:
                 if k in data:
                     fields.append(f"`{k}` = %s")
@@ -702,8 +730,13 @@ class MenuItemHandler(webBase.BaseHandler):
                 return self.write(tornado.escape.json_encode({'status': 'success', 'message': 'no changes'}))
             params.append(item_id)
             sql = f"UPDATE system_menu SET {', '.join(fields)} WHERE id = %s"
-            self.db.execute(sql, tuple(params))
+            self.db.execute(sql, *params)
             row = self.db.get('SELECT * FROM system_menu WHERE id = %s', item_id)
+            # Convert datetime objects to strings
+            if row:
+                for key, value in row.items():
+                    if hasattr(value, 'strftime'):
+                        row[key] = value.strftime('%Y-%m-%d %H:%M:%S')
             self.write(tornado.escape.json_encode({'status': 'success', 'data': row}))
         except Exception as e:
             logging.error(f"MenuItemHandler.put 异常：{e}", exc_info=True)
@@ -737,6 +770,7 @@ class SystemManagementModule(BaseModule):
             ModuleRoute(r"/joestock/api/system/settings", SystemSettingsHandler),
             ModuleRoute(r"/joestock/api/system/logs", SystemLogsHandler),
             ModuleRoute(r"/joestock/api/menu", MenuHandler),
+            ModuleRoute(r"/joestock/api/menu/type-([^/]+)", MenuHandler),
             ModuleRoute(r"/joestock/api/menu/create", MenuCreateHandler),
             ModuleRoute(r"/joestock/api/menu/([0-9]+)", MenuItemHandler),
         ]

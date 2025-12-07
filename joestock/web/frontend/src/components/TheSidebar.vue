@@ -18,13 +18,31 @@
               <span>{{ section.type }}</span>
             </span>
           </template>
-          <el-menu-item
-            v-for="item in section.items"
-            :key="item.url"
-            :index="resolveMenuPath(item)"
-          >
-            <span class="menu-item-label">{{ item.name }}</span>
-          </el-menu-item>
+          <!-- 渲染第一层菜单 -->
+          <template v-for="item in section.items" :key="generateMenuKey(item, 'menu-')">
+            <el-menu-item
+              v-if="!item.children || item.children.length === 0"
+              :index="resolveMenuPath(item)"
+            >
+              <span class="menu-item-label">{{ item.name }}</span>
+            </el-menu-item>
+            <el-sub-menu
+              v-else
+              :index="resolveMenuPath(item)"
+            >
+              <template #title>
+                <span class="menu-item-label">{{ item.name }}</span>
+              </template>
+              <!-- 渲染第二层菜单 -->
+              <el-menu-item
+                v-for="child in item.children"
+                :key="generateMenuKey(child, 'submenu-')"
+                :index="resolveMenuPath(child)"
+              >
+                <span class="menu-item-label">{{ child.name }}</span>
+              </el-menu-item>
+            </el-sub-menu>
+          </template>
         </el-sub-menu>
       </template>
     </el-menu>
@@ -37,26 +55,60 @@ import type { MenuSection, MenuItem } from '@/types/menu';
 import { fetchMenuSections } from '@/api/modules/dashboard';
 import { mergeMenuSections } from '@/utils/menu';
 
-const props = defineProps<{ activeMenuPath: string }>();
+// 定义组件属性
+const props = defineProps<{
+  activeMenuPath: string;
+}>();
+
+// 定义事件
 const emit = defineEmits<{
   (e: 'select', path: string): void;
 }>();
 
+// 菜单数据
 const menuSections = ref<MenuSection[]>([]);
+// 默认展开的菜单项
 const openSections = ref<string[]>([]);
 
-const resolveMenuPath = (item: MenuItem) => item.spaPath || item.url;
+/**
+ * 解析菜单路径
+ * 确保返回的路径是字符串类型
+ */
+const resolveMenuPath = (item: MenuItem): string => {
+  const path = item.spaPath ?? item.url ?? '';
+  return String(path);
+};
 
-const onSelect = (path: string) => emit('select', path);
+/**
+ * 生成唯一的菜单key
+ * 确保key不为null或undefined
+ */
+const generateMenuKey = (item: MenuItem, prefix: string = ''): string => {
+  if (item.id != null) {
+    return `${prefix}${item.id}`;
+  }
+  return `${prefix}${item.name}-${item.url}`;
+};
 
-onMounted(async () => {
+/**
+ * 菜单选择事件处理
+ */
+const onSelect = (path: string): void => {
+  emit('select', path);
+};
+
+/**
+ * 组件挂载后获取菜单数据
+ */
+onMounted(async (): Promise<void> => {
   try {
     const backendSections = await fetchMenuSections();
     // 合并后端菜单和模块化菜单配置
     menuSections.value = mergeMenuSections(backendSections);
+    // 默认展开所有菜单项
     openSections.value = menuSections.value.map(section => `section-${section.type}`);
   } catch (e) {
-    // keep silent; fallback to empty menu
+    // 静默处理错误，回退到空菜单
     menuSections.value = [];
   }
 });
