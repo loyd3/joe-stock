@@ -232,8 +232,8 @@
       width="80%"
       :close-on-click-modal="false"
       modal-append-to-body="true"
-      append-to-body="true"
-      lock-scroll="true"
+      :append-to-body="true"
+      :lock-scroll="true"
     >
       <div v-if="selectedStock" class="detail-content">
         <el-descriptions :column="2" border>

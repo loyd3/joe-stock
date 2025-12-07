@@ -102,6 +102,8 @@
       :title="dialogTitle"
       width="600px"
       @close="resetForm"
+      :modal-append-to-body="true"
+      :append-to-body="true"
     >
       <el-form
         ref="formRef"
@@ -168,6 +170,8 @@
       title="选择配置模板"
       width="900px"
       class="template-dialog"
+      :modal-append-to-body="true"
+      :append-to-body="true"
     >
       <el-tabs v-model="templateTab" class="template-tabs">
         <el-tab-pane label="LLM 提供商" name="llm">
@@ -548,36 +552,6 @@ const llmTemplates: ConfigTemplate[] = [
     ]
   },
   {
-    id: 'openai',
-    name: 'OpenAI',
-    description: '使用 OpenAI 服务，支持 GPT-3.5 和 GPT-4 系列模型',
-    icon: 'fa fa-brain',
-    configs: [
-      {
-        key: 'llm_provider_default',
-        value: 'openai',
-        type: 'string',
-        description: '默认 LLM 提供商',
-        category: 'llm'
-      },
-      {
-        key: 'llm_model_openai',
-        value: 'gpt-4',
-        type: 'string',
-        description: 'OpenAI 默认模型',
-        category: 'llm'
-      },
-      {
-        key: 'api_key_openai',
-        value: '',
-        type: 'string',
-        description: 'OpenAI API 密钥（必填）',
-        category: 'api_keys',
-        isSecret: true
-      }
-    ]
-  },
-  {
     id: 'deepseek',
     name: 'DeepSeek',
     description: '使用 DeepSeek 服务，高性价比的 AI 模型',
@@ -607,66 +581,6 @@ const llmTemplates: ConfigTemplate[] = [
       }
     ]
   },
-  {
-    id: 'google',
-    name: 'Google AI (Gemini)',
-    description: '使用 Google AI 服务，支持 Gemini 系列模型',
-    icon: 'fa fa-google',
-    configs: [
-      {
-        key: 'llm_provider_default',
-        value: 'google',
-        type: 'string',
-        description: '默认 LLM 提供商',
-        category: 'llm'
-      },
-      {
-        key: 'llm_model_google',
-        value: 'gemini-pro',
-        type: 'string',
-        description: 'Google AI 默认模型',
-        category: 'llm'
-      },
-      {
-        key: 'api_key_google',
-        value: '',
-        type: 'string',
-        description: 'Google AI API 密钥（必填）',
-        category: 'api_keys',
-        isSecret: true
-      }
-    ]
-  },
-  {
-    id: 'anthropic',
-    name: 'Anthropic (Claude)',
-    description: '使用 Anthropic 服务，支持 Claude 系列模型',
-    icon: 'fa fa-robot',
-    configs: [
-      {
-        key: 'llm_provider_default',
-        value: 'anthropic',
-        type: 'string',
-        description: '默认 LLM 提供商',
-        category: 'llm'
-      },
-      {
-        key: 'llm_model_anthropic',
-        value: 'claude-3-opus-20240229',
-        type: 'string',
-        description: 'Anthropic 默认模型',
-        category: 'llm'
-      },
-      {
-        key: 'api_key_anthropic',
-        value: '',
-        type: 'string',
-        description: 'Anthropic API 密钥（必填）',
-        category: 'api_keys',
-        isSecret: true
-      }
-    ]
-  }
 ];
 
 // 数据源配置模板

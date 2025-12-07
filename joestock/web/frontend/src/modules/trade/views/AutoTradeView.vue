@@ -410,6 +410,8 @@ bash joestock/bin/run_trade.sh</code></pre>
       v-model="configDialogVisible"
       :title="editingConfig?.id ? '编辑配置' : '添加配置'"
       width="800px"
+      :modal-append-to-body="true"
+      :append-to-body="true"
     >
       <el-form :model="editingConfig" label-width="150px">
         <el-form-item label="策略名称" required>
@@ -596,6 +598,8 @@ bash joestock/bin/run_trade.sh</code></pre>
       v-model="helpDialogVisible"
       title="自动交易详细操作指南"
       width="900px"
+      :modal-append-to-body="true"
+      :append-to-body="true"
     >
       <div class="help-dialog-content">
         <el-tabs>

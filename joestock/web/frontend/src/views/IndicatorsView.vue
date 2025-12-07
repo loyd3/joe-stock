@@ -244,7 +244,8 @@
       :close-on-click-modal="true"
       :close-on-press-escape="true"
       :show-close="true"
-      append-to-body
+      a:modal-append-to-body="true"
+      :append-to-body="true"
     >
       <template #default>
         <div class="usage-content">

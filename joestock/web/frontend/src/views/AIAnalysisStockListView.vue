@@ -761,7 +761,7 @@ onMounted(() => {
 
     :deep(.el-tabs__header) {
       margin: 0;
-      padding: 0 20px;
+      padding: 20px;
     }
 
     :deep(.el-tabs__item) {

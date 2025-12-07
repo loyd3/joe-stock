@@ -108,18 +108,6 @@
                     <span>DeepSeek</span>
                   </span>
                 </el-option>
-                <el-option label="Google AI" value="google">
-                  <span class="option-content">
-                    <i class="fa fa-google option-icon"></i>
-                    <span>Google AI</span>
-                  </span>
-                </el-option>
-                <el-option label="OpenAI" value="openai">
-                  <span class="option-content">
-                    <i class="fa fa-openai option-icon"></i>
-                    <span>OpenAI</span>
-                  </span>
-                </el-option>
               </el-select>
             </el-form-item>
           </el-col>
@@ -426,9 +414,6 @@ const providerDefaultModels: Record<string, string> = {
   'dashscope': 'qwen-plus',
   'alibaba': 'qwen-plus',
   'deepseek': 'deepseek-chat',
-  'openai': 'gpt-4',
-  'anthropic': 'claude-3-opus-20240229',
-  'google': 'gemini-pro',
 };
 
 const query = reactive({
@@ -451,10 +436,7 @@ watch(() => query.llmProvider, (newProvider) => {
     const modelPrefixes: Record<string, string[]> = {
       'dashscope': ['qwen-', 'qwen'],
       'alibaba': ['qwen-', 'qwen'],
-      'deepseek': ['deepseek-', 'deepseek'],
-      'openai': ['gpt-', 'gpt'],
-      'anthropic': ['claude-', 'claude'],
-      'google': ['gemini-', 'gemini'],
+      'deepseek': ['deepseek-', 'deepseek']
     };
     const prefixes = modelPrefixes[newProvider] || [];
     const matches = prefixes.some(prefix => currentModel.toLowerCase().startsWith(prefix.toLowerCase()));

@@ -382,6 +382,8 @@
       v-model="historyDialogVisible"
       title="历史推荐记录"
       width="1200px"
+      :modal-append-to-body="true"
+      :append-to-body="true"
     >
       <el-table
         v-loading="historyLoading"

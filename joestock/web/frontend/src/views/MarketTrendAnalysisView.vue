@@ -83,18 +83,6 @@
                     <span>DeepSeek</span>
                   </span>
                 </el-option>
-                <el-option label="Google AI" value="google">
-                  <span class="option-content">
-                    <i class="fa fa-google option-icon"></i>
-                    <span>Google AI</span>
-                  </span>
-                </el-option>
-                <el-option label="OpenAI" value="openai">
-                  <span class="option-content">
-                    <i class="fa fa-openai option-icon"></i>
-                    <span>OpenAI</span>
-                  </span>
-                </el-option>
               </el-select>
             </el-form-item>
           </el-col>
@@ -570,8 +558,6 @@ const route = useRoute();
 const providerDefaultModels: Record<string, string> = {
   'dashscope': 'qwen-plus',
   'deepseek': 'deepseek-chat',
-  'openai': 'gpt-4',
-  'google': 'gemini-pro',
 };
 
 const query = reactive({
