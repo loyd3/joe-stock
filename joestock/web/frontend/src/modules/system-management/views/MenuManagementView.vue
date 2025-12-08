@@ -26,60 +26,73 @@
         ref="treeRef"
         :data="treeData"
         :props="treeProps"
-        :default-expanded-keys="expandedKeys"
+        :default-expand-all="true"
+        :expand-on-click-node="false"
+        :highlight-current="true"
         node-key="id"
         class="menu-tree"
+        :indent="24"
+        :default-expanded-keys="expandedKeys"
       >
         <template #default="{ node, data }">
-          <div class="tree-node-content">
+          <div class="tree-node-content" :class="`level-${node.level}`">
             <!-- 菜单名称和图标 -->
             <div class="node-info">
               <i :class="['menu-icon', data.icon]" v-if="data.icon"></i>
               <span class="menu-name">{{ data.name }}</span>
-              <span class="menu-type" v-if="node.level === 1">({{ data.type }})</span>
+              <el-tag 
+                :type="node.level === 1 ? 'primary' : node.level === 2 ? 'success' : 'info'" 
+                size="small" 
+                style="margin-left: 8px"
+              >
+                {{ node.level === 1 ? '主页面' : node.level === 2 ? '次页面' : 'Tab' }}
+              </el-tag>
+              <span class="menu-type" v-if="data.tableName" style="margin-left: 8px; color: #909399; font-size: 12px;">
+                ({{ data.tableName }})
+              </span>
+              <span class="menu-order" style="margin-left: 8px; color: #c0c4cc; font-size: 11px;">
+                排序: {{ data.order || 0 }}
+              </span>
             </div>
             
             <!-- 操作按钮 -->
             <div class="node-actions">
               <!-- 显示开关 -->
               <el-switch 
-                v-if="node.level !== 1"
                 v-model="data.isEnabled" 
                 active-text="" 
                 inactive-text="" 
                 class="switch-btn"
-                disabled
+                @change="handleEnableChange(data)"
               />
               
-              <!-- 编辑按钮 -->
+              <!-- 编辑按钮（所有节点都可以编辑） -->
               <el-button 
                 type="primary" 
                 size="small" 
-                @click.prevent.stop="editMenu(data)"
+                @click.prevent.stop="editMenu(data, node)"
                 class="action-btn"
-                v-if="node.level !== 1"
               >
                 <i class="fa fa-edit"></i> 编辑
               </el-button>
               
-              <!-- 新增子菜单按钮 -->
+              <!-- 新增子菜单按钮（一级和二级菜单可以添加子菜单） -->
               <el-button 
-                type="info" 
+                type="success" 
                 size="small" 
-                @click.prevent.stop="addSubMenu(data)"
+                @click.prevent.stop="addSubMenu(data, node)"
                 class="action-btn"
-                v-if="node.level === 1"
+                v-if="node.level <= 2"
               >
-                <i class="fa fa-plus"></i> 子菜单
+                <i class="fa fa-plus"></i> {{ node.level === 1 ? '次页面' : 'Tab' }}
               </el-button>
               
-              <!-- 删除按钮 -->
+              <!-- 删除按钮（所有节点都可以删除） -->
               <el-button 
                 type="danger" 
                 size="small" 
                 @click.prevent.stop="removeMenu(data, node)"
                 class="action-btn"
-                v-if="node.level !== 1"
               >
                 <i class="fa fa-trash"></i> 删除
               </el-button>
@@ -91,35 +104,128 @@
       <!-- 菜单编辑对话框 -->
       <el-dialog
         v-model="dialogVisible"
-        :title="editingMenu.id ? '编辑菜单' : '新增菜单'"
-        width="500px"
+        :title="getDialogTitle()"
+        width="600px"
         :modal-append-to-body="true"
         :append-to-body="true"
       >
-        <el-form :model="editingMenu" :rules="menuRules" ref="formRef" label-width="100px">
-          <el-form-item label="类型" prop="type">
-            <el-input v-model="editingMenu.type" placeholder="菜单类型" />
+        <el-form :model="editingMenu" :rules="menuRules" ref="formRef" label-width="120px">
+          <!-- 菜单层级显示 -->
+          <el-form-item label="菜单层级">
+            <el-tag :type="getLevelTagType()">{{ getLevelLabel() }}</el-tag>
           </el-form-item>
+          
+          <!-- 父菜单选择（仅对二级和三级菜单显示） -->
+          <el-form-item 
+            label="父菜单" 
+            v-if="editingMenu.parentId !== null || editingMenu.parentId === undefined"
+            prop="parentId"
+          >
+            <el-select 
+              v-model="editingMenu.parentId" 
+              placeholder="选择父菜单（留空表示顶级菜单）"
+              clearable
+              filterable
+              style="width: 100%"
+            >
+              <el-option
+                v-for="menu in availableParents"
+                :key="menu.id"
+                :label="getMenuLabel(menu)"
+                :value="menu.id"
+              />
+            </el-select>
+            <div class="form-item-tip">留空表示创建顶级菜单（主页面）</div>
+          </el-form-item>
+          
+          <!-- 类型（仅对一级菜单显示，二级和三级继承父菜单） -->
+          <el-form-item 
+            label="类型" 
+            prop="type"
+            v-if="!editingMenu.parentId"
+          >
+            <el-select v-model="editingMenu.type" placeholder="选择菜单类型" style="width: 100%">
+              <el-option label="主页面" value="主页面" />
+              <el-option label="其他" value="其他" />
+            </el-select>
+            <div class="form-item-tip">一级菜单（主页面）的类型</div>
+          </el-form-item>
+          
           <el-form-item label="名称" prop="name">
             <el-input v-model="editingMenu.name" placeholder="菜单名称" />
           </el-form-item>
-          <el-form-item label="SPA路径">
+          
+          <!-- SPA路径（仅对二级菜单显示，三级菜单不需要） -->
+          <el-form-item 
+            label="SPA路径" 
+            v-if="getMenuLevel() !== 3"
+          >
             <el-input v-model="editingMenu.spaPath" placeholder="如 /stock-data/basic" />
+            <div class="form-item-tip">前端路由路径，三级菜单（Tab）不需要此字段</div>
           </el-form-item>
+          
+          <!-- 外部链接（可选） -->
           <el-form-item label="外部链接">
-            <el-input v-model="editingMenu.url" placeholder="外部链接" />
+            <el-input v-model="editingMenu.url" placeholder="外部链接（可选）" />
           </el-form-item>
+          
+          <!-- 图标 -->
           <el-form-item label="图标">
             <el-input v-model="editingMenu.icon" placeholder="fa fa-..." />
+            <div class="form-item-tip">FontAwesome 图标类名</div>
           </el-form-item>
+          
+          <!-- 表名（仅对三级菜单显示） -->
+          <el-form-item 
+            label="表名" 
+            v-if="getMenuLevel() === 3"
+            prop="tableName"
+          >
+            <el-input v-model="editingMenu.tableName" placeholder="数据库表名，如 cn_stock_spot" />
+            <div class="form-item-tip">三级菜单（Tab）必须关联数据库表</div>
+          </el-form-item>
+          
+          <!-- 排序字段（仅对三级菜单显示） -->
+          <el-form-item 
+            label="排序字段" 
+            v-if="getMenuLevel() === 3"
+          >
+            <el-input 
+              v-model="editingMenu.orderColumns" 
+              type="textarea" 
+              :rows="2"
+              placeholder="如: (SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_spot`.`code`) AS `cdatetime`"
+            />
+            <div class="form-item-tip">SQL 计算列表达式，用于排序</div>
+          </el-form-item>
+          
+          <!-- 排序方式（仅对三级菜单显示） -->
+          <el-form-item 
+            label="排序方式" 
+            v-if="getMenuLevel() === 3"
+          >
+            <el-input v-model="editingMenu.orderBy" placeholder="如: `cdatetime` DESC" />
+            <div class="form-item-tip">ORDER BY 子句，引用排序字段中的别名</div>
+          </el-form-item>
+          
+          <!-- 排序 -->
           <el-form-item label="排序">
             <el-input-number v-model="editingMenu.order" :min="0" :max="999" />
+            <div class="form-item-tip">同级菜单的显示顺序，数字越小越靠前</div>
           </el-form-item>
+          
+          <!-- 显示 -->
           <el-form-item label="显示">
             <el-switch v-model="editingMenu.isEnabled" active-text="显示" inactive-text="隐藏" />
           </el-form-item>
-          <el-form-item label="实时数据">
+          
+          <!-- 实时数据（仅对三级菜单显示） -->
+          <el-form-item 
+            label="实时数据" 
+            v-if="getMenuLevel() === 3"
+          >
             <el-switch v-model="editingMenu.isRealtime" active-text="是" inactive-text="否" />
+            <div class="form-item-tip">是否实时更新数据</div>
           </el-form-item>
         </el-form>
         <template #footer>
@@ -163,6 +269,7 @@ interface MenuItem {
   isEnabled: number;
   isRealtime: number;
   orderBy?: string | null;
+  orderColumns?: string | null;
   tableName: string | null;
   parentId: number | null;
   is_new?: boolean;
@@ -174,7 +281,7 @@ interface MenuItem {
 // 编辑菜单表单数据
 const editingMenu = ref<MenuItem>({
   id: null,
-  type: '其他',
+  type: '主页面',
   name: '',
   url: null,
   spaPath: null,
@@ -183,6 +290,7 @@ const editingMenu = ref<MenuItem>({
   isEnabled: 1,
   isRealtime: 0,
   orderBy: null,
+  orderColumns: null,
   tableName: null,
   parentId: null
 });
@@ -201,6 +309,17 @@ const treeProps = {
   label: 'name'
 };
 
+// 扁平化树形数据为数组（用于编辑等操作）
+const flattenTree = (nodes: any[], result: any[] = []): any[] => {
+  nodes.forEach(node => {
+    result.push(node);
+    if (node.children && node.children.length > 0) {
+      flattenTree(node.children, result);
+    }
+  });
+  return result;
+};
+
 // 加载菜单数据
 const load = async () => {
   loading.value = true;
@@ -209,14 +328,55 @@ const load = async () => {
     // 注意：HTTP响应拦截器已经将响应转换为response.data
     // 所以API响应的{ status: 'success', data: [...] }结构现在直接存储在res变量中
     if (res && res.status === 'success' && Array.isArray(res.data)) {
-      rows.value = res.data.map((r: any) => ({
-        ...r,
-        is_edited: false,
-        is_new: false
-      }));
+      console.log('从API获取的原始菜单数据:', res.data);
       
-      // 构建树形数据
-      buildTreeData();
+      // API已经返回了树形结构，直接使用
+      // 但需要处理一些字段名统一和添加辅助字段
+      const processNode = (node: any): any => {
+        const processed = {
+          ...node,
+          is_edited: false,
+          is_new: false,
+          // 统一字段名
+          parentId: node.parentId !== undefined ? node.parentId : (node.parent_id !== undefined ? node.parent_id : null),
+          spaPath: node.spaPath || node.spa_path || null,
+          tableName: node.tableName || node.table_name || null,
+          orderColumns: node.orderColumns || node.order_columns || null,
+          isEnabled: node.isEnabled !== undefined ? node.isEnabled : (node.is_enabled !== undefined ? node.is_enabled : 1),
+          isRealtime: node.isRealtime !== undefined ? node.isRealtime : (node.is_realtime !== undefined ? node.is_realtime : 0)
+        };
+        
+        // 递归处理子节点
+        if (node.children && Array.isArray(node.children) && node.children.length > 0) {
+          processed.children = node.children.map(processNode);
+        } else {
+          processed.children = [];
+        }
+        
+        return processed;
+      };
+      
+      // 处理所有根节点
+      treeData.value = res.data.map(processNode);
+      
+      // 扁平化数据用于编辑等操作
+      rows.value = flattenTree(treeData.value);
+      
+      // 收集所有需要展开的节点ID
+      expandedKeys.value = [];
+      const collectExpandedKeys = (nodes: any[]) => {
+        nodes.forEach(node => {
+          if (node.children && node.children.length > 0) {
+            expandedKeys.value.push(String(node.id));
+            collectExpandedKeys(node.children);
+          }
+        });
+      };
+      collectExpandedKeys(treeData.value);
+      
+      console.log('处理后的树形数据:', treeData.value);
+      console.log('扁平化数据:', rows.value);
+      console.log('展开的节点:', expandedKeys.value);
     } else {
       rows.value = [];
       treeData.value = [];
@@ -232,62 +392,109 @@ const load = async () => {
   }
 };
 
-// 根据菜单类型构建树形结构
+// 注意：buildTreeData 函数已不再需要，因为API已经返回了树形结构
+// 保留此函数以防需要从扁平数据重新构建树形结构
 const buildTreeData = () => {
-  const tree: any[] = [];
-  const typeMap: Record<string, any> = {};
-  
-  // 按类型分组
-  rows.value.forEach(menu => {
-    if (!typeMap[menu.type]) {
-      // 创建类型节点作为父节点
-      typeMap[menu.type] = {
-        id: `type-${menu.type}`,
-        name: menu.type,
-        type: menu.type,
-        is_parent: true,
-        isEnabled: 1,
-        children: [],
-        order: menu.order
-      };
-      tree.push(typeMap[menu.type]);
-    }
-    
-    // 添加菜单作为子节点
-    typeMap[menu.type].children.push(menu);
+  // API已经返回树形结构，不需要重新构建
+  // 如果需要从扁平数据构建，可以使用以下逻辑
+  console.warn('buildTreeData 被调用，但API已经返回了树形结构，应该直接使用');
+};
+
+// 获取菜单层级（1=主页面，2=次页面，3=Tab）
+const getMenuLevel = (menu?: any): number => {
+  const targetMenu = menu || editingMenu.value;
+  if (!targetMenu || !targetMenu.parentId) {
+    return 1; // 一级菜单：主页面
+  }
+  // 查找父菜单
+  const parent = rows.value.find((m: any) => m.id === targetMenu.parentId);
+  if (!parent || !parent.parentId) {
+    return 2; // 二级菜单：次页面
+  }
+  return 3; // 三级菜单：Tab
+};
+
+// 获取菜单层级标签
+const getLevelLabel = (): string => {
+  const level = getMenuLevel();
+  if (level === 1) return '一级菜单（主页面）';
+  if (level === 2) return '二级菜单（次页面）';
+  return '三级菜单（Tab）';
+};
+
+// 获取菜单层级标签类型
+const getLevelTagType = (): string => {
+  const level = getMenuLevel();
+  if (level === 1) return 'primary';
+  if (level === 2) return 'success';
+  return 'info';
+};
+
+// 获取对话框标题
+const getDialogTitle = (): string => {
+  const level = getMenuLevel();
+  const action = editingMenu.value.id ? '编辑' : '新增';
+  if (level === 1) return `${action}主页面`;
+  if (level === 2) return `${action}次页面`;
+  return `${action}Tab`;
+};
+
+// 获取可用父菜单列表（用于下拉选择）
+const availableParents = computed(() => {
+  // 一级菜单可以选择无父菜单（null）
+  // 二级菜单可以选择一级菜单作为父菜单
+  // 三级菜单可以选择二级菜单作为父菜单
+  const level = getMenuLevel();
+  if (level === 1) {
+    return []; // 一级菜单不需要父菜单
+  }
+  if (level === 2) {
+    // 二级菜单的父菜单应该是一级菜单（type='主页面'）
+    return rows.value.filter((m: any) => !m.parentId && m.type === '主页面');
+  }
+  // 三级菜单的父菜单应该是二级菜单
+  return rows.value.filter((m: any) => {
+    const parent = rows.value.find((p: any) => p.id === m.parentId);
+    return parent && !parent.parentId && parent.type === '主页面';
   });
-  
-  // 按order排序父节点和子节点
-  tree.sort((a, b) => a.order - b.order);
-  tree.forEach(typeNode => {
-    typeNode.children.sort((a: any, b: any) => a.order - b.order);
-    // 默认展开所有父节点
-    expandedKeys.value.push(typeNode.id);
-  });
-  
-  treeData.value = tree;
+});
+
+// 获取菜单显示标签（用于下拉选择）
+const getMenuLabel = (menu: any): string => {
+  return `${menu.name} (${menu.type || '其他'})`;
 };
 
 // 打开菜单编辑对话框
-const openEditDialog = (menu?: any) => {
+const openEditDialog = (menu?: any, node?: any, parentMenu?: any) => {
   if (menu) {
     // 编辑现有菜单
-    editingMenu.value = { ...menu };
+    editingMenu.value = { 
+      ...menu,
+      orderColumns: menu.orderColumns || menu.order_columns || null,
+      // 确保字段名统一
+      spaPath: menu.spaPath || menu.spa_path || null,
+      tableName: menu.tableName || menu.table_name || null,
+      parentId: menu.parentId || menu.parent_id || null,
+      isEnabled: menu.isEnabled !== undefined ? menu.isEnabled : (menu.is_enabled !== undefined ? menu.is_enabled : 1),
+      isRealtime: menu.isRealtime !== undefined ? menu.isRealtime : (menu.is_realtime !== undefined ? menu.is_realtime : 0)
+    };
   } else {
     // 新增菜单
+    const level = parentMenu ? (getMenuLevel(parentMenu) + 1) : 1;
     editingMenu.value = {
       id: null,
-      type: '其他',
+      type: parentMenu ? parentMenu.type : '主页面',
       name: '',
       url: null,
       spaPath: null,
       icon: null,
-      order: rows.value.length,
+      order: 0,
       isEnabled: 1,
       isRealtime: 0,
       orderBy: null,
+      orderColumns: null,
       tableName: null,
-      parentId: null
+      parentId: parentMenu ? (parentMenu.id || parentMenu.parentId) : null
     };
   }
   dialogVisible.value = true;
@@ -299,27 +506,36 @@ const addMenu = () => {
 };
 
 // 新增子菜单
-const addSubMenu = (parentMenu: any) => {
-  const newMenu = {
-    id: null,
-    type: parentMenu.type,
-    name: '',
-    url: null,
-    spaPath: null,
-    icon: null,
-    order: 0,
-    isEnabled: 1,
-    isRealtime: 0,
-    orderBy: null,
-    tableName: null,
-    parentId: null
-  };
-  openEditDialog(newMenu);
+const addSubMenu = (parentMenu: any, node?: any) => {
+  openEditDialog(undefined, node, parentMenu);
 };
 
-// 编辑菜单
-const editMenu = (menu: any) => {
-  openEditDialog(menu);
+// 编辑菜单（支持所有层级）
+const editMenu = (menu: any, node?: any) => {
+  openEditDialog(menu, node);
+};
+
+// 处理启用/禁用状态变化
+const handleEnableChange = async (menu: any) => {
+  try {
+    const payload: any = {
+      is_enabled: menu.isEnabled ? 1 : 0
+    };
+    const res: any = await http.put(`/api/menu/${menu.id}`, payload);
+    if (res && (res.status === 'success' || res.status === 200)) {
+      ElMessage.success(menu.isEnabled ? '菜单已启用' : '菜单已禁用');
+      invalidateMenuCache();
+    } else {
+      // 恢复原状态
+      menu.isEnabled = !menu.isEnabled;
+      ElMessage.error(res?.message || '操作失败');
+    }
+  } catch (e) {
+    // 恢复原状态
+    menu.isEnabled = !menu.isEnabled;
+    console.error('更新菜单状态失败:', e);
+    ElMessage.error('操作失败，请检查网络连接');
+  }
 };
 
 // 保存菜单
@@ -329,20 +545,32 @@ const saveMenu = async () => {
   await formRef.value.validate(async (valid) => {
     if (!valid) return;
     
+    // 根据菜单层级进行额外验证
+    const level = getMenuLevel();
+    if (level === 3) {
+      // 三级菜单（Tab）必须有关联的表名
+      if (!editingMenu.value.tableName || !editingMenu.value.tableName.trim()) {
+        ElMessage.error('三级菜单（Tab）必须填写表名');
+        return;
+      }
+    }
+    
     savingDialog.value = true;
     try {
-      const payload = {
-        type: editingMenu.value.type || '其他',
+      const payload: any = {
+        type: editingMenu.value.type || (level === 1 ? '主页面' : '其他'),
         name: (editingMenu.value.name || '').trim(),
         url: editingMenu.value.url ? editingMenu.value.url.trim() : null,
-        spaPath: editingMenu.value.spaPath ? editingMenu.value.spaPath.trim() : null,
+        spa_path: editingMenu.value.spaPath ? editingMenu.value.spaPath.trim() : null,
         icon: editingMenu.value.icon ? editingMenu.value.icon.trim() : null,
         order: editingMenu.value.order || 0,
-        isEnabled: editingMenu.value.isEnabled ? 1 : 0,
-        isRealtime: editingMenu.value.isRealtime ? 1 : 0,
-        orderBy: editingMenu.value.orderBy || null,
-        tableName: editingMenu.value.tableName || null
-      } as any;
+        is_enabled: editingMenu.value.isEnabled ? 1 : 0,
+        is_realtime: editingMenu.value.isRealtime ? 1 : 0,
+        order_by: editingMenu.value.orderBy || null,
+        order_columns: editingMenu.value.orderColumns || null,
+        table_name: editingMenu.value.tableName || null,
+        parent_id: editingMenu.value.parentId || null
+      };
 
       let res: any;
       if (editingMenu.value.id) {
@@ -371,34 +599,45 @@ const saveMenu = async () => {
   });
 };
 
-// 删除菜单
+// 删除菜单（支持所有层级）
 const removeMenu = async (menu: any, node: any) => {
-  // 确认删除
-  await ElMessageBox.confirm(
-    `确定要删除菜单「${menu.name}」吗？`,
-    '删除确认',
-    {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning'
-    }
-  );
+  // 检查是否有子菜单
+  const hasChildren = node.childNodes && node.childNodes.length > 0;
+  let confirmMessage = `确定要删除菜单「${menu.name}」吗？`;
+  if (hasChildren) {
+    confirmMessage += `\n警告：该菜单下有 ${node.childNodes.length} 个子菜单，删除后子菜单也将被删除！`;
+  }
   
-  if (menu && menu.id) {
-    try {
-      const res: any = await http.delete(`/api/menu/${menu.id}`);
-      // 注意：HTTP响应拦截器已经将响应转换为response.data
-      if (res && (res.status === 'success' || res.status === 200)) {
-        ElMessage.success('菜单已删除');
-        invalidateMenuCache();
-        await load(); // 重新加载数据
-      } else {
-        ElMessage.error(res?.message || '删除失败');
+  try {
+    await ElMessageBox.confirm(
+      confirmMessage,
+      '删除确认',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning',
+        dangerouslyUseHTMLString: false
       }
-    } catch (e) {
-      console.error('删除菜单失败:', e);
-      ElMessage.error('删除失败，请检查网络连接');
+    );
+    
+    if (menu && menu.id) {
+      try {
+        const res: any = await http.delete(`/api/menu/${menu.id}`);
+        // 注意：HTTP响应拦截器已经将响应转换为response.data
+        if (res && (res.status === 'success' || res.status === 200)) {
+          ElMessage.success('菜单已删除');
+          invalidateMenuCache();
+          await load(); // 重新加载数据
+        } else {
+          ElMessage.error(res?.message || '删除失败');
+        }
+      } catch (e) {
+        console.error('删除菜单失败:', e);
+        ElMessage.error('删除失败，请检查网络连接');
+      }
     }
+  } catch {
+    // 用户取消删除
   }
 };
 
@@ -551,8 +790,36 @@ onMounted(() => {
 .menu-tree {
   border: 1px solid #ebeef5;
   border-radius: 8px;
-  background-color: #fafafa;
-  padding: 10px;
+  background-color: #ffffff;
+  padding: 16px;
+  min-height: 400px;
+}
+
+/* Element Plus 树组件样式覆盖 */
+:deep(.el-tree-node) {
+  margin-bottom: 4px;
+}
+
+:deep(.el-tree-node__content) {
+  height: auto;
+  min-height: 44px;
+  padding: 0;
+  margin-bottom: 2px;
+}
+
+:deep(.el-tree-node__expand-icon) {
+  padding: 8px;
+  color: #606266;
+  font-size: 14px;
+}
+
+:deep(.el-tree-node__expand-icon.is-leaf) {
+  color: transparent;
+  cursor: default;
+}
+
+:deep(.el-tree-node__expand-icon:hover) {
+  color: #409eff;
 }
 
 .tree-node-content {
@@ -560,14 +827,17 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  height: 40px;
-  padding: 0 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  margin: 2px 0;
   border-radius: 4px;
-  transition: background-color 0.2s;
+  transition: all 0.2s;
+  cursor: default;
+  flex: 1;
 }
 
 .tree-node-content:hover {
-  background-color: #f0f9ff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .node-info {
@@ -575,6 +845,8 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .menu-icon {
@@ -599,8 +871,10 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  opacity: 0.7;
+  opacity: 0.8;
   transition: opacity 0.2s;
+  flex-shrink: 0;
+  margin-left: 12px;
 }
 
 .tree-node-content:hover .node-actions {
@@ -618,21 +892,47 @@ onMounted(() => {
   margin: 0;
 }
 
-/* 一级节点样式 */
-:deep(.el-tree-node__content.level-1) .tree-node-content {
+/* 一级节点样式（主页面） */
+:deep(.el-tree-node[data-level="1"]) .tree-node-content,
+.tree-node-content.level-1 {
   background-color: #ecf5ff;
   font-weight: 600;
-  margin-bottom: 2px;
+  border-left: 3px solid #409eff;
+  padding-left: 12px;
+  margin-left: 0;
 }
 
-:deep(.el-tree-node__content.level-1):hover .tree-node-content {
+:deep(.el-tree-node[data-level="1"]) .tree-node-content:hover,
+.tree-node-content.level-1:hover {
   background-color: #d9ecff;
 }
 
-/* 二级节点样式 */
-:deep(.el-tree-node__content.level-2) .tree-node-content {
-  margin-left: 10px;
-  background-color: white;
+/* 二级节点样式（次页面） */
+:deep(.el-tree-node[data-level="2"]) .tree-node-content,
+.tree-node-content.level-2 {
+  background-color: #f0f9ff;
+  border-left: 3px solid #67c23a;
+  padding-left: 12px;
+  margin-left: 0;
+}
+
+:deep(.el-tree-node[data-level="2"]) .tree-node-content:hover,
+.tree-node-content.level-2:hover {
+  background-color: #e1f3ff;
+}
+
+/* 三级节点样式（Tab） */
+:deep(.el-tree-node[data-level="3"]) .tree-node-content,
+.tree-node-content.level-3 {
+  background-color: #fafafa;
+  border-left: 3px solid #909399;
+  padding-left: 12px;
+  margin-left: 0;
+}
+
+:deep(.el-tree-node[data-level="3"]) .tree-node-content:hover,
+.tree-node-content.level-3:hover {
+  background-color: #f5f5f5;
 }
 
 /* 按钮样式 */
@@ -710,6 +1010,13 @@ onMounted(() => {
 :deep(.el-form-item__label) {
   font-weight: 500;
   color: #606266;
+}
+
+.form-item-tip {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
+  line-height: 1.4;
 }
 
 /* 响应式设计 */

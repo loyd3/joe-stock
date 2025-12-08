@@ -127,6 +127,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
 import { fetchTableData, getModuleMeta } from '@/api/modules/dashboard';
 import type { MenuItem } from '@/types/menu';
 import fieldSchemas from '@/config/fieldSchemas';
@@ -313,9 +314,37 @@ const tableColumns = computed(() => {
 const tableDisplayName = computed(() => moduleInfo.value?.name ?? currentTable.value);
 
 const ensureModuleMeta = async () => {
-  const meta = await getModuleMeta(currentTable.value);
-  if (!meta) {
-    // provide a safe fallback so templates and code don't break when menu metadata is missing
+  try {
+    const meta = await getModuleMeta(currentTable.value);
+    if (!meta) {
+      // provide a safe fallback so templates and code don't break when menu metadata is missing
+      moduleInfo.value = {
+        type: '其他',
+        name: currentTable.value,
+        url: '',
+        tableName: currentTable.value,
+        columns: [],
+        columnNames: [],
+        isRealtime: false
+      } as unknown as MenuItem;
+    } else {
+      moduleInfo.value = meta;
+    }
+    
+    // 如果表有 date 字段，且当前没有设置排序，则默认按 date 倒序排序
+    if (moduleInfo.value?.columns && moduleInfo.value.columns.includes('date')) {
+      if (!sort.prop || sort.prop === '') {
+        sort.prop = 'date';
+        sort.order = 'descending';
+      }
+    } else if (sort.prop === 'date') {
+      // 如果表没有 date 字段，但排序设置为 date，则清除排序
+      sort.prop = '';
+      sort.order = '';
+    }
+  } catch (error: any) {
+    console.error('ensureModuleMeta 错误:', error);
+    // 提供安全的回退
     moduleInfo.value = {
       type: '其他',
       name: currentTable.value,
@@ -325,20 +354,6 @@ const ensureModuleMeta = async () => {
       columnNames: [],
       isRealtime: false
     } as unknown as MenuItem;
-  } else {
-    moduleInfo.value = meta;
-  }
-  
-  // 如果表有 date 字段，且当前没有设置排序，则默认按 date 倒序排序
-  if (moduleInfo.value?.columns && moduleInfo.value.columns.includes('date')) {
-    if (!sort.prop || sort.prop === '') {
-      sort.prop = 'date';
-      sort.order = 'descending';
-    }
-  } else if (sort.prop === 'date') {
-    // 如果表没有 date 字段，但排序设置为 date，则清除排序
-    sort.prop = '';
-    sort.order = '';
   }
 };
 
@@ -385,6 +400,11 @@ const fetchData = async () => {
     const result = await fetchTableData(params);
     rows.value = result.rows;
     pagination.total = result.total;
+  } catch (error: any) {
+    console.error('加载表数据失败:', error);
+    ElMessage.error(error.message || '加载表数据失败');
+    rows.value = [];
+    pagination.total = 0;
   } finally {
     loading.value = false;
   }

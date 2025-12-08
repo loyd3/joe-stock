@@ -72,9 +72,10 @@ def SerializeLeftMenu(left_menu):
     serialized = []
     try:
         if _database.checkTableIsExist('system_menu'):
-            # Updated query to include parent_id
+            # Updated query to include parent_id and ensure proper sorting by level
+            # Sort by parent_id (NULL first), then by order, then by id
             rows = _database.executeSqlFetch(
-                "SELECT id, type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by FROM system_menu ORDER BY `order` ASC, id ASC"
+                "SELECT id, type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by FROM system_menu WHERE is_enabled = 1 ORDER BY COALESCE(parent_id, 0), `order` ASC, id ASC"
             )
             if rows:
                 # Create a dictionary to map menu items by ID for easy parent-child linking
@@ -109,9 +110,23 @@ def SerializeLeftMenu(left_menu):
                         root_menu.append(mapped)
                 
                 # Second pass: link child menu items to their parents
+                # Sort children by order after linking
                 for r in rows:
                     if r[8] is not None and r[8] in menu_dict:
                         menu_dict[r[8]]['children'].append(menu_dict[r[0]])
+                
+                # Third pass: sort all children arrays by order
+                def sort_children(menu_item):
+                    if menu_item.get('children'):
+                        menu_item['children'].sort(key=lambda x: (x.get('order', 0), x.get('id', 0)))
+                        # Recursively sort grandchildren
+                        for child in menu_item['children']:
+                            sort_children(child)
+                
+                # Sort root menu and all children
+                root_menu.sort(key=lambda x: (x.get('order', 0), x.get('id', 0)))
+                for item in root_menu:
+                    sort_children(item)
                 
                 return root_menu
     except Exception:
@@ -182,15 +197,45 @@ def GetWebModuleData(name):
                 ico = r[4]
                 display_name = r[2]
                 table_name = r[5]
+                
+                # 尝试从 tablestructure 获取列信息
                 columns = tuple()
                 column_names = tuple()
+                try:
+                    import joestock.core.tablestructure as tbs
+                    # 查找对应的表定义
+                    table_def = None
+                    for key in dir(tbs):
+                        if key.startswith('TABLE_') and not key.startswith('TABLE_CN_STOCK_ATTENTION'):
+                            table_attr = getattr(tbs, key)
+                            if isinstance(table_attr, dict) and table_attr.get('name') == table_name:
+                                table_def = table_attr
+                                break
+                    
+                    if table_def and 'columns' in table_def:
+                        columns = tuple(table_def['columns'].keys())
+                        column_names = tbs.get_field_cns(table_def['columns'])
+                except Exception:
+                    # 如果从 tablestructure 获取失败，尝试从数据库表获取
+                    try:
+                        if _database.checkTableIsExist(table_name):
+                            # 从数据库表获取列名
+                            col_rows = _database.executeSqlFetch(f"SHOW COLUMNS FROM `{table_name}`")
+                            if col_rows:
+                                columns = tuple([row[0] for row in col_rows])
+                                # 如果没有中文名，使用列名本身
+                                column_names = tuple([row[0] for row in col_rows])
+                    except Exception:
+                        pass
+                
                 primary_key = []
-                is_realtime = bool(r[9]) if r[9] is not None else False
-                order_by = r[11]
+                is_realtime = bool(r[10]) if len(r) > 10 and r[10] is not None else False
+                order_columns = r[11] if len(r) > 11 and r[11] is not None else None  # order_columns 是第 12 列（索引 11）
+                order_by = r[12] if len(r) > 12 and r[12] is not None else None  # order_by 是第 13 列（索引 12）
                 wm = wmd.web_module_data(mode=mode, type=type_, ico=ico, name=display_name,
                                          table_name=table_name, columns=columns,
                                          column_names=column_names, primary_key=primary_key,
-                                         is_realtime=is_realtime, order_by=order_by)
+                                         is_realtime=is_realtime, order_columns=order_columns, order_by=order_by)
                 if r[3]:
                     wm.url = r[3]
                 return wm

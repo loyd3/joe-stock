@@ -557,33 +557,71 @@ class MenuHandler(webBase.BaseHandler):
                     # 移除前缀"type-"并解码URL编码的类型名
                     menu_type = menu_type.replace('type-', '')
                     raw_items = self.db.query("""
-                        SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_by
+                        SELECT id, type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by
                         FROM system_menu
                         WHERE type = %s
-                        ORDER BY `order` ASC, id ASC
+                        ORDER BY COALESCE(parent_id, 0), `order` ASC, id ASC
                     """, menu_type)
                 else:
-                    # 获取所有菜单
+                    # 获取所有菜单，按同级排序（parent_id相同或都为null的菜单项按order排序）
                     raw_items = self.db.query("""
-                        SELECT id, type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_by
+                        SELECT id, type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by
                         FROM system_menu
-                        ORDER BY `order` ASC, id ASC
+                        ORDER BY COALESCE(parent_id, 0), `order` ASC, id ASC
                     """)
                 
                 if raw_items is None:
                     raw_items = []
-                # normalize keys to include both snake_case (for admin UI) and camelCase (for frontend types)
-                menu_items = []
+                
+                # 构建树形结构
+                menu_dict = {}
+                root_menus = []
+                
+                # 第一遍：创建所有菜单项的映射
                 for it in raw_items:
-                    # normalize keys to include both snake_case (for admin UI) and camelCase (for frontend types)
                     mapped = dict(it)
                     # camelCase aliases
                     mapped['tableName'] = it.get('table_name')
                     mapped['spaPath'] = it.get('spa_path')
+                    mapped['parentId'] = it.get('parent_id')
                     mapped['isRealtime'] = bool(it.get('is_realtime')) if it.get('is_realtime') is not None else None
                     mapped['orderBy'] = it.get('order_by')
+                    mapped['orderColumns'] = it.get('order_columns')
                     mapped['isEnabled'] = bool(it.get('is_enabled')) if it.get('is_enabled') is not None else None
-                    menu_items.append(mapped)
+                    mapped['children'] = []
+                    mapped['columns'] = []
+                    mapped['columnNames'] = []
+                    
+                    menu_id = it.get('id')
+                    if menu_id:
+                        menu_dict[menu_id] = mapped
+                    
+                    # 如果没有父菜单，作为根菜单
+                    if not it.get('parent_id'):
+                        root_menus.append(mapped)
+                
+                # 第二遍：建立父子关系
+                for it in raw_items:
+                    parent_id = it.get('parent_id')
+                    menu_id = it.get('id')
+                    if parent_id and parent_id in menu_dict and menu_id in menu_dict:
+                        parent = menu_dict[parent_id]
+                        child = menu_dict[menu_id]
+                        parent['children'].append(child)
+                
+                # 第三遍：递归排序
+                def sort_children(menu_item):
+                    if menu_item.get('children'):
+                        menu_item['children'].sort(key=lambda x: (x.get('order', 0), x.get('id', 0)))
+                        for child in menu_item['children']:
+                            sort_children(child)
+                
+                # 排序根菜单及其所有子菜单
+                root_menus.sort(key=lambda x: (x.get('order', 0), x.get('id', 0)))
+                for item in root_menus:
+                    sort_children(item)
+                
+                menu_items = root_menus
             except Exception as e:
                 logging.warning(f"system_menu 表可能不存在: {e}")
                 menu_items = []
@@ -613,8 +651,8 @@ class MenuHandler(webBase.BaseHandler):
                 for idx, item in enumerate(menu_items):
                     self.db.execute("""
                         INSERT INTO system_menu
-                        (type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_columns, order_by)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        (type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """, (
                         item.get('type', '其他'),
                         item.get('name', ''),
@@ -623,6 +661,7 @@ class MenuHandler(webBase.BaseHandler):
                         item.get('table_name'),
                         item.get('spa_path'),
                         item.get('order', idx),
+                        item.get('parent_id'),
                         item.get('is_enabled', 1),
                         item.get('is_realtime', 0),
                         item.get('order_columns'),
@@ -660,19 +699,21 @@ class MenuCreateHandler(webBase.BaseHandler):
             params = (
                 data.get('type', '其他'),
                 name,
-                data.get('url', ''),
-                data.get('icon', ''),
+                data.get('url') or '',
+                data.get('icon') or '',
                 data.get('table_name'),
                 data.get('spa_path'),
                 data.get('order', 0),
+                data.get('parent_id'),
                 data.get('is_enabled', 1),
                 data.get('is_realtime', 0),
+                data.get('order_columns'),
                 data.get('order_by')
             )
             self.db.execute("""
                 INSERT INTO system_menu
-                (type, name, url, icon, table_name, spa_path, `order`, is_enabled, is_realtime, order_by)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                (type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             """, params)
 
             # return the last inserted row
@@ -721,11 +762,33 @@ class MenuItemHandler(webBase.BaseHandler):
             # prepare update set
             fields = []
             params = []
-            allowed = ['type','name','url','icon','table_name','spa_path','order','is_enabled','is_realtime','order_by']
-            for k in allowed:
+            # 支持两种字段名格式：snake_case 和 camelCase
+            field_mapping = {
+                'type': 'type',
+                'name': 'name',
+                'url': 'url',
+                'icon': 'icon',
+                'table_name': 'table_name',
+                'tableName': 'table_name',
+                'spa_path': 'spa_path',
+                'spaPath': 'spa_path',
+                'order': 'order',
+                'parent_id': 'parent_id',
+                'parentId': 'parent_id',
+                'is_enabled': 'is_enabled',
+                'isEnabled': 'is_enabled',
+                'is_realtime': 'is_realtime',
+                'isRealtime': 'is_realtime',
+                'order_columns': 'order_columns',
+                'orderColumns': 'order_columns',
+                'order_by': 'order_by',
+                'orderBy': 'order_by'
+            }
+            for k, db_field in field_mapping.items():
                 if k in data:
-                    fields.append(f"`{k}` = %s")
-                    params.append(data[k])
+                    if db_field not in [f.replace('`', '') for f in fields]:
+                        fields.append(f"`{db_field}` = %s")
+                        params.append(data[k])
             if not fields:
                 return self.write(tornado.escape.json_encode({'status': 'success', 'message': 'no changes'}))
             params.append(item_id)

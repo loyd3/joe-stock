@@ -148,10 +148,33 @@ class GetStockDataHandler(webBase.BaseHandler, ABC):
         limit_sql = ""
         if int(length_param) > 0:
             limit_sql = " LIMIT %s , %s " % (start_param, length_param)
-        order_columns = ""
-        if web_module_data.order_columns is not None:
-            order_columns = f",{web_module_data.order_columns}"
-        sql = f"SELECT *{order_columns} FROM `{web_module_data.table_name}`{search_sql}{order_by_sql}{limit_sql}"
+        # 处理order_columns：如果包含子查询，需要正确拼接
+        # order_columns可能包含类似: (SELECT ...) AS `cdatetime`
+        # 注意：order_columns 中的表名引用需要使用主表的别名或完整表名
+        select_columns = "*"
+        if web_module_data.order_columns is not None and web_module_data.order_columns.strip():
+            # 如果order_columns不为空，将其添加到SELECT子句
+            # 格式应该是: ,(SELECT ...) AS `cdatetime`
+            order_columns = web_module_data.order_columns.strip()
+            # 确保以逗号开头
+            if not order_columns.startswith(','):
+                order_columns = ',' + order_columns
+            
+            # 如果 order_columns 包含子查询，需要确保表名引用正确
+            # 在子查询中，如果引用了主表，需要使用主表的别名或完整表名
+            # 例如：WHERE `code`=`cn_stock_spot`.`code` 需要改为 WHERE `code`=`t`.`code`
+            table_alias = 't'
+            # 替换子查询中的表名引用（如果存在）
+            if f'`{web_module_data.table_name}`' in order_columns:
+                order_columns = order_columns.replace(
+                    f'`{web_module_data.table_name}`',
+                    f'`{table_alias}`'
+                )
+            
+            select_columns = f"*{order_columns}"
+        # 使用表别名以便在子查询中引用
+        # 注意：search_sql 中的列名在单表查询中不需要表别名，MySQL 可以自动识别
+        sql = f"SELECT {select_columns} FROM `{web_module_data.table_name}` AS `t`{search_sql}{order_by_sql}{limit_sql}"
         count_sql = f"SELECT count(1) as num FROM `{web_module_data.table_name}`{search_sql}"
 
         stock_web_list = self.db.query(sql)
@@ -300,25 +323,91 @@ class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
         if where_clauses:
             where_sql = " WHERE " + " AND ".join(where_clauses)
 
+        # 处理order_columns：如果包含子查询，需要正确拼接
+        # 注意：必须在处理 order_sql 之前处理 order_columns，因为 order_by 可能引用 order_columns 中定义的别名
+        # order_columns可能包含类似: (SELECT ...) AS `cdatetime`
+        # 注意：order_columns 中的表名引用需要使用主表的别名或完整表名
+        select_columns = "*"
+        if web_module_data.order_columns is not None and web_module_data.order_columns.strip():
+            # 如果order_columns不为空，将其添加到SELECT子句
+            # 格式应该是: ,(SELECT ...) AS `cdatetime`
+            order_columns = web_module_data.order_columns.strip()
+            # 确保以逗号开头
+            if not order_columns.startswith(','):
+                order_columns = ',' + order_columns
+            
+            # 如果 order_columns 包含子查询，需要确保表名引用正确
+            # 在子查询中，如果引用了主表，需要使用主表的别名或完整表名
+            # 例如：WHERE `code`=`cn_stock_spot`.`code` 需要改为 WHERE `code`=`t`.`code`
+            # 为了简化，我们使用表别名 't' 作为主表别名
+            table_alias = 't'
+            # 替换子查询中的表名引用（如果存在）
+            # 需要替换格式：`cn_stock_spot`.`code` -> `t`.`code`
+            # 注意：order_columns 中可能包含 `table_name`.`column` 格式的引用
+            table_name_with_backticks = f'`{web_module_data.table_name}`'
+            # 使用正则表达式替换，确保能匹配 `table_name`.`column` 格式
+            import re
+            # 匹配模式：`table_name`.`column` 或 `table_name`. `column`（可能有空格）
+            pattern = re.compile(re.escape(table_name_with_backticks) + r'\.')
+            if pattern.search(order_columns):
+                # 替换所有出现的主表名引用
+                order_columns = pattern.sub(f'`{table_alias}`.', order_columns)
+                # 临时调试
+                try:
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.warning(f"DEBUG: Replaced table name in order_columns. Table: {web_module_data.table_name}, Replaced: {order_columns[:100]}...")
+                except:
+                    pass
+            
+            select_columns = f"*{order_columns}"
+        
+        # 临时调试：检查 order_columns 是否被正确处理
+        try:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(f"DEBUG: order_columns value: {web_module_data.order_columns}")
+            logger.warning(f"DEBUG: select_columns: {select_columns[:100]}")
+        except:
+            pass
+
+        # 处理 ORDER BY 子句
         order_sql = ""
         if sort_by and sort_by in web_module_data.columns:
             direction = "DESC" if sort_dir and sort_dir.lower() == "desc" else "ASC"
             order_sql = f" ORDER BY `{sort_by}` {direction}"
         elif web_module_data.order_by:
-            order_sql = f" ORDER BY {web_module_data.order_by}"
+            # 清理 order_by 中的多余空格，确保格式正确
+            order_by_cleaned = web_module_data.order_by.strip()
+            order_sql = f" ORDER BY {order_by_cleaned}"
         else:
             # 如果没有指定排序，默认按 date 字段倒序排序（最新时间在前）
             if 'date' in web_module_data.columns:
                 order_sql = " ORDER BY `date` DESC"
 
-        order_columns = ""
-        if web_module_data.order_columns is not None:
-            order_columns = f",{web_module_data.order_columns}"
+        # 使用表别名以便在子查询中引用
+        # 注意：where_sql 中的列名在单表查询中不需要表别名，MySQL 可以自动识别
+        sql = f"SELECT {select_columns} FROM `{web_module_data.table_name}` AS `t`{where_sql}{order_sql} LIMIT {page_size} OFFSET {offset}"
+        count_sql = f"SELECT COUNT(1) AS num FROM `{web_module_data.table_name}` AS `t`{where_sql}"
 
-        sql = f"SELECT *{order_columns} FROM `{web_module_data.table_name}`{where_sql}{order_sql} LIMIT {page_size} OFFSET {offset}"
-        count_sql = f"SELECT COUNT(1) AS num FROM `{web_module_data.table_name}`{where_sql}"
+        # 临时调试：打印 SQL 以便排查问题
+        try:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(f"DEBUG SQL (first 200 chars): {sql[:200]}")
+            logger.warning(f"DEBUG SQL (full): {sql}")
+        except:
+            pass
 
-        stock_web_list = self.db.query(sql)
+        try:
+            stock_web_list = self.db.query(sql)
+        except Exception as e:
+            # 如果查询失败，打印完整的 SQL 以便调试
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"SQL Query failed. Full SQL: {sql}")
+            logger.error(f"Error: {e}")
+            raise
         stock_web_size = self.db.query(count_sql)
 
         result = {

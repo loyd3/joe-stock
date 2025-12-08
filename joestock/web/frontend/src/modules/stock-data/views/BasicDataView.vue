@@ -14,68 +14,16 @@
 
     <!-- Tab导航栏 - 独立显示 -->
     <div class="tabs-container">
-      <el-tabs v-model="activeTab" class="standalone-tabs">
-        <el-tab-pane name="cn_stock_spot">
+      <el-tabs v-model="activeTab" class="standalone-tabs" v-loading="loading">
+        <el-tab-pane 
+          v-for="tab in tabs" 
+          :key="tab.tableName || tab.id" 
+          :name="tab.tableName || ''"
+        >
           <template #label>
             <span class="tab-label">
-              <i class="fa fa-line-chart tab-icon"></i>
-              <span>每日股票数据</span>
-            </span>
-          </template>
-        </el-tab-pane>
-        <el-tab-pane name="cn_stock_fund_flow">
-          <template #label>
-            <span class="tab-label">
-              <i class="fa fa-money tab-icon"></i>
-              <span>股票资金流向</span>
-            </span>
-          </template>
-        </el-tab-pane>
-        <el-tab-pane name="cn_stock_bonus">
-          <template #label>
-            <span class="tab-label">
-              <i class="fa fa-gift tab-icon"></i>
-              <span>股票分红配送</span>
-            </span>
-          </template>
-        </el-tab-pane>
-        <el-tab-pane name="cn_stock_top">
-          <template #label>
-            <span class="tab-label">
-              <i class="fa fa-trophy tab-icon"></i>
-              <span>股票龙虎榜</span>
-            </span>
-          </template>
-        </el-tab-pane>
-        <el-tab-pane name="cn_stock_blocktrade">
-          <template #label>
-            <span class="tab-label">
-              <i class="fa fa-exchange tab-icon"></i>
-              <span>股票大宗交易</span>
-            </span>
-          </template>
-        </el-tab-pane>
-        <el-tab-pane name="cn_stock_fund_flow_industry">
-          <template #label>
-            <span class="tab-label">
-              <i class="fa fa-industry tab-icon"></i>
-              <span>行业资金流向</span>
-            </span>
-          </template>
-        </el-tab-pane>
-        <el-tab-pane name="cn_stock_fund_flow_concept">
-          <template #label>
-            <span class="tab-label">
-              <i class="fa fa-lightbulb-o tab-icon"></i>
-              <span>概念资金流向</span>
-            </span>
-          </template>
-        </el-tab-pane>
-        <el-tab-pane name="cn_etf_spot">
-          <template #label>
-            <span class="tab-label">
-              <i class="fa fa-bar-chart tab-icon"></i>
-              <span>每日ETF数据</span>
+              <i v-if="tab.icon" :class="tab.icon + ' tab-icon'"></i>
+              <span>{{ tab.name }}</span>
             </span>
           </template>
         </el-tab-pane>
@@ -90,10 +38,53 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import DataTableView from '@/views/DataTableView.vue';
+import { fetchTabsByParentName } from '@/api/modules/dashboard';
+import type { MenuItem } from '@/types/menu';
 
 const activeTab = ref('cn_stock_spot');
+const tabs = ref<MenuItem[]>([]);
+const loading = ref(false);
+
+// 从数据库加载tab信息
+const loadTabs = async () => {
+  loading.value = true;
+  try {
+    const tabItems = await fetchTabsByParentName('股票基本数据');
+    if (tabItems.length > 0) {
+      tabs.value = tabItems;
+      // 设置默认激活的tab
+      if (tabItems[0].tableName) {
+        activeTab.value = tabItems[0].tableName;
+      }
+    } else {
+      // 如果数据库中没有数据，使用默认的硬编码tab（向后兼容）
+      tabs.value = [
+        { name: '每日股票数据', tableName: 'cn_stock_spot', icon: 'fa fa-line-chart', order: 0 } as MenuItem,
+        { name: '股票资金流向', tableName: 'cn_stock_fund_flow', icon: 'fa fa-money', order: 1 } as MenuItem,
+        { name: '股票分红配送', tableName: 'cn_stock_bonus', icon: 'fa fa-gift', order: 2 } as MenuItem,
+        { name: '股票龙虎榜', tableName: 'cn_stock_top', icon: 'fa fa-trophy', order: 3 } as MenuItem,
+        { name: '股票大宗交易', tableName: 'cn_stock_blocktrade', icon: 'fa fa-exchange', order: 4 } as MenuItem,
+        { name: '行业资金流向', tableName: 'cn_stock_fund_flow_industry', icon: 'fa fa-industry', order: 5 } as MenuItem,
+        { name: '概念资金流向', tableName: 'cn_stock_fund_flow_concept', icon: 'fa fa-lightbulb-o', order: 6 } as MenuItem,
+        { name: '每日ETF数据', tableName: 'cn_etf_spot', icon: 'fa fa-bar-chart', order: 7 } as MenuItem,
+      ];
+    }
+  } catch (error) {
+    console.error('加载tab失败:', error);
+    // 使用默认tab
+    tabs.value = [
+      { name: '每日股票数据', tableName: 'cn_stock_spot', icon: 'fa fa-line-chart', order: 0 } as MenuItem,
+    ];
+  } finally {
+    loading.value = false;
+  }
+};
+
+onMounted(() => {
+  loadTabs();
+});
 </script>
 
 <style scoped>

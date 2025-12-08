@@ -14,12 +14,16 @@
 
     <!-- Tab导航栏 - 独立显示 -->
     <div class="tabs-container">
-      <el-tabs v-model="activeTab" class="standalone-tabs">
-        <el-tab-pane name="cn_stock_pattern">
+      <el-tabs v-model="activeTab" class="standalone-tabs" v-loading="loading">
+        <el-tab-pane 
+          v-for="tab in tabs" 
+          :key="tab.tableName || tab.id" 
+          :name="tab.tableName || ''"
+        >
           <template #label>
             <span class="tab-label">
-              <i class="fa fa-bar-chart tab-icon"></i>
-              <span>K线形态数据</span>
+              <i v-if="tab.icon" :class="tab.icon + ' tab-icon'"></i>
+              <span>{{ tab.name }}</span>
             </span>
           </template>
         </el-tab-pane>
@@ -34,10 +38,44 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import DataTableView from '@/views/DataTableView.vue';
+import { fetchTabsByParentName } from '@/api/modules/dashboard';
+import type { MenuItem } from '@/types/menu';
 
 const activeTab = ref('cn_stock_pattern');
+const tabs = ref<MenuItem[]>([]);
+const loading = ref(false);
+
+// 从数据库加载tab信息
+const loadTabs = async () => {
+  loading.value = true;
+  try {
+    const tabItems = await fetchTabsByParentName('股票K线形态');
+    if (tabItems.length > 0) {
+      tabs.value = tabItems;
+      if (tabItems[0].tableName) {
+        activeTab.value = tabItems[0].tableName;
+      }
+    } else {
+      // 向后兼容：使用默认tab
+      tabs.value = [
+        { name: 'K线形态数据', tableName: 'cn_stock_pattern', icon: 'fa fa-bar-chart', order: 0 } as MenuItem,
+      ];
+    }
+  } catch (error) {
+    console.error('加载tab失败:', error);
+    tabs.value = [
+      { name: 'K线形态数据', tableName: 'cn_stock_pattern', icon: 'fa fa-bar-chart', order: 0 } as MenuItem,
+    ];
+  } finally {
+    loading.value = false;
+  }
+};
+
+onMounted(() => {
+  loadTabs();
+});
 </script>
 
 <style scoped>

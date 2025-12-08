@@ -8,6 +8,22 @@ joestock 股票系统主入口程序
 
 import os
 import sys
+
+# 在导入项目模块之前，先导入 joestock 包以触发兼容性修复
+# 这样可以确保在调试器尝试修补线程模块之前就完成修复
+# 注意：这必须在 sys.path 设置之前执行
+try:
+    # 先设置项目路径
+    from pathlib import Path
+    project_root = Path(__file__).parent.absolute()
+    if str(project_root) not in sys.path:
+        sys.path.insert(0, str(project_root))
+    
+    # 然后导入 joestock 包以触发兼容性修复
+    import joestock  # 这会触发 joestock/__init__.py 中的兼容性修复
+except (ImportError, Exception):
+    pass  # 如果导入失败，继续执行
+
 import argparse
 import logging
 import socket

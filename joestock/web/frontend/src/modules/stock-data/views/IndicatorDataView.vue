@@ -14,29 +14,16 @@
 
     <!-- Tab导航栏 - 独立显示 -->
     <div class="tabs-container">
-      <el-tabs v-model="activeTab" class="standalone-tabs">
-        
-        <el-tab-pane name="cn_stock_indicators">
+      <el-tabs v-model="activeTab" class="standalone-tabs" v-loading="loading">
+        <el-tab-pane 
+          v-for="tab in tabs" 
+          :key="tab.tableName || tab.id" 
+          :name="tab.tableName || ''"
+        >
           <template #label>
             <span class="tab-label">
-              <i class="fa fa-database tab-icon"></i>
-              <span>股票指标数据</span>
-            </span>
-          </template>
-        </el-tab-pane>
-        <el-tab-pane name="cn_stock_indicators_buy">
-          <template #label>
-            <span class="tab-label">
-              <i class="fa fa-arrow-up tab-icon"></i>
-              <span>股票指标买入</span>
-            </span>
-          </template>
-        </el-tab-pane>
-        <el-tab-pane name="cn_stock_indicators_sell">
-          <template #label>
-            <span class="tab-label">
-              <i class="fa fa-arrow-down tab-icon"></i>
-              <span>股票指标卖出</span>
+              <i v-if="tab.icon" :class="tab.icon + ' tab-icon'"></i>
+              <span>{{ tab.name }}</span>
             </span>
           </template>
         </el-tab-pane>
@@ -51,11 +38,47 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import IndicatorsView from '@/views/IndicatorsView.vue';
 import DataTableView from '@/views/DataTableView.vue';
+import { fetchTabsByParentName } from '@/api/modules/dashboard';
+import type { MenuItem } from '@/types/menu';
 
 const activeTab = ref('cn_stock_indicators');
+const tabs = ref<MenuItem[]>([]);
+const loading = ref(false);
+
+// 从数据库加载tab信息
+const loadTabs = async () => {
+  loading.value = true;
+  try {
+    const tabItems = await fetchTabsByParentName('股票指标数据');
+    if (tabItems.length > 0) {
+      tabs.value = tabItems;
+      if (tabItems[0].tableName) {
+        activeTab.value = tabItems[0].tableName;
+      }
+    } else {
+      // 向后兼容：使用默认tab
+      tabs.value = [
+        { name: '股票指标数据', tableName: 'cn_stock_indicators', icon: 'fa fa-database', order: 0 } as MenuItem,
+        { name: '股票指标买入', tableName: 'cn_stock_indicators_buy', icon: 'fa fa-arrow-up', order: 1 } as MenuItem,
+        { name: '股票指标卖出', tableName: 'cn_stock_indicators_sell', icon: 'fa fa-arrow-down', order: 2 } as MenuItem,
+      ];
+    }
+  } catch (error) {
+    console.error('加载tab失败:', error);
+    tabs.value = [
+      { name: '股票指标数据', tableName: 'cn_stock_indicators', icon: 'fa fa-database', order: 0 } as MenuItem,
+    ];
+  } finally {
+    loading.value = false;
+  }
+};
+
+onMounted(() => {
+  loadTabs();
+});
 </script>
 
 <style scoped>
