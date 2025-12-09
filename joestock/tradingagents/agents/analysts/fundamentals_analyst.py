@@ -93,6 +93,29 @@ def create_fundamentals_analyst(llm, toolkit):
         logger.debug(f"📊 [DEBUG] 输入参数: ticker={ticker}, date={current_date}")
         logger.debug(f"📊 [DEBUG] 当前状态中的消息数量: {len(state.get('messages', []))}")
         logger.debug(f"📊 [DEBUG] 现有基本面报告: {state.get('fundamentals_report', 'None')}")
+        
+        # 检查是否有工具执行结果（工具执行后，消息序列中会有 ToolMessage）
+        # 如果有工具消息，说明工具已执行，应该从后续的AI消息中提取最终报告
+        has_tool_messages = any(
+            hasattr(msg, '__class__') and 'ToolMessage' in msg.__class__.__name__
+            for msg in state.get('messages', [])
+        )
+        if has_tool_messages:
+            logger.debug(f"📊 [DEBUG] 检测到工具执行结果，尝试从消息中提取最终报告")
+            # 从消息序列中查找最后的AI消息（工具执行后的分析报告）
+            for msg in reversed(state.get('messages', [])):
+                if hasattr(msg, 'content') and msg.content:
+                    content = str(msg.content)
+                    # 检查是否是最终报告（不是中间提示消息）
+                    is_intermediate = any(keyword in content for keyword in [
+                        "我将", "立即调用", "I will", "I'll", "准备调用", "开始调用"
+                    ])
+                    # 如果内容足够长且不是中间消息，可能是最终报告
+                    if not is_intermediate and len(content.strip()) > 100:
+                        logger.info(f"📊 [基本面分析师] 从消息中提取最终报告，长度: {len(content)}")
+                        return {
+                            "fundamentals_report": content
+                        }
 
         # 获取股票市场信息
         from joestock.tradingagents.utils.stock_utils import StockUtils
@@ -321,16 +344,36 @@ def create_fundamentals_analyst(llm, toolkit):
             
             if tool_call_count > 0:
                 # 有工具调用，返回状态让工具执行
+                # 注意：此时 result.content 可能包含"我将立即调用工具..."等中间消息
+                # 不应该将其作为最终报告，应该等待工具执行完成后从后续消息中提取
                 tool_calls_info = []
                 for tc in result.tool_calls:
                     tool_calls_info.append(tc['name'])
                     logger.debug(f"📊 [DEBUG] 工具调用 {len(tool_calls_info)}: {tc}")
                 
                 logger.info(f"📊 [基本面分析师] 工具调用: {tool_calls_info}")
-                return {
-                    "messages": [result],
-                    "fundamentals_report": result.content if hasattr(result, 'content') else str(result)
-                }
+                # 不返回 fundamentals_report，等待工具执行完成后从消息中提取最终报告
+                # 如果 result.content 是空或只是中间提示，不保存为报告
+                intermediate_content = result.content if hasattr(result, 'content') else str(result)
+                # 检查是否是中间提示消息（包含"我将"、"立即调用"等关键词）
+                is_intermediate_message = any(keyword in intermediate_content for keyword in [
+                    "我将", "立即调用", "I will", "I'll", "准备调用", "开始调用"
+                ])
+                
+                if is_intermediate_message or len(intermediate_content.strip()) < 50:
+                    # 这是中间消息，不保存为报告，等待工具执行完成
+                    logger.debug(f"📊 [DEBUG] 检测到中间消息，不保存为报告: {intermediate_content[:100]}")
+                    return {
+                        "messages": [result]
+                        # 不设置 fundamentals_report，等待工具执行完成后提取
+                    }
+                else:
+                    # 如果内容足够长且不是中间消息，可能是最终报告
+                    logger.debug(f"📊 [DEBUG] 保存可能的最终报告，长度: {len(intermediate_content)}")
+                    return {
+                        "messages": [result],
+                        "fundamentals_report": intermediate_content
+                    }
             else:
                 # 没有工具调用，使用强制工具调用修复
                 logger.debug(f"📊 [DEBUG] 检测到模型未调用工具，启用强制工具调用模式")

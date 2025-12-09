@@ -25,7 +25,7 @@
         <el-button
           type="primary"
           :disabled="!stockCode"
-          :loading="aiAnalysisLoading"
+          :loading="loadingStates.ai"
           @click="runAIAnalysis"
         >
           <i class="fa fa-magic"></i> AI分析
@@ -46,6 +46,14 @@
           @click="refreshStockData"
         >
           <i class="fa fa-refresh"></i> 刷新数据
+        </el-button>
+        <el-button
+          type="success"
+          :disabled="!stockCode"
+          :loading="savingData"
+          @click="saveStockDetailData"
+        >
+          <i class="fa fa-save"></i> 保存数据
         </el-button>
       </div>
     </el-card>
@@ -93,7 +101,7 @@
     <el-card shadow="hover" class="content-card">
       <!-- 基本信息 -->
       <div v-if="activeTab === 'basic'" class="tab-content">
-        <el-skeleton v-if="loading" :rows="10" animated />
+        <el-skeleton v-if="loadingStates.basic" :rows="10" animated />
         <div v-else-if="stockInfo">
           <el-descriptions title="股票基本信息" :column="2" border>
             <el-descriptions-item label="股票代码">{{ stockInfo.code || stockCode }}</el-descriptions-item>
@@ -131,7 +139,7 @@
 
       <!-- 技术指标 -->
       <div v-else-if="activeTab === 'indicators'" class="tab-content">
-        <el-skeleton v-if="indicatorsLoading" :rows="10" animated />
+        <el-skeleton v-if="loadingStates.indicators" :rows="10" animated />
         <div v-else-if="indicatorsData" class="indicators-content">
           <el-descriptions title="主要技术指标" :column="2" border>
             <el-descriptions-item label="MACD">
@@ -209,7 +217,7 @@
 
       <!-- AI分析 -->
       <div v-else-if="activeTab === 'ai-analysis'" class="tab-content">
-        <el-skeleton v-if="aiAnalysisLoading" :rows="10" animated />
+        <el-skeleton v-if="loadingStates.ai" :rows="10" animated />
         <div v-else-if="aiAnalysisData" class="ai-analysis-content">
           <el-descriptions title="AI分析结果" :column="1" border>
             <el-descriptions-item label="投资建议">
@@ -230,6 +238,9 @@
             <el-descriptions-item label="分析理由" :span="2">
               <div class="reasoning-text" v-html="formatReasoning(aiAnalysisData.decision?.reasoning)"></div>
             </el-descriptions-item>
+            <el-descriptions-item label="基本面分析报告" :span="2" v-if="aiAnalysisData.state?.fundamentals_report">
+              <div class="report-text" v-html="formatReasoning(aiAnalysisData.state.fundamentals_report)"></div>
+            </el-descriptions-item>
           </el-descriptions>
         </div>
         <el-empty v-else description="暂无AI分析数据，点击上方'AI分析'按钮开始分析" />
@@ -239,7 +250,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, computed, watch, reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import IndicatorsView from '@/views/IndicatorsView.vue';
@@ -256,25 +267,109 @@ const refreshLoading = ref(false);
 const stockInfo = ref<any>(null);
 const indicatorsData = ref<any>(null);
 const aiAnalysisData = ref<any>(null);
+const klineData = ref<any[]>([]);
 const isFavorite = ref(false);
+const savingData = ref(false);
+
+// 数据缓存（避免重复请求）
+const dataCache = ref<Map<string, { data: any; timestamp: number }>>(new Map());
+const CACHE_DURATION = 5 * 60 * 1000; // 5分钟缓存
+
+// 加载状态管理
+const loadingStates = reactive({
+  basic: false,
+  indicators: false,
+  kline: false,
+  ai: false
+});
 
 const stockCode = computed(() => {
   return (route.params.code as string) || (route.query.code as string) || '';
 });
 
-// 加载股票基本信息
-const loadStockInfo = async () => {
+// 统一的响应数据提取函数
+const extractRow = (resp: any): any => {
+  if (!resp) return null;
+  // axios interceptor returns resp.data already, so resp is the body
+  if (resp.status === 'success') {
+    // common structure: { status: 'success', data: { rows: [...] } }
+    if (resp.data && Array.isArray(resp.data.rows)) {
+      return resp.data.rows.length > 0 ? resp.data.rows[0] : null;
+    }
+    // older: { status: 'success', data: [...] }
+    if (Array.isArray(resp.data)) {
+      return resp.data.length > 0 ? resp.data[0] : null;
+    }
+    // our live helper returns { status:'success', data: { ... }, tableName:... }
+    if (resp.data && Array.isArray(resp.data)) {
+      return resp.data.length > 0 ? resp.data[0] : null;
+    }
+  }
+  // sometimes backend returns plain array directly
+  if (Array.isArray(resp)) {
+    return resp.length > 0 ? resp[0] : null;
+  }
+  // fallback null
+  return null;
+};
+
+// 带重试的请求函数
+const requestWithRetry = async <T>(
+  requestFn: () => Promise<T>,
+  maxRetries: number = 2,
+  retryDelay: number = 500
+): Promise<T | null> => {
+  for (let i = 0; i <= maxRetries; i++) {
+    try {
+      return await requestFn();
+    } catch (error: any) {
+      if (i === maxRetries) {
+        console.error(`请求失败，已重试${maxRetries}次:`, error);
+        return null;
+      }
+      await new Promise(resolve => setTimeout(resolve, retryDelay * (i + 1)));
+    }
+  }
+  return null;
+};
+
+// 检查缓存
+const getCachedData = (key: string): any => {
+  const cached = dataCache.value.get(key);
+  if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
+    return cached.data;
+  }
+  return null;
+};
+
+// 设置缓存
+const setCachedData = (key: string, data: any): void => {
+  dataCache.value.set(key, { data, timestamp: Date.now() });
+};
+
+// 加载股票基本信息（优化版）
+const loadStockInfo = async (useCache: boolean = true) => {
   if (!stockCode.value) {
     ElMessage.error('股票代码不能为空');
     return;
   }
 
-  loading.value = true;
+  const cacheKey = `stock_info_${stockCode.value}`;
+  
+  // 检查缓存
+  if (useCache) {
+    const cached = getCachedData(cacheKey);
+    if (cached) {
+      stockInfo.value = cached;
+      return;
+    }
+  }
+
+  loadingStates.basic = true;
   try {
-    // 首先尝试从实时数据源获取（source=live），如果失败再回退到数据库表查询
-    let response: any = null;
-    try {
-      response = await http.get('/joestock/api/data/table', {
+    // 首先尝试从实时数据源获取
+    let row = await requestWithRetry(async () => {
+      const response = await http.get('/joestock/api/data/table', {
         params: {
           table_name: 'cn_stock_spot',
           code: stockCode.value,
@@ -284,40 +379,12 @@ const loadStockInfo = async () => {
           source: 'live'
         }
       });
-    } catch (e) {
-      response = null;
-    }
+      return extractRow(response);
+    });
 
-    // 处理多种后端响应格式，兼容旧格式
-    const extractRow = (resp: any) => {
-      if (!resp) return null;
-      // axios interceptor returns resp.data already, so resp is the body
-      if (resp.status === 'success') {
-        // common structure: { status: 'success', data: { rows: [...] } }
-        if (resp.data && Array.isArray(resp.data.rows)) {
-          return resp.data.rows.length > 0 ? resp.data.rows[0] : null;
-        }
-        // older: { status: 'success', data: [...] }
-        if (Array.isArray(resp.data)) {
-          return resp.data.length > 0 ? resp.data[0] : null;
-        }
-        // our live helper returns { status:'success', data: { ... }, tableName:... }
-        if (resp.data && Array.isArray(resp.data)) {
-          return resp.data.length > 0 ? resp.data[0] : null;
-        }
-      }
-      // sometimes backend returns plain array directly
-      if (Array.isArray(resp)) {
-        return resp.length > 0 ? resp[0] : null;
-      }
-      // fallback null
-      return null;
-    };
-
-    let row = extractRow(response);
+    // 如果实时数据获取失败，回退到数据库查询
     if (!row) {
-      // 回退到数据库查询
-      try {
+      row = await requestWithRetry(async () => {
         const dbResp = await http.get('/joestock/api/data/table', {
           params: {
             table_name: 'cn_stock_spot',
@@ -327,14 +394,13 @@ const loadStockInfo = async () => {
             order: 'desc'
           }
         });
-        row = extractRow(dbResp);
-      } catch (e) {
-        row = null;
-      }
+        return extractRow(dbResp);
+      });
     }
 
     if (row) {
       stockInfo.value = row;
+      setCachedData(cacheKey, row);
     } else {
       ElMessage.warning('未找到股票信息');
     }
@@ -342,55 +408,234 @@ const loadStockInfo = async () => {
     console.error('加载股票信息失败:', error);
     ElMessage.error('加载股票信息失败: ' + (error.message || '未知错误'));
   } finally {
-    loading.value = false;
+    loadingStates.basic = false;
   }
 };
 
-// 加载已存在的 AI 分析（如果有）并仅在存在时展示
-const loadExistingAIAnalysis = async () => {
+// 加载已存在的 AI 分析（优化版）
+const loadExistingAIAnalysis = async (useCache: boolean = true) => {
   if (!stockCode.value) return;
-  aiAnalysisLoading.value = true;
+  
+  const cacheKey = `ai_analysis_${stockCode.value}_${stockInfo.value?.date || ''}`;
+  
+  // 检查缓存
+  if (useCache) {
+    const cached = getCachedData(cacheKey);
+    if (cached) {
+      aiAnalysisData.value = cached;
+      return;
+    }
+  }
+
+  loadingStates.ai = true;
   try {
     const params: any = { code: stockCode.value };
     if (stockInfo.value?.date) params.date = stockInfo.value.date;
 
-    const resp: any = await aiAnalysisHttp.get('/api/ai/analysis/existing', { params });
+    const resp: any = await requestWithRetry(async () => {
+      return await aiAnalysisHttp.get('/api/ai/analysis/existing', { params });
+    });
+
     if (resp && resp.status === 'success' && resp.data) {
       // keep same structure as runAIAnalysis sets
       aiAnalysisData.value = resp.data;
+      // 确保基本面分析报告能被正确访问
+      if (aiAnalysisData.value) {
+        if (!aiAnalysisData.value.state) {
+          aiAnalysisData.value.state = {};
+        }
+        // 如果 state 中没有 fundamentals_report，尝试从 reports 中获取
+        if (aiAnalysisData.value.state && !aiAnalysisData.value.state.fundamentals_report) {
+          if (aiAnalysisData.value.state.reports?.fundamentals_report) {
+            const report = aiAnalysisData.value.state.reports.fundamentals_report;
+            aiAnalysisData.value.state.fundamentals_report = 
+              (typeof report === 'object' && report.content) ? report.content : 
+              (typeof report === 'object' && report.raw) ? report.raw :
+              report;
+          }
+        }
+      }
+      setCachedData(cacheKey, aiAnalysisData.value);
     }
   } catch (e) {
     // silent
     console.log('未找到已有 AI 分析');
   } finally {
-    aiAnalysisLoading.value = false;
+    loadingStates.ai = false;
   }
 };
 
-// 加载技术指标数据
-const loadIndicators = async () => {
+// 并行加载所有数据
+const loadAllData = async (useCache: boolean = true) => {
   if (!stockCode.value) return;
 
-  indicatorsLoading.value = true;
+  // 并行加载所有数据，提升加载速度
+  const promises = [
+    loadStockInfo(useCache),
+    loadIndicators(useCache),
+    loadKlineData(useCache),
+    loadExistingAIAnalysis(useCache),
+    checkFavoriteStatus()
+  ];
+
   try {
-    // 从数据表API获取技术指标数据
-    const response = await http.get('/joestock/api/data/table', {
-      params: {
-        table_name: 'cn_stock_indicators',
-        code: stockCode.value,
-        limit: 1,
-        order_by: 'date',
-        order: 'desc'
-      }
+    await Promise.allSettled(promises);
+    
+    // 所有数据加载完成后，自动保存到数据库
+    if (stockInfo.value) {
+      setTimeout(() => {
+        saveStockDetailData();
+      }, 1000);
+    }
+  } catch (error: any) {
+    console.error('加载数据失败:', error);
+  }
+};
+
+// 加载技术指标数据（优化版）
+const loadIndicators = async (useCache: boolean = true) => {
+  if (!stockCode.value) return;
+
+  const cacheKey = `indicators_${stockCode.value}`;
+  
+  // 检查缓存
+  if (useCache) {
+    const cached = getCachedData(cacheKey);
+    if (cached) {
+      indicatorsData.value = cached;
+      return;
+    }
+  }
+
+  loadingStates.indicators = true;
+  try {
+    const response = await requestWithRetry(async () => {
+      return await http.get('/joestock/api/data/table', {
+        params: {
+          table_name: 'cn_stock_indicators',
+          code: stockCode.value,
+          limit: 1,
+          order_by: 'date',
+          order: 'desc'
+        }
+      });
     });
 
     if (response && response.status === 'success' && response.data && response.data.rows && response.data.rows.length > 0) {
       indicatorsData.value = response.data.rows[0];
+      setCachedData(cacheKey, indicatorsData.value);
     }
   } catch (error: any) {
     console.error('加载技术指标失败:', error);
   } finally {
-    indicatorsLoading.value = false;
+    loadingStates.indicators = false;
+  }
+};
+
+// 加载K线数据（优化版）
+const loadKlineData = async (useCache: boolean = true, days: number = 360) => {
+  if (!stockCode.value) return;
+
+  const cacheKey = `kline_${stockCode.value}_${days}`;
+  
+  // 检查缓存
+  if (useCache) {
+    const cached = getCachedData(cacheKey);
+    if (cached) {
+      klineData.value = cached;
+      return;
+    }
+  }
+
+  loadingStates.kline = true;
+  try {
+    const response = await requestWithRetry(async () => {
+      return await http.get('/joestock/api/data/table', {
+        params: {
+          table_name: 'cn_stock_spot',
+          code: stockCode.value,
+          limit: days,
+          order_by: 'date',
+          order: 'desc'
+        }
+      });
+    });
+
+    if (response && response.status === 'success' && response.data && response.data.rows) {
+      // 转换为K线数据格式
+      klineData.value = response.data.rows.map((row: any) => ({
+        date: row.date,
+        open: row.open_price || row.open,
+        high: row.high_price || row.high,
+        low: row.low_price || row.low,
+        close: row.new_price || row.close,
+        volume: row.volume,
+        amount: row.deal_amount || row.amount,
+        change_rate: row.change_rate,
+        ups_downs: row.ups_downs
+      })).reverse(); // 反转，使日期从早到晚
+      
+      setCachedData(cacheKey, klineData.value);
+      console.log(`加载K线数据成功: code=${stockCode.value}, 记录数=${klineData.value.length}`);
+    }
+  } catch (error: any) {
+    console.error('加载K线数据失败:', error);
+  } finally {
+    loadingStates.kline = false;
+  }
+};
+
+// 保存股票详情数据到数据库
+const saveStockDetailData = async () => {
+  if (!stockCode.value) {
+    ElMessage.error('股票代码不能为空');
+    return;
+  }
+
+  savingData.value = true;
+  try {
+    const dataToSave: any = {
+      code: stockCode.value
+    };
+
+    // 保存基本信息
+    if (stockInfo.value) {
+      dataToSave.basicInfo = {
+        ...stockInfo.value,
+        date: stockInfo.value.date || new Date().toISOString().split('T')[0]
+      };
+    }
+
+    // 保存K线数据（最近30天）
+    if (klineData.value && klineData.value.length > 0) {
+      dataToSave.klineData = klineData.value.slice(-30); // 只保存最近30天
+    }
+
+    // 保存指标数据
+    if (indicatorsData.value) {
+      dataToSave.indicatorsData = {
+        ...indicatorsData.value,
+        date: indicatorsData.value.date || stockInfo.value?.date || new Date().toISOString().split('T')[0]
+      };
+    }
+
+    // 保存关联信息
+    dataToSave.relatedInfo = {
+      isFavorite: isFavorite.value
+    };
+
+    const response = await http.post('/joestock/api/stock-detail/save', dataToSave);
+
+    if (response && response.status === 'success') {
+      ElMessage.success('股票详情数据保存成功');
+    } else {
+      ElMessage.error(response?.message || '保存失败');
+    }
+  } catch (error: any) {
+    console.error('保存股票详情数据失败:', error);
+    ElMessage.error('保存股票详情数据失败: ' + (error.message || '未知错误'));
+  } finally {
+    savingData.value = false;
   }
 };
 
@@ -468,6 +713,10 @@ const runAIAnalysis = async () => {
       aiAnalysisData.value = response;
       activeTab.value = 'ai-analysis';
       ElMessage.success('AI分析完成');
+      
+      // 确保基本面分析报告被正确保存到数据库
+      // 后端会自动保存，这里只是确认
+      console.log('AI分析完成，基本面分析报告:', response.state?.fundamentals_report ? '已生成' : '未生成');
     } else {
       ElMessage.error(response?.message || 'AI分析失败');
     }
@@ -479,23 +728,25 @@ const runAIAnalysis = async () => {
   }
 };
 
-// 刷新股票数据
+// 刷新股票数据（优化版）
 const refreshStockData = async () => {
   if (!stockCode.value) return;
 
   refreshLoading.value = true;
   try {
+    // 清除缓存，强制重新加载
+    dataCache.value.clear();
+    
     // 触发数据获取任务
     const response = await http.post('/api/task/execute', {
       task_type: 'all'
     });
 
     if (response && response.status === 'success') {
-      ElMessage.success('数据刷新任务已提交，请稍后刷新页面查看最新数据');
-      // 等待一段时间后重新加载数据
+      ElMessage.success('数据刷新任务已提交，正在重新加载数据...');
+      // 等待一段时间后重新加载数据（不使用缓存）
       setTimeout(() => {
-        loadStockInfo();
-        loadIndicators();
+        loadAllData(false); // 不使用缓存，强制刷新
       }, 5000);
     } else {
       ElMessage.error(response?.message || '数据刷新失败');
@@ -511,9 +762,7 @@ const refreshStockData = async () => {
 // 打开百度股市通
 const openBaiduGushitong = () => {
   if (!stockCode.value) return;
-  // 根据股票代码判断市场
-  const market = stockCode.value.startsWith('6') ? 'sh' : 'sz';
-  const url = `https://gushitong.baidu.com/stock/${market}-${stockCode.value}`;
+  const url = `https://gushitong.baidu.com/stock/ab-${stockCode.value}`;
   window.open(url, '_blank');
 };
 
@@ -634,11 +883,19 @@ const getConfidenceColor = (confidence: number | null | undefined): string => {
   return '#f56c6c';
 };
 
+// 监听股票代码变化，自动重新加载数据
+watch(() => stockCode.value, (newCode, oldCode) => {
+  if (newCode && newCode !== oldCode) {
+    // 清除旧数据的缓存
+    dataCache.value.clear();
+    // 加载新股票的数据
+    loadAllData();
+  }
+});
+
 onMounted(() => {
-  loadStockInfo();
-  loadIndicators();
-  loadExistingAIAnalysis();
-  checkFavoriteStatus();
+  // 使用并行加载，提升加载速度
+  loadAllData();
 });
 </script>
 
@@ -752,5 +1009,17 @@ onMounted(() => {
 .reasoning-text {
   line-height: 1.8;
   color: #606266;
+}
+
+.report-text {
+  line-height: 1.8;
+  color: #606266;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  max-height: 600px;
+  overflow-y: auto;
+  padding: 12px;
+  background-color: #f5f7fa;
+  border-radius: 4px;
 }
 </style>

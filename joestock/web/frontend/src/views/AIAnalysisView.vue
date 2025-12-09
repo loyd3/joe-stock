@@ -624,16 +624,46 @@ const analysisReports = computed(() => {
   }
   
   // 兼容旧格式：如果没有新格式，尝试从 raw_state 提取
-  if (Object.keys(reports).length === 0 && state.raw_state) {
+  // 同时，即使有新格式，也要确保从 raw_state 中提取 fundamentals_report（如果 reports 中没有）
+  if (state.raw_state) {
     const rawState = state.raw_state;
     
-    // 提取各种报告
-    if (rawState.market_report) reports.market_report = rawState.market_report;
-    if (rawState.fundamentals_report) reports.fundamentals_report = rawState.fundamentals_report;
-    if (rawState.sentiment_report) reports.sentiment_report = rawState.sentiment_report;
-    if (rawState.news_report) reports.news_report = rawState.news_report;
-    if (rawState.risk_assessment) reports.risk_assessment = rawState.risk_assessment;
-    if (rawState.investment_plan) reports.investment_plan = rawState.investment_plan;
+    // 提取各种报告（如果 reports 中没有，则从 raw_state 提取）
+    if (rawState.market_report && !reports.market_report) {
+      reports.market_report = rawState.market_report;
+    }
+    // 确保基本面分析报告始终显示（即使 reports 中没有，也从 raw_state 提取）
+    if (rawState.fundamentals_report) {
+      // 如果 reports 中已有，检查是否需要更新；如果没有，则添加
+      if (!reports.fundamentals_report) {
+        reports.fundamentals_report = {
+          title: '基本面分析报告',
+          content: typeof rawState.fundamentals_report === 'string' 
+            ? rawState.fundamentals_report 
+            : String(rawState.fundamentals_report),
+          raw: rawState.fundamentals_report
+        };
+      } else if (typeof reports.fundamentals_report === 'string') {
+        // 如果 reports 中是字符串，转换为对象格式
+        reports.fundamentals_report = {
+          title: '基本面分析报告',
+          content: reports.fundamentals_report,
+          raw: reports.fundamentals_report
+        };
+      }
+    }
+    if (rawState.sentiment_report && !reports.sentiment_report) {
+      reports.sentiment_report = rawState.sentiment_report;
+    }
+    if (rawState.news_report && !reports.news_report) {
+      reports.news_report = rawState.news_report;
+    }
+    if (rawState.risk_assessment && !reports.risk_assessment) {
+      reports.risk_assessment = rawState.risk_assessment;
+    }
+    if (rawState.investment_plan && !reports.investment_plan) {
+      reports.investment_plan = rawState.investment_plan;
+    }
     
     // 处理原始辩论状态
     if (rawState.investment_debate_state && !reports.investment_debate) {
@@ -650,8 +680,24 @@ const analysisReports = computed(() => {
       }
     }
     
-    if (rawState.trader_investment_plan) reports.trader_plan = rawState.trader_investment_plan;
-    if (rawState.final_trade_decision) reports.final_decision = rawState.final_trade_decision;
+    if (rawState.trader_investment_plan && !reports.trader_plan) {
+      reports.trader_plan = rawState.trader_investment_plan;
+    }
+    if (rawState.final_trade_decision && !reports.final_decision) {
+      reports.final_decision = rawState.final_trade_decision;
+    }
+  }
+  
+  // 确保基本面分析报告始终显示（即使为空，也显示占位符）
+  // 如果 fundamentals_report 存在但内容为空或只是中间消息，也显示
+  if (state.fundamentals_report && !reports.fundamentals_report) {
+    reports.fundamentals_report = {
+      title: '基本面分析报告',
+      content: typeof state.fundamentals_report === 'string' 
+        ? state.fundamentals_report 
+        : String(state.fundamentals_report),
+      raw: state.fundamentals_report
+    };
   }
   
   return reports;

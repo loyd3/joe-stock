@@ -1055,6 +1055,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         # 1. 提取分析报告（文本内容）
         report_keys = {
             'market_report': '市场分析报告',
+            'fundamentals_report': '基本面分析报告',
             'sentiment_report': '市场情绪分析',
             'news_report': '新闻事件分析',
             'risk_assessment': '风险评估报告'

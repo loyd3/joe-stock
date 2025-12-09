@@ -12,6 +12,7 @@ import joestock.web.dataTableHandler as dataTableHandler
 import joestock.web.dataIndicatorsHandler as dataIndicatorsHandler
 import joestock.web.dataManagementHandler as dataManagementHandler
 from .handlers.integration_handler import StockDataIntegrationHandler, ExportIntegratedDataHandler
+from .handlers.stock_detail_handler import StockDetailHandler
 from ..base import BaseModule, ModuleRoute
 
 
@@ -68,5 +69,8 @@ class StockDataModule(BaseModule):
             # 数据整合相关
             ModuleRoute(r"/joestock/api/stock-data/integrate", StockDataIntegrationHandler),
             ModuleRoute(r"/joestock/api/stock-data/export-integrated", ExportIntegratedDataHandler),
+            
+            # 股票详情相关
+            ModuleRoute(r"/joestock/api/stock-detail/save", StockDetailHandler),
         ]
 
