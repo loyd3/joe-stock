@@ -17,8 +17,8 @@
       <el-tabs v-model="activeTab" class="standalone-tabs" v-loading="loading">
         <el-tab-pane 
           v-for="tab in tabs" 
-          :key="tab.tableName || tab.id" 
-          :name="tab.tableName || ''"
+          :key="tab.id || ''" 
+          :name="String(tab.id || '')"
         >
           <template #label>
             <span class="tab-label">
@@ -32,7 +32,7 @@
 
     <!-- 内容区域 -->
     <el-card shadow="hover" class="content-card">
-      <DataTableView :table-name="activeTab" />
+      <DataTableView v-if="activeTab !== null && activeTab !== undefined" :menu-id="typeof activeTab === 'number' ? activeTab : parseInt(String(activeTab), 10)" />
     </el-card>
   </div>
 </template>
@@ -40,10 +40,13 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import DataTableView from '@/views/DataTableView.vue';
-import { fetchTabsByParentName } from '@/api/modules/dashboard';
+import { fetchTabsByParentId } from '@/api/modules/dashboard';
 import type { MenuItem } from '@/types/menu';
 
-const activeTab = ref('cn_stock_spot');
+// 父菜单ID：股票基本数据 (id=66)
+const PARENT_MENU_ID = 66;
+
+const activeTab = ref<number | null>(null);
 const tabs = ref<MenuItem[]>([]);
 const loading = ref(false);
 
@@ -51,32 +54,20 @@ const loading = ref(false);
 const loadTabs = async () => {
   loading.value = true;
   try {
-    const tabItems = await fetchTabsByParentName('股票基本数据');
+    const tabItems = await fetchTabsByParentId(PARENT_MENU_ID);
     if (tabItems.length > 0) {
       tabs.value = tabItems;
-      // 设置默认激活的tab
-      if (tabItems[0].tableName) {
-        activeTab.value = tabItems[0].tableName;
+      // 设置默认激活的tab（使用菜单ID）
+      if (tabItems[0]?.id) {
+        activeTab.value = Number(tabItems[0].id);
       }
     } else {
-      // 如果数据库中没有数据，使用默认的硬编码tab（向后兼容）
-      tabs.value = [
-        { name: '每日股票数据', tableName: 'cn_stock_spot', icon: 'fa fa-line-chart', order: 0 } as MenuItem,
-        { name: '股票资金流向', tableName: 'cn_stock_fund_flow', icon: 'fa fa-money', order: 1 } as MenuItem,
-        { name: '股票分红配送', tableName: 'cn_stock_bonus', icon: 'fa fa-gift', order: 2 } as MenuItem,
-        { name: '股票龙虎榜', tableName: 'cn_stock_top', icon: 'fa fa-trophy', order: 3 } as MenuItem,
-        { name: '股票大宗交易', tableName: 'cn_stock_blocktrade', icon: 'fa fa-exchange', order: 4 } as MenuItem,
-        { name: '行业资金流向', tableName: 'cn_stock_fund_flow_industry', icon: 'fa fa-industry', order: 5 } as MenuItem,
-        { name: '概念资金流向', tableName: 'cn_stock_fund_flow_concept', icon: 'fa fa-lightbulb-o', order: 6 } as MenuItem,
-        { name: '每日ETF数据', tableName: 'cn_etf_spot', icon: 'fa fa-bar-chart', order: 7 } as MenuItem,
-      ];
+      console.warn('未找到tabs数据');
+      tabs.value = [];
     }
   } catch (error) {
     console.error('加载tab失败:', error);
-    // 使用默认tab
-    tabs.value = [
-      { name: '每日股票数据', tableName: 'cn_stock_spot', icon: 'fa fa-line-chart', order: 0 } as MenuItem,
-    ];
+    tabs.value = [];
   } finally {
     loading.value = false;
   }

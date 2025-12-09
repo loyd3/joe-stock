@@ -17,8 +17,8 @@
       <el-tabs v-model="activeTab" class="standalone-tabs" v-loading="loading">
         <el-tab-pane 
           v-for="tab in tabs" 
-          :key="tab.tableName || tab.id" 
-          :name="tab.tableName || ''"
+          :key="tab.id || ''" 
+          :name="String(tab.id || '')"
         >
           <template #label>
             <span class="tab-label">
@@ -32,7 +32,7 @@
 
     <!-- 内容区域 -->
     <el-card shadow="hover" class="content-card">
-      <DataTableView :table-name="activeTab" />
+      <DataTableView v-if="activeTab !== null && activeTab !== undefined" :menu-id="typeof activeTab === 'number' ? activeTab : parseInt(String(activeTab), 10)" />
     </el-card>
   </div>
 </template>
@@ -40,10 +40,13 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import DataTableView from '@/views/DataTableView.vue';
-import { fetchTabsByParentName } from '@/api/modules/dashboard';
+import { fetchTabsByParentId } from '@/api/modules/dashboard';
 import type { MenuItem } from '@/types/menu';
 
-const activeTab = ref('cn_stock_spot_buy');
+// 父菜单ID：股票策略数据 (id=69)
+const PARENT_MENU_ID = 69;
+
+const activeTab = ref<number | null>(null);
 const tabs = ref<MenuItem[]>([]);
 const loading = ref(false);
 
@@ -51,34 +54,20 @@ const loading = ref(false);
 const loadTabs = async () => {
   loading.value = true;
   try {
-    const tabItems = await fetchTabsByParentName('股票策略数据');
+    const tabItems = await fetchTabsByParentId(PARENT_MENU_ID);
     if (tabItems.length > 0) {
       tabs.value = tabItems;
-      if (tabItems[0].tableName) {
-        activeTab.value = tabItems[0].tableName;
+      // 设置默认激活的tab（使用菜单ID）
+      if (tabItems[0]?.id) {
+        activeTab.value = Number(tabItems[0].id);
       }
     } else {
-      // 向后兼容：使用默认tab
-      tabs.value = [
-        { name: '基本面选股', tableName: 'cn_stock_spot_buy', icon: 'fa fa-check-circle', order: 0 } as MenuItem,
-        { name: '放量上涨', tableName: 'cn_stock_strategy_enter', icon: 'fa fa-arrow-up', order: 1 } as MenuItem,
-        { name: '均线多头', tableName: 'cn_stock_strategy_keep_increasing', icon: 'fa fa-line-chart', order: 2 } as MenuItem,
-        { name: '停机坪', tableName: 'cn_stock_strategy_parking_apron', icon: 'fa fa-pause-circle', order: 3 } as MenuItem,
-        { name: '回踩年线', tableName: 'cn_stock_strategy_backtrace_ma250', icon: 'fa fa-undo', order: 4 } as MenuItem,
-        { name: '突破平台', tableName: 'cn_stock_strategy_breakthrough_platform', icon: 'fa fa-rocket', order: 5 } as MenuItem,
-        { name: '无大幅回撤', tableName: 'cn_stock_strategy_low_backtrace_increase', icon: 'fa fa-shield', order: 6 } as MenuItem,
-        { name: '海龟交易法则', tableName: 'cn_stock_strategy_turtle_trade', icon: 'fa fa-turtle', order: 7 } as MenuItem,
-        { name: '高而窄的旗形', tableName: 'cn_stock_strategy_high_tight_flag', icon: 'fa fa-flag', order: 8 } as MenuItem,
-        { name: '放量跌停', tableName: 'cn_stock_strategy_climax_limitdown', icon: 'fa fa-arrow-down', order: 9 } as MenuItem,
-        { name: '低ATR成长', tableName: 'cn_stock_strategy_low_atr', icon: 'fa fa-tachometer', order: 10 } as MenuItem,
-        { name: 'N型低吸模式', tableName: 'cn_stock_strategy_n_shape_low_buy', icon: 'fa fa-sitemap', order: 11 } as MenuItem,
-      ];
+      console.warn('未找到tabs数据');
+      tabs.value = [];
     }
   } catch (error) {
     console.error('加载tab失败:', error);
-    tabs.value = [
-      { name: '基本面选股', tableName: 'cn_stock_spot_buy', icon: 'fa fa-check-circle', order: 0 } as MenuItem,
-    ];
+    tabs.value = [];
   } finally {
     loading.value = false;
   }

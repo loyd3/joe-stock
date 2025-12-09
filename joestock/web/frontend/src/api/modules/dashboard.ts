@@ -2,7 +2,8 @@ import http from '../http';
 import type { MenuItem, MenuSection } from '@/types/menu';
 
 export interface TableQueryParams {
-  tableName: string;
+  tableName?: string;  // 向后兼容，但优先使用 menuId
+  menuId?: number;     // 优先使用菜单ID（更安全，不暴露表名）
   page: number;
   pageSize: number;
   sortBy?: string;
@@ -23,7 +24,8 @@ export interface TableQueryResult {
 }
 
 let cachedSections: MenuSection[] | null = null;
-let moduleMap: Record<string, MenuItem> = {};
+let moduleMap: Record<string, MenuItem> = {};  // tableName -> MenuItem 映射（用于向后兼容查找）
+let menuIdMap: Record<number, MenuItem> = {};  // menuId -> MenuItem 映射
 
 const normalizeMenuItem = (raw: any): MenuItem => {
     // Accept both snake_case from backend and camelCase expected by frontend
@@ -48,16 +50,19 @@ const normalizeMenuItem = (raw: any): MenuItem => {
 
 const buildSections = (items: MenuItem[] | any[]): MenuSection[] => {
   moduleMap = {};
+  menuIdMap = {};
   const sections: MenuSection[] = [];
   const sectionMap = new Map<string, MenuSection>();
   
-  // 递归处理菜单项，提取tableName映射
-  const extractTableNames = (item: MenuItem) => {
-    if (item.tableName) {
-      moduleMap[item.tableName] = item;
+  // 递归处理菜单项，提取tableName映射和menuId映射
+  const extractMappings = (item: MenuItem) => {
+    // 注意：由于菜单API不再返回 tableName，这里无法建立 tableName 映射
+    // 但我们可以建立 menuId 映射
+    if (item.id) {
+      menuIdMap[item.id] = item;
     }
     if (item.children && item.children.length > 0) {
-      item.children.forEach(child => extractTableNames(child));
+      item.children.forEach(child => extractMappings(child));
     }
   };
   
@@ -65,8 +70,8 @@ const buildSections = (items: MenuItem[] | any[]): MenuSection[] => {
   items.forEach((it: any) => {
     const item = normalizeMenuItem(it || {});
     
-    // 提取所有tableName映射
-    extractTableNames(item);
+    // 提取所有映射
+    extractMappings(item);
     
     // 只处理根节点（parentId为null或undefined）
     if (!item.parentId) {
@@ -167,12 +172,19 @@ const getMenuItemsFromAPI = async (): Promise<MenuItem[]> => {
 
 export const fetchTableData = async (params: TableQueryParams): Promise<TableQueryResult> => {
   const requestParams: any = {
-    table_name: params.tableName,
     page: params.page,
     page_size: params.pageSize,
     sort_by: params.sortBy,
     sort_dir: params.sortDir
   };
+  
+  // 强制使用 menuId（安全措施：不暴露表名）
+  if (params.menuId) {
+    requestParams.menu_id = params.menuId;
+  } else {
+    // 不再支持直接传递 tableName，必须使用 menuId
+    throw new Error('menuId 参数不能为空。为了安全，此接口不再接受表名参数，请使用菜单ID来获取数据。');
+  }
   
   if (params.keyword && params.keyword !== '') {
     requestParams.keyword = params.keyword;
@@ -188,24 +200,30 @@ export const fetchTableData = async (params: TableQueryParams): Promise<TableQue
   
   try {
     // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据
-    const data = await http.get<{ status: string; message?: string; columns: string[]; columnNames: string[]; data: Record<string, unknown>[]; total: number; page: number; pageSize: number }>('/api/data/simple', {
+    const response = await http.get('/api/data/simple', {
       params: requestParams
     });
 
     // 调试：打印响应数据以便排查问题
     console.log('API响应数据:', {
-      hasData: !!data,
-      status: data?.status,
-      hasColumns: Array.isArray(data?.columns),
-      hasDataArray: Array.isArray(data?.data),
-      total: data?.total,
-      fullResponse: data
+      hasData: !!response,
+      responseType: typeof response,
+      responseKeys: response && typeof response === 'object' ? Object.keys(response) : [],
+      fullResponse: response
     });
 
     // 检查响应格式
-    if (!data) {
+    if (!response) {
       console.error('API响应为空');
       throw new Error('服务器返回空响应');
+    }
+
+    // 处理不同的响应格式
+    let data: any = response;
+    
+    // 如果响应是 AxiosResponse 对象，提取 data
+    if (response && typeof response === 'object' && 'data' in response && !('status' in response)) {
+      data = (response as any).data;
     }
 
     // 如果响应没有 status 字段，可能是直接返回了数据数组（向后兼容）
@@ -244,10 +262,22 @@ export const fetchTableData = async (params: TableQueryParams): Promise<TableQue
       throw new Error(data.message || '加载表数据失败');
     }
 
+    // 确保 data.data 是数组
+    const rows = Array.isArray(data.data) ? data.data : [];
+    const columns = Array.isArray(data.columns) ? data.columns : [];
+    const columnNames = Array.isArray(data.columnNames) ? data.columnNames : [];
+
+    console.log('处理后的数据:', {
+      rowsCount: rows.length,
+      columnsCount: columns.length,
+      columnNamesCount: columnNames.length,
+      total: data.total ?? 0
+    });
+
     return {
-      columns: data.columns ?? [],
-      columnNames: data.columnNames ?? [],
-      rows: data.data ?? [],
+      columns: columns,
+      columnNames: columnNames,
+      rows: rows,
       total: data.total ?? 0,
       page: data.page ?? params.page,
       pageSize: data.pageSize ?? params.pageSize
@@ -298,7 +328,65 @@ export const getModuleMeta = async (tableName: string): Promise<MenuItem | undef
 };
 
 /**
+ * 通过菜单ID获取菜单元数据
+ * @param menuId 菜单ID
+ * @returns 菜单项信息
+ */
+export const getModuleMetaByMenuId = async (menuId: number): Promise<MenuItem | undefined> => {
+  try {
+    // 先尝试从缓存中获取
+    if (menuIdMap[menuId]) {
+      return menuIdMap[menuId];
+    }
+    
+    // 如果缓存中没有，重新加载菜单
+    await fetchMenuSections();
+    return menuIdMap[menuId];
+  } catch (error) {
+    console.error('getModuleMetaByMenuId 错误:', error);
+    return undefined;
+  }
+};
+
+// 注意：不再提供通过表名查找菜单ID的功能
+// 为了安全，前端不应直接使用表名，必须使用菜单ID
+// 如果需要在后端通过表名查找菜单ID，应在后端内部处理，不要暴露给前端
+
+/**
+ * 通过父菜单ID获取子菜单（tabs）
+ * @param parentId 父菜单ID
+ * @returns Tab菜单项数组
+ */
+export const fetchTabsByParentId = async (parentId: number | string): Promise<MenuItem[]> => {
+  try {
+    // 确保 parentId 是数字
+    const parentIdNum = typeof parentId === 'string' ? parseInt(parentId, 10) : parentId;
+    if (isNaN(parentIdNum)) {
+      console.error(`fetchTabsByParentId: 无效的父菜单ID: ${parentId}`);
+      return [];
+    }
+    
+    const response = await http.get<{ status: string; data?: MenuItem[]; message?: string }>('/api/menu/tabs-by-parent-id', {
+      params: { parent_id: parentIdNum }
+    });
+    
+    if (response && typeof response === 'object' && 'status' in response) {
+      if (response.status === 'success' && response.data && Array.isArray(response.data)) {
+        return response.data.map(normalizeMenuItem);
+      }
+    }
+    
+    console.warn(`fetchTabsByParentId: 未找到父菜单ID ${parentIdNum} 对应的tabs`);
+    return [];
+  } catch (error) {
+    console.error('fetchTabsByParentId 错误:', error);
+    return [];
+  }
+};
+
+/**
  * 获取某个次页面的所有Tab分页（第三级菜单）
+ * @deprecated 使用 fetchTabsByParentId 替代
  * @param parentName 次页面名称，如 '股票基本数据'
  * @returns Tab菜单项数组
  */
@@ -307,21 +395,11 @@ export const fetchTabsByParentName = async (parentName: string): Promise<MenuIte
     const items = await getMenuItemsFromAPI();
     // 找到父菜单
     const parentItem = items.find(item => item.name === parentName && item.parentId != null);
-    if (!parentItem || !parentItem.id) {
+    if (!parentItem || parentItem.id === null || parentItem.id === undefined) {
       return [];
     }
-    // 找到所有子菜单（tab）
-    const tabs = items.filter(item => item.parentId === parentItem.id);
-    // 按order排序
-    tabs.sort((a, b) => {
-      const orderA = a.order ?? 0;
-      const orderB = b.order ?? 0;
-      if (orderA !== orderB) {
-        return orderA - orderB;
-      }
-      return (a.id ?? 0) - (b.id ?? 0);
-    });
-    return tabs;
+    // 使用新的API通过父菜单ID获取tabs
+    return await fetchTabsByParentId(Number(parentItem.id));
   } catch (error) {
     console.warn('Error fetching tabs:', error instanceof Error ? error.message : String(error));
     return [];
@@ -329,16 +407,69 @@ export const fetchTabsByParentName = async (parentName: string): Promise<MenuIte
 };
 
 export const executeDataFetch = async (): Promise<{ status: string; task_id: string; message: string }> => {
-  const response = await http.post<{ status: string; task_id: string; message: string }>('/api/task/execute', {
-    task_type: 'all'
-  });
-  return response.data;
+  try {
+    // 注意：HTTP响应拦截器已经将响应转换为response.data
+    // 所以这里直接使用 response 即可
+    const response = await http.post<{ status: string; task_id: string; message: string }>('/api/task/execute', {
+      task_type: 'all'
+    });
+    
+    // 检查响应是否存在
+    if (!response) {
+      console.error('executeDataFetch: 响应为空');
+      throw new Error('服务器返回空响应');
+    }
+    
+    // 如果响应有 data 字段，返回 data；否则返回整个响应
+    if (response && typeof response === 'object' && 'data' in response) {
+      return response.data as { status: string; task_id: string; message: string };
+    }
+    
+    // 如果响应本身就是要返回的数据
+    return response as { status: string; task_id: string; message: string };
+  } catch (error: any) {
+    console.error('executeDataFetch 错误:', error);
+    // 如果是网络错误或其他错误，重新抛出
+    if (error.response) {
+      const errorData = error.response.data || error.response;
+      throw new Error(errorData?.message || `HTTP ${error.response.status}: ${error.response.statusText}`);
+    }
+    throw error;
+  }
 };
 
 export const fetchTaskStatus = async (taskId: string): Promise<any> => {
-  const response = await http.get<any>('/api/task/status', {
-    params: { task_id: taskId }
-  });
-  return response.data;
+  try {
+    // 注意：HTTP响应拦截器已经将响应转换为response.data
+    // 所以这里直接使用 response 即可
+    const response = await http.get<any>('/api/task/status', {
+      params: { task_id: taskId }
+    });
+    
+    // 检查响应是否存在
+    if (!response) {
+      console.error('fetchTaskStatus: 响应为空');
+      return null;
+    }
+    
+    // 如果响应有 data 字段，返回 data；否则返回整个响应
+    if (response && typeof response === 'object' && 'data' in response) {
+      return response.data;
+    }
+    
+    // 如果响应本身就是要返回的数据
+    return response;
+  } catch (error: any) {
+    console.error('fetchTaskStatus 错误:', error);
+    // 如果是网络错误或其他错误，返回一个错误状态对象
+    if (error.response) {
+      const errorData = error.response.data || error.response;
+      return {
+        status: 'failed',
+        message: errorData?.message || `HTTP ${error.response.status}: ${error.response.statusText}`
+      };
+    }
+    throw error;
+  }
 };
 

@@ -460,12 +460,35 @@ class ExportDataHandler(webBase.BaseHandler, ABC):
     """导出数据"""
     def get(self):
         try:
-            table_name = self.get_argument("table_name", default=None, strip=False)
+            # 优先使用 menu_id 参数（更安全，不暴露表名）
+            menu_id = self.get_argument("menu_id", default=None, strip=False)
+            table_name = None
+            
+            if menu_id:
+                # 通过菜单ID获取表名
+                try:
+                    menu_item = self.db.get("SELECT table_name FROM system_menu WHERE id = %s", int(menu_id))
+                    if menu_item and menu_item.get('table_name'):
+                        table_name = menu_item.get('table_name')
+                    else:
+                        self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                        self.write(json.dumps({"status": "error", "message": f"未找到菜单ID {menu_id} 对应的数据表"}, ensure_ascii=False))
+                        return
+                except Exception as e:
+                    logging.error(f"通过菜单ID获取表名失败: {e}")
+                    self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                    self.write(json.dumps({"status": "error", "message": f"获取菜单信息失败: {str(e)}"}, ensure_ascii=False))
+                    return
+            
+            # 向后兼容：如果没有 menu_id，尝试使用 table_name
+            if not table_name:
+                table_name = self.get_argument("table_name", default=None, strip=False)
+            
             date = self.get_argument("date", default=None, strip=False)
             
             if not table_name:
                 self.set_header('Content-Type', 'application/json;charset=UTF-8')
-                self.write(json.dumps({"status": "error", "message": "表名不能为空"}, ensure_ascii=False))
+                self.write(json.dumps({"status": "error", "message": "menu_id 或 table_name 参数不能为空"}, ensure_ascii=False))
                 return
             
             self.set_header('Content-Type', 'application/json;charset=UTF-8')

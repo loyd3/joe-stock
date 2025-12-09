@@ -580,8 +580,12 @@ class MenuHandler(webBase.BaseHandler):
                 # 第一遍：创建所有菜单项的映射
                 for it in raw_items:
                     mapped = dict(it)
+                    # 安全措施：不向前端返回 table_name，避免暴露数据库表名
+                    # 移除 table_name 字段，只保留 id 用于后端查询
+                    if 'table_name' in mapped:
+                        del mapped['table_name']
                     # camelCase aliases
-                    mapped['tableName'] = it.get('table_name')
+                    # 不再设置 tableName，前端应使用 menu_id 来获取数据
                     mapped['spaPath'] = it.get('spa_path')
                     mapped['parentId'] = it.get('parent_id')
                     mapped['isRealtime'] = bool(it.get('is_realtime')) if it.get('is_realtime') is not None else None
@@ -817,6 +821,128 @@ class MenuItemHandler(webBase.BaseHandler):
             self.write(tornado.escape.json_encode({'status': 'error', 'message': str(e)}))
 
 
+class MenuIdByTableNameHandler(webBase.BaseHandler):
+    """
+    通过表名查找菜单ID（内部使用，用于向后兼容）
+    注意：此接口仅用于向后兼容，不推荐使用
+    GET /joestock/api/menu/id-by-table-name?table_name=xxx
+    """
+    @gen.coroutine
+    def get(self):
+        try:
+            table_name = self.get_argument("table_name", default=None, strip=False)
+            if not table_name:
+                self.set_header('Content-Type', 'application/json; charset=utf-8')
+                self.write(tornado.escape.json_encode({
+                    'status': 'error',
+                    'message': 'table_name 参数不能为空'
+                }))
+                return
+            
+            # 查询菜单ID
+            menu_item = self.db.get("""
+                SELECT id FROM system_menu 
+                WHERE table_name = %s AND is_enabled = 1 
+                LIMIT 1
+            """, table_name)
+            
+            if menu_item and menu_item.get('id'):
+                self.set_header('Content-Type', 'application/json; charset=utf-8')
+                self.write(tornado.escape.json_encode({
+                    'status': 'success',
+                    'data': {
+                        'menu_id': menu_item.get('id'),
+                        'table_name': table_name
+                    }
+                }))
+            else:
+                self.set_header('Content-Type', 'application/json; charset=utf-8')
+                self.write(tornado.escape.json_encode({
+                    'status': 'error',
+                    'message': f'未找到表名 {table_name} 对应的菜单项'
+                }))
+        except Exception as e:
+            logging.error(f"MenuIdByTableNameHandler 处理异常：{e}", exc_info=True)
+            self.set_status(500)
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(tornado.escape.json_encode({
+                'status': 'error',
+                'message': str(e)
+            }))
+
+
+class MenuTabsByParentIdHandler(webBase.BaseHandler):
+    """
+    通过父菜单ID获取子菜单（tabs）
+    GET /joestock/api/menu/tabs-by-parent-id?parent_id=xxx
+    """
+    @gen.coroutine
+    def get(self):
+        try:
+            parent_id = self.get_argument("parent_id", default=None, strip=False)
+            if not parent_id:
+                self.set_header('Content-Type', 'application/json; charset=utf-8')
+                self.write(tornado.escape.json_encode({
+                    'status': 'error',
+                    'message': 'parent_id 参数不能为空'
+                }))
+                return
+            
+            try:
+                parent_id_int = int(parent_id)
+            except ValueError:
+                self.set_header('Content-Type', 'application/json; charset=utf-8')
+                self.write(tornado.escape.json_encode({
+                    'status': 'error',
+                    'message': 'parent_id 必须是有效的数字'
+                }))
+                return
+            
+            # 查询子菜单（tabs）
+            raw_items = self.db.query("""
+                SELECT id, type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by
+                FROM system_menu
+                WHERE parent_id = %s AND is_enabled = 1
+                ORDER BY `order` ASC, id ASC
+            """, parent_id_int)
+            
+            if raw_items is None:
+                raw_items = []
+            
+            # 构建返回数据（不返回 table_name 给前端）
+            tabs = []
+            for it in raw_items:
+                mapped = dict(it)
+                # 安全措施：不向前端返回 table_name
+                if 'table_name' in mapped:
+                    del mapped['table_name']
+                # camelCase aliases
+                mapped['spaPath'] = it.get('spa_path')
+                mapped['parentId'] = it.get('parent_id')
+                mapped['isRealtime'] = bool(it.get('is_realtime')) if it.get('is_realtime') is not None else None
+                mapped['orderBy'] = it.get('order_by')
+                mapped['orderColumns'] = it.get('order_columns')
+                mapped['isEnabled'] = bool(it.get('is_enabled')) if it.get('is_enabled') is not None else None
+                mapped['children'] = []
+                mapped['columns'] = []
+                mapped['columnNames'] = []
+                tabs.append(mapped)
+            
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(tornado.escape.json_encode({
+                'status': 'success',
+                'data': tabs
+            }))
+        except Exception as e:
+            logging.error(f"MenuTabsByParentIdHandler 处理异常：{e}", exc_info=True)
+            self.set_status(500)
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(tornado.escape.json_encode({
+                'status': 'error',
+                'message': str(e)
+            }))
+
+
 class SystemManagementModule(BaseModule):
     """系统管理模块"""
     
@@ -836,5 +962,7 @@ class SystemManagementModule(BaseModule):
             ModuleRoute(r"/joestock/api/menu/type-([^/]+)", MenuHandler),
             ModuleRoute(r"/joestock/api/menu/create", MenuCreateHandler),
             ModuleRoute(r"/joestock/api/menu/([0-9]+)", MenuItemHandler),
+            ModuleRoute(r"/joestock/api/menu/id-by-table-name", MenuIdByTableNameHandler),
+            ModuleRoute(r"/joestock/api/menu/tabs-by-parent-id", MenuTabsByParentIdHandler),
         ]
 

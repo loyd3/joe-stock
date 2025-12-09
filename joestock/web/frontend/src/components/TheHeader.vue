@@ -189,6 +189,29 @@ const handleDataFetch = async () => {
 
     const result = await executeDataFetch();
     
+    // 检查 result 是否存在
+    if (!result) {
+      fetchStatus.value = {
+        type: 'error',
+        message: '启动任务失败：服务器返回空响应'
+      };
+      taskProgress.value = 0;
+      isFetching.value = false;
+      return;
+    }
+    
+    // 检查 result.status 是否存在
+    if (!result.status) {
+      console.warn('executeDataFetch 返回的对象缺少 status 字段:', result);
+      fetchStatus.value = {
+        type: 'error',
+        message: `启动任务失败：响应格式错误 - ${JSON.stringify(result)}`
+      };
+      taskProgress.value = 0;
+      isFetching.value = false;
+      return;
+    }
+    
     if (result.status === 'success') {
       fetchStatus.value = {
         type: 'info',
@@ -197,7 +220,16 @@ const handleDataFetch = async () => {
       taskProgress.value = 10;
       
       // 开始轮询任务状态
-      startTaskStatusPolling(result.task_id);
+      if (result.task_id) {
+        startTaskStatusPolling(result.task_id);
+      } else {
+        fetchStatus.value = {
+          type: 'error',
+          message: '启动任务失败：未返回任务ID'
+        };
+        taskProgress.value = 0;
+        isFetching.value = false;
+      }
     } else {
       fetchStatus.value = {
         type: 'error',
@@ -226,6 +258,36 @@ const startTaskStatusPolling = (taskId: string) => {
   taskStatusInterval.value = window.setInterval(async () => {
     try {
       const status = await fetchTaskStatus(taskId);
+      
+      // 检查 status 是否存在
+      if (!status) {
+        console.warn('获取任务状态返回 undefined');
+        fetchStatus.value = {
+          type: 'error',
+          message: '无法获取任务状态，服务器返回空响应'
+        };
+        isFetching.value = false;
+        if (taskStatusInterval.value) {
+          clearInterval(taskStatusInterval.value);
+          taskStatusInterval.value = null;
+        }
+        return;
+      }
+      
+      // 检查 status.status 是否存在
+      if (!status.status) {
+        console.warn('任务状态对象缺少 status 字段:', status);
+        fetchStatus.value = {
+          type: 'error',
+          message: `任务状态格式错误: ${JSON.stringify(status)}`
+        };
+        isFetching.value = false;
+        if (taskStatusInterval.value) {
+          clearInterval(taskStatusInterval.value);
+          taskStatusInterval.value = null;
+        }
+        return;
+      }
       
       if (status.status === 'completed') {
         taskProgress.value = 100;
@@ -260,8 +322,17 @@ const startTaskStatusPolling = (taskId: string) => {
           message: `任务执行中... ${status.message || ''}`
         };
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('获取任务状态失败:', error);
+      fetchStatus.value = {
+        type: 'error',
+        message: error instanceof Error ? error.message : '获取任务状态失败'
+      };
+      isFetching.value = false;
+      if (taskStatusInterval.value) {
+        clearInterval(taskStatusInterval.value);
+        taskStatusInterval.value = null;
+      }
     }
   }, 3000);
 };

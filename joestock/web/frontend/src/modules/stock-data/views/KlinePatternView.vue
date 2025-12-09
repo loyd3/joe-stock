@@ -17,8 +17,8 @@
       <el-tabs v-model="activeTab" class="standalone-tabs" v-loading="loading">
         <el-tab-pane 
           v-for="tab in tabs" 
-          :key="tab.tableName || tab.id" 
-          :name="tab.tableName || ''"
+          :key="tab.id || ''" 
+          :name="String(tab.id || '')"
         >
           <template #label>
             <span class="tab-label">
@@ -32,7 +32,7 @@
 
     <!-- 内容区域 -->
     <el-card shadow="hover" class="content-card">
-      <DataTableView :table-name="activeTab" />
+      <DataTableView v-if="activeTab !== null && activeTab !== undefined" :menu-id="typeof activeTab === 'number' ? activeTab : parseInt(String(activeTab), 10)" />
     </el-card>
   </div>
 </template>
@@ -40,10 +40,13 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import DataTableView from '@/views/DataTableView.vue';
-import { fetchTabsByParentName } from '@/api/modules/dashboard';
+import { fetchTabsByParentId } from '@/api/modules/dashboard';
 import type { MenuItem } from '@/types/menu';
 
-const activeTab = ref('cn_stock_pattern');
+// 父菜单ID：股票K线形态 (id=68)
+const PARENT_MENU_ID = 68;
+
+const activeTab = ref<number | null>(null);
 const tabs = ref<MenuItem[]>([]);
 const loading = ref(false);
 
@@ -51,23 +54,20 @@ const loading = ref(false);
 const loadTabs = async () => {
   loading.value = true;
   try {
-    const tabItems = await fetchTabsByParentName('股票K线形态');
+    const tabItems = await fetchTabsByParentId(PARENT_MENU_ID);
     if (tabItems.length > 0) {
       tabs.value = tabItems;
-      if (tabItems[0].tableName) {
-        activeTab.value = tabItems[0].tableName;
+      // 设置默认激活的tab（使用菜单ID）
+      if (tabItems[0]?.id) {
+        activeTab.value = Number(tabItems[0].id);
       }
     } else {
-      // 向后兼容：使用默认tab
-      tabs.value = [
-        { name: 'K线形态数据', tableName: 'cn_stock_pattern', icon: 'fa fa-bar-chart', order: 0 } as MenuItem,
-      ];
+      console.warn('未找到tabs数据');
+      tabs.value = [];
     }
   } catch (error) {
     console.error('加载tab失败:', error);
-    tabs.value = [
-      { name: 'K线形态数据', tableName: 'cn_stock_pattern', icon: 'fa fa-bar-chart', order: 0 } as MenuItem,
-    ];
+    tabs.value = [];
   } finally {
     loading.value = false;
   }

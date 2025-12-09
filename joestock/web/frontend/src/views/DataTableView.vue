@@ -128,7 +128,7 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { fetchTableData, getModuleMeta } from '@/api/modules/dashboard';
+import { fetchTableData, getModuleMeta, getModuleMetaByMenuId } from '@/api/modules/dashboard';
 import type { MenuItem } from '@/types/menu';
 import fieldSchemas from '@/config/fieldSchemas';
 
@@ -171,18 +171,45 @@ const formatNumber = (value: unknown): string => {
 
 const props = defineProps<{
   tableName?: string;
+  menuId?: number;
 }>();
 
-const resolveTableName = () => {
+// 解析菜单ID（优先使用菜单ID，更安全）
+const resolveMenuId = (): number | null => {
+  const menuIdFromProps = props.menuId;
+  let menuIdFromRoute: number | null = null;
+  let menuIdFromQuery: number | null = null;
+  
+  if (route.params.menuId) {
+    const parsed = typeof route.params.menuId === 'string' ? parseInt(route.params.menuId, 10) : Number(route.params.menuId);
+    menuIdFromRoute = isNaN(parsed) ? null : parsed;
+  }
+  
+  if (route.query.menu_id) {
+    const parsed = typeof route.query.menu_id === 'string' ? parseInt(route.query.menu_id, 10) : Number(route.query.menu_id);
+    menuIdFromQuery = isNaN(parsed) ? null : parsed;
+  }
+  
+  return menuIdFromProps || menuIdFromRoute || menuIdFromQuery || null;
+};
+
+// 注意：不再支持通过表名获取数据，必须使用菜单ID
+// 保留此函数仅用于显示目的，不再用于数据获取
+const resolveTableName = (): string | null => {
+  if (resolveMenuId()) {
+    return null; // 如果有菜单ID，不使用表名
+  }
+  // 不再支持通过表名获取数据，但保留用于显示
   return (
     props.tableName ||
     (route.params.tableName as string) ||
     (route.query.table_name as string) ||
-    'cn_stock_spot'
+    null
   );
 };
 
-const currentTable = ref(resolveTableName());
+const currentMenuId = ref<number | null>(resolveMenuId());
+const currentTable = ref<string | null>(resolveTableName());
 const moduleInfo = ref<MenuItem>();
 const rows = ref<Record<string, unknown>[]>([]);
 const loading = ref(false);
@@ -253,8 +280,49 @@ const calculateColumnWidth = (prop: string, label: string, data: Record<string, 
 };
 
 const tableColumns = computed(() => {
-  // 优先使用预定义的字段 Schema（在 frontend config 中维护），便于不依赖 menu 提供的 columns
-  const schema = fieldSchemas[currentTable.value];
+  // 优先使用 menu 提供的 columns 和 columnNames（从后端获取）
+  if (moduleInfo.value?.columns && moduleInfo.value.columns.length > 0) {
+    const fixedColumns = ['date', 'code', 'name'];
+    const fixedCols: Array<{ prop: string; index: number }> = [];
+    const otherCols: Array<{ prop: string; index: number }> = [];
+
+    moduleInfo.value.columns.forEach((prop, index) => {
+      if (fixedColumns.includes(prop.toLowerCase())) {
+        fixedCols.push({ prop, index });
+      } else {
+        otherCols.push({ prop, index });
+      }
+    });
+
+    const fixedOrder = ['date', 'code', 'name'];
+    fixedCols.sort((a, b) => {
+      const aIndex = fixedOrder.indexOf(a.prop.toLowerCase());
+      const bIndex = fixedOrder.indexOf(b.prop.toLowerCase());
+      if (aIndex === -1 && bIndex === -1) return 0;
+      if (aIndex === -1) return 1;
+      if (bIndex === -1) return -1;
+      return aIndex - bIndex;
+    });
+
+    const allCols = [...fixedCols, ...otherCols];
+
+    return allCols.map(({ prop, index }) => {
+      const label = moduleInfo.value?.columnNames?.[index] ?? prop;
+      const calculatedWidth = calculateColumnWidth(prop, label, rows.value);
+      const isFixed = fixedColumns.includes(prop.toLowerCase());
+      return {
+        prop,
+        label,
+        minWidth: calculatedWidth,
+        width: undefined,
+        fixed: isFixed ? 'left' : false
+      };
+    });
+  }
+
+  // 回退：使用预定义的字段 Schema（在 frontend config 中维护）
+  // 注意：由于不再使用表名，这个回退可能不太有用，但保留作为最后的手段
+  const schema = currentTable.value ? fieldSchemas[currentTable.value] : null;
   if (schema && schema.length > 0) {
     return schema.map((col) => {
       const calculatedWidth = col.minWidth ?? calculateColumnWidth(col.prop, col.label, rows.value);
@@ -268,61 +336,80 @@ const tableColumns = computed(() => {
     });
   }
 
-  // 回退：仍然支持通过 moduleInfo.columns/moduleInfo.columnNames 渲染（兼容旧逻辑）
-  if (!moduleInfo.value?.columns) {
-    return [];
-  }
-
-  const fixedColumns = ['date', 'code', 'name'];
-  const fixedCols: Array<{ prop: string; index: number }> = [];
-  const otherCols: Array<{ prop: string; index: number }> = [];
-
-  moduleInfo.value.columns.forEach((prop, index) => {
-    if (fixedColumns.includes(prop.toLowerCase())) {
-      fixedCols.push({ prop, index });
-    } else {
-      otherCols.push({ prop, index });
-    }
-  });
-
-  const fixedOrder = ['date', 'code', 'name'];
-  fixedCols.sort((a, b) => {
-    const aIndex = fixedOrder.indexOf(a.prop.toLowerCase());
-    const bIndex = fixedOrder.indexOf(b.prop.toLowerCase());
-    if (aIndex === -1 && bIndex === -1) return 0;
-    if (aIndex === -1) return 1;
-    if (bIndex === -1) return -1;
-    return aIndex - bIndex;
-  });
-
-  const allCols = [...fixedCols, ...otherCols];
-
-  return allCols.map(({ prop, index }) => {
-    const label = moduleInfo.value?.columnNames?.[index] ?? prop;
-    const calculatedWidth = calculateColumnWidth(prop, label, rows.value);
-    const isFixed = fixedColumns.includes(prop.toLowerCase());
-    return {
-      prop,
-      label,
-      minWidth: calculatedWidth,
-      width: undefined,
-      fixed: isFixed ? 'left' : false
-    };
-  });
+  // 如果都没有，返回空数组
+  return [];
 });
 
-const tableDisplayName = computed(() => moduleInfo.value?.name ?? currentTable.value);
+const tableDisplayName = computed(() => {
+  if (moduleInfo.value?.name) {
+    return moduleInfo.value.name;
+  }
+  if (currentMenuId.value) {
+    return `菜单ID: ${currentMenuId.value}`;
+  }
+  return currentTable.value || '未知表';
+});
+
+// 解析 orderBy 字符串，提取排序字段和方向
+const parseOrderBy = (orderBy: string | null | undefined): { prop: string; order: 'ascending' | 'descending' } | null => {
+  if (!orderBy || typeof orderBy !== 'string') {
+    return null;
+  }
+  
+  // 去除首尾空格
+  const trimmed = orderBy.trim();
+  if (!trimmed) {
+    return null;
+  }
+  
+  // 匹配格式：`字段名` DESC 或 `字段名` ASC 或 字段名 DESC 等
+  // 支持反引号包裹的字段名，也支持普通字段名
+  const match = trimmed.match(/^[`]?([^`\s]+)[`]?\s+(DESC|ASC|desc|asc)$/i);
+  if (match) {
+    const prop = match[1].replace(/[`]/g, ''); // 移除反引号
+    const direction = match[2].toUpperCase();
+    return {
+      prop: prop,
+      order: direction === 'DESC' ? 'descending' : 'ascending'
+    };
+  }
+  
+  // 如果没有匹配到，尝试只提取字段名（假设是 DESC）
+  const fieldMatch = trimmed.match(/^[`]?([^`\s]+)[`]?/);
+  if (fieldMatch) {
+    const prop = fieldMatch[1].replace(/[`]/g, '');
+    // 默认降序（因为大多数情况下 orderBy 都是 DESC）
+    return {
+      prop: prop,
+      order: 'descending'
+    };
+  }
+  
+  return null;
+};
 
 const ensureModuleMeta = async () => {
   try {
-    const meta = await getModuleMeta(currentTable.value);
+    let meta: MenuItem | undefined;
+    
+    // 优先通过菜单ID获取元数据
+    if (currentMenuId.value) {
+      meta = await getModuleMetaByMenuId(currentMenuId.value);
+    } else if (currentTable.value) {
+      // 向后兼容：如果没有菜单ID，使用表名
+      meta = await getModuleMeta(currentTable.value);
+    }
+    
     if (!meta) {
       // provide a safe fallback so templates and code don't break when menu metadata is missing
+      const fallbackName = currentMenuId.value 
+        ? `菜单ID: ${currentMenuId.value}` 
+        : (currentTable.value || '未知表');
       moduleInfo.value = {
         type: '其他',
-        name: currentTable.value,
+        name: fallbackName,
         url: '',
-        tableName: currentTable.value,
+        tableName: currentTable.value || undefined,
         columns: [],
         columnNames: [],
         isRealtime: false
@@ -331,16 +418,63 @@ const ensureModuleMeta = async () => {
       moduleInfo.value = meta;
     }
     
-    // 如果表有 date 字段，且当前没有设置排序，则默认按 date 倒序排序
-    if (moduleInfo.value?.columns && moduleInfo.value.columns.includes('date')) {
-      if (!sort.prop || sort.prop === '') {
+    // 优先使用 menu 中的 orderBy 字段设置默认排序
+    // 这是主要的默认排序逻辑：优先使用 menu 配置的 orderBy
+    if (moduleInfo.value?.orderBy && moduleInfo.value.orderBy.trim()) {
+      const parsedSort = parseOrderBy(moduleInfo.value.orderBy);
+      if (parsedSort) {
+        // 检查排序字段是否在表的列中，或者是否是 orderColumns 中定义的别名
+        const availableColumns = moduleInfo.value.columns || [];
+        const orderColumns = moduleInfo.value.orderColumns || '';
+        
+        // 检查字段是否在列中，或者是否是计算列的别名（从 orderColumns 中提取）
+        let isValidField = availableColumns.includes(parsedSort.prop);
+        
+        // 如果不在列中，检查是否是 orderColumns 中定义的别名（如 cdatetime）
+        if (!isValidField && orderColumns) {
+          // 从 orderColumns 中提取别名，例如：... AS `cdatetime`
+          const aliasMatch = orderColumns.match(/AS\s+[`]?([^`\s]+)[`]?/i);
+          if (aliasMatch && aliasMatch[1] === parsedSort.prop) {
+            isValidField = true;
+          }
+        }
+        
+        if (isValidField) {
+          // 设置前端的排序状态（用于UI显示），但实际排序由后端处理
+          sort.prop = parsedSort.prop;
+          sort.order = parsedSort.order;
+          console.log(`从 menu orderBy 设置默认排序: ${parsedSort.prop} ${parsedSort.order}`);
+        } else {
+          // 即使字段不在当前列中，也允许（可能是计算列，后端会处理）
+          // 设置前端的排序状态，但实际排序由后端根据 order_by 处理
+          sort.prop = parsedSort.prop;
+          sort.order = parsedSort.order;
+          console.log(`从 menu orderBy 设置排序（可能是计算列）: ${parsedSort.prop} ${parsedSort.order}`);
+        }
+      }
+    } else {
+      // 如果没有 menu 的 orderBy，且表有 date 字段，则默认按 date 倒序排序（最新时间在前）
+      // 这是回退逻辑：当 menu 没有配置 orderBy 时使用
+      if (moduleInfo.value?.columns && moduleInfo.value.columns.includes('date')) {
         sort.prop = 'date';
         sort.order = 'descending';
+        console.log('menu 没有配置 orderBy，使用默认排序: date descending（最新时间在前）');
       }
-    } else if (sort.prop === 'date') {
-      // 如果表没有 date 字段，但排序设置为 date，则清除排序
-      sort.prop = '';
-      sort.order = '';
+    }
+    
+    // 如果列信息是从API响应中更新的，再次检查默认排序
+    // 这确保在数据返回后，如果之前没有设置排序，现在可以设置
+    if ((!sort.prop || sort.prop === '') && moduleInfo.value?.orderBy && moduleInfo.value.orderBy.trim()) {
+      const parsedSort = parseOrderBy(moduleInfo.value.orderBy);
+      if (parsedSort) {
+        sort.prop = parsedSort.prop;
+        sort.order = parsedSort.order;
+        console.log('从API响应后，根据 menu orderBy 设置排序:', parsedSort);
+      }
+    } else if ((!sort.prop || sort.prop === '') && moduleInfo.value?.columns && moduleInfo.value.columns.includes('date')) {
+      sort.prop = 'date';
+      sort.order = 'descending';
+      console.log('从API响应后，使用默认排序: date descending');
     }
   } catch (error: any) {
     console.error('ensureModuleMeta 错误:', error);
@@ -360,19 +494,81 @@ const ensureModuleMeta = async () => {
 const fetchData = async () => {
   loading.value = true;
   try {
-    if (!moduleInfo.value || moduleInfo.value.tableName !== currentTable.value) {
+    // 检查是否需要重新获取元数据
+    const needRefreshMeta = !moduleInfo.value || 
+      (currentMenuId.value && moduleInfo.value.id !== currentMenuId.value) ||
+      (currentTable.value && moduleInfo.value.tableName !== currentTable.value);
+    
+    if (needRefreshMeta) {
+      await ensureModuleMeta();
+    }
+    
+    // 如果 moduleInfo 中没有列信息，先获取基本元数据（但列信息会从数据API响应中获取）
+    if (!moduleInfo.value) {
       await ensureModuleMeta();
     }
     
     // 构建查询参数
+    // 注意：后端逻辑是：
+    // 1. 如果前端传递了 sort_by 且该字段在 columns 中，使用 sort_by 排序
+    // 2. 否则，如果 order_by 存在，使用 order_by 排序
+    // 3. 否则，如果表有 date 字段，默认按 date DESC 排序
+    // 
+    // 为了确保默认排序正确，如果 menu 中有 orderBy，不传递 sortBy，让后端使用 order_by
+    // 只有当用户手动点击表头排序时，才传递 sortBy 参数（覆盖默认排序）
     const params: any = {
-      tableName: currentTable.value,
       page: pagination.page,
-      pageSize: pagination.pageSize,
-      sortBy: sort.prop || undefined,
-      sortDir:
-        sort.order === 'ascending' ? 'asc' : sort.order === 'descending' ? 'desc' : undefined
+      pageSize: pagination.pageSize
     };
+    
+    // 强制使用菜单ID（安全措施：不暴露表名）
+    // 不再支持通过表名查找菜单ID，必须直接提供菜单ID
+    if (currentMenuId.value !== null && currentMenuId.value !== undefined) {
+      // 确保 menuId 是数字
+      const menuIdNum = typeof currentMenuId.value === 'string' ? parseInt(currentMenuId.value, 10) : currentMenuId.value;
+      if (isNaN(menuIdNum)) {
+        const errorMsg = '菜单ID参数无效。';
+        ElMessage.error(errorMsg);
+        throw new Error(errorMsg);
+      }
+      params.menuId = menuIdNum;
+    } else {
+      // 如果没有菜单ID，返回明确的错误提示
+      const errorMsg = '缺少菜单ID参数。为了安全，此接口不再接受表名，请使用菜单ID来获取数据。';
+      ElMessage.error(errorMsg);
+      throw new Error(errorMsg);
+    }
+    
+    // 优先使用 menu 中的 orderBy 字段作为默认排序
+    const hasDefaultOrderBy = moduleInfo.value?.orderBy && moduleInfo.value.orderBy.trim();
+    const parsedDefaultSort = hasDefaultOrderBy ? parseOrderBy(moduleInfo.value!.orderBy!) : null;
+    
+    // 排序优先级：
+    // 1. 用户手动点击表头排序（传递 sortBy）
+    // 2. menu 配置的 orderBy（不传递 sortBy，让后端使用 order_by）
+    // 3. 默认 date DESC（不传递 sortBy，让后端使用默认逻辑）
+    
+    if (sort.prop && sort.order) {
+      // 检查是否是用户手动排序（与 menu 的 orderBy 不同）
+      const isUserManualSort = !parsedDefaultSort || 
+                                parsedDefaultSort.prop !== sort.prop || 
+                                parsedDefaultSort.order !== sort.order;
+      
+      if (isUserManualSort) {
+        // 用户手动排序，传递 sortBy 参数覆盖默认排序
+        params.sortBy = sort.prop;
+        params.sortDir = sort.order === 'ascending' ? 'asc' : sort.order === 'descending' ? 'desc' : undefined;
+        console.log(`用户手动排序: ${params.sortBy} ${params.sortDir}`);
+      } else {
+        // 如果与 menu 的 orderBy 相同，不传递 sortBy，让后端使用 order_by
+        console.log('使用 menu 配置的 orderBy，不传递 sortBy 参数');
+      }
+    } else {
+      // 如果没有设置排序，不传递 sortBy，让后端使用默认排序逻辑：
+      // 1. 优先使用 menu 的 order_by
+      // 2. 如果没有 order_by，使用 date DESC
+      console.log('未设置排序，后端将使用默认排序（优先使用 menu 的 orderBy）');
+    }
     
     // 处理日期范围
     if (filters.dateRange && filters.dateRange.length === 2) {
@@ -398,8 +594,63 @@ const fetchData = async () => {
     }
     
     const result = await fetchTableData(params);
-    rows.value = result.rows;
-    pagination.total = result.total;
+    
+    // 调试信息
+    console.log('fetchData 返回结果:', {
+      hasResult: !!result,
+      rowsType: typeof result.rows,
+      rowsIsArray: Array.isArray(result.rows),
+      rowsLength: Array.isArray(result.rows) ? result.rows.length : 0,
+      total: result.total,
+      columns: result.columns,
+      columnNames: result.columnNames,
+      fullResult: result
+    });
+    
+    // 确保 rows 是数组
+    if (Array.isArray(result.rows)) {
+      rows.value = result.rows;
+      console.log('数据已赋值，rows.value.length:', rows.value.length);
+    } else {
+      console.error('result.rows 不是数组:', result.rows);
+      rows.value = [];
+    }
+    
+    // 从 API 响应中更新列信息（数据API返回的列信息是最准确的）
+    if (result.columns && result.columns.length > 0) {
+      if (!moduleInfo.value) {
+        moduleInfo.value = {
+          type: '其他',
+          name: '',
+          url: '',
+          columns: [],
+          columnNames: [],
+          isRealtime: false
+        } as unknown as MenuItem;
+      }
+      // 更新列信息
+      moduleInfo.value.columns = result.columns;
+      moduleInfo.value.columnNames = result.columnNames && result.columnNames.length > 0 
+        ? result.columnNames 
+        : result.columns; // 如果没有 columnNames，使用 columns 作为回退
+      console.log('从API响应更新列信息:', {
+        columnsCount: result.columns.length,
+        columnNamesCount: result.columnNames?.length || result.columns.length,
+        columns: result.columns.slice(0, 5), // 只打印前5个
+        columnNames: result.columnNames?.slice(0, 5) || result.columns.slice(0, 5)
+      });
+      
+      // 如果之前没有设置排序，且现在有 date 字段，设置默认排序为 date 降序
+      if ((!sort.prop || sort.prop === '') && result.columns.includes('date')) {
+        sort.prop = 'date';
+        sort.order = 'descending';
+        console.log('从API响应检测到date字段，设置默认排序: date descending');
+      }
+    } else {
+      console.warn('API响应中没有列信息');
+    }
+    
+    pagination.total = result.total || 0;
   } catch (error: any) {
     console.error('加载表数据失败:', error);
     ElMessage.error(error.message || '加载表数据失败');
@@ -440,7 +691,12 @@ const handleSortChange = ({ prop, order }: { prop: string; order: string }) => {
 const refresh = () => fetchData();
 
 const exportCsv = () => {
-  window.open(`/joestock/api/data/export?table_name=${currentTable.value}`, '_blank');
+  // 强制使用菜单ID（安全措施：不暴露表名）
+  if (currentMenuId.value) {
+    window.open(`/joestock/api/data/export?menu_id=${currentMenuId.value}`, '_blank');
+  } else {
+    ElMessage.error('无法导出：缺少菜单ID参数。为了安全，此接口不再接受表名，请使用菜单ID。');
+  }
 };
 
 const openIndicator = (row: Record<string, any>) => {
@@ -456,11 +712,25 @@ const openIndicator = (row: Record<string, any>) => {
 };
 
 watch(
-  () => [props.tableName, route.params.tableName, route.query.table_name],
+  () => [props.menuId, props.tableName, route.params.menuId, route.params.tableName, route.query.menu_id, route.query.table_name],
   () => {
+    const nextMenuId = resolveMenuId();
     const nextTable = resolveTableName();
-    if (nextTable !== currentTable.value) {
+    
+    // 检查是否有变化
+    const menuIdChanged = nextMenuId !== currentMenuId.value;
+    const tableChanged = nextTable !== currentTable.value;
+    
+    if (menuIdChanged || tableChanged) {
+      currentMenuId.value = nextMenuId;
       currentTable.value = nextTable;
+      
+      // 如果没有菜单ID，提示错误
+      if (!nextMenuId) {
+        ElMessage.error('缺少菜单ID参数。为了安全，此接口不再接受表名，请使用菜单ID来获取数据。');
+        return;
+      }
+      
       pagination.page = 1;
       filters.keyword = '';
       filters.date = '';
@@ -476,6 +746,11 @@ watch(
 );
 
 onMounted(() => {
+  // 检查是否有菜单ID，如果没有则提示错误
+  if (!currentMenuId.value) {
+    ElMessage.error('缺少菜单ID参数。为了安全，此接口不再接受表名，请使用菜单ID来获取数据。');
+    return;
+  }
   fetchData();
 });
 </script>

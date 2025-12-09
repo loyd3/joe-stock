@@ -143,6 +143,10 @@ class GetStockDataHandler(webBase.BaseHandler, ABC):
         if order_by_sql == "":
             if web_module_data.order_by is not None:
                 order_by_sql = f" ORDER BY {web_module_data.order_by}"
+            else:
+                # 如果没有指定排序，默认按 date 字段倒序排序（最新时间在前）
+                if 'date' in web_module_data.columns:
+                    order_by_sql = " ORDER BY `date` DESC"
 
         # 查询数据库。
         limit_sql = ""
@@ -191,11 +195,50 @@ class GetStockDataHandler(webBase.BaseHandler, ABC):
 class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
     def get(self):
         source = self.get_argument("source", default=None, strip=False)
-        name = self.get_argument("table_name", default=None, strip=False)
-        if name is None:
-            name = self.get_argument("name", default=None, strip=False)
-        if name is None:
-            self.write(json.dumps({"status": "error", "message": "table_name 参数不能为空"}))
+        # 强制使用 menu_id 参数（安全措施：不暴露表名）
+        menu_id = self.get_argument("menu_id", default=None, strip=False)
+        name = None
+        
+        if menu_id:
+            # 通过菜单ID获取表名
+            try:
+                menu_item = self.db.get("SELECT table_name FROM system_menu WHERE id = %s", int(menu_id))
+                if menu_item and menu_item.get('table_name'):
+                    name = menu_item.get('table_name')
+                else:
+                    self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                    self.write(json.dumps({"status": "error", "message": f"未找到菜单ID {menu_id} 对应的数据表"}, ensure_ascii=False))
+                    return
+            except Exception as e:
+                import logging
+                logging.error(f"通过菜单ID获取表名失败: {e}")
+                self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                self.write(json.dumps({"status": "error", "message": f"获取菜单信息失败: {str(e)}"}, ensure_ascii=False))
+                return
+        
+        # 安全措施：不再直接接受 table_name 参数，必须使用 menu_id
+        # 如果提供了 table_name，返回错误提示使用 menu_id
+        table_name_param = self.get_argument("table_name", default=None, strip=False)
+        if table_name_param:
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(json.dumps({
+                "status": "error", 
+                "message": "为了安全，此接口不再接受 table_name 参数。请使用 menu_id 参数来获取数据。"
+            }, ensure_ascii=False))
+            return
+        
+        # 如果没有 menu_id，返回错误
+        if not menu_id:
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(json.dumps({
+                "status": "error", 
+                "message": "menu_id 参数不能为空。请使用菜单ID来获取数据，不要直接传递表名。"
+            }, ensure_ascii=False))
+            return
+        
+        if not name:
+            self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(json.dumps({"status": "error", "message": "无法获取数据表信息"}, ensure_ascii=False))
             return
 
         try:
@@ -229,7 +272,7 @@ class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
                 row = rows.iloc[-1].to_dict()
                 result = {
                     "status": "success",
-                    "tableName": web_module_data.table_name,
+                    # 安全措施：不返回 tableName，避免暴露数据库表名
                     "displayName": web_module_data.name,
                     "columns": list(web_module_data.columns),
                     "columnNames": list(web_module_data.column_names),
@@ -372,18 +415,33 @@ class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
             pass
 
         # 处理 ORDER BY 子句
+        # 排序优先级：
+        # 1. 用户手动指定的排序（sort_by 参数）- 最高优先级
+        # 2. menu 配置的 order_by - 主要默认排序
+        # 3. 默认按 date 字段倒序排序 - 回退逻辑
         order_sql = ""
         if sort_by and sort_by in web_module_data.columns:
+            # 用户手动指定的排序，最高优先级
             direction = "DESC" if sort_dir and sort_dir.lower() == "desc" else "ASC"
             order_sql = f" ORDER BY `{sort_by}` {direction}"
         elif web_module_data.order_by:
+            # 优先使用菜单配置的 order_by（主要默认排序逻辑）
+            # order_by 可能包含计算列，如 `cdatetime` DESC
             # 清理 order_by 中的多余空格，确保格式正确
             order_by_cleaned = web_module_data.order_by.strip()
             order_sql = f" ORDER BY {order_by_cleaned}"
         else:
-            # 如果没有指定排序，默认按 date 字段倒序排序（最新时间在前）
+            # 如果没有 menu 配置的 order_by，使用回退逻辑：默认按 date 字段倒序排序（最新时间在前）
             if 'date' in web_module_data.columns:
                 order_sql = " ORDER BY `date` DESC"
+            else:
+                # 如果没有 date 字段，尝试查找其他时间相关字段
+                # 常见的时间字段名称
+                time_fields = ['datetime', 'time', 'created_at', 'updated_at', 'timestamp']
+                for field in time_fields:
+                    if field in web_module_data.columns:
+                        order_sql = f" ORDER BY `{field}` DESC"
+                        break
 
         # 使用表别名以便在子查询中引用
         # 注意：where_sql 中的列名在单表查询中不需要表别名，MySQL 可以自动识别
@@ -412,7 +470,7 @@ class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
 
         result = {
             "status": "success",
-            "tableName": web_module_data.table_name,
+            # 安全措施：不返回 tableName，避免暴露数据库表名
             "displayName": web_module_data.name,
             "columns": list(web_module_data.columns),
             "columnNames": list(web_module_data.column_names),
