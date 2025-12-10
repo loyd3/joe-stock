@@ -47,9 +47,9 @@
               >
                 {{ node.level === 1 ? '主页面' : node.level === 2 ? '次页面' : 'Tab' }}
               </el-tag> -->
-              <span class="menu-type" v-if="data.tableName" style="margin-left: 8px; color: #909399; font-size: 12px;">
+              <!-- <span class="menu-type" v-if="data.tableName" style="margin-left: 8px; color: #909399; font-size: 12px;">
                 ({{ data.tableName }})
-              </span>
+              </span> -->
               <span class="menu-order" style="margin-left: 8px; color: #c0c4cc; font-size: 11px;">
                 排序: {{ data.order || 0 }}
               </span>

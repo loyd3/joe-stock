@@ -205,12 +205,22 @@ def GetWebModuleData(name):
                     import joestock.core.tablestructure as tbs
                     # 查找对应的表定义
                     table_def = None
-                    for key in dir(tbs):
-                        if key.startswith('TABLE_') and not key.startswith('TABLE_CN_STOCK_ATTENTION'):
-                            table_attr = getattr(tbs, key)
-                            if isinstance(table_attr, dict) and table_attr.get('name') == table_name:
-                                table_def = table_attr
+                    
+                    # 首先检查策略表列表（TABLE_CN_STOCK_STRATEGIES）
+                    if hasattr(tbs, 'TABLE_CN_STOCK_STRATEGIES'):
+                        for strategy in tbs.TABLE_CN_STOCK_STRATEGIES:
+                            if isinstance(strategy, dict) and strategy.get('name') == table_name:
+                                table_def = strategy
                                 break
+                    
+                    # 如果没找到，继续查找其他表定义
+                    if not table_def:
+                        for key in dir(tbs):
+                            if key.startswith('TABLE_') and not key.startswith('TABLE_CN_STOCK_ATTENTION'):
+                                table_attr = getattr(tbs, key)
+                                if isinstance(table_attr, dict) and table_attr.get('name') == table_name:
+                                    table_def = table_attr
+                                    break
                     
                     if table_def and 'columns' in table_def:
                         columns = tuple(table_def['columns'].keys())

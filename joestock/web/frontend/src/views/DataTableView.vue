@@ -307,7 +307,12 @@ const tableColumns = computed(() => {
     const allCols = [...fixedCols, ...otherCols];
 
     return allCols.map(({ prop, index }) => {
-      const label = moduleInfo.value?.columnNames?.[index] ?? prop;
+      // 优先使用 columnNames，如果没有则尝试生成中文名称
+      let label = moduleInfo.value?.columnNames?.[index];
+      if (!label || label === prop) {
+        // 如果没有中文名称，尝试根据字段名生成
+        label = generateChineseLabel(prop);
+      }
       const calculatedWidth = calculateColumnWidth(prop, label, rows.value);
       const isFixed = fixedColumns.includes(prop.toLowerCase());
       return {
@@ -339,6 +344,59 @@ const tableColumns = computed(() => {
   // 如果都没有，返回空数组
   return [];
 });
+
+// 根据字段名生成中文标签
+const generateChineseLabel = (prop: string): string => {
+  // 常见字段的中文映射
+  const commonLabels: Record<string, string> = {
+    'date': '日期',
+    'code': '代码',
+    'name': '名称',
+    'id': 'ID'
+  };
+  
+  // 如果已有映射，直接返回
+  if (commonLabels[prop.toLowerCase()]) {
+    return commonLabels[prop.toLowerCase()];
+  }
+  
+  // 处理 rate_N 格式的字段（N日收益率）
+  const rateMatch = prop.match(/^rate_(\d+)$/i);
+  if (rateMatch) {
+    const days = rateMatch[1];
+    return `${days}日收益率`;
+  }
+  
+  // 处理其他常见模式
+  if (prop.includes('_')) {
+    // 尝试将下划线分隔的字段名转换为中文
+    // 例如：open_price -> 开盘价
+    const parts = prop.split('_');
+    const partLabels: Record<string, string> = {
+      'open': '开盘',
+      'close': '收盘',
+      'high': '最高',
+      'low': '最低',
+      'price': '价',
+      'rate': '率',
+      'amount': '额',
+      'volume': '量',
+      'change': '涨跌',
+      'total': '总',
+      'free': '流通',
+      'market': '市值',
+      'cap': '市值'
+    };
+    
+    const translated = parts.map(part => partLabels[part.toLowerCase()] || part).join('');
+    if (translated !== prop) {
+      return translated;
+    }
+  }
+  
+  // 如果无法生成，返回原字段名
+  return prop;
+};
 
 const tableDisplayName = computed(() => {
   if (moduleInfo.value?.name) {
@@ -609,6 +667,28 @@ const fetchData = async () => {
       }
     } else {
       console.warn('API响应中没有列信息');
+      // 当后端未返回列信息时，从数据行中推断列
+      if (rows.value && rows.value.length > 0) {
+        const inferredColumns = Object.keys(rows.value[0]);
+        if (!moduleInfo.value) {
+          moduleInfo.value = {
+            type: '其他',
+            name: '',
+            url: '',
+            columns: [],
+            columnNames: [],
+            isRealtime: false
+          } as unknown as MenuItem;
+        }
+        moduleInfo.value.columns = inferredColumns;
+        // 为推断的列生成中文名称
+        moduleInfo.value.columnNames = inferredColumns.map(col => generateChineseLabel(col));
+        // 设置默认排序
+        if ((!sort.prop || sort.prop === '') && inferredColumns.includes('date')) {
+          sort.prop = 'date';
+          sort.order = 'descending';
+        }
+      }
     }
     
     pagination.total = result.total || 0;

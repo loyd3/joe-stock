@@ -268,7 +268,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         except (ValueError, TypeError):
             research_depth = 3
         
-        analysts_str = self.get_argument("analysts", default="market,social,news", strip=False)
+        analysts_str = self.get_argument("analysts", default="market,social,news,fundamentals", strip=False)
         output_format = self.get_argument("format", default="json", strip=False)
         
         # 参数验证
@@ -285,7 +285,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         # 解析分析师列表
         analysts = [a.strip() for a in analysts_str.split(',') if a.strip()]
         if not analysts:
-            analysts = ['market', 'social', 'news']
+            analysts = ['market', 'social', 'news', 'fundamentals']
         
         # 如果没有指定日期，使用今天
         if not date:

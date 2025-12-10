@@ -18,7 +18,7 @@
         <el-tab-pane 
           v-for="tab in tabs" 
           :key="tab.id || ''" 
-          :name="tab.id || ''"
+          :name="String(tab.id || '')"
         >
           <template #label>
             <span class="tab-label">
@@ -32,7 +32,10 @@
 
     <!-- 内容区域 -->
     <el-card shadow="hover" class="content-card">
-      <DataTableView v-if="activeTab !== null && activeTab !== undefined" :menu-id="typeof activeTab === 'number' ? activeTab : parseInt(String(activeTab), 10)" />
+      <DataTableView 
+        v-if="activeTab !== null && activeTab !== undefined && activeTab !== ''" 
+        :menu-id="getMenuIdFromActiveTab()" 
+      />
     </el-card>
   </div>
 </template>
@@ -46,9 +49,20 @@ import type { MenuItem } from '@/types/menu';
 // 父菜单ID：股票基本数据 (id=66)
 const PARENT_MENU_ID = 66;
 
-const activeTab = ref<number | null>(null);
+const activeTab = ref<string | number | null>(null);
 const tabs = ref<MenuItem[]>([]);
 const loading = ref(false);
+
+// 从 activeTab 获取 menuId（确保是数字类型）
+const getMenuIdFromActiveTab = (): number | null => {
+  if (activeTab.value === null || activeTab.value === undefined || activeTab.value === '') {
+    return null;
+  }
+  const menuId = typeof activeTab.value === 'string' 
+    ? parseInt(activeTab.value, 10) 
+    : Number(activeTab.value);
+  return isNaN(menuId) ? null : menuId;
+};
 
 // 从数据库加载tab信息
 const loadTabs = async () => {
@@ -57,9 +71,9 @@ const loadTabs = async () => {
     const tabItems = await fetchTabsByParentId(PARENT_MENU_ID);
     if (tabItems.length > 0) {
       tabs.value = tabItems;
-      // 设置默认激活的tab（使用菜单ID）
+      // 设置默认激活的tab（使用菜单ID的字符串形式，与 el-tabs 的 name 匹配）
       if (tabItems[0]?.id) {
-        activeTab.value = Number(tabItems[0].id);
+        activeTab.value = String(tabItems[0].id);
       }
     } else {
       console.warn('未找到tabs数据');
