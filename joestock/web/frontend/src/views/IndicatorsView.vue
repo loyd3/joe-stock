@@ -4,31 +4,7 @@
       <template #header>
         <div class="section-header">
           <span>技术指标 / K 线展示</span>
-          <div class="header-actions">
-            <el-button
-              type="info"
-              :disabled="!params.code"
-              @click="openBaiduGushitong"
-            >
-              <i class="fa fa-external-link" /> 百度股市通
-            </el-button>
-            <el-button
-              type="primary"
-              :disabled="!params.code"
-              @click="goToAIAnalysis"
-            >
-              <i class="fa fa-magic" /> 分析
-            </el-button>
-            <el-button
-              :type="isAttention ? 'success' : 'warning'"
-              :disabled="!params.code"
-              :loading="attentionLoading"
-              @click="toggleAttention"
-            >
-              <i class="fa" :class="isAttention ? 'fa-star' : 'fa-star-o'" />
-              {{ isAttention ? '已收藏' : '收藏' }}
-            </el-button>
-          </div>
+          
         </div>
       </template>
       <el-descriptions :column="3" border size="small">
@@ -39,7 +15,7 @@
     </el-card>
 
     <!-- 股票基本信息和AI分析 -->
-    <el-card shadow="hover" class="info-card" v-if="params.code">
+    <!-- <el-card shadow="hover" class="info-card" v-if="params.code">
       <template #header>
         <div class="section-header">
           <span>股票基本信息</span>
@@ -73,9 +49,9 @@
         </el-descriptions>
       </div>
       <el-skeleton v-else-if="loadingBasicInfo" :rows="3" animated />
-      <el-empty v-else description="暂无基本信息" />
+      <el-empty v-else description="暂无基本信息" /> 
 
-      <!-- AI分析建议 -->
+      
       <div v-if="aiAnalysisData" class="ai-analysis-section">
         <el-divider>
           <span style="color: #409eff;">
@@ -115,7 +91,7 @@
       <div v-else-if="loadingAIAnalysis" class="ai-analysis-section">
         <el-skeleton :rows="2" animated />
       </div>
-    </el-card>
+    </el-card> -->
 
     <!-- 技术指标图表 - 放在最下面 -->
     <el-card shadow="never">
@@ -311,15 +287,20 @@ interface IndicatorsResponse {
   name?: string;
 }
 
-const props = defineProps<{ source?: string }>();
+const props = defineProps<{ 
+  source?: string;
+  code?: string;
+  name?: string;
+  date?: string;
+}>();
 
 const route = useRoute();
 const router = useRouter();
 
 const params = reactive({
-  code: (route.query.code as string) || '',
-  date: (route.query.date as string) || '',
-  name: (route.query.name as string) || ''
+  code: props.code || (route.query.code as string) || '',
+  date: props.date || (route.query.date as string) || '',
+  name: props.name || (route.query.name as string) || ''
 });
 const chartData = ref<ChartData | null>(null);
 const loading = ref(false);
@@ -791,10 +772,6 @@ const loadComponents = async () => {
       error.value = '';
       // 再次等待 DOM 更新，确保图表组件可以正确初始化
       await nextTick();
-      console.log('数据加载成功:', {
-        数据点数量: data.dates.length,
-        指标数量: (data.indicators || []).length
-      });
       
       // 默认展开所有指标（不折叠）
       // 用户可以通过"全部折叠"按钮来折叠所有指标
@@ -802,7 +779,6 @@ const loadComponents = async () => {
       // 加载股票基本信息和AI分析
       await Promise.all([
         loadStockBasicInfo(),
-        loadAIAnalysis()
       ]);
     } else {
       throw new Error('数据格式不正确');
@@ -895,12 +871,8 @@ const toggleIndicatorCollapse = (indicatorTitle: string) => {
 
 // 显示指标用法
 const showIndicatorUsage = (indicatorTitle: string) => {
-  console.log('showIndicatorUsage called with:', indicatorTitle);
-  console.log('Before: usageDialogVisible =', usageDialogVisible.value);
   currentUsageIndicator.value = indicatorTitle;
   usageDialogVisible.value = true;
-  console.log('After: usageDialogVisible =', usageDialogVisible.value);
-  console.log('currentUsageIndicator =', currentUsageIndicator.value);
 };
 
 // 切换所有指标的折叠/展开状态
@@ -1118,7 +1090,6 @@ const loadStockBasicInfo = async () => {
         }
       } catch (e) {
         // 如果获取详细信息失败，使用已有数据
-        console.log('获取详细信息失败，使用基础数据');
       }
     }
   } catch (error) {
@@ -1128,31 +1099,6 @@ const loadStockBasicInfo = async () => {
   }
 };
 
-// 加载AI分析数据
-const loadAIAnalysis = async () => {
-  if (!params.code) return;
-  
-  loadingAIAnalysis.value = true;
-  try {
-    const queryParams: any = {
-      code: params.code
-    };
-    if (params.date) {
-      queryParams.date = params.date;
-    }
-    
-    const res: any = await aiAnalysisHttp.get('/api/ai/analysis/existing', { params: queryParams });
-    
-    if (res && res.status === 'success' && res.data) {
-      aiAnalysisData.value = res.data;
-    }
-  } catch (err: any) {
-    // 静默失败，不显示错误
-    console.log('未找到AI分析数据');
-  } finally {
-    loadingAIAnalysis.value = false;
-  }
-};
 
 const toggleAttention = async () => {
   if (!params.code) return;
@@ -1182,15 +1128,34 @@ const toggleAttention = async () => {
   }
 };
 
+// 监听 props 变化
+watch(
+  () => [props.code, props.name, props.date],
+  ([newCode, newName, newDate]) => {
+    if (newCode || newName || newDate) {
+      params.code = newCode || params.code;
+      params.name = newName || params.name;
+      params.date = newDate || params.date;
+      if (params.code) {
+        loadComponents();
+      }
+    }
+  },
+  { immediate: false }
+);
+
 watch(
   () => route.query,
   () => {
-    syncParamsFromRoute();
-    if (params.code) {
-      loadComponents();
-    } else {
-      chartData.value = null;
-      error.value = '';
+    // 只有在没有通过 props 传递参数时才从 route.query 获取
+    if (!props.code && !props.name && !props.date) {
+      syncParamsFromRoute();
+      if (params.code) {
+        loadComponents();
+      } else {
+        chartData.value = null;
+        error.value = '';
+      }
     }
   },
   { immediate: true }

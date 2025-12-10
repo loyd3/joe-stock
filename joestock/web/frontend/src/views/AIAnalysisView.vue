@@ -488,7 +488,6 @@ const loadExistingAnalysis = async () => {
     // 如果没有找到数据，不显示任何内容（不报错）
   } catch (err: any) {
     // 静默失败，不显示错误（因为可能确实没有数据）
-    console.log('未找到已有分析结果，这是正常的');
   }
 };
 

@@ -515,7 +515,6 @@ const handleDelete = async (stock: AIAnalysisStockItem, deleteAll: boolean = fal
       params.date = stock.latest_date;
     }
 
-    console.log('删除参数:', params);
     const response = await deleteAIAnalysis(params);
     
     if (response.status === 'success') {

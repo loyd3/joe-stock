@@ -104,46 +104,50 @@ export interface TradeLog {
  * 获取交易配置列表
  */
 export const getTradeConfigs = async (): Promise<TradeConfig[]> => {
-  const response = await http.get('/api/trade/config');
-  if (response.status === 'success') {
+  // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+  const response = await http.get('/api/trade/config') as any;
+  if (response && response.status === 'success') {
     return response.data || [];
   }
-  throw new Error(response.message || '获取交易配置失败');
+  throw new Error(response?.message || '获取交易配置失败');
 };
 
 /**
  * 获取单个交易配置
  */
 export const getTradeConfig = async (configId: number): Promise<TradeConfig> => {
+  // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
   const response = await http.get('/api/trade/config', {
     params: { config_id: configId }
-  });
-  if (response.status === 'success') {
+  }) as any;
+  if (response && response.status === 'success') {
     return response.data;
   }
-  throw new Error(response.message || '获取交易配置失败');
+  throw new Error(response?.message || '获取交易配置失败');
 };
 
 /**
  * 创建或更新交易配置
  */
 export const saveTradeConfig = async (config: TradeConfig): Promise<any> => {
-  const response = await http.post('/api/trade/config', config);
-  if (response.status === 'success') {
+  // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+  const response = await http.post('/api/trade/config', config) as any;
+  if (response && response.status === 'success') {
     return response.data;
   }
-  throw new Error(response.message || '保存交易配置失败');
+  throw new Error(response?.message || '保存交易配置失败');
 };
 
 /**
  * 删除交易配置
  */
 export const deleteTradeConfig = async (configId: number): Promise<void> => {
+  // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
   const response = await http.delete('/api/trade/config', {
     params: { config_id: configId }
-  });
-  if (response.status !== 'success') {
-    throw new Error(response.message || '删除交易配置失败');
+  }) as any;
+  if (response && response.status !== 'success') {
+    throw new Error(response?.message || '删除交易配置失败');
   }
 };
 
@@ -160,22 +164,24 @@ export const getTradeOrders = async (params?: {
   page: number;
   page_size: number;
 }> => {
-  const response = await http.get('/api/trade/orders', { params });
-  if (response.status === 'success') {
+  // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+  const response = await http.get('/api/trade/orders', { params }) as any;
+  if (response && response.status === 'success') {
     return response.data;
   }
-  throw new Error(response.message || '获取订单列表失败');
+  throw new Error(response?.message || '获取订单列表失败');
 };
 
 /**
  * 获取持仓列表
  */
 export const getTradePositions = async (): Promise<TradePosition[]> => {
-  const response = await http.get('/api/trade/positions');
-  if (response.status === 'success') {
+  // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+  const response = await http.get('/api/trade/positions') as any;
+  if (response && response.status === 'success') {
     return response.data || [];
   }
-  throw new Error(response.message || '获取持仓列表失败');
+  throw new Error(response?.message || '获取持仓列表失败');
 };
 
 /**
@@ -188,11 +194,12 @@ export const getTradeStatistics = async (params?: {
   today?: TradeStatistics;
   history: TradeStatistics[];
 }> => {
-  const response = await http.get('/api/trade/statistics', { params });
-  if (response.status === 'success') {
+  // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+  const response = await http.get('/api/trade/statistics', { params }) as any;
+  if (response && response.status === 'success') {
     return response.data;
   }
-  throw new Error(response.message || '获取交易统计失败');
+  throw new Error(response?.message || '获取交易统计失败');
 };
 
 /**
@@ -208,10 +215,11 @@ export const getTradeLogs = async (params?: {
   page: number;
   page_size: number;
 }> => {
-  const response = await http.get('/api/trade/logs', { params });
-  if (response.status === 'success') {
+  // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+  const response = await http.get('/api/trade/logs', { params }) as any;
+  if (response && response.status === 'success') {
     return response.data;
   }
-  throw new Error(response.message || '获取交易日志失败');
+  throw new Error(response?.message || '获取交易日志失败');
 };
 

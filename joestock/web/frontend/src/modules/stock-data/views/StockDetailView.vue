@@ -25,7 +25,6 @@
         <el-button
           type="primary"
           :disabled="!stockCode"
-          :loading="loadingStates.ai"
           @click="goToAIAnalysis"
         >
           <i class="fa fa-magic"></i> AI分析
@@ -74,15 +73,7 @@
           <template #label>
             <span class="tab-label">
               <i class="fa fa-line-chart tab-icon"></i>
-              <span>技术指标</span>
-            </span>
-          </template>
-        </el-tab-pane>
-        <el-tab-pane name="kline">
-          <template #label>
-            <span class="tab-label">
-              <i class="fa fa-bar-chart tab-icon"></i>
-              <span>K线形态</span>
+              <span>技术指标/K线形态</span>
             </span>
           </template>
         </el-tab-pane>
@@ -137,82 +128,14 @@
         <el-empty v-else description="暂无数据" />
       </div>
 
-      <!-- 技术指标 -->
+      <!-- 技术指标/K线形态 -->
       <div v-else-if="activeTab === 'indicators'" class="tab-content">
-        <el-skeleton v-if="loadingStates.indicators" :rows="10" animated />
-        <div v-else-if="indicatorsData" class="indicators-content">
-          <el-descriptions title="主要技术指标" :column="2" border>
-            <el-descriptions-item label="MACD">
-              <span>{{ formatNumber(indicatorsData.macd) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="MACD信号">
-              <span>{{ formatNumber(indicatorsData.macds) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="MACD柱">
-              <span>{{ formatNumber(indicatorsData.macdh) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="KDJ-K">
-              <span>{{ formatNumber(indicatorsData.kdjk) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="KDJ-D">
-              <span>{{ formatNumber(indicatorsData.kdjd) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="KDJ-J">
-              <span>{{ formatNumber(indicatorsData.kdjj) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="RSI">
-              <span>{{ formatNumber(indicatorsData.rsi) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="RSI-6">
-              <span>{{ formatNumber(indicatorsData.rsi_6) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="RSI-12">
-              <span>{{ formatNumber(indicatorsData.rsi_12) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="RSI-24">
-              <span>{{ formatNumber(indicatorsData.rsi_24) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="BOLL上轨">
-              <span>{{ formatNumber(indicatorsData.boll_ub) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="BOLL中轨">
-              <span>{{ formatNumber(indicatorsData.boll) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="BOLL下轨">
-              <span>{{ formatNumber(indicatorsData.boll_lb) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="ADX">
-              <span>{{ formatNumber(indicatorsData.adx) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="+DI">
-              <span>{{ formatNumber(indicatorsData.pdi) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="-DI">
-              <span>{{ formatNumber(indicatorsData.mdi) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="CCI">
-              <span>{{ formatNumber(indicatorsData.cci) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="WR-6">
-              <span>{{ formatNumber(indicatorsData.wr_6) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="OBV">
-              <span>{{ formatNumber(indicatorsData.obv) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="VR">
-              <span>{{ formatNumber(indicatorsData.vr) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="ATR">
-              <span>{{ formatNumber(indicatorsData.atr) }}</span>
-            </el-descriptions-item>
-          </el-descriptions>
-        </div>
-        <el-empty v-else description="暂无技术指标数据" />
-      </div>
-
-      <!-- K线形态 -->
-      <div v-else-if="activeTab === 'kline'" class="tab-content">
-        <IndicatorsView :code="stockCode" :name="stockInfo?.name" :source="'db'" />
+        <IndicatorsView 
+          :code="stockCode" 
+          :name="stockInfo?.name" 
+          :date="stockInfo?.date"
+          :source="'db'" 
+        />
       </div>
 
       <!-- AI分析 -->
@@ -221,7 +144,7 @@
         <div v-else-if="aiAnalysisData" class="ai-analysis-content">
           <el-descriptions title="AI分析结果" :column="1" border>
             <el-descriptions-item label="投资建议">
-              <el-tag :type="getActionTagType(aiAnalysisData.decision?.action)" size="large">
+              <el-tag :type="(getActionTagType(aiAnalysisData.decision?.action) as any)" size="large">
                 {{ getActionText(aiAnalysisData.decision?.action) }}
               </el-tag>
             </el-descriptions-item>
@@ -367,40 +290,21 @@ const loadStockInfo = async (useCache: boolean = true) => {
 
   loadingStates.basic = true;
   try {
-    // 首先尝试从实时数据源获取
-    let row = await requestWithRetry(async () => {
-      const response = await http.get('/joestock/api/data/table', {
+    // 使用后端封装的接口获取股票基本信息
+    const response = await requestWithRetry(async () => {
+      return await http.get('/api/stock-detail/save', {
         params: {
-          table_name: 'cn_stock_spot',
           code: stockCode.value,
-          limit: 1,
-          order_by: 'date',
-          order: 'desc',
-          source: 'live'
+          type: 'basic',
+          source: 'live'  // 优先尝试实时数据
         }
       });
-      return extractRow(response);
     });
 
-    // 如果实时数据获取失败，回退到数据库查询
-    if (!row) {
-      row = await requestWithRetry(async () => {
-        const dbResp = await http.get('/joestock/api/data/table', {
-          params: {
-            table_name: 'cn_stock_spot',
-            code: stockCode.value,
-            limit: 1,
-            order_by: 'date',
-            order: 'desc'
-          }
-        });
-        return extractRow(dbResp);
-      });
-    }
-
-    if (row) {
-      stockInfo.value = row;
-      setCachedData(cacheKey, row);
+    // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+    if (response && (response as any).status === 'success' && (response as any).data && (response as any).data.basicInfo) {
+      stockInfo.value = (response as any).data.basicInfo;
+      setCachedData(cacheKey, stockInfo.value);
     } else {
       ElMessage.warning('未找到股票信息');
     }
@@ -459,7 +363,6 @@ const loadExistingAIAnalysis = async (useCache: boolean = true) => {
     }
   } catch (e) {
     // silent
-    console.log('未找到已有 AI 分析');
   } finally {
     loadingStates.ai = false;
   }
@@ -482,11 +385,12 @@ const loadAllData = async (useCache: boolean = true) => {
     await Promise.allSettled(promises);
     
     // 所有数据加载完成后，自动保存到数据库
-    if (stockInfo.value) {
-      setTimeout(() => {
-        saveStockDetailData();
-      }, 1000);
-    }
+    // if (stockInfo.value) {
+    //   setTimeout(() => {
+    //     saveStockDetailData();
+    //   }, 1000);
+    // }
+    
   } catch (error: any) {
     console.error('加载数据失败:', error);
   }
@@ -509,20 +413,19 @@ const loadIndicators = async (useCache: boolean = true) => {
 
   loadingStates.indicators = true;
   try {
+    // 使用后端封装的接口获取股票指标数据
     const response = await requestWithRetry(async () => {
-      return await http.get('/joestock/api/data/table', {
+      return await http.get('/api/stock-detail/save', {
         params: {
-          table_name: 'cn_stock_indicators',
           code: stockCode.value,
-          limit: 1,
-          order_by: 'date',
-          order: 'desc'
+          type: 'indicators'
         }
       });
     });
 
-    if (response && response.status === 'success' && response.data && response.data.rows && response.data.rows.length > 0) {
-      indicatorsData.value = response.data.rows[0];
+    // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+    if (response && (response as any).status === 'success' && (response as any).data && (response as any).data.indicatorsInfo) {
+      indicatorsData.value = (response as any).data.indicatorsInfo;
       setCachedData(cacheKey, indicatorsData.value);
     }
   } catch (error: any) {
@@ -549,34 +452,22 @@ const loadKlineData = async (useCache: boolean = true, days: number = 360) => {
 
   loadingStates.kline = true;
   try {
+    // 使用后端封装的接口获取K线数据
     const response = await requestWithRetry(async () => {
-      return await http.get('/joestock/api/data/table', {
+      return await http.get('/api/stock-detail/save', {
         params: {
-          table_name: 'cn_stock_spot',
           code: stockCode.value,
-          limit: days,
-          order_by: 'date',
-          order: 'desc'
+          type: 'kline',
+          days: days
         }
       });
     });
 
-    if (response && response.status === 'success' && response.data && response.data.rows) {
-      // 转换为K线数据格式
-      klineData.value = response.data.rows.map((row: any) => ({
-        date: row.date,
-        open: row.open_price || row.open,
-        high: row.high_price || row.high,
-        low: row.low_price || row.low,
-        close: row.new_price || row.close,
-        volume: row.volume,
-        amount: row.deal_amount || row.amount,
-        change_rate: row.change_rate,
-        ups_downs: row.ups_downs
-      })).reverse(); // 反转，使日期从早到晚
-      
+    // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+    if (response && (response as any).status === 'success' && (response as any).data && (response as any).data.klineInfo) {
+      // 后端已经返回格式化的K线数据
+      klineData.value = (response as any).data.klineInfo;
       setCachedData(cacheKey, klineData.value);
-      console.log(`加载K线数据成功: code=${stockCode.value}, 记录数=${klineData.value.length}`);
     }
   } catch (error: any) {
     console.error('加载K线数据失败:', error);
@@ -624,12 +515,13 @@ const saveStockDetailData = async () => {
       isFavorite: isFavorite.value
     };
 
-    const response = await http.post('/joestock/api/stock-detail/save', dataToSave);
+    const response = await http.post('/api/stock-detail/save', dataToSave);
 
-    if (response && response.status === 'success') {
+    // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+    if (response && (response as any).status === 'success') {
       ElMessage.success('股票详情数据保存成功');
     } else {
-      ElMessage.error(response?.message || '保存失败');
+      ElMessage.error((response as any)?.message || '保存失败');
     }
   } catch (error: any) {
     console.error('保存股票详情数据失败:', error);
@@ -674,7 +566,8 @@ const toggleFavorite = async () => {
       }
     });
 
-    if (response && response.status === 'success') {
+    // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+    if (response && (response as any).status === 'success') {
       isFavorite.value = !isFavorite.value;
       ElMessage.success(isFavorite.value ? '已收藏' : '已取消收藏');
     } else {
@@ -724,17 +617,17 @@ const refreshStockData = async () => {
       task_type: 'all'
     });
 
-    if (response && response.status === 'success') {
+    // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+    if (response && (response as any).status === 'success') {
       ElMessage.success('数据刷新任务已提交，正在重新加载数据...');
       // 等待一段时间后重新加载数据（不使用缓存）
       setTimeout(() => {
         loadAllData(false); // 不使用缓存，强制刷新
       }, 5000);
     } else {
-      ElMessage.error(response?.message || '数据刷新失败');
+      ElMessage.error((response as any)?.message || '数据刷新失败');
     }
   } catch (error: any) {
-    console.error('刷新数据失败:', error);
     ElMessage.error('刷新数据失败: ' + (error.message || '未知错误'));
   } finally {
     refreshLoading.value = false;

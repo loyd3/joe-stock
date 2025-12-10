@@ -130,7 +130,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { fetchTableData, getModuleMeta, getModuleMetaByMenuId } from '@/api/modules/dashboard';
 import type { MenuItem } from '@/types/menu';
-import fieldSchemas from '@/config/fieldSchemas';
 
 const route = useRoute();
 const router = useRouter();
@@ -325,23 +324,8 @@ const tableColumns = computed(() => {
     });
   }
 
-  // 回退：使用预定义的字段 Schema（在 frontend config 中维护）
-  // 注意：由于不再使用表名，这个回退可能不太有用，但保留作为最后的手段
-  const schema = currentTable.value ? fieldSchemas[currentTable.value] : null;
-  if (schema && schema.length > 0) {
-    return schema.map((col) => {
-      const calculatedWidth = col.minWidth ?? calculateColumnWidth(col.prop, col.label, rows.value);
-      return {
-        prop: col.prop,
-        label: col.label,
-        minWidth: calculatedWidth,
-        width: undefined,
-        fixed: col.fixed ? 'left' : false
-      };
-    });
-  }
-
-  // 如果都没有，返回空数组
+  // 如果后端没有返回列信息，返回空数组
+  // 正常情况下，后端应该总是返回列信息
   return [];
 });
 

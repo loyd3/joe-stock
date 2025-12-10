@@ -40,7 +40,7 @@ export const integrateStockData = async (
 export const exportIntegratedData = async (data: any): Promise<void> => {
   // 直接使用 axios 而不是 http，避免响应拦截器处理 blob 响应
   const response = await axios.post(
-    '/joestock/api/stock-data/export-integrated',
+    '/api/stock-data/export-integrated',
     { data },
     {
       responseType: 'blob', // 指定响应类型为blob，以便处理文件下载

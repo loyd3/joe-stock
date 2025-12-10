@@ -541,6 +541,87 @@ class SystemLogsHandler(webBase.BaseHandler):
             return 'DEBUG'
         else:
             return 'INFO'
+    
+    @gen.coroutine
+    def delete(self):
+        """
+        清空系统日志
+        
+        删除指定的日志文件（如果提供了file参数），或删除所有日志文件
+        同时清除数据库中保存的日志数据（auto_trade_logs表）
+        
+        查询参数：
+        - file: 日志文件名（可选），如果不提供则删除所有日志文件
+        
+        返回格式：
+        {
+            "status": "success",
+            "message": "清空日志成功",
+            "data": {
+                "deleted_files": [...],
+                "deleted_db_records": 0
+            }
+        }
+        """
+        try:
+            import os
+            from pathlib import Path
+            
+            # 获取日志目录
+            project_root = Path(__file__).parent.parent.parent.parent.parent
+            log_dir = project_root / "joestock" / "log"
+            
+            # 获取参数
+            log_file = self.get_argument('file', None)  # 如果提供，只删除指定文件
+            
+            deleted_files = []
+            deleted_db_records = 0
+            
+            # 删除日志文件
+            if log_dir.exists():
+                if log_file:
+                    # 删除指定文件
+                    log_file_path = log_dir / log_file
+                    if log_file_path.exists() and log_file_path.suffix == '.log':
+                        log_file_path.unlink()
+                        deleted_files.append(log_file)
+                else:
+                    # 删除所有 .log 文件
+                    for log_file_path in log_dir.glob('*.log'):
+                        log_file_path.unlink()
+                        deleted_files.append(log_file_path.name)
+            
+            # 清除数据库中的日志数据
+            try:
+                import joestock.lib.database as mdb
+                from sqlalchemy import text
+                
+                # 清除 auto_trade_logs 表中的所有数据
+                with mdb.engine().connect() as conn:
+                    result = conn.execute(text("DELETE FROM auto_trade_logs"))
+                    deleted_db_records = result.rowcount
+                    conn.commit()
+            except Exception as db_error:
+                # 如果数据库操作失败，记录错误但不影响文件删除
+                logging.warning(f"清除数据库日志数据失败: {db_error}")
+            
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(tornado.escape.json_encode({
+                'status': 'success',
+                'message': f'清空日志成功，已删除 {len(deleted_files)} 个日志文件，清除 {deleted_db_records} 条数据库记录',
+                'data': {
+                    'deleted_files': deleted_files,
+                    'deleted_db_records': deleted_db_records
+                }
+            }))
+        except Exception as e:
+            logging.error(f"SystemLogsHandler.delete 处理异常：{e}", exc_info=True)
+            self.set_status(500)
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.write(tornado.escape.json_encode({
+                'status': 'error',
+                'message': str(e)
+            }))
 
 
 class MenuHandler(webBase.BaseHandler):

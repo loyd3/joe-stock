@@ -67,7 +67,6 @@ const handleMenuSelect = (path: string) => {
     console.warn('handleMenuSelect: path is empty');
     return;
   }
-  console.log('handleMenuSelect: path =', path);
   if (path === '/') {
     router.push('/dashboard');
     return;
@@ -76,7 +75,6 @@ const handleMenuSelect = (path: string) => {
   if (path.startsWith('/')) {
     // 排除外部链接
     if (!path.startsWith('http')) {
-      console.log('handleMenuSelect: pushing to router:', path);
       router.push(path).catch(err => {
         console.error('handleMenuSelect: router.push failed:', err, 'path:', path);
       });

@@ -13,7 +13,7 @@ export const aiAnalysisHttp = axios.create({
   timeout: 1800000 // 30 分钟（1800 秒），AI 分析可能需要较长时间
 });
 
-// 请求拦截器 - 添加token
+// 请求拦截器 - 添加token和缓存控制
 const requestInterceptor = (config: any) => {
   // 从cookie获取token
   const cookies = document.cookie.split(';');
@@ -27,6 +27,21 @@ const requestInterceptor = (config: any) => {
       break;
     }
   }
+  
+  // 为 API 请求添加缓存控制头，防止浏览器缓存
+  if (config.url && (config.url.includes('/api/') || config.url.includes('/joestock/api/'))) {
+    config.headers = config.headers || {};
+    config.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
+    config.headers['Pragma'] = 'no-cache';
+    config.headers['Expires'] = '0';
+    // 添加时间戳防止缓存
+    if (config.params) {
+      config.params._t = Date.now();
+    } else {
+      config.params = { _t: Date.now() };
+    }
+  }
+  
   return config;
 };
 

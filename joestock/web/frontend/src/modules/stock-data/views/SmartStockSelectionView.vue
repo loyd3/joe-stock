@@ -119,12 +119,9 @@
               <el-button size="small" @click="exportToExcel" :disabled="!recommendations.length">
                 <i class="fa fa-file-excel-o"></i> 导出Excel
               </el-button>
-              <el-button size="small" @click="exportToCsv" :disabled="!recommendations.length">
+              <!-- <el-button size="small" @click="exportToCsv" :disabled="!recommendations.length">
                 <i class="fa fa-file-text-o"></i> 导出CSV
-              </el-button>
-              <el-button size="small" @click="viewHistory" v-if="analysisDate">
-                <i class="fa fa-history"></i> 历史记录
-              </el-button>
+              </el-button> -->
             </el-button-group>
           </div>
         </div>
@@ -292,7 +289,7 @@
             <el-button
               type="success"
               size="small"
-              @click="viewStock(row.code, row.name)"
+              @click="goToAIAnalysis(row.code, row.name)"
             >
               <i class="fa fa-chart-line"></i> 分析
             </el-button>
@@ -317,6 +314,9 @@
           <el-descriptions-item label="分析日期">{{ selectedStock.date }}</el-descriptions-item>
           <el-descriptions-item label="总分">
             <el-tag type="success" size="large">{{ selectedStock.total_score }}</el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="推荐原因">
+            {{ selectedStock.recommendation_reason }}
           </el-descriptions-item>
         </el-descriptions>
 
@@ -377,70 +377,20 @@
       </div>
     </el-dialog>
 
-    <!-- 历史记录对话框 -->
-    <el-dialog
-      v-model="historyDialogVisible"
-      title="历史推荐记录"
-      width="1200px"
-      :modal-append-to-body="true"
-      :append-to-body="true"
-    >
-      <el-table
-        v-loading="historyLoading"
-        :data="historyData"
-        stripe
-        border
-        style="width: 100%"
-        max-height="500"
-      >
-        <el-table-column prop="date" label="日期" width="120" />
-        <el-table-column prop="code" label="代码" width="100" />
-        <el-table-column prop="name" label="名称" width="120" />
-        <el-table-column prop="total_score" label="总分" width="100" sortable>
-          <template #default="{ row }">
-            <span :style="{ color: getScoreColor(row.total_score) }">
-              {{ row.total_score.toFixed(1) }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="recommendation_cn" label="推荐" width="120">
-          <template #default="{ row }">
-            <el-tag :type="getRecommendationType(row.recommendation)" size="small">
-              {{ row.recommendation_cn }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="risk_level_cn" label="风险" width="100">
-          <template #default="{ row }">
-            <el-tag :type="getRiskType(row.risk_level)" size="small">
-              {{ row.risk_level_cn }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="150">
-          <template #default="{ row }">
-            <el-button
-              type="primary"
-              size="small"
-              @click="viewStock(row.code, row.name)"
-            >
-              <i class="fa fa-chart-line"></i> 查看
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { getStockRecommendations } from '@/api/modules/stockData';
 import http from '@/api/http';
 
 const router = useRouter();
+
+// 缓存键名
+const CACHE_KEY = 'smart_stock_selection_cache';
 
 // 筛选条件（默认参数已放松）
 const filters = reactive({
@@ -458,6 +408,44 @@ const loading = ref(false);
 const recommendations = ref<any[]>([]);
 const marketData = ref<any>(null);
 const analysisDate = ref('');
+
+// 缓存管理函数
+const saveToCache = (data: {
+  recommendations: any[];
+  marketData: any;
+  analysisDate: string;
+}) => {
+  try {
+    const cacheData = {
+      ...data,
+      timestamp: Date.now() // 保存时间戳，可用于判断缓存是否过期
+    };
+    localStorage.setItem(CACHE_KEY, JSON.stringify(cacheData));
+  } catch (error) {
+    console.error('保存缓存失败:', error);
+  }
+};
+
+const loadFromCache = (): {
+  recommendations: any[];
+  marketData: any;
+  analysisDate: string;
+} | null => {
+  try {
+    const cached = localStorage.getItem(CACHE_KEY);
+    if (cached) {
+      const cacheData = JSON.parse(cached);
+      return {
+        recommendations: cacheData.recommendations || [],
+        marketData: cacheData.marketData || null,
+        analysisDate: cacheData.analysisDate || ''
+      };
+    }
+  } catch (error) {
+    console.error('读取缓存失败:', error);
+  }
+  return null;
+};
 
 // 详情对话框
 const detailDialogVisible = ref(false);
@@ -494,6 +482,14 @@ const generateRecommendations = async () => {
       recommendations.value = response.data.recommendations || [];
       marketData.value = response.data.market_data;
       analysisDate.value = response.data.analysis_date;
+      
+      // 保存到缓存
+      saveToCache({
+        recommendations: recommendations.value,
+        marketData: marketData.value,
+        analysisDate: analysisDate.value
+      });
+      
       ElMessage.success(`成功生成 ${recommendations.value.length} 条推荐`);
     } else {
       const errorMsg = response?.message || '生成推荐失败';
@@ -532,7 +528,20 @@ const viewDetails = (row: any) => {
 const viewStockDetail = (code: string, name: string) => {
   router.push({
     path: `/stock-data/detail/${code}`,
-    query: { name }
+    query: {
+      name: name
+    }
+  });
+};
+
+// 查看股票分析
+const goToAIAnalysis = (code: string, name: string) => {
+  router.push({
+    path: '/ai-analysis',
+    query: {
+      code: code,
+      name: name
+    }
   });
 };
 
@@ -695,7 +704,6 @@ const exportToCsv = () => {
 
 // 查看历史记录
 const viewHistory = async () => {
-  historyDialogVisible.value = true;
   historyLoading.value = true;
   try {
     // 调用历史记录API
@@ -756,6 +764,17 @@ const getTrendType = (trend: string): string => {
   };
   return typeMap[trend] || 'info';
 };
+
+// 组件挂载时从缓存加载数据
+onMounted(() => {
+  const cachedData = loadFromCache();
+  if (cachedData) {
+    recommendations.value = cachedData.recommendations;
+    marketData.value = cachedData.marketData;
+    analysisDate.value = cachedData.analysisDate;
+    console.log('已从缓存加载推荐结果');
+  }
+});
 </script>
 
 <style scoped>

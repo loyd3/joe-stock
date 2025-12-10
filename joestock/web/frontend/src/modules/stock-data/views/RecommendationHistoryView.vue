@@ -209,7 +209,7 @@
             <el-button
               type="success"
               size="small"
-              @click="viewStock(row.code, row.name)"
+              @click="goToAIAnalysis(row.code, row.name)"
             >
               <i class="fa fa-chart-line"></i> 分析
             </el-button>
@@ -429,10 +429,14 @@ const viewStockDetail = (code: string, name: string) => {
 };
 
 // 查看股票分析
-const viewStock = (code: string, name: string) => {
+const goToAIAnalysis = (code: string, name: string) => {
+  // 在新标签页打开AI分析页面，并传递当前股票信息
   router.push({
-    path: '/stock-data/basic',
-    query: { code, name }
+    path: '/ai-analysis',
+    query: {
+      code: code,
+      name: name
+    }
   });
 };
 

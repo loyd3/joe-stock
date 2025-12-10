@@ -259,13 +259,6 @@ export const fetchTableData = async (params: TableQueryParams): Promise<TableQue
     const columns = Array.isArray(data.columns) ? data.columns : [];
     const columnNames = Array.isArray(data.columnNames) ? data.columnNames : [];
 
-    console.log('处理后的数据:', {
-      rowsCount: rows.length,
-      columnsCount: columns.length,
-      columnNamesCount: columnNames.length,
-      total: data.total ?? 0
-    });
-
     return {
       columns: columns,
       columnNames: columnNames,

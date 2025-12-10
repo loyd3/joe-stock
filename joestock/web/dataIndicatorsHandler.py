@@ -63,34 +63,111 @@ class GetDataIndicatorsHandler(webBase.BaseHandler, ABC):
             if source == 'db':
                 # attempt to read joined cn_stock_spot + cn_stock_indicators historical rows
                 try:
-                    # limit rows to a reasonable threshold (same as visualization threshold)
-                    threshold = 360
-                    sql = f"""
-                        SELECT s.date as date,
-                               s.open_price as open,
-                               s.high_price as high,
-                               s.low_price as low,
-                               s.new_price as close,
-                               s.volume as volume,
-                               s.deal_amount as amount,
-                               s.change_rate as p_change,
-                               i.*
-                        FROM `cn_stock_spot` s
-                        LEFT JOIN `cn_stock_indicators` i ON s.code = i.code AND s.date = i.date
-                        WHERE s.code = %s
-                        ORDER BY s.date DESC
-                        LIMIT %s
-                    """
-                    df = pd.read_sql(sql=sql, con=mdb.engine(), params=(code, threshold))
+                    # 如果提供了日期，获取从该日期往前7天的数据；否则获取最新日期往前7天的数据
+                    days = 7
+                    # 明确指定需要的列，避免列名冲突（date, code, name 在两个表中都存在）
+                    if date:
+                        # 使用指定日期作为截止日期，往前获取7天数据
+                        sql = f"""
+                            SELECT s.date as date,
+                                   s.code as code,
+                                   s.name as name,
+                                   s.open_price as open,
+                                   s.high_price as high,
+                                   s.low_price as low,
+                                   s.new_price as close,
+                                   s.volume as volume,
+                                   s.deal_amount as amount,
+                                   s.change_rate as p_change,
+                                   -- 指标数据（排除重复的 date, code, name）
+                                   i.close as i_close,
+                                   i.macd, i.macds, i.macdh,
+                                   i.kdjk, i.kdjd, i.kdjj,
+                                   i.boll_ub, i.boll, i.boll_lb,
+                                   i.trix, i.trix_20_sma, i.tema,
+                                   i.cr, i.`cr-ma1`, i.`cr-ma2`, i.`cr-ma3`,
+                                   i.rsi_6, i.rsi_12, i.rsi, i.rsi_24,
+                                   i.vr, i.vr_6_sma,
+                                   i.roc, i.rocma, i.rocema,
+                                   i.pdi, i.mdi, i.dx, i.adx, i.adxr,
+                                   i.wr_6, i.wr_10, i.wr_14,
+                                   i.obv, i.atr, i.cci, i.cci_84,
+                                   i.tr, i.dma, i.dma_10_sma,
+                                   i.sar, i.psy, i.psyma,
+                                   i.br, i.ar, i.emv, i.emva,
+                                   i.bias, i.mfi, i.mfisma,
+                                   i.vwma, i.mvwma,
+                                   i.ppo, i.ppos, i.ppoh,
+                                   i.wt1, i.wt2,
+                                   i.supertrend_ub, i.supertrend, i.supertrend_lb,
+                                   i.dpo, i.madpo,
+                                   i.vhf, i.rvi, i.rvis,
+                                   i.fi, i.force_2, i.force_13,
+                                   i.ene_ue, i.ene, i.ene_le,
+                                   i.stochrsi_k, i.stochrsi_d
+                            FROM `cn_stock_spot` s
+                            LEFT JOIN `cn_stock_indicators` i ON s.code = i.code AND s.date = i.date
+                            WHERE s.code = %s AND s.date <= %s
+                            ORDER BY s.date DESC
+                            LIMIT %s
+                        """
+                        df = pd.read_sql(sql=sql, con=mdb.engine(), params=(code, date, days))
+                    else:
+                        # 如果没有指定日期，获取最新日期往前7天的数据
+                        sql = f"""
+                            SELECT s.date as date,
+                                   s.code as code,
+                                   s.name as name,
+                                   s.open_price as open,
+                                   s.high_price as high,
+                                   s.low_price as low,
+                                   s.new_price as close,
+                                   s.volume as volume,
+                                   s.deal_amount as amount,
+                                   s.change_rate as p_change,
+                                   -- 指标数据（排除重复的 date, code, name）
+                                   i.close as i_close,
+                                   i.macd, i.macds, i.macdh,
+                                   i.kdjk, i.kdjd, i.kdjj,
+                                   i.boll_ub, i.boll, i.boll_lb,
+                                   i.trix, i.trix_20_sma, i.tema,
+                                   i.cr, i.`cr-ma1`, i.`cr-ma2`, i.`cr-ma3`,
+                                   i.rsi_6, i.rsi_12, i.rsi, i.rsi_24,
+                                   i.vr, i.vr_6_sma,
+                                   i.roc, i.rocma, i.rocema,
+                                   i.pdi, i.mdi, i.dx, i.adx, i.adxr,
+                                   i.wr_6, i.wr_10, i.wr_14,
+                                   i.obv, i.atr, i.cci, i.cci_84,
+                                   i.tr, i.dma, i.dma_10_sma,
+                                   i.sar, i.psy, i.psyma,
+                                   i.br, i.ar, i.emv, i.emva,
+                                   i.bias, i.mfi, i.mfisma,
+                                   i.vwma, i.mvwma,
+                                   i.ppo, i.ppos, i.ppoh,
+                                   i.wt1, i.wt2,
+                                   i.supertrend_ub, i.supertrend, i.supertrend_lb,
+                                   i.dpo, i.madpo,
+                                   i.vhf, i.rvi, i.rvis,
+                                   i.fi, i.force_2, i.force_13,
+                                   i.ene_ue, i.ene, i.ene_le,
+                                   i.stochrsi_k, i.stochrsi_d
+                            FROM `cn_stock_spot` s
+                            LEFT JOIN `cn_stock_indicators` i ON s.code = i.code AND s.date = i.date
+                            WHERE s.code = %s
+                            ORDER BY s.date DESC
+                            LIMIT %s
+                        """
+                        df = pd.read_sql(sql=sql, con=mdb.engine(), params=(code, days))
                     if df is None or df.empty:
+                        logging.warning(f"从数据库查询返回空结果: code={code}")
                         stock = None
                     else:
                         # sort ascending by date to match visualization expectations
                         df = df.sort_values(by='date', ascending=True).reset_index(drop=True)
                         stock = df
-                        logging.info(f"从数据库读取预计算指标历史数据成功: code={code}, rows={len(df)}")
+                        logging.info(f"从数据库读取预计算指标历史数据成功: code={code}, rows={len(df)}, columns={list(df.columns)}")
                 except Exception as e:
-                    logging.warning(f"从数据库读取预计算指标失败，降级为计算指标: {e}")
+                    logging.error(f"从数据库读取预计算指标失败: {e}", exc_info=True)
                     stock = None
             else:
                 logging.info(f"开始从历史数据或外部源计算指标: code={code}, date={date}")
@@ -185,6 +262,8 @@ class GetDataIndicatorsHandler(webBase.BaseHandler, ABC):
                             logging.debug('无法加载 indicator_web_dic，略过指标分组构建')
 
                         logging.info(f"从数据库构建指标可视化数据: code={code}, 点数={len(indicator_data.get('dates', []))}")
+                        # 将构建好的指标数据添加到 comp_list
+                        comp_list.append(indicator_data)
                     except Exception as e:
                         logging.error(f"从数据库构建指标数据失败: {e}", exc_info=True)
                         status = 'error'
@@ -199,22 +278,23 @@ class GetDataIndicatorsHandler(webBase.BaseHandler, ABC):
                         code, stock, date, name
                     )
                 
-                # 详细记录数据获取结果
-                if indicator_data is None:
-                    logging.warning(f"get_indicator_data 返回 None: code={code}")
-                    status = "error"
-                    message = "数据获取成功，但无法生成指标数据，请稍后重试"
-                elif not isinstance(indicator_data, dict):
-                    logging.error(f"get_indicator_data 返回的数据类型错误: {type(indicator_data)}, 期望 dict")
-                    status = "error"
-                    message = "数据生成失败：返回数据格式错误"
-                elif 'kline' not in indicator_data or 'dates' not in indicator_data:
-                    logging.error(f"get_indicator_data 返回的数据缺少必要字段: {indicator_data.keys() if isinstance(indicator_data, dict) else 'N/A'}")
-                    status = "error"
-                    message = "数据生成失败：返回数据缺少必要字段"
-                else:
-                    comp_list.append(indicator_data)
-                    logging.info(f"指标数据生成成功: code={code}, 数据点数量={len(indicator_data.get('dates', []))}, 指标数量={len(indicator_data.get('indicators', []))}")
+                # 详细记录数据获取结果（仅当不是从数据库构建时检查，因为从数据库构建的数据已经添加到 comp_list）
+                if source != 'db':
+                    if indicator_data is None:
+                        logging.warning(f"get_indicator_data 返回 None: code={code}")
+                        status = "error"
+                        message = "数据获取成功，但无法生成指标数据，请稍后重试"
+                    elif not isinstance(indicator_data, dict):
+                        logging.error(f"get_indicator_data 返回的数据类型错误: {type(indicator_data)}, 期望 dict")
+                        status = "error"
+                        message = "数据生成失败：返回数据格式错误"
+                    elif 'kline' not in indicator_data or 'dates' not in indicator_data:
+                        logging.error(f"get_indicator_data 返回的数据缺少必要字段: {indicator_data.keys() if isinstance(indicator_data, dict) else 'N/A'}")
+                        status = "error"
+                        message = "数据生成失败：返回数据缺少必要字段"
+                    else:
+                        comp_list.append(indicator_data)
+                        logging.info(f"指标数据生成成功: code={code}, 数据点数量={len(indicator_data.get('dates', []))}, 指标数量={len(indicator_data.get('indicators', []))}")
 
         except Exception as e:
             logging.error(f"dataIndicatorsHandler.GetDataIndicatorsHandler处理异常：{e}", exc_info=True)

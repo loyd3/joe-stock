@@ -75,7 +75,10 @@
             <i class="fa fa-refresh"></i> 刷新
           </el-button>
           <el-button @click="handleClearFilters">
-            <i class="fa fa-eraser"></i> 清空
+            <i class="fa fa-eraser"></i> 清空筛选
+          </el-button>
+          <el-button type="danger" @click="handleClearLogs" :loading="clearing">
+            <i class="fa fa-trash"></i> 清空日志
           </el-button>
         </el-form-item>
       </el-form>
@@ -148,7 +151,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import http from '@/api/http';
 
 interface LogEntry {
@@ -174,6 +177,7 @@ interface Pagination {
 }
 
 const loading = ref(false);
+const clearing = ref(false);
 const logs = ref<LogEntry[]>([]);
 const availableLogs = ref<AvailableLog[]>([]);
 const pagination = reactive<Pagination>({
@@ -253,6 +257,64 @@ const handleClearFilters = () => {
 
 const handlePageChange = () => {
   fetchLogs();
+};
+
+const handleClearLogs = async () => {
+  try {
+    await ElMessageBox.confirm(
+      '确定要清空所有日志吗？此操作将：\n1. 删除所有日志文件\n2. 清除数据库中保存的日志数据\n\n此操作不可恢复！',
+      '确认清空日志',
+      {
+        confirmButtonText: '确定清空',
+        cancelButtonText: '取消',
+        type: 'warning',
+        dangerouslyUseHTMLString: false
+      }
+    );
+    
+    clearing.value = true;
+    try {
+      const params: any = {};
+      // 如果当前选择了特定文件，只清空该文件；否则清空所有文件
+      if (filters.file) {
+        params.file = filters.file;
+      }
+      
+      // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
+      const response = await http.delete('/api/system/logs', { params }) as any;
+      
+      if (response && response.status === 'success') {
+        const deletedFiles = response.data?.deleted_files || [];
+        const deletedDbRecords = response.data?.deleted_db_records || 0;
+        
+        ElMessage.success(
+          `清空日志成功！已删除 ${deletedFiles.length} 个日志文件，清除 ${deletedDbRecords} 条数据库记录`
+        );
+        
+        // 清空后刷新日志列表
+        logs.value = [];
+        pagination.total = 0;
+        pagination.total_lines = 0;
+        availableLogs.value = [];
+        
+        // 重新获取可用日志文件列表
+        await fetchLogs();
+      } else {
+        ElMessage.error((response as any)?.message || '清空日志失败');
+      }
+    } catch (error: any) {
+      console.error('清空日志失败:', error);
+      // 用户取消确认对话框会抛出错误，但不应该显示错误消息
+      if (error.message && !error.message.includes('cancel')) {
+        ElMessage.error((error.response?.data as any)?.message || error.message || '清空日志失败');
+      }
+    } finally {
+      clearing.value = false;
+    }
+  } catch (error) {
+    // 用户取消操作，不显示错误
+    console.log('用户取消清空日志操作');
+  }
 };
 
 const formatDateTime = (timestamp: string | null): string => {

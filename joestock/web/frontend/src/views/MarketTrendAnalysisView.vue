@@ -626,7 +626,6 @@ const loadExistingAnalysis = async () => {
       analysisResult.value = res.data;
     }
   } catch (err: any) {
-    console.log('未找到已有分析结果，这是正常的');
   }
 };
 

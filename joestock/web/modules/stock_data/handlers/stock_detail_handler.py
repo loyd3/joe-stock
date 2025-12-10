@@ -18,8 +18,175 @@ import joestock.web.base as webBase
 import joestock.lib.database as mdb
 
 
+class MyEncoder(json.JSONEncoder):
+    """自定义 JSON 编码器，处理日期和 Decimal 类型"""
+    def default(self, obj):
+        if isinstance(obj, datetime.date):
+            return obj.strftime("%Y-%m-%d")
+        elif isinstance(obj, datetime.datetime):
+            return obj.strftime("%Y-%m-%d %H:%M:%S")
+        elif isinstance(obj, Decimal):
+            # 将 Decimal 转换为 float，保留精度
+            return float(obj)
+        else:
+            return json.JSONEncoder.default(self, obj)
+
+
 class StockDetailHandler(webBase.BaseHandler, ABC):
-    """股票详情 Handler - 保存股票详情数据到数据库"""
+    """股票详情 Handler - 获取和保存股票详情数据"""
+    
+    @gen.coroutine
+    def get(self):
+        """获取股票详情数据（基本信息、指标数据、K线数据）"""
+        try:
+            # 设置响应头，禁用缓存，确保返回 JSON
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.set_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+            self.set_header('Pragma', 'no-cache')
+            self.set_header('Expires', '0')
+            
+            # 记录请求信息用于调试
+            logging.info(f"StockDetailHandler GET 请求: path={self.request.path}, method={self.request.method}")
+            
+            code = self.get_argument("code", default=None, strip=False)
+            data_type = self.get_argument("type", default="all", strip=False)  # all, basic, indicators, kline
+            days = int(self.get_argument("days", default="360", strip=False) or 360)
+            source = self.get_argument("source", default=None, strip=False)  # live 或 None
+            
+            logging.info(f"StockDetailHandler 参数: code={code}, type={data_type}, days={days}, source={source}")
+            
+            if not code:
+                self.set_status(400)
+                self.write(json.dumps({
+                    'status': 'error',
+                    'message': '股票代码不能为空'
+                }, cls=MyEncoder, ensure_ascii=False))
+                return
+            
+            result = {}
+            
+            # 获取基本信息
+            if data_type in ['all', 'basic']:
+                basic_info = yield self._get_basic_info(code, source)
+                if basic_info:
+                    result['basicInfo'] = basic_info
+            
+            # 获取指标数据
+            if data_type in ['all', 'indicators']:
+                indicators_info = yield self._get_indicators_info(code)
+                if indicators_info:
+                    result['indicatorsInfo'] = indicators_info
+            
+            # 获取K线数据
+            if data_type in ['all', 'kline']:
+                kline_info = yield self._get_kline_info(code, days)
+                if kline_info:
+                    result['klineInfo'] = kline_info
+            
+            self.write(json.dumps({
+                'status': 'success',
+                'data': result
+            }, cls=MyEncoder, ensure_ascii=False))
+            
+        except Exception as e:
+            logging.error(f"StockDetailHandler获取数据异常：{e}", exc_info=True)
+            self.set_status(500)
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.set_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+            self.write(json.dumps({
+                'status': 'error',
+                'message': str(e)
+            }, cls=MyEncoder, ensure_ascii=False))
+    
+    @gen.coroutine
+    def _get_basic_info(self, code, source=None):
+        """获取股票基本信息"""
+        try:
+            # 如果请求实时数据，尝试从数据源获取
+            if source == 'live':
+                try:
+                    import joestock.core.stockfetch as stf
+                    df = stf.fetch_stocks(date=None)
+                    if df is not None and not df.empty:
+                        rows = df[df['code'] == code]
+                        if rows.empty and 'symbol' in df.columns:
+                            rows = df[df['symbol'] == code]
+                        if not rows.empty:
+                            row = rows.iloc[-1].to_dict()
+                            logging.info(f"从实时数据源获取股票信息成功: code={code}")
+                            return row
+                except Exception as e:
+                    logging.warning(f"从实时数据源获取失败，回退到数据库: {e}")
+            
+            # 从数据库获取最新数据
+            sql = """
+                SELECT * FROM cn_stock_spot
+                WHERE code = %s
+                ORDER BY date DESC
+                LIMIT 1
+            """
+            rows = self.db.query(sql, code)
+            if rows and len(rows) > 0:
+                logging.info(f"从数据库获取股票信息成功: code={code}")
+                return rows[0]
+            return None
+        except Exception as e:
+            logging.error(f"获取股票基本信息失败: code={code}, error={e}", exc_info=True)
+            return None
+    
+    @gen.coroutine
+    def _get_indicators_info(self, code):
+        """获取股票指标数据"""
+        try:
+            sql = """
+                SELECT * FROM cn_stock_indicators
+                WHERE code = %s
+                ORDER BY date DESC
+                LIMIT 1
+            """
+            rows = self.db.query(sql, code)
+            if rows and len(rows) > 0:
+                logging.info(f"获取股票指标数据成功: code={code}")
+                return rows[0]
+            return None
+        except Exception as e:
+            logging.error(f"获取股票指标数据失败: code={code}, error={e}", exc_info=True)
+            return None
+    
+    @gen.coroutine
+    def _get_kline_info(self, code, days=360):
+        """获取股票K线数据"""
+        try:
+            sql = """
+                SELECT date, open_price, high_price, low_price, new_price, 
+                       volume, deal_amount, change_rate, ups_downs
+                FROM cn_stock_spot
+                WHERE code = %s
+                ORDER BY date DESC
+                LIMIT %s
+            """
+            rows = self.db.query(sql, code, days)
+            if rows and len(rows) > 0:
+                # 转换为K线数据格式，并反转顺序（从早到晚）
+                kline_data = []
+                for row in reversed(rows):
+                    kline_data.append({
+                        'date': row.get('date'),
+                        'open': row.get('open_price'),
+                        'high': row.get('high_price'),
+                        'low': row.get('low_price'),
+                        'close': row.get('new_price'),
+                        'volume': row.get('volume'),
+                        'amount': row.get('deal_amount'),
+                        'change_rate': row.get('change_rate'),
+                        'ups_downs': row.get('ups_downs')
+                    })
+                logging.info(f"获取股票K线数据成功: code={code}, 记录数={len(kline_data)}")
+                return kline_data
+            return None
+        except Exception as e:
+            logging.error(f"获取股票K线数据失败: code={code}, error={e}", exc_info=True)
+            return None
     
     @gen.coroutine
     def post(self):
@@ -34,7 +201,7 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                 self.write(json.dumps({
                     'status': 'error',
                     'message': '股票代码不能为空'
-                }, ensure_ascii=False))
+                }, cls=MyEncoder, ensure_ascii=False))
                 return
             
             # 保存基本信息
@@ -61,7 +228,7 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             self.write(json.dumps({
                 'status': 'success',
                 'message': '股票详情数据保存成功'
-            }, ensure_ascii=False))
+            }, cls=MyEncoder, ensure_ascii=False))
             
         except Exception as e:
             logging.error(f"StockDetailHandler处理异常：{e}", exc_info=True)
@@ -70,7 +237,7 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             self.write(json.dumps({
                 'status': 'error',
                 'message': str(e)
-            }, ensure_ascii=False))
+            }, cls=MyEncoder, ensure_ascii=False))
     
     @gen.coroutine
     def _save_basic_info(self, code, basic_info):
@@ -182,8 +349,9 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             update_parts = []
             
             for col in columns:
-                # 处理带连字符的字段名
-                db_col = col.replace('-', '_') if '-' in col else col
+                # 数据库字段名保持原样（带连字符的字段名需要用反引号包裹）
+                # 注意：数据库中字段名是 cr-ma1, cr-ma2, cr-ma3（带连字符）
+                db_col = col  # 直接使用原始字段名，不进行转换
                 if col in indicators_data and indicators_data[col] is not None:
                     insert_cols.append(f"`{db_col}`")
                     insert_values.append(indicators_data[col])

@@ -357,9 +357,6 @@ const load = async () => {
       };
       collectExpandedKeys(treeData.value);
       
-      console.log('处理后的树形数据:', treeData.value);
-      console.log('扁平化数据:', rows.value);
-      console.log('展开的节点:', expandedKeys.value);
     } else {
       rows.value = [];
       treeData.value = [];
