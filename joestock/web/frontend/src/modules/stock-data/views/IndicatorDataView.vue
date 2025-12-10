@@ -18,7 +18,7 @@
         <el-tab-pane 
           v-for="tab in tabs" 
           :key="tab.id || ''" 
-          :name="String(tab.id || '')"
+          :name="tab.id || ''"
         >
           <template #label>
             <span class="tab-label">
@@ -39,7 +39,6 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import IndicatorsView from '@/views/IndicatorsView.vue';
 import DataTableView from '@/views/DataTableView.vue';
 import { fetchTabsByParentId } from '@/api/modules/dashboard';
 import type { MenuItem } from '@/types/menu';

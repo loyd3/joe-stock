@@ -137,13 +137,6 @@ provide('dataFetchState', {
   taskProgress
 });
 
-const handleFavoritesClick = () => {
-  router.push('/favorites');
-};
-
-const handleSettingsClick = () => {
-  router.push('/ai-config');
-};
 
 const handleUserInfoClick = () => {
   router.push('/user/account-settings');
@@ -323,7 +316,6 @@ const startTaskStatusPolling = (taskId: string) => {
         };
       }
     } catch (error: any) {
-      console.error('获取任务状态失败:', error);
       fetchStatus.value = {
         type: 'error',
         message: error instanceof Error ? error.message : '获取任务状态失败'

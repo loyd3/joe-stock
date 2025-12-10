@@ -230,12 +230,12 @@ def GetWebModuleData(name):
                 
                 primary_key = []
                 is_realtime = bool(r[10]) if len(r) > 10 and r[10] is not None else False
-                order_columns = r[11] if len(r) > 11 and r[11] is not None else None  # order_columns 是第 12 列（索引 11）
+                # 不再使用 order_columns，避免在前端暴露 SQL 语句
                 order_by = r[12] if len(r) > 12 and r[12] is not None else None  # order_by 是第 13 列（索引 12）
                 wm = wmd.web_module_data(mode=mode, type=type_, ico=ico, name=display_name,
                                          table_name=table_name, columns=columns,
                                          column_names=column_names, primary_key=primary_key,
-                                         is_realtime=is_realtime, order_columns=order_columns, order_by=order_by)
+                                         is_realtime=is_realtime, order_by=order_by)
                 if r[3]:
                     wm.url = r[3]
                 return wm

@@ -753,15 +753,6 @@ const loadComponents = async () => {
       params: requestParams
     })) as IndicatorsResponse;
     
-    // 记录响应数据用于调试
-    console.log('API响应数据:', {
-      status: res?.status,
-      hasData: !!res?.data,
-      code: res?.code,
-      date: res?.date,
-      name: res?.name
-    });
-    
     // 验证响应格式
     if (!res || typeof res !== 'object') {
       if (typeof res === 'string') {

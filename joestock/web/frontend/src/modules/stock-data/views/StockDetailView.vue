@@ -26,7 +26,7 @@
           type="primary"
           :disabled="!stockCode"
           :loading="loadingStates.ai"
-          @click="runAIAnalysis"
+          @click="goToAIAnalysis"
         >
           <i class="fa fa-magic"></i> AI分析
         </el-button>
@@ -47,14 +47,14 @@
         >
           <i class="fa fa-refresh"></i> 刷新数据
         </el-button>
-        <el-button
+        <!-- <el-button
           type="success"
           :disabled="!stockCode"
           :loading="savingData"
           @click="saveStockDetailData"
         >
           <i class="fa fa-save"></i> 保存数据
-        </el-button>
+        </el-button> -->
       </div>
     </el-card>
 
@@ -688,44 +688,26 @@ const toggleFavorite = async () => {
   }
 };
 
+const params = reactive({
+  code: (route.params.code as string) || '',
+  name: (route.query.name as string) || ''
+});
+
 // 跳转到AI分析
-const runAIAnalysis = async () => {
-  if (!stockCode.value) return;
-
-  aiAnalysisLoading.value = true;
-  try {
-    const params: any = {
-      code: stockCode.value,
-      market_type: 'A股',
-      llm_provider: 'deepseek',
-      research_depth: 2,
-      analysts: 'market,fundamentals',
-      format: 'json'
-    };
-
-    if (stockInfo.value?.name) {
-      params.name = stockInfo.value.name;
-    }
-
-    const response = await aiAnalysisHttp.get('/api/ai/analysis', { params });
-
-    if (response && response.status === 'success') {
-      aiAnalysisData.value = response;
-      activeTab.value = 'ai-analysis';
-      ElMessage.success('AI分析完成');
-      
-      // 确保基本面分析报告被正确保存到数据库
-      // 后端会自动保存，这里只是确认
-      console.log('AI分析完成，基本面分析报告:', response.state?.fundamentals_report ? '已生成' : '未生成');
-    } else {
-      ElMessage.error(response?.message || 'AI分析失败');
-    }
-  } catch (error: any) {
-    console.error('AI分析失败:', error);
-    ElMessage.error('AI分析失败: ' + (error.message || '未知错误'));
-  } finally {
-    aiAnalysisLoading.value = false;
+const goToAIAnalysis = () => {
+  if (!params.code) {
+    ElMessage.warning('请先选择股票');
+    return;
   }
+  
+  // 跳转到AI分析页面，并传递当前股票信息
+  router.push({
+    path: '/ai-analysis',
+    query: {
+      code: params.code,
+      ...(params.name ? { name: params.name } : {})
+    }
+  });
 };
 
 // 刷新股票数据（优化版）

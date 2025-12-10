@@ -204,14 +204,6 @@ export const fetchTableData = async (params: TableQueryParams): Promise<TableQue
       params: requestParams
     });
 
-    // 调试：打印响应数据以便排查问题
-    console.log('API响应数据:', {
-      hasData: !!response,
-      responseType: typeof response,
-      responseKeys: response && typeof response === 'object' ? Object.keys(response) : [],
-      fullResponse: response
-    });
-
     // 检查响应格式
     if (!response) {
       console.error('API响应为空');

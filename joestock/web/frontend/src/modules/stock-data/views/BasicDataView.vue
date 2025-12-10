@@ -18,7 +18,7 @@
         <el-tab-pane 
           v-for="tab in tabs" 
           :key="tab.id || ''" 
-          :name="String(tab.id || '')"
+          :name="tab.id || ''"
         >
           <template #label>
             <span class="tab-label">

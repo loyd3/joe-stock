@@ -446,7 +446,7 @@ const router = useRouter();
 const filters = reactive({
   date: '',
   marketType: 'A股',
-  minScore: 0,  // 去掉评分限制，默认不过滤
+  minScore: 40,  // 默认最低评分放松到40分
   maxRecommendations: 50,
   recommendationTypes: [] as string[],  // 空数组表示不过滤，包含所有类型
   enableAIAnalysis: false,  // 默认不启用AI分析（耗时较长）
@@ -488,8 +488,6 @@ const generateRecommendations = async () => {
       enableAIAnalysis: filters.enableAIAnalysis,
       saveToDatabase: filters.saveToDatabase
     });
-
-    console.log('API响应:', response);
 
     // http.ts的响应拦截器已经返回了response.data，所以这里直接访问response
     if (response && response.status === 'success') {

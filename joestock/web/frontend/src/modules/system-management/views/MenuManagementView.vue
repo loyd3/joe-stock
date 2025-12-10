@@ -40,13 +40,13 @@
             <div class="node-info">
               <i :class="['menu-icon', data.icon]" v-if="data.icon"></i>
               <span class="menu-name">{{ data.name }}</span>
-              <el-tag 
+              <!-- <el-tag 
                 :type="node.level === 1 ? 'primary' : node.level === 2 ? 'success' : 'info'" 
                 size="small" 
                 style="margin-left: 8px"
               >
                 {{ node.level === 1 ? '主页面' : node.level === 2 ? '次页面' : 'Tab' }}
-              </el-tag>
+              </el-tag> -->
               <span class="menu-type" v-if="data.tableName" style="margin-left: 8px; color: #909399; font-size: 12px;">
                 ({{ data.tableName }})
               </span>
@@ -185,19 +185,6 @@
             <div class="form-item-tip">三级菜单（Tab）必须关联数据库表</div>
           </el-form-item>
           
-          <!-- 排序字段（仅对三级菜单显示） -->
-          <el-form-item 
-            label="排序字段" 
-            v-if="getMenuLevel() === 3"
-          >
-            <el-input 
-              v-model="editingMenu.orderColumns" 
-              type="textarea" 
-              :rows="2"
-              placeholder="如: (SELECT `datetime` FROM `cn_stock_attention` WHERE `code`=`cn_stock_spot`.`code`) AS `cdatetime`"
-            />
-            <div class="form-item-tip">SQL 计算列表达式，用于排序</div>
-          </el-form-item>
           
           <!-- 排序方式（仅对三级菜单显示） -->
           <el-form-item 
@@ -269,7 +256,6 @@ interface MenuItem {
   isEnabled: number;
   isRealtime: number;
   orderBy?: string | null;
-  orderColumns?: string | null;
   tableName: string | null;
   parentId: number | null;
   is_new?: boolean;
@@ -290,7 +276,6 @@ const editingMenu = ref<MenuItem>({
   isEnabled: 1,
   isRealtime: 0,
   orderBy: null,
-  orderColumns: null,
   tableName: null,
   parentId: null
 });
@@ -328,7 +313,6 @@ const load = async () => {
     // 注意：HTTP响应拦截器已经将响应转换为response.data
     // 所以API响应的{ status: 'success', data: [...] }结构现在直接存储在res变量中
     if (res && res.status === 'success' && Array.isArray(res.data)) {
-      console.log('从API获取的原始菜单数据:', res.data);
       
       // API已经返回了树形结构，直接使用
       // 但需要处理一些字段名统一和添加辅助字段
@@ -341,7 +325,6 @@ const load = async () => {
           parentId: node.parentId !== undefined ? node.parentId : (node.parent_id !== undefined ? node.parent_id : null),
           spaPath: node.spaPath || node.spa_path || null,
           tableName: node.tableName || node.table_name || null,
-          orderColumns: node.orderColumns || node.order_columns || null,
           isEnabled: node.isEnabled !== undefined ? node.isEnabled : (node.is_enabled !== undefined ? node.is_enabled : 1),
           isRealtime: node.isRealtime !== undefined ? node.isRealtime : (node.is_realtime !== undefined ? node.is_realtime : 0)
         };
@@ -470,7 +453,6 @@ const openEditDialog = (menu?: any, node?: any, parentMenu?: any) => {
     // 编辑现有菜单
     editingMenu.value = { 
       ...menu,
-      orderColumns: menu.orderColumns || menu.order_columns || null,
       // 确保字段名统一
       spaPath: menu.spaPath || menu.spa_path || null,
       tableName: menu.tableName || menu.table_name || null,
@@ -492,7 +474,6 @@ const openEditDialog = (menu?: any, node?: any, parentMenu?: any) => {
       isEnabled: 1,
       isRealtime: 0,
       orderBy: null,
-      orderColumns: null,
       tableName: null,
       parentId: parentMenu ? (parentMenu.id || parentMenu.parentId) : null
     };
@@ -567,7 +548,6 @@ const saveMenu = async () => {
         is_enabled: editingMenu.value.isEnabled ? 1 : 0,
         is_realtime: editingMenu.value.isRealtime ? 1 : 0,
         order_by: editingMenu.value.orderBy || null,
-        order_columns: editingMenu.value.orderColumns || null,
         table_name: editingMenu.value.tableName || null,
         parent_id: editingMenu.value.parentId || null
       };

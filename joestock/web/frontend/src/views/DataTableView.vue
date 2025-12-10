@@ -423,33 +423,19 @@ const ensureModuleMeta = async () => {
     if (moduleInfo.value?.orderBy && moduleInfo.value.orderBy.trim()) {
       const parsedSort = parseOrderBy(moduleInfo.value.orderBy);
       if (parsedSort) {
-        // 检查排序字段是否在表的列中，或者是否是 orderColumns 中定义的别名
+        // 检查排序字段是否在表的列中
         const availableColumns = moduleInfo.value.columns || [];
-        const orderColumns = moduleInfo.value.orderColumns || '';
-        
-        // 检查字段是否在列中，或者是否是计算列的别名（从 orderColumns 中提取）
-        let isValidField = availableColumns.includes(parsedSort.prop);
-        
-        // 如果不在列中，检查是否是 orderColumns 中定义的别名（如 cdatetime）
-        if (!isValidField && orderColumns) {
-          // 从 orderColumns 中提取别名，例如：... AS `cdatetime`
-          const aliasMatch = orderColumns.match(/AS\s+[`]?([^`\s]+)[`]?/i);
-          if (aliasMatch && aliasMatch[1] === parsedSort.prop) {
-            isValidField = true;
-          }
-        }
+        const isValidField = availableColumns.includes(parsedSort.prop);
         
         if (isValidField) {
           // 设置前端的排序状态（用于UI显示），但实际排序由后端处理
           sort.prop = parsedSort.prop;
           sort.order = parsedSort.order;
-          console.log(`从 menu orderBy 设置默认排序: ${parsedSort.prop} ${parsedSort.order}`);
         } else {
           // 即使字段不在当前列中，也允许（可能是计算列，后端会处理）
           // 设置前端的排序状态，但实际排序由后端根据 order_by 处理
           sort.prop = parsedSort.prop;
           sort.order = parsedSort.order;
-          console.log(`从 menu orderBy 设置排序（可能是计算列）: ${parsedSort.prop} ${parsedSort.order}`);
         }
       }
     } else {
@@ -458,7 +444,6 @@ const ensureModuleMeta = async () => {
       if (moduleInfo.value?.columns && moduleInfo.value.columns.includes('date')) {
         sort.prop = 'date';
         sort.order = 'descending';
-        console.log('menu 没有配置 orderBy，使用默认排序: date descending（最新时间在前）');
       }
     }
     
@@ -469,12 +454,10 @@ const ensureModuleMeta = async () => {
       if (parsedSort) {
         sort.prop = parsedSort.prop;
         sort.order = parsedSort.order;
-        console.log('从API响应后，根据 menu orderBy 设置排序:', parsedSort);
       }
     } else if ((!sort.prop || sort.prop === '') && moduleInfo.value?.columns && moduleInfo.value.columns.includes('date')) {
       sort.prop = 'date';
       sort.order = 'descending';
-      console.log('从API响应后，使用默认排序: date descending');
     }
   } catch (error: any) {
     console.error('ensureModuleMeta 错误:', error);
@@ -558,16 +541,13 @@ const fetchData = async () => {
         // 用户手动排序，传递 sortBy 参数覆盖默认排序
         params.sortBy = sort.prop;
         params.sortDir = sort.order === 'ascending' ? 'asc' : sort.order === 'descending' ? 'desc' : undefined;
-        console.log(`用户手动排序: ${params.sortBy} ${params.sortDir}`);
       } else {
         // 如果与 menu 的 orderBy 相同，不传递 sortBy，让后端使用 order_by
-        console.log('使用 menu 配置的 orderBy，不传递 sortBy 参数');
       }
     } else {
       // 如果没有设置排序，不传递 sortBy，让后端使用默认排序逻辑：
       // 1. 优先使用 menu 的 order_by
       // 2. 如果没有 order_by，使用 date DESC
-      console.log('未设置排序，后端将使用默认排序（优先使用 menu 的 orderBy）');
     }
     
     // 处理日期范围
@@ -595,22 +575,9 @@ const fetchData = async () => {
     
     const result = await fetchTableData(params);
     
-    // 调试信息
-    console.log('fetchData 返回结果:', {
-      hasResult: !!result,
-      rowsType: typeof result.rows,
-      rowsIsArray: Array.isArray(result.rows),
-      rowsLength: Array.isArray(result.rows) ? result.rows.length : 0,
-      total: result.total,
-      columns: result.columns,
-      columnNames: result.columnNames,
-      fullResult: result
-    });
-    
     // 确保 rows 是数组
     if (Array.isArray(result.rows)) {
       rows.value = result.rows;
-      console.log('数据已赋值，rows.value.length:', rows.value.length);
     } else {
       console.error('result.rows 不是数组:', result.rows);
       rows.value = [];
@@ -633,18 +600,12 @@ const fetchData = async () => {
       moduleInfo.value.columnNames = result.columnNames && result.columnNames.length > 0 
         ? result.columnNames 
         : result.columns; // 如果没有 columnNames，使用 columns 作为回退
-      console.log('从API响应更新列信息:', {
-        columnsCount: result.columns.length,
-        columnNamesCount: result.columnNames?.length || result.columns.length,
-        columns: result.columns.slice(0, 5), // 只打印前5个
-        columnNames: result.columnNames?.slice(0, 5) || result.columns.slice(0, 5)
-      });
+      
       
       // 如果之前没有设置排序，且现在有 date 字段，设置默认排序为 date 降序
       if ((!sort.prop || sort.prop === '') && result.columns.includes('date')) {
         sort.prop = 'date';
         sort.order = 'descending';
-        console.log('从API响应检测到date字段，设置默认排序: date descending');
       }
     } else {
       console.warn('API响应中没有列信息');
