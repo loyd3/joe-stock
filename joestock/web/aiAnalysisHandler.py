@@ -1305,25 +1305,41 @@ class GetExistingAnalysisHandler(webBase.BaseHandler, ABC):
                 }))
                 return
             
-            # 如果没有提供日期，使用今天的日期
-            if not date:
-                from datetime import datetime
-                date = datetime.now().strftime('%Y-%m-%d')
-            
+            # 如果没有提供日期，查询最新的分析结果（不限制日期）
             # 直接使用 _get_cached_analysis 的逻辑
             try:
-                # 查询最近的分析结果（按更新时间排序，取最新的）
-                # 注意：investment_debate_state 和 risk_debate_state 不存在于表中，它们存储在 analysis_result JSON 中
-                cache_sql = """SELECT analysis_result, decision_action, decision_confidence, decision_risk_score,
-                          decision_target_price, decision_reasoning, market_report, fundamentals_report,
-                          sentiment_report, news_report, risk_assessment, investment_plan,
-                          trader_investment_plan, final_trade_decision,
-                          created_at, updated_at
-                          FROM cn_stock_ai_analysis 
-                          WHERE code = %s AND date = %s 
-                          ORDER BY updated_at DESC LIMIT 1"""
-                cached = self.db.query(cache_sql, code, date)
-            
+                if not date:
+                    # 查询该股票最新的分析结果（按日期和更新时间排序）
+                    cache_sql = """SELECT analysis_result, decision_action, decision_confidence, decision_risk_score,
+                              decision_target_price, decision_reasoning, market_report, fundamentals_report,
+                              sentiment_report, news_report, risk_assessment, investment_plan,
+                              trader_investment_plan, final_trade_decision, date,
+                              created_at, updated_at
+                              FROM cn_stock_ai_analysis 
+                              WHERE code = %s 
+                              ORDER BY date DESC, updated_at DESC LIMIT 1"""
+                    cached = self.db.query(cache_sql, code)
+                    # 如果找到数据，使用该数据的日期
+                    if cached and len(cached) > 0:
+                        date = cached[0].get('date')
+                        if isinstance(date, str):
+                            pass  # 已经是字符串格式
+                        elif hasattr(date, 'strftime'):
+                            date = date.strftime('%Y-%m-%d')
+                        else:
+                            date = str(date)
+                else:
+                    # 查询指定日期的分析结果（按更新时间排序，取最新的）
+                    cache_sql = """SELECT analysis_result, decision_action, decision_confidence, decision_risk_score,
+                              decision_target_price, decision_reasoning, market_report, fundamentals_report,
+                              sentiment_report, news_report, risk_assessment, investment_plan,
+                              trader_investment_plan, final_trade_decision, date,
+                              created_at, updated_at
+                              FROM cn_stock_ai_analysis 
+                              WHERE code = %s AND date = %s 
+                              ORDER BY updated_at DESC LIMIT 1"""
+                    cached = self.db.query(cache_sql, code, date)
+                
                 # 确保 cached 是一个列表，避免 None 导致的迭代错误
                 if cached is None:
                     cached = []

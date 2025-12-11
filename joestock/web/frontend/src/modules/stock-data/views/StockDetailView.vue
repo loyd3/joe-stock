@@ -334,15 +334,24 @@ const loadExistingAIAnalysis = async (useCache: boolean = true) => {
   loadingStates.ai = true;
   try {
     const params: any = { code: stockCode.value };
-    if (stockInfo.value?.date) params.date = stockInfo.value.date;
+    // 如果有日期，传递日期参数；如果没有，后端会使用今天的日期
+    // 但为了获取最新的分析结果，也可以不传日期，让后端返回最新的
+    if (stockInfo.value?.date) {
+      params.date = stockInfo.value.date;
+    }
+    // 如果不传日期，后端会使用今天的日期，但数据库中可能没有今天的数据
+    // 所以最好还是传递日期，或者让后端返回最新的分析结果（按日期倒序）
 
     const resp: any = await requestWithRetry(async () => {
       return await aiAnalysisHttp.get('/api/ai/analysis/existing', { params });
     });
 
-    if (resp && resp.status === 'success' && resp.data) {
-      // keep same structure as runAIAnalysis sets
-      aiAnalysisData.value = resp.data;
+    // 注意：后端返回的格式是 { status: 'success', decision: {...}, state: {...}, ... }
+    // 不是嵌套在 data 字段中，所以直接使用 resp
+    if (resp && resp.status === 'success') {
+      // 直接使用整个响应作为分析数据（与 AIAnalysisView.vue 保持一致）
+      aiAnalysisData.value = resp;
+      
       // 确保基本面分析报告能被正确访问
       if (aiAnalysisData.value) {
         if (!aiAnalysisData.value.state) {
@@ -358,8 +367,24 @@ const loadExistingAIAnalysis = async (useCache: boolean = true) => {
               report;
           }
         }
+        // 如果 state 中仍然没有，尝试从 state.reports 中直接获取
+        if (aiAnalysisData.value.state && !aiAnalysisData.value.state.fundamentals_report) {
+          if (aiAnalysisData.value.state.reports && typeof aiAnalysisData.value.state.reports === 'object') {
+            const reports = aiAnalysisData.value.state.reports;
+            if (reports.fundamentals_report) {
+              const report = reports.fundamentals_report;
+              aiAnalysisData.value.state.fundamentals_report = 
+                (typeof report === 'object' && report.content) ? report.content : 
+                (typeof report === 'object' && report.raw) ? report.raw :
+                report;
+            }
+          }
+        }
       }
       setCachedData(cacheKey, aiAnalysisData.value);
+    } else if (resp && resp.status === 'error') {
+      // 如果没有找到数据，不显示错误（这是正常的，可能确实没有分析数据）
+      aiAnalysisData.value = null;
     }
   } catch (e) {
     // silent
