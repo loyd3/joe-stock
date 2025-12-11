@@ -357,18 +357,16 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
                     config[key] = value
             
             # 根据研究深度调整配置
-            if research_depth == 1:
+            # 根据研究深度调整配置（只支持1-3级）
+            if research_depth == 1:  # 快速分析
                 config["max_debate_rounds"] = 1
                 config["max_risk_discuss_rounds"] = 1
-            elif research_depth == 2:
+            elif research_depth == 2:  # 标准分析
                 config["max_debate_rounds"] = 1
                 config["max_risk_discuss_rounds"] = 1
-            elif research_depth >= 4:
-                config["max_debate_rounds"] = 1
-                config["max_risk_discuss_rounds"] = 1
-            else:
-                config["max_debate_rounds"] = 1
-                config["max_risk_discuss_rounds"] = 1
+            else:  # 深度分析（3级）
+                config["max_debate_rounds"] = 2
+                config["max_risk_discuss_rounds"] = 2
             
             config["memory_enabled"] = True
             config["online_tools"] = True

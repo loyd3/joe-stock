@@ -486,13 +486,11 @@ const query = reactive({
   researchDepth: 3
 });
 
-// 研究深度选项
+// 研究深度选项（3级）
 const depthOptions = [
-  { value: 1, label: '快速 (1级)', desc: '快速分析', icon: 'fa fa-bolt' },
-  { value: 2, label: '基础 (2级)', desc: '基础分析', icon: 'fa fa-chart-line' },
-  { value: 3, label: '标准 (3级)', desc: '标准分析', icon: 'fa fa-chart-bar' },
-  { value: 4, label: '深度 (4级)', desc: '深度分析', icon: 'fa fa-chart-area' },
-  { value: 5, label: '全面 (5级)', desc: '全面分析', icon: 'fa fa-chart-pie' }
+  { value: 1, label: '快速 (1级)', desc: '快速分析，适合快速了解', icon: 'fa fa-bolt' },
+  { value: 2, label: '标准 (2级)', desc: '标准分析，平衡速度与深度', icon: 'fa fa-chart-line' },
+  { value: 3, label: '深度 (3级)', desc: '深度分析，全面深入研究', icon: 'fa fa-chart-bar' }
 ];
 
 // 策略描述映射

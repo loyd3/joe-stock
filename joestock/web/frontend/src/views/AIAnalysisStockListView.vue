@@ -185,22 +185,6 @@
                 >
                   删除
                 </el-button>
-                <!-- <el-dropdown
-                  v-if="row.analysis_count > 1"
-                  @command="(cmd) => handleDeleteCommand(row, cmd)"
-                  trigger="click"
-                >
-                  <el-button size="small" type="info">
-                    更多 <i class="fa fa-chevron-down"></i>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item command="delete-all" divided>
-                        <i class="fa fa-trash"></i> 删除所有记录 ({{ row.analysis_count }})
-                      </el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown> -->
               </div>
             </template>
           </el-table-column>
@@ -542,12 +526,6 @@ const handleDelete = async (stock: AIAnalysisStockItem, deleteAll: boolean = fal
   }
 };
 
-// 处理删除命令（来自下拉菜单）
-const handleDeleteCommand = (stock: AIAnalysisStockItem, command: string) => {
-  if (command === 'delete-all') {
-    handleDelete(stock, true);
-  }
-};
 
 // 标签页切换
 const handleTabChange = (tabName: string) => {

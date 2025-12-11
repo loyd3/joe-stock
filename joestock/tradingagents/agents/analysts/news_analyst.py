@@ -128,12 +128,14 @@ def create_news_analyst(llm, toolkit):
         
         # 🔧 使用统一新闻工具，简化工具调用
         logger.info(f"[新闻分析师] 使用统一新闻工具，自动识别股票类型并获取相应新闻")
-   # 创建统一新闻工具
+        logger.info(f"[新闻分析师] 📝 公司名称: {company_name}")
+        
+        # 创建统一新闻工具
         unified_news_tool = create_unified_news_tool(toolkit)
         unified_news_tool.name = "get_stock_news_unified"
         
         tools = [unified_news_tool]
-        logger.info(f"[新闻分析师] 已加载统一新闻工具: get_stock_news_unified")
+        logger.info(f"[新闻分析师] 已加载统一新闻工具: get_stock_news_unified（将自动注入公司名称: {company_name}）")
 
         if is_market_analysis:
             # 市场新闻分析的提示词
@@ -291,9 +293,9 @@ def create_news_analyst(llm, toolkit):
                 # 从toolkit配置中获取新闻参数（性能优化）
                 max_news = toolkit.config.get("max_news_count", 10) if hasattr(toolkit, 'config') else 10
                 
-                # 强制预先获取新闻数据
-                logger.info(f"[新闻分析师] 🔧 预处理：强制调用统一新闻工具（max_news={max_news}）...")
-                pre_fetched_news = unified_news_tool(stock_code=ticker, max_news=max_news, model_info=model_info)
+                # 强制预先获取新闻数据（传递公司名称）
+                logger.info(f"[新闻分析师] 🔧 预处理：强制调用统一新闻工具（max_news={max_news}, company_name={company_name}）...")
+                pre_fetched_news = unified_news_tool(stock_code=ticker, max_news=max_news, model_info=model_info, company_name=company_name)
                 
                 if pre_fetched_news and len(pre_fetched_news.strip()) > 100:
                     logger.info(f"[新闻分析师] ✅ 预处理成功获取新闻: {len(pre_fetched_news)} 字符")
@@ -391,9 +393,9 @@ def create_news_analyst(llm, toolkit):
                     # 从toolkit配置中获取新闻参数（性能优化）
                     max_news = toolkit.config.get("max_news_count", 10) if hasattr(toolkit, 'config') else 10
                     
-                    # 强制获取新闻数据
-                    logger.info(f"[新闻分析师] 🔧 强制调用统一新闻工具获取新闻数据（max_news={max_news}）...")
-                    forced_news = unified_news_tool(stock_code=ticker, max_news=max_news, model_info="")
+                    # 强制获取新闻数据（传递公司名称）
+                    logger.info(f"[新闻分析师] 🔧 强制调用统一新闻工具获取新闻数据（max_news={max_news}, company_name={company_name}）...")
+                    forced_news = unified_news_tool(stock_code=ticker, max_news=max_news, model_info="", company_name=company_name)
                     
                     if forced_news and len(forced_news.strip()) > 100:
                         logger.info(f"[新闻分析师] ✅ 强制获取新闻成功: {len(forced_news)} 字符")
@@ -452,6 +454,12 @@ def create_news_analyst(llm, toolkit):
                         
                         if tool_func:
                             # 执行工具
+                            # 如果是统一新闻工具，自动注入公司名称
+                            if tool_name == "get_stock_news_unified" and company_name:
+                                if 'company_name' not in tool_args:
+                                    tool_args['company_name'] = company_name
+                                    logger.info(f"[新闻分析师] 🔧 自动注入公司名称到工具参数: {company_name}")
+                            
                             if hasattr(tool_func, 'invoke'):
                                 tool_result = tool_func.invoke(tool_args)
                             elif callable(tool_func):
@@ -512,7 +520,7 @@ def create_news_analyst(llm, toolkit):
                         logger.warning(f"[新闻分析师] ⚠️ 检测到占位文本或内容过短，尝试强制获取新闻...")
                         try:
                             max_news = toolkit.config.get("max_news_count", 10) if hasattr(toolkit, 'config') else 10
-                            forced_news = unified_news_tool(stock_code=ticker, max_news=max_news, model_info="")
+                            forced_news = unified_news_tool(stock_code=ticker, max_news=max_news, model_info="", company_name=company_name)
                             if forced_news and len(forced_news.strip()) > 100:
                                 forced_prompt = f"""
 您是一位专业的财经新闻分析师。请基于以下最新获取的新闻数据，对股票 {ticker} 进行详细的新闻分析：

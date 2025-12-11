@@ -260,10 +260,10 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 logging.warning(f"⚠️ 模型 {llm_model} 不匹配提供商 {llm_provider}，自动切换到默认模型: {default_model}")
                 llm_model = default_model
         
-        # 安全解析研究深度
+        # 安全解析研究深度（只支持1-3级）
         try:
             research_depth = int(self.get_argument("research_depth", default="3", strip=False))
-            if research_depth < 1 or research_depth > 5:
+            if research_depth < 1 or research_depth > 3:
                 research_depth = 3
         except (ValueError, TypeError):
             research_depth = 3
@@ -769,15 +769,12 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             # 1. 数据预获取和验证
             logging.info(f"验证股票代码并预获取数据: code={code}, market_type={market_type}")
             
-            # 根据研究深度调整数据获取天数（保持合理的数据量）
-            period_days = 30
+            # 根据研究深度调整数据获取天数（只支持1-3级）
             if research_depth == 1:  # 快速分析
-                period_days = 20  # 保持足够的数据量
-            elif research_depth == 2:  # 基础分析
+                period_days = 20
+            elif research_depth == 2:  # 标准分析
                 period_days = 25
-            elif research_depth >= 4:  # 深度分析
-                period_days = 30
-            else:  # 标准分析
+            else:  # 深度分析（3级）
                 period_days = 30
             
             try:
@@ -840,7 +837,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         config[key] = value
                         logging.info(f"✅ 已设置 API 密钥到配置: {key} (长度: {len(value)})")
                 
-                # 根据研究深度调整配置（保持质量，通过并行和优化提升速度）
+                # 根据研究深度调整配置（只支持1-3级）
                 if research_depth == 1:  # 快速分析
                     config["max_debate_rounds"] = 1
                     config["max_risk_discuss_rounds"] = 1
@@ -848,30 +845,16 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                     config["online_tools"] = True
                     config["enable_parallel_analysts"] = True  # 启用并行分析师
                     config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
-                elif research_depth == 2:  # 基础分析
+                elif research_depth == 2:  # 标准分析
                     config["max_debate_rounds"] = 1
                     config["max_risk_discuss_rounds"] = 1
                     config["memory_enabled"] = True
                     config["online_tools"] = True
                     config["enable_parallel_analysts"] = True  # 启用并行分析师
                     config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
-                elif research_depth == 3:  # 标准分析
-                    config["max_debate_rounds"] = 1
-                    config["max_risk_discuss_rounds"] = 1
-                    config["memory_enabled"] = True
-                    config["online_tools"] = True
-                    config["enable_parallel_analysts"] = True  # 启用并行分析师
-                    config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
-                elif research_depth == 4:  # 深度分析
-                    config["max_debate_rounds"] = 1
-                    config["max_risk_discuss_rounds"] = 1
-                    config["memory_enabled"] = True
-                    config["online_tools"] = True
-                    config["enable_parallel_analysts"] = True  # 启用并行分析师
-                    config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
-                else:  # 全面分析
-                    config["max_debate_rounds"] = 1
-                    config["max_risk_discuss_rounds"] = 1
+                else:  # 深度分析（3级）
+                    config["max_debate_rounds"] = 2
+                    config["max_risk_discuss_rounds"] = 2
                     config["memory_enabled"] = True
                     config["online_tools"] = True
                     config["enable_parallel_analysts"] = True  # 启用并行分析师
@@ -1062,8 +1045,36 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         }
         
         for key, title in report_keys.items():
-            if key in state and state[key]:
+            content = None
+            
+            # 优先从 state 顶层提取
+            if key in state:
                 content = state[key]
+                if content:
+                    logging.debug(f"📊 [报告提取] 从 state.{key} 提取到内容，类型: {type(content)}")
+            
+            # 如果顶层没有或为空，尝试从 state.reports 中提取（兼容新格式）
+            if not content and 'reports' in state and isinstance(state['reports'], dict):
+                if key in state['reports']:
+                    content = state['reports'][key]
+                    if content:
+                        logging.debug(f"📊 [报告提取] 从 state.reports.{key} 提取到内容")
+            
+            # 如果仍然没有，尝试从消息序列中提取（基本面分析可能存储在消息中）
+            if not content and key == 'fundamentals_report':
+                # 检查消息序列中是否有基本面分析内容
+                messages = state.get('messages', [])
+                for msg in reversed(messages):
+                    if hasattr(msg, 'content') and msg.content:
+                        msg_content = str(msg.content)
+                        # 检查是否是基本面分析报告（包含关键词）
+                        if len(msg_content.strip()) > 100 and any(keyword in msg_content for keyword in ['财务', '基本面', 'fundamental', '财务指标', '盈利能力']):
+                            content = msg_content
+                            logging.info(f"📊 [报告提取] 从消息序列中提取到 {key}，长度: {len(content)}")
+                            break
+            
+            # 处理提取到的内容
+            if content:
                 # 确保内容是字符串格式
                 if isinstance(content, dict):
                     formatted["reports"][key] = {
@@ -1072,11 +1083,18 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         "raw": content
                     }
                 else:
-                    formatted["reports"][key] = {
-                        "title": title,
-                        "content": str(content),
-                        "raw": content
-                    }
+                    # 如果是字符串，检查是否为空
+                    content_str = str(content).strip()
+                    if content_str:
+                        formatted["reports"][key] = {
+                            "title": title,
+                            "content": content_str,
+                            "raw": content
+                        }
+                    else:
+                        logging.warning(f"📊 [报告提取] {key} 内容为空字符串")
+            else:
+                logging.warning(f"📊 [报告提取] 未找到 {key} 的内容")
         
         # 特殊处理：如果 risk_assessment 不存在，从 risk_debate_state 中生成
         if 'risk_assessment' not in formatted["reports"] and 'risk_debate_state' in state and state['risk_debate_state']:

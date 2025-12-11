@@ -23,7 +23,7 @@ class UnifiedNewsAnalyzer:
         """
         self.toolkit = toolkit
         
-    def get_stock_news_unified(self, stock_code: str, max_news: int = 10, model_info: str = "") -> str:
+    def get_stock_news_unified(self, stock_code: str, max_news: int = 10, model_info: str = "", company_name: str = "") -> str:
         """
         统一新闻获取接口
         根据股票代码自动识别股票类型并获取相应新闻
@@ -32,12 +32,20 @@ class UnifiedNewsAnalyzer:
             stock_code: 股票代码
             max_news: 最大新闻数量
             model_info: 当前使用的模型信息，用于特殊处理
+            company_name: 公司名称（用于优化搜索和过滤）
             
         Returns:
             str: 格式化的新闻内容
         """
         logger.info(f"[统一新闻工具] 开始获取 {stock_code} 的新闻，模型: {model_info}")
         logger.info(f"[统一新闻工具] 🤖 当前模型信息: {model_info}")
+        if company_name:
+            logger.info(f"[统一新闻工具] 📝 公司名称: {company_name}")
+        
+        # 如果没有提供公司名称，尝试获取
+        if not company_name:
+            company_name = self._get_stock_name(stock_code)
+            logger.info(f"[统一新闻工具] 🔍 自动获取公司名称: {company_name}")
         
         # 识别股票类型
         stock_type = self._identify_stock_type(stock_code)
@@ -45,14 +53,14 @@ class UnifiedNewsAnalyzer:
         
         # 根据股票类型调用相应的获取方法
         if stock_type == "A股":
-            result = self._get_a_share_news(stock_code, max_news, model_info)
+            result = self._get_a_share_news(stock_code, max_news, model_info, company_name)
         elif stock_type == "港股":
-            result = self._get_hk_share_news(stock_code, max_news, model_info)
+            result = self._get_hk_share_news(stock_code, max_news, model_info, company_name)
         elif stock_type == "美股":
-            result = self._get_us_share_news(stock_code, max_news, model_info)
+            result = self._get_us_share_news(stock_code, max_news, model_info, company_name)
         else:
             # 默认使用A股逻辑
-            result = self._get_a_share_news(stock_code, max_news, model_info)
+            result = self._get_a_share_news(stock_code, max_news, model_info, company_name)
         
         # 🔍 添加详细的结果调试日志
         logger.info(f"[统一新闻工具] 📊 新闻获取完成，结果长度: {len(result)} 字符")
@@ -91,17 +99,18 @@ class UnifiedNewsAnalyzer:
         else:
             return "A股"
     
-    def _get_a_share_news(self, stock_code: str, max_news: int, model_info: str = "") -> str:
-        """获取A股新闻（优先使用TrendRadar，备用国内新闻源）"""
-        logger.info(f"[统一新闻工具] 获取A股 {stock_code} 新闻")
+    def _get_a_share_news(self, stock_code: str, max_news: int, model_info: str = "", company_name: str = "") -> str:
+        """获取A股新闻（优先使用TrendRadar，备用国内新闻源和Google新闻）"""
+        logger.info(f"[统一新闻工具] 获取A股 {stock_code} 新闻，公司名称: {company_name}")
         
         # 优先尝试从TrendRadar获取
-        trendradar_result = self._get_trendradar_news(stock_code, max_news)
+        trendradar_result = self._get_trendradar_news(stock_code, max_news, company_name)
         if trendradar_result:
             logger.info(f"[统一新闻工具] ✅ TrendRadar新闻获取成功: {len(trendradar_result)} 字符")
             return self._format_news_result(trendradar_result, "TrendRadar热点", model_info)
         
         # 如果TrendRadar不可用，使用国内新闻源
+        all_news = []
         try:
             # 获取新闻源配置
             news_sources = self._get_news_sources_config()
@@ -110,21 +119,206 @@ class UnifiedNewsAnalyzer:
             # 导入国内新闻工具
             from joestock.tradingagents.dataflows.china_news_utils import get_china_stock_news
             
-            # 调用国内新闻获取函数
-            result = get_china_stock_news(stock_code, max_news=max_news, sources=news_sources)
+            # 调用国内新闻获取函数（传入公司名称用于过滤）
+            result = get_china_stock_news(stock_code, max_news=max_news, sources=news_sources, company_name=company_name)
             
             if result and len(result.strip()) > 100:
-                logger.info(f"[统一新闻工具] ✅ 国内新闻获取成功: {len(result)} 字符")
-                return self._format_news_result(result, "国内新闻源", model_info)
+                # 检查是否是错误消息
+                if not result.startswith("❌"):
+                    logger.info(f"[统一新闻工具] ✅ 国内新闻获取成功: {len(result)} 字符")
+                    all_news.append(result)
+                else:
+                    logger.warning(f"[统一新闻工具] ⚠️ 国内新闻返回错误消息: {result[:100]}")
             else:
-                logger.warning(f"[统一新闻工具] ⚠️ 国内新闻返回结果过短或为空")
-                return f"❌ 无法获取A股 {stock_code} 的新闻数据，国内新闻源暂时不可用"
-                
+                logger.warning(f"[统一新闻工具] ⚠️ 国内新闻返回结果过短或为空: {len(result) if result else 0} 字符")
         except Exception as e:
             logger.error(f"[统一新闻工具] ❌ 国内新闻获取失败: {e}", exc_info=True)
-            return f"❌ 无法获取A股 {stock_code} 的新闻数据，错误: {str(e)}"
+            # 即使失败也继续尝试其他新闻源
+        
+        # 尝试使用Google新闻作为补充（使用代码和公司名搜索，尝试多种查询方式）
+        try:
+            from joestock.tradingagents.dataflows.interface import get_google_news
+            from datetime import datetime, timedelta
+            
+            # 构建搜索查询：同时包含代码和公司名
+            clean_code = stock_code.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
+                           .replace('.XSHE', '').replace('.XSHG', '')
+            
+            # 获取当前日期
+            curr_date = datetime.now().strftime('%Y-%m-%d')
+            
+            # 尝试多种查询方式，从最具体到最通用
+            search_queries = []
+            
+            # 查询1: 代码 + 公司名（完整）
+            if company_name and company_name != stock_code and len(company_name) > 2:
+                clean_company_name = company_name.replace('股份有限公司', '').replace('有限公司', '')\
+                                                 .replace('股份', '').replace('集团', '').strip()
+                if clean_company_name:
+                    search_queries.append(f"{clean_code} {clean_company_name} 股票")
+                    search_queries.append(f"{clean_company_name} 股票")
+            
+            # 查询2: 仅代码
+            search_queries.append(f"{clean_code} 股票")
+            
+            # 查询3: 仅公司名（如果有）
+            if company_name and company_name != stock_code and len(company_name) > 2:
+                clean_company_name = company_name.replace('股份有限公司', '').replace('有限公司', '')\
+                                                 .replace('股份', '').replace('集团', '').strip()
+                if clean_company_name and clean_company_name not in search_queries[-1]:
+                    search_queries.append(f"{clean_company_name}")
+            
+            google_news = None
+            for search_query in search_queries:
+                logger.info(f"[统一新闻工具] 🔍 尝试Google新闻搜索查询: {search_query}")
+                try:
+                    google_news = get_google_news(search_query, curr_date, look_back_days=14)  # 增加回溯天数到14天
+                    
+                    if google_news and len(google_news.strip()) > 100:
+                        # 过滤无关新闻
+                        filtered_news = self._filter_irrelevant_news(google_news, stock_code, company_name)
+                        if filtered_news:
+                            logger.info(f"[统一新闻工具] ✅ Google新闻获取成功（查询: {search_query}）: {len(filtered_news)} 字符")
+                            all_news.append(filtered_news)
+                            break  # 找到新闻后停止尝试其他查询
+                        else:
+                            logger.warning(f"[统一新闻工具] ⚠️ Google新闻过滤后为空（查询: {search_query}）")
+                    else:
+                        logger.debug(f"[统一新闻工具] ⚠️ Google新闻查询无结果（查询: {search_query}）")
+                except Exception as query_e:
+                    logger.debug(f"[统一新闻工具] ⚠️ Google新闻查询失败（查询: {search_query}）: {query_e}")
+                    continue  # 继续尝试下一个查询
+            
+            if not google_news or len(google_news.strip()) <= 100:
+                logger.warning(f"[统一新闻工具] ⚠️ 所有Google新闻查询都未找到结果")
+        except Exception as e:
+            logger.warning(f"[统一新闻工具] ⚠️ Google新闻获取过程失败: {e}")
+        
+        # 合并所有新闻源的结果
+        if all_news:
+            combined_result = "\n\n".join(all_news)
+            logger.info(f"[统一新闻工具] ✅ 合并新闻获取成功: {len(combined_result)} 字符")
+            return self._format_news_result(combined_result, "国内新闻源+Google新闻", model_info)
+        else:
+            logger.warning(f"[统一新闻工具] ⚠️ 所有新闻源都获取失败")
+            # 返回更详细的信息，包括尝试的查询和可能的解决方案
+            error_msg = f"""❌ 无法获取A股 {stock_code} 的新闻数据
+
+**尝试的新闻源：**
+- TrendRadar热点数据
+- 国内新闻源（财联社、新浪财经、同花顺、雪球、和讯网等）
+- Google新闻搜索
+
+**可能的原因：**
+1. 该股票近期没有相关新闻
+2. 新闻源暂时不可用或访问受限
+3. 股票代码或公司名称可能不正确
+
+**建议：**
+- 检查股票代码是否正确: {stock_code}
+- 公司名称: {company_name if company_name else '未提供'}
+- 可以稍后重试，或手动搜索相关新闻
+
+**提示：** 即使没有最新新闻，也可以基于历史数据和市场趋势进行分析。"""
+            return error_msg
     
-    def _get_trendradar_news(self, stock_code: str, max_news: int) -> str:
+    def _filter_irrelevant_news(self, news_content: str, stock_code: str, company_name: str = "") -> str:
+        """
+        过滤与当前公司无关的新闻
+        
+        Args:
+            news_content: 原始新闻内容
+            stock_code: 股票代码
+            company_name: 公司名称
+            
+        Returns:
+            str: 过滤后的新闻内容
+        """
+        if not news_content:
+            return ""
+        
+        logger.info(f"[统一新闻工具] 🔍 开始过滤新闻，代码: {stock_code}, 公司: {company_name}")
+        
+        # 构建关键词列表用于匹配
+        keywords = [stock_code]
+        clean_code = stock_code.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
+                   .replace('.XSHE', '').replace('.XSHG', '').replace('.HK', '').strip()
+        if clean_code and clean_code != stock_code:
+            keywords.append(clean_code)
+        
+        # 添加公司名称关键词
+        if company_name and company_name != stock_code:
+            # 提取公司名核心词（去除后缀）
+            clean_company_name = company_name.replace('股份有限公司', '').replace('有限公司', '')\
+                                             .replace('股份', '').replace('集团', '').strip()
+            if clean_company_name and len(clean_company_name) > 1:
+                keywords.append(clean_company_name)
+                # 如果公司名较长，也添加完整名称
+                if len(company_name) <= 20:
+                    keywords.append(company_name)
+        
+        logger.info(f"[统一新闻工具] 🔍 过滤关键词: {keywords}")
+        
+        # 按行分割新闻内容
+        lines = news_content.split('\n')
+        filtered_lines = []
+        news_items = []
+        current_item = []
+        
+        # 解析新闻项（每个新闻项可能跨多行）
+        for line in lines:
+            line = line.strip()
+            if not line:
+                if current_item:
+                    news_items.append('\n'.join(current_item))
+                    current_item = []
+                continue
+            
+            # 检查是否是新闻标题行（通常包含###或**或数字编号）
+            is_title_line = (line.startswith('###') or line.startswith('**') or 
+                           re.match(r'^\d+[\.\)]', line) or 
+                           re.match(r'^[-*]', line))
+            
+            if is_title_line and current_item:
+                # 保存当前新闻项，开始新项
+                news_items.append('\n'.join(current_item))
+                current_item = [line]
+            else:
+                current_item.append(line)
+        
+        # 添加最后一个新闻项
+        if current_item:
+            news_items.append('\n'.join(current_item))
+        
+        # 过滤新闻项
+        filtered_count = 0
+        for item in news_items:
+            # 检查新闻项是否包含关键词
+            item_lower = item.lower()
+            is_relevant = False
+            
+            for keyword in keywords:
+                if keyword and len(keyword) > 1:
+                    # 检查关键词是否出现在新闻中
+                    if keyword.lower() in item_lower:
+                        is_relevant = True
+                        filtered_count += 1
+                        logger.debug(f"[统一新闻工具] ✅ 新闻匹配关键词: {keyword[:20]}...")
+                        break
+            
+            if is_relevant:
+                filtered_lines.append(item)
+        
+        if filtered_lines:
+            result = '\n\n'.join(filtered_lines)
+            logger.info(f"[统一新闻工具] ✅ 新闻过滤完成: 原始 {len(news_items)} 条，过滤后 {len(filtered_lines)} 条")
+            return result
+        else:
+            # 如果过滤后没有新闻，返回原始内容（避免完全丢失）
+            logger.warning(f"[统一新闻工具] ⚠️ 过滤后无相关新闻，返回原始内容")
+            return news_content
+    
+    def _get_trendradar_news(self, stock_code: str, max_news: int, company_name: str = "") -> str:
         """
         从TrendRadar获取新闻
         
@@ -144,15 +338,43 @@ class UnifiedNewsAnalyzer:
                 return ""
             
             # 获取股票名称（用于搜索）
-            stock_name = self._get_stock_name(stock_code)
+            if not company_name:
+                stock_name = self._get_stock_name(stock_code)
+            else:
+                stock_name = company_name
             
-            # 从TrendRadar搜索相关新闻
+            logger.info(f"[统一新闻工具] 🔍 TrendRadar搜索: 代码={stock_code}, 名称={stock_name}")
+            
+            # 从TrendRadar搜索相关新闻（使用代码和公司名）
             news_list = trendradar_service.get_news_for_stock(
                 stock_code=stock_code,
                 stock_name=stock_name,
                 days=7,
                 limit=max_news
             )
+            
+            # 如果提供了公司名称，对结果进行二次过滤
+            if company_name and news_list:
+                filtered_news = []
+                company_keywords = [stock_code, company_name]
+                clean_code = stock_code.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
+                           .replace('.XSHE', '').replace('.XSHG', '').strip()
+                if clean_code:
+                    company_keywords.append(clean_code)
+                
+                for news in news_list:
+                    title = news.get('title', '')
+                    # 检查标题是否包含关键词
+                    title_lower = title.lower()
+                    is_relevant = any(keyword.lower() in title_lower for keyword in company_keywords if keyword and len(keyword) > 1)
+                    if is_relevant:
+                        filtered_news.append(news)
+                
+                if filtered_news:
+                    news_list = filtered_news
+                    logger.info(f"[统一新闻工具] ✅ TrendRadar新闻过滤: {len(news_list)} 条相关新闻")
+                else:
+                    logger.warning(f"[统一新闻工具] ⚠️ TrendRadar新闻过滤后为空，使用原始结果")
             
             if not news_list:
                 logger.debug(f"[统一新闻工具] TrendRadar未找到 {stock_code} 相关新闻")
@@ -253,9 +475,11 @@ class UnifiedNewsAnalyzer:
             logger.warning(f"[统一新闻工具] 获取新闻源配置失败，使用默认配置: {e}")
             return ['cailianpress', 'sina', '10jqka', 'xueqiu', 'hexun']
     
-    def _get_hk_share_news(self, stock_code: str, max_news: int, model_info: str = "") -> str:
-        """获取港股新闻（使用国内新闻源）"""
-        logger.info(f"[统一新闻工具] 获取港股 {stock_code} 新闻（使用国内新闻源）")
+    def _get_hk_share_news(self, stock_code: str, max_news: int, model_info: str = "", company_name: str = "") -> str:
+        """获取港股新闻（使用国内新闻源和Google新闻）"""
+        logger.info(f"[统一新闻工具] 获取港股 {stock_code} 新闻，公司名称: {company_name}")
+        
+        all_news = []
         
         try:
             # 港股代码转换为A股格式（移除.HK后缀）
@@ -268,26 +492,118 @@ class UnifiedNewsAnalyzer:
             # 导入国内新闻工具
             from joestock.tradingagents.dataflows.china_news_utils import get_china_stock_news
             
-            # 调用国内新闻获取函数（港股也可以使用国内新闻源）
-            result = get_china_stock_news(clean_code, max_news=max_news, sources=news_sources)
+            # 调用国内新闻获取函数（港股也可以使用国内新闻源，传入公司名称用于过滤）
+            result = get_china_stock_news(clean_code, max_news=max_news, sources=news_sources, company_name=company_name)
             
             if result and len(result.strip()) > 100:
                 logger.info(f"[统一新闻工具] ✅ 港股国内新闻获取成功: {len(result)} 字符")
-                return self._format_news_result(result, "国内新闻源（港股）", model_info)
-            else:
-                logger.warning(f"[统一新闻工具] ⚠️ 港股国内新闻返回结果过短或为空")
-                return f"❌ 无法获取港股 {stock_code} 的新闻数据，国内新闻源暂时不可用"
-                
+                all_news.append(result)
         except Exception as e:
             logger.error(f"[统一新闻工具] ❌ 港股国内新闻获取失败: {e}", exc_info=True)
-            return f"❌ 无法获取港股 {stock_code} 的新闻数据，错误: {str(e)}"
-    
-    def _get_us_share_news(self, stock_code: str, max_news: int, model_info: str = "") -> str:
-        """获取美股新闻（暂不支持，返回提示）"""
-        logger.info(f"[统一新闻工具] 获取美股 {stock_code} 新闻（暂不支持美股）")
         
-        # 美股暂不支持国内新闻源，返回提示信息
-        return f"❌ 暂不支持美股 {stock_code} 的新闻获取。\n\n💡 提示：\n  1. 当前系统仅支持A股和港股的国内新闻源\n  2. 如需获取美股新闻，请使用其他工具或API"
+        # 尝试使用Google新闻作为补充（使用代码和公司名搜索）
+        try:
+            from joestock.tradingagents.dataflows.interface import get_google_news
+            from datetime import datetime
+            
+            # 构建搜索查询：同时包含代码和公司名
+            search_keywords = [clean_code]
+            if company_name and company_name != stock_code and len(company_name) > 2:
+                clean_company_name = company_name.replace('股份有限公司', '').replace('有限公司', '')\
+                                                 .replace('股份', '').replace('集团', '').strip()
+                if clean_company_name:
+                    search_keywords.append(clean_company_name)
+            
+            # 组合搜索查询
+            search_query = " ".join(search_keywords) + " 港股 公司 新闻"
+            logger.info(f"[统一新闻工具] 🔍 港股Google新闻搜索查询: {search_query}")
+            
+            # 获取当前日期
+            curr_date = datetime.now().strftime('%Y-%m-%d')
+            
+            # 调用Google新闻搜索
+            google_news = get_google_news(search_query, curr_date, look_back_days=7)
+            
+            if google_news and len(google_news.strip()) > 100:
+                # 过滤无关新闻
+                filtered_news = self._filter_irrelevant_news(google_news, stock_code, company_name)
+                if filtered_news:
+                    logger.info(f"[统一新闻工具] ✅ 港股Google新闻获取成功: {len(filtered_news)} 字符")
+                    all_news.append(filtered_news)
+        except Exception as e:
+            logger.warning(f"[统一新闻工具] ⚠️ 港股Google新闻获取失败: {e}")
+        
+        # 合并所有新闻源的结果
+        if all_news:
+            combined_result = "\n\n".join(all_news)
+            logger.info(f"[统一新闻工具] ✅ 港股合并新闻获取成功: {len(combined_result)} 字符")
+            return self._format_news_result(combined_result, "国内新闻源+Google新闻（港股）", model_info)
+        else:
+            logger.warning(f"[统一新闻工具] ⚠️ 港股所有新闻源都获取失败")
+            return f"❌ 无法获取港股 {stock_code} 的新闻数据，所有新闻源暂时不可用"
+    
+    def _get_us_share_news(self, stock_code: str, max_news: int, model_info: str = "", company_name: str = "") -> str:
+        """获取美股新闻（使用Google新闻和Finnhub）"""
+        logger.info(f"[统一新闻工具] 获取美股 {stock_code} 新闻，公司名称: {company_name}")
+        
+        all_news = []
+        
+        # 尝试使用Google新闻（使用代码和公司名搜索）
+        try:
+            from joestock.tradingagents.dataflows.interface import get_google_news
+            from datetime import datetime
+            
+            # 构建搜索查询：同时包含代码和公司名
+            search_keywords = [stock_code]
+            if company_name and company_name != stock_code and len(company_name) > 2:
+                # 美股使用英文公司名
+                search_keywords.append(company_name)
+            
+            # 组合搜索查询（英文）
+            search_query = " ".join(search_keywords) + " stock news"
+            logger.info(f"[统一新闻工具] 🔍 美股Google新闻搜索查询: {search_query}")
+            
+            # 获取当前日期
+            curr_date = datetime.now().strftime('%Y-%m-%d')
+            
+            # 调用Google新闻搜索
+            google_news = get_google_news(search_query, curr_date, look_back_days=7)
+            
+            if google_news and len(google_news.strip()) > 100:
+                # 过滤无关新闻
+                filtered_news = self._filter_irrelevant_news(google_news, stock_code, company_name)
+                if filtered_news:
+                    logger.info(f"[统一新闻工具] ✅ 美股Google新闻获取成功: {len(filtered_news)} 字符")
+                    all_news.append(filtered_news)
+        except Exception as e:
+            logger.warning(f"[统一新闻工具] ⚠️ 美股Google新闻获取失败: {e}")
+        
+        # 尝试使用Finnhub新闻
+        try:
+            from joestock.tradingagents.dataflows.interface import get_finnhub_news
+            from datetime import datetime, timedelta
+            
+            curr_date = datetime.now().strftime('%Y-%m-%d')
+            start_date = (datetime.now() - timedelta(days=7)).strftime('%Y-%m-%d')
+            
+            finnhub_news = get_finnhub_news(stock_code, start_date, curr_date)
+            if finnhub_news and len(finnhub_news.strip()) > 100:
+                # 过滤无关新闻
+                filtered_news = self._filter_irrelevant_news(finnhub_news, stock_code, company_name)
+                if filtered_news:
+                    logger.info(f"[统一新闻工具] ✅ 美股Finnhub新闻获取成功: {len(filtered_news)} 字符")
+                    all_news.append(filtered_news)
+        except Exception as e:
+            logger.warning(f"[统一新闻工具] ⚠️ 美股Finnhub新闻获取失败: {e}")
+        
+        # 合并所有新闻源的结果
+        if all_news:
+            combined_result = "\n\n".join(all_news)
+            logger.info(f"[统一新闻工具] ✅ 美股合并新闻获取成功: {len(combined_result)} 字符")
+            return self._format_news_result(combined_result, "Google新闻+Finnhub（美股）", model_info)
+        else:
+            logger.warning(f"[统一新闻工具] ⚠️ 美股所有新闻源都获取失败")
+            return f"❌ 无法获取美股 {stock_code} 的新闻数据，所有新闻源暂时不可用"
     
     def _format_news_result(self, news_content: str, source: str, model_info: str = "") -> str:
         """格式化新闻结果"""
@@ -386,7 +702,7 @@ def create_unified_news_tool(toolkit):
     """创建统一新闻工具函数"""
     analyzer = UnifiedNewsAnalyzer(toolkit)
     
-    def get_stock_news_unified(stock_code: str, max_news: int = 100, model_info: str = ""):
+    def get_stock_news_unified(stock_code: str, max_news: int = 100, model_info: str = "", company_name: str = ""):
         """
         统一新闻获取工具
         
@@ -394,6 +710,7 @@ def create_unified_news_tool(toolkit):
             stock_code (str): 股票代码 (支持A股如000001、港股如0700.HK、美股如AAPL)
             max_news (int): 最大新闻数量，默认100
             model_info (str): 当前使用的模型信息，用于特殊处理
+            company_name (str): 公司名称（用于优化搜索和过滤），可选
         
         Returns:
             str: 格式化的新闻内容
@@ -401,7 +718,7 @@ def create_unified_news_tool(toolkit):
         if not stock_code:
             return "❌ 错误: 未提供股票代码"
         
-        return analyzer.get_stock_news_unified(stock_code, max_news, model_info)
+        return analyzer.get_stock_news_unified(stock_code, max_news, model_info, company_name)
     
     # 设置工具属性
     get_stock_news_unified.name = "get_stock_news_unified"
@@ -410,13 +727,15 @@ def create_unified_news_tool(toolkit):
 
 功能:
 - 自动识别股票类型（A股/港股/美股）
-- 使用国内新闻源获取新闻（财联社、新浪财经、同花顺、雪球、和讯网）
-- A股: 使用国内新闻源（财联社、新浪财经、同花顺、雪球、和讯网）
-- 港股: 使用国内新闻源（支持港股代码）
-- 美股: 暂不支持
+- 使用代码和公司名称进行搜索，提高相关性
+- 自动过滤与当前公司无关的新闻
+- A股: 使用国内新闻源（财联社、新浪财经、同花顺、雪球、和讯网）+ Google新闻
+- 港股: 使用国内新闻源 + Google新闻
+- 美股: 使用Google新闻 + Finnhub新闻
 - 返回格式化的新闻内容
 - 支持Google模型的特殊长度控制
 - 可通过配置系统自定义新闻源
+- 支持MCP（Model Context Protocol）集成（如需要）
 """
     
     return get_stock_news_unified

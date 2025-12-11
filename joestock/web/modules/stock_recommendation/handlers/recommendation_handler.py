@@ -670,8 +670,13 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 try:
                     logging.info(f"开始AI分析股票: {code} {name}")
                     
-                    # 准备股票数据
-                    period_days = 30 if research_depth >= 4 else 25
+                    # 准备股票数据（只支持1-3级）
+                    if research_depth == 1:  # 快速分析
+                        period_days = 20
+                    elif research_depth == 2:  # 标准分析
+                        period_days = 25
+                    else:  # 深度分析（3级）
+                        period_days = 30
                     preparation_result = prepare_stock_data(
                         stock_code=code,
                         market_type=market_type,
@@ -693,14 +698,14 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     config["deep_think_llm"] = llm_model
                     config["quick_think_llm"] = llm_model
                     
-                    # 根据研究深度调整配置
-                    if research_depth == 1:
+                    # 根据研究深度调整配置（只支持1-3级）
+                    if research_depth == 1:  # 快速分析
                         config["max_debate_rounds"] = 1
                         config["max_risk_discuss_rounds"] = 1
-                    elif research_depth == 2:
+                    elif research_depth == 2:  # 标准分析
                         config["max_debate_rounds"] = 1
                         config["max_risk_discuss_rounds"] = 1
-                    else:
+                    else:  # 深度分析（3级）
                         config["max_debate_rounds"] = 2
                         config["max_risk_discuss_rounds"] = 2
                     

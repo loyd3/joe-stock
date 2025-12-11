@@ -674,7 +674,7 @@ class ChinaNewsProvider:
         return news_list
 
 
-def get_china_stock_news(stock_code: str, max_news: int = 10, sources: Optional[List[str]] = None) -> str:
+def get_china_stock_news(stock_code: str, max_news: int = 10, sources: Optional[List[str]] = None, company_name: str = "") -> str:
     """
     获取国内股票新闻（统一接口）
     
@@ -683,6 +683,7 @@ def get_china_stock_news(stock_code: str, max_news: int = 10, sources: Optional[
         max_news: 最大新闻数量
         sources: 新闻源列表，可选值：['akshare', 'eastmoney', 'cailianpress', 'sina', '10jqka', 'xueqiu', 'hexun']
                  如果为None，则使用所有可用源（优先使用AKShare和东方财富）
+        company_name: 公司名称（用于过滤无关新闻），可选
         
     Returns:
         str: 格式化的新闻内容
@@ -735,14 +736,39 @@ def get_china_stock_news(stock_code: str, max_news: int = 10, sources: Optional[
             except Exception as e:
                 logger.error(f"[国内新闻] {source_name} 获取失败: {e}")
     
-    # 去重和排序
+    # 去重和过滤
     seen_titles = set()
     unique_news = []
+    
+    # 构建过滤关键词
+    filter_keywords = [stock_code, clean_code]
+    if company_name and company_name != stock_code:
+        # 提取公司名核心词
+        clean_company_name = company_name.replace('股份有限公司', '').replace('有限公司', '')\
+                                         .replace('股份', '').replace('集团', '').strip()
+        if clean_company_name and len(clean_company_name) > 1:
+            filter_keywords.append(clean_company_name)
+            if len(company_name) <= 20:
+                filter_keywords.append(company_name)
+    
+    logger.info(f"[国内新闻] 🔍 过滤关键词: {filter_keywords}")
+    
     for news in all_news:
         title = news.get('title', '')
-        if title and title not in seen_titles:
-            seen_titles.add(title)
-            unique_news.append(news)
+        if not title or title in seen_titles:
+            continue
+        
+        # 如果提供了公司名称，进行相关性过滤
+        if company_name:
+            title_lower = title.lower()
+            is_relevant = any(keyword and len(keyword) > 1 and keyword.lower() in title_lower 
+                            for keyword in filter_keywords)
+            if not is_relevant:
+                logger.debug(f"[国内新闻] ⚠️ 过滤无关新闻: {title[:50]}...")
+                continue
+        
+        seen_titles.add(title)
+        unique_news.append(news)
     
     # 按时间排序（最新的在前）
     unique_news.sort(key=lambda x: x.get('publish_time', ''), reverse=True)

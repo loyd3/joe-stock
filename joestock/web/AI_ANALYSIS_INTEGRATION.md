@@ -139,7 +139,7 @@ GET /joestock/api/ai/analysis?code=000001&market_type=A股&llm_provider=dashscop
 - `market_type`: 市场类型，A股/港股/美股（默认：A股）
 - `llm_provider`: LLM 提供商，dashscope/deepseek/google/openai（默认：dashscope）
 - `llm_model`: LLM 模型名称（可选，使用默认值）
-- `research_depth`: 研究深度，1-5（默认：3）
+- `research_depth`: 研究深度，1-3（默认：3）
 - `analysts`: 分析师列表，逗号分隔（默认：market,social,news,fundamentals）
 - `format`: 返回格式，json（默认）
 

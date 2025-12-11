@@ -338,25 +338,7 @@
             <div class="reasoning-content" v-html="formatMarkdown(analysisResult.decision.reasoning)"></div>
           </div>
           
-          <!-- <div class="action-buttons-section">
-            <el-button
-              type="success"
-              size="default"
-              @click="saveAnalysis"
-              :loading="saving"
-              class="save-btn"
-            >
-              <i class="fa fa-save"></i> 保存到数据库
-            </el-button>
-            <el-button
-              type="primary"
-              size="default"
-              @click="exportAnalysis"
-              class="export-btn"
-            >
-              <i class="fa fa-download"></i> 导出文件
-            </el-button>
-          </div> -->
+          
         </div>
       </el-card>
 
@@ -375,7 +357,6 @@
               @click="exportAnalysis"
               class="export-btn"
             >
-              <!-- <i class="fa fa-download"></i>  -->
               导出
             </el-button>
           </div>
@@ -451,13 +432,11 @@ const error = ref('');
 const analysisResult = ref<any>(null);
 const activeTab = ref('');
 
-// 研究深度选项
+// 研究深度选项（3级）
 const depthOptions = [
-  { value: 1, label: '快速 (1级)', desc: '快速分析', icon: 'fa fa-bolt' },
-  { value: 2, label: '基础 (2级)', desc: '基础分析', icon: 'fa fa-chart-line' },
-  { value: 3, label: '标准 (3级)', desc: '标准分析', icon: 'fa fa-chart-bar' },
-  { value: 4, label: '深度 (4级)', desc: '深度分析', icon: 'fa fa-chart-area' },
-  { value: 5, label: '全面 (5级)', desc: '全面分析', icon: 'fa fa-chart-pie' }
+  { value: 1, label: '快速 (1级)', desc: '快速分析，适合快速了解', icon: 'fa fa-bolt' },
+  { value: 2, label: '标准 (2级)', desc: '标准分析，平衡速度与深度', icon: 'fa fa-chart-line' },
+  { value: 3, label: '深度 (3级)', desc: '深度分析，全面深入研究', icon: 'fa fa-chart-bar' }
 ];
 
 // 加载已有的分析结果
@@ -594,7 +573,17 @@ const analysisReports = computed(() => {
   
   // 1. 提取报告（reports）
   if (state.reports) {
-    Object.assign(reports, state.reports);
+    // 处理结构化的报告格式（包含 title, content, raw）
+    for (const [key, report] of Object.entries(state.reports)) {
+      if (report && typeof report === 'object' && 'content' in report) {
+        // 如果是结构化格式，提取 content 或 raw
+        const structuredReport = report as { content?: any; raw?: any; title?: string };
+        reports[key] = structuredReport.content || structuredReport.raw || report;
+      } else {
+        // 如果是直接的内容，直接使用
+        reports[key] = report;
+      }
+    }
   }
   
   // 2. 提取投资计划（plans）
@@ -631,24 +620,17 @@ const analysisReports = computed(() => {
     if (rawState.market_report && !reports.market_report) {
       reports.market_report = rawState.market_report;
     }
-    // 确保基本面分析报告始终显示（即使 reports 中没有，也从 raw_state 提取）
+    // 特别处理基本面分析报告：优先从 raw_state 提取，确保能显示
     if (rawState.fundamentals_report) {
-      // 如果 reports 中已有，检查是否需要更新；如果没有，则添加
-      if (!reports.fundamentals_report) {
-        reports.fundamentals_report = {
-          title: '基本面分析报告',
-          content: typeof rawState.fundamentals_report === 'string' 
-            ? rawState.fundamentals_report 
-            : String(rawState.fundamentals_report),
-          raw: rawState.fundamentals_report
-        };
-      } else if (typeof reports.fundamentals_report === 'string') {
-        // 如果 reports 中是字符串，转换为对象格式
-        reports.fundamentals_report = {
-          title: '基本面分析报告',
-          content: reports.fundamentals_report,
-          raw: reports.fundamentals_report
-        };
+      // 如果 reports 中已有，检查是否为空或无效
+      const existingReport = reports.fundamentals_report;
+      const isEmpty = !existingReport || 
+                      (typeof existingReport === 'string' && existingReport.trim() === '') ||
+                      (typeof existingReport === 'object' && (!existingReport.content || existingReport.content.trim() === ''));
+      
+      // 如果 reports 中没有或为空，使用 raw_state 中的
+      if (!reports.fundamentals_report || isEmpty) {
+        reports.fundamentals_report = rawState.fundamentals_report;
       }
     }
     if (rawState.sentiment_report && !reports.sentiment_report) {
@@ -687,17 +669,6 @@ const analysisReports = computed(() => {
     }
   }
   
-  // 确保基本面分析报告始终显示（即使为空，也显示占位符）
-  // 如果 fundamentals_report 存在但内容为空或只是中间消息，也显示
-  if (state.fundamentals_report && !reports.fundamentals_report) {
-    reports.fundamentals_report = {
-      title: '基本面分析报告',
-      content: typeof state.fundamentals_report === 'string' 
-        ? state.fundamentals_report 
-        : String(state.fundamentals_report),
-      raw: state.fundamentals_report
-    };
-  }
   
   return reports;
 });
@@ -1092,13 +1063,19 @@ const startAnalysis = async () => {
   }
   
   try {
+    // 确保基本面分析始终包含在分析师列表中
+    const analystsList = [...query.analysts];
+    if (!analystsList.includes('fundamentals')) {
+      analystsList.push('fundamentals');
+    }
+    
     const params: any = {
       code: query.code,
       market_type: query.marketType,
       llm_provider: query.llmProvider,
       llm_model: query.llmModel,
       research_depth: query.researchDepth,
-      analysts: query.analysts.join(',')
+      analysts: analystsList.join(',')
     };
     
     if (query.name) params.name = query.name;
@@ -1598,16 +1575,6 @@ const saveAnalysis = async () => {
 .depth-select.depth-3 :deep(.el-input__wrapper::before),
 .depth-select[data-depth="3"] :deep(.el-input__wrapper::before) {
   content: '\f080'; /* fa-chart-bar */
-}
-
-.depth-select.depth-4 :deep(.el-input__wrapper::before),
-.depth-select[data-depth="4"] :deep(.el-input__wrapper::before) {
-  content: '\f1fe'; /* fa-chart-area */
-}
-
-.depth-select.depth-5 :deep(.el-input__wrapper::before),
-.depth-select[data-depth="5"] :deep(.el-input__wrapper::before) {
-  content: '\f200'; /* fa-chart-pie */
 }
 
 /* 确保选中值正确显示 */
