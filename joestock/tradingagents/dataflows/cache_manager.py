@@ -509,6 +509,63 @@ class StockDataCache:
             logger.error(f"⚠️ 加载基本面缓存数据失败: {e}")
             return None
     
+    def load_news_data(self, cache_key: str) -> Optional[str]:
+        """从缓存加载新闻数据"""
+        metadata = self._load_metadata(cache_key)
+        if not metadata:
+            return None
+        
+        cache_path = Path(metadata['file_path'])
+        if not cache_path.exists():
+            return None
+        
+        try:
+            with open(cache_path, 'r', encoding='utf-8') as f:
+                return f.read()
+        except Exception as e:
+            logger.error(f"⚠️ 加载新闻缓存数据失败: {e}")
+            return None
+    
+    def find_cached_news_data(self, symbol: str, data_source: str = None,
+                              max_age_hours: int = None) -> Optional[str]:
+        """
+        查找匹配的新闻缓存数据
+        
+        Args:
+            symbol: 股票代码
+            data_source: 数据源（如 "unified_news_tool", "china_news"）
+            max_age_hours: 最大缓存时间（小时），None时使用智能配置（默认0.5小时，即30分钟）
+        
+        Returns:
+            cache_key: 如果找到有效缓存则返回缓存键，否则返回None
+        """
+        market_type = self._determine_market_type(symbol)
+        
+        # 如果没有指定TTL，使用较短的TTL（新闻时效性要求高）
+        if max_age_hours is None:
+            cache_type = f"{market_type}_news"
+            max_age_hours = self.cache_config.get(cache_type, {}).get('ttl_hours', 0.5)  # 默认30分钟
+        
+        # 查找匹配的缓存
+        for metadata_file in self.metadata_dir.glob(f"*_meta.json"):
+            try:
+                with open(metadata_file, 'r', encoding='utf-8') as f:
+                    metadata = json.load(f)
+                
+                if (metadata.get('symbol') == symbol and
+                    metadata.get('data_type') == 'news' and
+                    (data_source is None or metadata.get('data_source') == data_source)):
+                    
+                    cache_key = metadata_file.stem.replace('_meta', '')
+                    if self.is_cache_valid(cache_key, max_age_hours, symbol, 'news'):
+                        logger.info(f"🎯 找到匹配的新闻缓存: {symbol} ({data_source}) -> {cache_key}")
+                        return cache_key
+            except Exception:
+                continue
+        
+        logger.debug(f"❌ 未找到有效的新闻缓存: {symbol} ({data_source})")
+        return None
+    
     def find_cached_fundamentals_data(self, symbol: str, data_source: str = None,
                                     max_age_hours: int = None) -> Optional[str]:
         """

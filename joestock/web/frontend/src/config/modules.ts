@@ -390,6 +390,33 @@ const tradeModule: ModuleConfig = {
 };
 
 /**
+ * 公司档案模块配置
+ */
+const companyProfileModule: ModuleConfig = {
+  id: 'company-profile',
+  name: '公司档案',
+  icon: 'fa fa-folder-open',
+  path: '/company-profile',
+  description: '建立公司档案，按时间归档数据、信息、新闻，支持AI分析',
+  routes: [
+    {
+      path: '/company-profile',
+      name: 'company-profile',
+      component: () => import('@/views/CompanyProfileView.vue'),
+      meta: { 
+        title: '公司档案', 
+        icon: 'fa fa-folder-open',
+        requiresAuth: true
+      }
+    }
+  ],
+  menuItems: [
+    { path: '/company-profile', name: '公司档案', icon: 'fa fa-folder-open', order: 1 }
+  ],
+  apiModule: 'company-profile'
+};
+
+/**
  * 所有模块配置
  */
 export const modules: ModuleConfig[] = [
@@ -398,7 +425,8 @@ export const modules: ModuleConfig[] = [
   hotspotModule,
   systemManagementModule,
   userModule,
-  tradeModule
+  tradeModule,
+  companyProfileModule
 ];
 
 /**

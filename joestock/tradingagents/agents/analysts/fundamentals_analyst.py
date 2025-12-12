@@ -93,7 +93,7 @@ def create_fundamentals_analyst(llm, toolkit):
         logger.debug(f"📊 [DEBUG] 输入参数: ticker={ticker}, date={current_date}")
         logger.debug(f"📊 [DEBUG] 当前状态中的消息数量: {len(state.get('messages', []))}")
         logger.debug(f"📊 [DEBUG] 现有基本面报告: {state.get('fundamentals_report', 'None')}")
-        
+
         # 检查是否有工具执行结果（工具执行后，消息序列中会有 ToolMessage）
         # 如果有工具消息，说明工具已执行，应该从后续的AI消息中提取最终报告
         has_tool_messages = any(
@@ -370,10 +370,10 @@ def create_fundamentals_analyst(llm, toolkit):
                 else:
                     # 如果内容足够长且不是中间消息，可能是最终报告
                     logger.debug(f"📊 [DEBUG] 保存可能的最终报告，长度: {len(intermediate_content)}")
-                    return {
-                        "messages": [result],
+                return {
+                    "messages": [result],
                         "fundamentals_report": intermediate_content
-                    }
+                }
             else:
                 # 没有工具调用，使用强制工具调用修复
                 logger.debug(f"📊 [DEBUG] 检测到模型未调用工具，启用强制工具调用模式")

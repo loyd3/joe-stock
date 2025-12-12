@@ -313,15 +313,17 @@ class MultiSourceStockSpotFetcher:
         
         return available
     
-    def fetch_stock_spot_data(self, date: date = None, max_retries: int = 3, 
-                              skip_blocked_sources: bool = True) -> Optional[pd.DataFrame]:
+    def fetch_stock_spot_data(self, date: date = None, max_retries: int = 1, 
+                              skip_blocked_sources: bool = True,
+                              fast_fail: bool = True) -> Optional[pd.DataFrame]:
         """
-        从多个数据源获取股票实时行情数据，自动降级
+        从多个数据源获取股票实时行情数据，自动降级（优化版：快速失败，避免阻塞）
         
         Args:
             date: 日期对象，如果为None则使用今天
-            max_retries: 每个数据源的最大重试次数
+            max_retries: 每个数据源的最大重试次数（默认1次，快速失败）
             skip_blocked_sources: 如果检测到IP封禁，是否跳过该数据源
+            fast_fail: 是否快速失败（检测到封禁立即切换数据源，不重试）
             
         Returns:
             标准化的DataFrame，如果所有数据源都失败则返回None
@@ -365,17 +367,22 @@ class MultiSourceStockSpotFetcher:
                 except Exception as e:
                     error_msg = str(e)
                     if ("RemoteDisconnected" in error_msg or "Connection aborted" in error_msg) and skip_blocked_sources:
-                        # IP被封禁，跳过这个数据源
-                        logger.error(f"❌ {source.value} IP可能被封禁，跳过该数据源")
+                        # IP被封禁，立即跳过这个数据源，不重试
+                        logger.error(f"❌ {source.value} IP可能被封禁，立即跳过该数据源（避免阻塞）")
                         blocked_sources.add(source)
-                        break
+                        break  # 立即跳出重试循环，切换到下一个数据源
                     else:
                         logger.warning(f"⚠️ {source.value} 获取失败（尝试 {attempt + 1}/{max_retries}）: {e}")
+                        # 如果是快速失败模式，且不是封禁错误，也只重试一次
+                        if fast_fail and attempt == 0:
+                            logger.warning(f"快速失败模式：跳过 {source.value}，尝试下一个数据源")
+                            break
                 
-                if attempt < max_retries - 1:
-                    time.sleep(2 * (attempt + 1))  # 递增延迟
+                # 只在非快速失败模式下，且不是封禁错误时，才等待重试
+                if attempt < max_retries - 1 and not fast_fail:
+                    time.sleep(1)  # 固定短延迟，不递增
         
-        logger.error(f"❌ 所有数据源都失败，无法获取股票实时行情数据")
+        logger.warning(f"⚠️ 所有数据源都失败，返回None（避免阻塞）")
         return None
     
     def _fetch_from_source(self, source: StockSpotDataSource, date_str: str) -> Optional[pd.DataFrame]:

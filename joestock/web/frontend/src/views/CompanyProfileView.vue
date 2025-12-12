@@ -1,0 +1,832 @@
+<template>
+  <div class="company-profile-view">
+    <!-- 顶部横幅 -->
+    <el-card shadow="always" class="hero-banner">
+      <div class="hero-content">
+        <h1 class="banner-title">
+          <i class="fa fa-folder-open banner-icon"></i>
+          公司档案系统
+        </h1>
+        <p class="banner-subtitle">
+          建立公司档案，按时间归档数据、信息、新闻，支持AI分析
+        </p>
+      </div>
+    </el-card>
+
+    <!-- 档案列表 -->
+    <el-card shadow="hover" class="profile-list-card">
+      <template #header>
+        <div class="card-header">
+          <span>公司档案列表</span>
+          <el-button type="primary" @click="showCreateDialog = true">
+            <i class="fa fa-plus"></i> 新建档案
+          </el-button>
+        </div>
+      </template>
+
+      <!-- 搜索和筛选 -->
+      <el-form :inline="true" :model="filters" class="filter-form">
+        <el-form-item label="搜索">
+          <el-input
+            v-model="filters.search"
+            placeholder="股票代码或公司名称"
+            clearable
+            style="width: 200px"
+            @keyup.enter="loadProfileList"
+          />
+        </el-form-item>
+        <el-form-item label="市场类型">
+          <el-select v-model="filters.market_type" clearable placeholder="全部" style="width: 120px">
+            <el-option label="A股" value="A股" />
+            <el-option label="港股" value="港股" />
+            <el-option label="美股" value="美股" />
+          </el-select>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="loadProfileList">搜索</el-button>
+          <el-button @click="resetFilters">重置</el-button>
+        </el-form-item>
+      </el-form>
+
+      <!-- 档案表格 -->
+      <el-table
+        :data="profileList"
+        v-loading="loading"
+        stripe
+        border
+        style="width: 100%"
+        @row-click="viewProfile"
+      >
+        <el-table-column prop="code" label="股票代码" width="120" fixed="left">
+          <template #default="{ row }">
+            <el-link type="primary" @click.stop="viewProfile(row)" :underline="false">
+              {{ row.code }}
+            </el-link>
+          </template>
+        </el-table-column>
+        <el-table-column prop="name" label="公司名称" min-width="150" />
+        <el-table-column prop="market_type" label="市场类型" width="100" />
+        <el-table-column prop="industry" label="行业" width="120" />
+        <el-table-column label="数据统计" width="200">
+          <template #default="{ row }">
+            <div v-if="row.stats">
+              <el-tag size="small">数据: {{ row.stats.data_count }}</el-tag>
+              <el-tag size="small" type="success">新闻: {{ row.stats.news_count }}</el-tag>
+              <el-tag size="small" type="warning">分析: {{ row.stats.analysis_count }}</el-tag>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="updated_at" label="更新时间" width="180" />
+        <el-table-column label="操作" width="200" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" @click.stop="viewProfile(row)">查看</el-button>
+            <el-button size="small" type="primary" @click.stop="archiveData(row)">归档数据</el-button>
+            <el-button size="small" type="success" @click.stop="runAnalysis(row)">AI分析</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <!-- 分页 -->
+      <el-pagination
+        v-model:current-page="pagination.page"
+        v-model:page-size="pagination.page_size"
+        :total="pagination.total"
+        :page-sizes="[10, 20, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @size-change="loadProfileList"
+        @current-change="loadProfileList"
+        style="margin-top: 20px; justify-content: center"
+      />
+    </el-card>
+
+    <!-- 创建/编辑档案对话框 -->
+    <el-dialog
+      v-model="showCreateDialog"
+      :title="editingProfile ? '编辑档案' : '新建档案'"
+      width="600px"
+    >
+      <el-form :model="profileForm" label-width="100px">
+        <el-form-item label="股票代码" required>
+          <el-input v-model="profileForm.code" placeholder="如：000001" :disabled="editingProfile" />
+        </el-form-item>
+        <el-form-item label="公司名称" required>
+          <el-input v-model="profileForm.name" placeholder="公司全称" />
+        </el-form-item>
+        <el-form-item label="市场类型">
+          <el-select v-model="profileForm.market_type" style="width: 100%">
+            <el-option label="A股" value="A股" />
+            <el-option label="港股" value="港股" />
+            <el-option label="美股" value="美股" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="所属行业">
+          <el-input v-model="profileForm.industry" placeholder="如：银行、房地产" />
+        </el-form-item>
+        <el-form-item label="上市日期">
+          <el-date-picker
+            v-model="profileForm.listing_date"
+            type="date"
+            value-format="YYYY-MM-DD"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="公司简介">
+          <el-input
+            v-model="profileForm.description"
+            type="textarea"
+            :rows="4"
+            placeholder="公司简介"
+          />
+        </el-form-item>
+        <el-form-item label="标签">
+          <el-input v-model="profileForm.tags" placeholder="逗号分隔，如：蓝筹,金融,银行" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showCreateDialog = false">取消</el-button>
+        <el-button type="primary" @click="saveProfile" :loading="saving">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 档案详情对话框 -->
+    <el-dialog
+      v-model="showDetailDialog"
+      :title="`${currentProfile?.name || ''} (${currentProfile?.code || ''}) - 档案详情`"
+      width="90%"
+      :close-on-click-modal="false"
+    >
+      <div v-if="currentProfile" class="profile-detail">
+        <!-- 档案信息 -->
+        <el-card shadow="never" class="detail-section">
+          <template #header>
+            <span>档案信息</span>
+            <el-button type="primary" size="small" @click="editProfile">编辑</el-button>
+          </template>
+          <el-descriptions :column="3" border>
+            <el-descriptions-item label="股票代码">{{ currentProfile.code }}</el-descriptions-item>
+            <el-descriptions-item label="公司名称">{{ currentProfile.name }}</el-descriptions-item>
+            <el-descriptions-item label="市场类型">{{ currentProfile.market_type }}</el-descriptions-item>
+            <el-descriptions-item label="所属行业">{{ currentProfile.industry || 'N/A' }}</el-descriptions-item>
+            <el-descriptions-item label="上市日期">{{ currentProfile.listing_date || 'N/A' }}</el-descriptions-item>
+            <el-descriptions-item label="档案状态">
+              <el-tag :type="currentProfile.profile_status === 'active' ? 'success' : 'info'">
+                {{ currentProfile.profile_status === 'active' ? '活跃' : '已归档' }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="创建时间" :span="3">
+              {{ currentProfile.created_at }}
+            </el-descriptions-item>
+            <el-descriptions-item label="公司简介" :span="3">
+              {{ currentProfile.description || '暂无' }}
+            </el-descriptions-item>
+          </el-descriptions>
+        </el-card>
+
+        <!-- 标签页 -->
+        <el-tabs v-model="activeTab" class="detail-tabs">
+          <!-- 数据标签页 -->
+          <el-tab-pane label="数据记录" name="data">
+            <div class="tab-content">
+              <el-form :inline="true" class="filter-form">
+                <el-form-item label="日期范围">
+                  <el-date-picker
+                    v-model="dataFilters.dateRange"
+                    type="daterange"
+                    range-separator="至"
+                    start-placeholder="开始日期"
+                    end-placeholder="结束日期"
+                    value-format="YYYY-MM-DD"
+                    @change="loadProfileData"
+                  />
+                </el-form-item>
+                <el-form-item label="数据类型">
+                  <el-select v-model="dataFilters.data_type" clearable placeholder="全部" @change="loadProfileData">
+                    <el-option label="股票数据" value="stock_data" />
+                    <el-option label="技术指标" value="indicators" />
+                    <el-option label="K线数据" value="kline" />
+                    <el-option label="新闻" value="news" />
+                    <el-option label="分析" value="analysis" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item>
+                  <el-button @click="loadProfileData">刷新</el-button>
+                </el-form-item>
+              </el-form>
+
+              <el-table :data="profileData" border stripe v-loading="dataLoading" max-height="500">
+                <el-table-column prop="date" label="日期" width="120" />
+                <el-table-column prop="data_type" label="数据类型" width="120" />
+                <el-table-column prop="data_category" label="数据分类" width="120" />
+                <el-table-column prop="data_key" label="数据键" width="150" />
+                <el-table-column prop="data_source" label="数据来源" width="150" />
+                <el-table-column label="数据预览" min-width="200">
+                  <template #default="{ row }">
+                    <span v-if="row.data_value">
+                      {{ typeof row.data_value === 'object' ? JSON.stringify(row.data_value).substring(0, 100) + '...' : String(row.data_value).substring(0, 100) }}
+                    </span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </el-tab-pane>
+
+          <!-- 新闻标签页 -->
+          <el-tab-pane label="新闻记录" name="news">
+            <div class="tab-content">
+              <el-form :inline="true" class="filter-form">
+                <el-form-item label="日期范围">
+                  <el-date-picker
+                    v-model="newsFilters.dateRange"
+                    type="daterange"
+                    range-separator="至"
+                    start-placeholder="开始日期"
+                    end-placeholder="结束日期"
+                    value-format="YYYY-MM-DD"
+                    @change="loadProfileNews"
+                  />
+                </el-form-item>
+                <el-form-item>
+                  <el-button @click="loadProfileNews">刷新</el-button>
+                </el-form-item>
+              </el-form>
+
+              <el-table :data="profileNews" border stripe v-loading="newsLoading" max-height="500">
+                <el-table-column prop="news_date" label="日期" width="120" />
+                <el-table-column prop="title" label="标题" min-width="300" show-overflow-tooltip />
+                <el-table-column prop="source" label="来源" width="150" />
+                <el-table-column prop="sentiment" label="情感" width="100">
+                  <template #default="{ row }">
+                    <el-tag
+                      :type="row.sentiment === 'positive' ? 'success' : row.sentiment === 'negative' ? 'danger' : 'info'"
+                      size="small"
+                    >
+                      {{ row.sentiment === 'positive' ? '正面' : row.sentiment === 'negative' ? '负面' : '中性' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="importance" label="重要性" width="100" sortable />
+                <el-table-column label="操作" width="100">
+                  <template #default="{ row }">
+                    <el-button size="small" @click="viewNewsDetail(row)">详情</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </el-tab-pane>
+
+          <!-- AI分析标签页 -->
+          <el-tab-pane label="AI分析" name="analysis">
+            <div class="tab-content">
+              <el-card shadow="never" class="analysis-control-card">
+                <el-form :inline="true">
+                  <el-form-item label="分析类型">
+                    <el-select v-model="analysisForm.analysis_type" style="width: 200px">
+                      <el-option label="综合分析" value="comprehensive" />
+                      <el-option label="基本面分析" value="fundamental" />
+                      <el-option label="技术分析" value="technical" />
+                      <el-option label="新闻分析" value="news" />
+                      <el-option label="情绪分析" value="sentiment" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item label="分析范围">
+                    <el-select v-model="analysisForm.analysis_scope" style="width: 200px">
+                      <el-option label="最近7天" value="最近7天" />
+                      <el-option label="最近30天" value="最近30天" />
+                      <el-option label="最近90天" value="最近90天" />
+                      <el-option label="最近1年" value="最近1年" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item>
+                    <el-button type="primary" @click="createAnalysis" :loading="analysisLoading">
+                      <i class="fa fa-magic"></i> 开始分析
+                    </el-button>
+                  </el-form-item>
+                </el-form>
+                <el-form-item label="自定义提示词" style="width: 100%">
+                  <el-input
+                    v-model="analysisForm.analysis_prompt"
+                    type="textarea"
+                    :rows="3"
+                    placeholder="可选：输入自定义分析要求"
+                  />
+                </el-form-item>
+              </el-card>
+
+              <el-table :data="profileAnalysis" border stripe v-loading="analysisListLoading" style="margin-top: 20px">
+                <el-table-column prop="analysis_date" label="分析日期" width="120" />
+                <el-table-column prop="analysis_type" label="分析类型" width="120" />
+                <el-table-column prop="analysis_scope" label="分析范围" width="120" />
+                <el-table-column prop="status" label="状态" width="100">
+                  <template #default="{ row }">
+                    <el-tag
+                      :type="row.status === 'completed' ? 'success' : row.status === 'processing' ? 'warning' : 'info'"
+                    >
+                      {{ row.status === 'completed' ? '已完成' : row.status === 'processing' ? '处理中' : '待处理' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="analysis_summary" label="分析摘要" min-width="300" show-overflow-tooltip />
+                <el-table-column label="操作" width="150">
+                  <template #default="{ row }">
+                    <el-button size="small" @click="viewAnalysisDetail(row)">查看</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </el-tab-pane>
+        </el-tabs>
+      </div>
+    </el-dialog>
+
+    <!-- 新闻详情对话框 -->
+    <el-dialog v-model="showNewsDialog" title="新闻详情" width="800px">
+      <div v-if="currentNews">
+        <h3>{{ currentNews.title }}</h3>
+        <el-descriptions :column="2" border style="margin-top: 20px">
+          <el-descriptions-item label="日期">{{ currentNews.news_date }}</el-descriptions-item>
+          <el-descriptions-item label="来源">{{ currentNews.source || 'N/A' }}</el-descriptions-item>
+          <el-descriptions-item label="情感">
+            <el-tag
+              :type="currentNews.sentiment === 'positive' ? 'success' : currentNews.sentiment === 'negative' ? 'danger' : 'info'"
+            >
+              {{ currentNews.sentiment === 'positive' ? '正面' : currentNews.sentiment === 'negative' ? '负面' : '中性' }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="重要性">{{ currentNews.importance || 0 }}</el-descriptions-item>
+        </el-descriptions>
+        <div style="margin-top: 20px">
+          <h4>摘要</h4>
+          <p>{{ currentNews.summary || '暂无摘要' }}</p>
+          <h4 style="margin-top: 20px">内容</h4>
+          <p style="white-space: pre-wrap">{{ currentNews.content || '暂无内容' }}</p>
+          <div v-if="currentNews.url" style="margin-top: 20px">
+            <el-link :href="currentNews.url" target="_blank" type="primary">查看原文</el-link>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
+
+    <!-- 分析结果对话框 -->
+    <el-dialog v-model="showAnalysisDialog" title="AI分析结果" width="90%">
+      <div v-if="currentAnalysis" class="analysis-result">
+        <el-descriptions :column="2" border>
+          <el-descriptions-item label="分析日期">{{ currentAnalysis.analysis_date }}</el-descriptions-item>
+          <el-descriptions-item label="分析类型">{{ currentAnalysis.analysis_type }}</el-descriptions-item>
+          <el-descriptions-item label="分析范围">{{ currentAnalysis.analysis_scope }}</el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <el-tag
+              :type="currentAnalysis.status === 'completed' ? 'success' : currentAnalysis.status === 'processing' ? 'warning' : 'info'"
+            >
+              {{ currentAnalysis.status === 'completed' ? '已完成' : currentAnalysis.status === 'processing' ? '处理中' : '待处理' }}
+            </el-tag>
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <div v-if="currentAnalysis.analysis_result" style="margin-top: 20px">
+          <el-card shadow="never">
+            <div v-html="formatAnalysisResult(currentAnalysis.analysis_result)"></div>
+          </el-card>
+        </div>
+
+        <div v-if="currentAnalysis.analysis_summary" style="margin-top: 20px">
+          <h4>分析摘要</h4>
+          <p>{{ currentAnalysis.analysis_summary }}</p>
+        </div>
+
+        <div v-if="currentAnalysis.key_findings" style="margin-top: 20px">
+          <h4>关键发现</h4>
+          <p style="white-space: pre-wrap">{{ currentAnalysis.key_findings }}</p>
+        </div>
+
+        <div v-if="currentAnalysis.recommendations" style="margin-top: 20px">
+          <h4>投资建议</h4>
+          <p style="white-space: pre-wrap">{{ currentAnalysis.recommendations }}</p>
+        </div>
+
+        <div v-if="currentAnalysis.risk_assessment" style="margin-top: 20px">
+          <h4>风险评估</h4>
+          <p style="white-space: pre-wrap">{{ currentAnalysis.risk_assessment }}</p>
+        </div>
+      </div>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import http from '@/api/http'
+
+// 响应式数据
+const loading = ref(false)
+const saving = ref(false)
+const dataLoading = ref(false)
+const newsLoading = ref(false)
+const analysisLoading = ref(false)
+const analysisListLoading = ref(false)
+
+const profileList = ref<any[]>([])
+const profileData = ref<any[]>([])
+const profileNews = ref<any[]>([])
+const profileAnalysis = ref<any[]>([])
+
+const showCreateDialog = ref(false)
+const showDetailDialog = ref(false)
+const showNewsDialog = ref(false)
+const showAnalysisDialog = ref(false)
+
+const currentProfile = ref<any>(null)
+const currentNews = ref<any>(null)
+const currentAnalysis = ref<any>(null)
+const editingProfile = ref(false)
+
+const activeTab = ref('data')
+
+const filters = reactive({
+  search: '',
+  market_type: '',
+  status: 'active'
+})
+
+const pagination = reactive({
+  page: 1,
+  page_size: 20,
+  total: 0
+})
+
+const profileForm = reactive({
+  code: '',
+  name: '',
+  market_type: 'A股',
+  industry: '',
+  listing_date: '',
+  description: '',
+  tags: ''
+})
+
+const dataFilters = reactive({
+  dateRange: null as [string, string] | null,
+  data_type: ''
+})
+
+const newsFilters = reactive({
+  dateRange: null as [string, string] | null
+})
+
+const analysisForm = reactive({
+  analysis_type: 'comprehensive',
+  analysis_scope: '最近30天',
+  analysis_prompt: ''
+})
+
+// 加载档案列表
+const loadProfileList = async () => {
+  try {
+    loading.value = true
+    const params: any = {
+      page: pagination.page,
+      page_size: pagination.page_size,
+      status: filters.status
+    }
+    if (filters.search) params.search = filters.search
+    if (filters.market_type) params.market_type = filters.market_type
+
+    const response = await http.get('/joestock/api/company-profile/list', { params })
+    if (response.status === 'success' && response.data) {
+      profileList.value = response.data.list || []
+      pagination.total = response.data.total || 0
+    }
+  } catch (error: any) {
+    ElMessage.error('加载档案列表失败: ' + (error.message || '未知错误'))
+  } finally {
+    loading.value = false
+  }
+}
+
+// 重置筛选
+const resetFilters = () => {
+  filters.search = ''
+  filters.market_type = ''
+  pagination.page = 1
+  loadProfileList()
+}
+
+// 保存档案
+const saveProfile = async () => {
+  try {
+    saving.value = true
+    const response = await http.post('/joestock/api/company-profile', profileForm)
+    if (response.status === 'success') {
+      ElMessage.success(editingProfile.value ? '档案更新成功' : '档案创建成功')
+      showCreateDialog.value = false
+      resetProfileForm()
+      loadProfileList()
+    }
+  } catch (error: any) {
+    ElMessage.error('保存失败: ' + (error.message || '未知错误'))
+  } finally {
+    saving.value = false
+  }
+}
+
+// 重置表单
+const resetProfileForm = () => {
+  profileForm.code = ''
+  profileForm.name = ''
+  profileForm.market_type = 'A股'
+  profileForm.industry = ''
+  profileForm.listing_date = ''
+  profileForm.description = ''
+  profileForm.tags = ''
+  editingProfile.value = false
+}
+
+// 查看档案详情
+const viewProfile = async (profile: any) => {
+  try {
+    currentProfile.value = profile
+    showDetailDialog.value = true
+    activeTab.value = 'data'
+    
+    // 加载档案详情
+    const response = await http.get('/joestock/api/company-profile', {
+      params: { code: profile.code }
+    })
+    if (response.status === 'success' && response.data) {
+      currentProfile.value = response.data
+    }
+    
+    // 加载数据
+    loadProfileData()
+    loadProfileNews()
+    loadProfileAnalysis()
+  } catch (error: any) {
+    ElMessage.error('加载档案详情失败: ' + (error.message || '未知错误'))
+  }
+}
+
+// 编辑档案
+const editProfile = () => {
+  if (currentProfile.value) {
+    profileForm.code = currentProfile.value.code
+    profileForm.name = currentProfile.value.name
+    profileForm.market_type = currentProfile.value.market_type || 'A股'
+    profileForm.industry = currentProfile.value.industry || ''
+    profileForm.listing_date = currentProfile.value.listing_date || ''
+    profileForm.description = currentProfile.value.description || ''
+    profileForm.tags = currentProfile.value.tags || ''
+    editingProfile.value = true
+    showCreateDialog.value = true
+  }
+}
+
+// 加载档案数据
+const loadProfileData = async () => {
+  if (!currentProfile.value) return
+  
+  try {
+    dataLoading.value = true
+    const params: any = {
+      code: currentProfile.value.code,
+      page: 1,
+      page_size: 100
+    }
+    
+    if (dataFilters.dateRange && dataFilters.dateRange.length === 2) {
+      params.start_date = dataFilters.dateRange[0]
+      params.end_date = dataFilters.dateRange[1]
+    }
+    
+    if (dataFilters.data_type) {
+      params.data_type = dataFilters.data_type
+    }
+    
+    const response = await http.get('/joestock/api/company-profile/data', { params })
+    if (response.status === 'success' && response.data) {
+      profileData.value = response.data.list || []
+    }
+  } catch (error: any) {
+    ElMessage.error('加载数据失败: ' + (error.message || '未知错误'))
+  } finally {
+    dataLoading.value = false
+  }
+}
+
+// 加载档案新闻
+const loadProfileNews = async () => {
+  if (!currentProfile.value) return
+  
+  try {
+    newsLoading.value = true
+    const params: any = {
+      code: currentProfile.value.code,
+      page: 1,
+      page_size: 50
+    }
+    
+    if (newsFilters.dateRange && newsFilters.dateRange.length === 2) {
+      params.start_date = newsFilters.dateRange[0]
+      params.end_date = newsFilters.dateRange[1]
+    }
+    
+    const response = await http.get('/joestock/api/company-profile/news', { params })
+    if (response.status === 'success' && response.data) {
+      profileNews.value = response.data.list || []
+    }
+  } catch (error: any) {
+    ElMessage.error('加载新闻失败: ' + (error.message || '未知错误'))
+  } finally {
+    newsLoading.value = false
+  }
+}
+
+// 加载分析列表
+const loadProfileAnalysis = async () => {
+  if (!currentProfile.value) return
+  
+  try {
+    analysisListLoading.value = true
+    const params: any = {
+      code: currentProfile.value.code,
+      page: 1,
+      page_size: 20
+    }
+    
+    const response = await http.get('/joestock/api/company-profile/analysis', { params })
+    if (response.status === 'success' && response.data) {
+      profileAnalysis.value = response.data.list || []
+    }
+  } catch (error: any) {
+    ElMessage.error('加载分析列表失败: ' + (error.message || '未知错误'))
+  } finally {
+    analysisListLoading.value = false
+  }
+}
+
+// 归档数据
+const archiveData = async (profile: any) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要归档 ${profile.name} (${profile.code}) 的数据吗？这将自动收集最近30天的数据、新闻等信息。`,
+      '确认归档',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'info'
+      }
+    )
+    
+    // 调用归档接口（需要实现）
+    ElMessage.info('归档功能开发中...')
+    // TODO: 实现归档接口调用
+  } catch {
+    // 用户取消
+  }
+}
+
+// 创建AI分析
+const createAnalysis = async () => {
+  if (!currentProfile.value) {
+    ElMessage.warning('请先选择档案')
+    return
+  }
+  
+  try {
+    analysisLoading.value = true
+    const response = await http.post('/joestock/api/company-profile/analysis', {
+      code: currentProfile.value.code,
+      profile_id: currentProfile.value.id,
+      analysis_type: analysisForm.analysis_type,
+      analysis_scope: analysisForm.analysis_scope,
+      analysis_prompt: analysisForm.analysis_prompt
+    })
+    
+    if (response.status === 'success') {
+      ElMessage.success('分析任务已创建，请稍后查看结果')
+      analysisForm.analysis_prompt = ''
+      // 延迟后刷新分析列表
+      setTimeout(() => {
+        loadProfileAnalysis()
+      }, 2000)
+    }
+  } catch (error: any) {
+    ElMessage.error('创建分析失败: ' + (error.message || '未知错误'))
+  } finally {
+    analysisLoading.value = false
+  }
+}
+
+// 运行AI分析
+const runAnalysis = (profile: any) => {
+  currentProfile.value = profile
+  showDetailDialog.value = true
+  activeTab.value = 'analysis'
+  loadProfileAnalysis()
+}
+
+// 查看新闻详情
+const viewNewsDetail = (news: any) => {
+  currentNews.value = news
+  showNewsDialog.value = true
+}
+
+// 查看分析详情
+const viewAnalysisDetail = async (analysis: any) => {
+  try {
+    const response = await http.get('/joestock/api/company-profile/analysis', {
+      params: { id: analysis.id }
+    })
+    if (response.status === 'success' && response.data) {
+      currentAnalysis.value = response.data
+      showAnalysisDialog.value = true
+    }
+  } catch (error: any) {
+    ElMessage.error('加载分析详情失败: ' + (error.message || '未知错误'))
+  }
+}
+
+// 格式化分析结果
+const formatAnalysisResult = (result: any): string => {
+  if (typeof result === 'string') {
+    return result.replace(/\n/g, '<br>')
+  } else if (typeof result === 'object') {
+    return JSON.stringify(result, null, 2).replace(/\n/g, '<br>')
+  }
+  return String(result)
+}
+
+// 初始化
+onMounted(() => {
+  loadProfileList()
+})
+</script>
+
+<style scoped lang="scss">
+.company-profile-view {
+  padding: 20px;
+
+  .hero-banner {
+    margin-bottom: 20px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+
+    .hero-content {
+      text-align: center;
+      padding: 20px;
+
+      .banner-title {
+        font-size: 32px;
+        margin: 0 0 10px 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 15px;
+
+        .banner-icon {
+          font-size: 36px;
+        }
+      }
+
+      .banner-subtitle {
+        font-size: 16px;
+        opacity: 0.9;
+        margin: 0;
+      }
+    }
+  }
+
+  .profile-list-card {
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .filter-form {
+      margin-bottom: 20px;
+    }
+  }
+
+  .profile-detail {
+    .detail-section {
+      margin-bottom: 20px;
+    }
+
+    .detail-tabs {
+      margin-top: 20px;
+
+      .tab-content {
+        padding: 20px 0;
+
+        .filter-form {
+          margin-bottom: 20px;
+        }
+      }
+    }
+
+    .analysis-control-card {
+      margin-bottom: 20px;
+    }
+  }
+}
+</style>

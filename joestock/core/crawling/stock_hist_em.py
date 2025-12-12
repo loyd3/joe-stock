@@ -190,34 +190,35 @@ def stock_zh_a_spot_em() -> pd.DataFrame:
             'https': proxy_url,
         }
     
-    # 重试机制 - 增加延迟和重试次数
-    max_retries = 5  # 增加到5次
-    retry_delay = 5  # 增加到5秒基础延迟
+    # 优化重试机制 - 快速失败，避免长时间阻塞
+    max_retries = 2  # 减少到2次，快速失败
+    retry_delay = 2  # 减少到2秒基础延迟
     consecutive_failures = 0
+    max_consecutive_failures = 2  # 最多连续失败2次就放弃
     
-    # 在首次请求前添加延迟，避免立即请求
-    time.sleep(1)
+    # 在首次请求前添加短暂延迟，避免立即请求
+    time.sleep(0.5)
     
     for attempt in range(max_retries):
         try:
-            # 添加超时设置，如果配置了代理则使用代理
-            r = requests.get(url, params=params, headers=headers, timeout=30, proxies=proxies)
+            # 使用较短的超时时间，快速失败
+            r = requests.get(url, params=params, headers=headers, timeout=10, proxies=proxies)
             
             # 检查HTTP状态码
             status_code = r.status_code
             if status_code == 403:
-                logger.error("❌ HTTP 403: 可能IP被封禁或被限制访问，建议：")
-                logger.error("   1. 等待30-60分钟后重试")
-                logger.error("   2. 更换网络/IP地址")
-                logger.error("   3. 检查是否触发了反爬虫机制")
+                logger.error("❌ HTTP 403: 可能IP被封禁或被限制访问，立即返回空数据")
                 return pd.DataFrame()
             elif status_code == 429:
-                logger.warning(f"⚠️ HTTP 429: 请求频率过高，等待更长时间...")
+                logger.warning(f"⚠️ HTTP 429: 请求频率过高")
                 if attempt < max_retries - 1:
-                    wait_time = retry_delay * (attempt + 2) * 2  # 更长的等待时间
+                    wait_time = retry_delay  # 固定短等待时间
                     logger.warning(f"等待 {wait_time} 秒后重试...")
                     time.sleep(wait_time)
                     continue
+                else:
+                    logger.warning("HTTP 429: 已达到最大重试次数，返回空数据")
+                    return pd.DataFrame()
             
             r.raise_for_status()  # 检查其他HTTP错误
             
@@ -235,57 +236,50 @@ def stock_zh_a_spot_em() -> pd.DataFrame:
             consecutive_failures += 1
             
             if "RemoteDisconnected" in error_msg or "Connection aborted" in error_msg:
-                if consecutive_failures >= 3:
-                    logger.error("❌ 连续3次连接被关闭，可能IP被封禁，建议：")
-                    logger.error("   1. 等待30-60分钟后重试")
-                    logger.error("   2. 更换网络环境或使用代理")
-                    logger.error("   3. 检查防火墙或网络设置")
-                    if attempt < max_retries - 1:
-                        wait_time = retry_delay * (attempt + 2) * 3  # 更长的等待时间
-                        logger.warning(f"等待 {wait_time} 秒后继续尝试...")
-                        time.sleep(wait_time)
-                        continue
-                    else:
-                        logger.error(f"❌ 连接失败，已重试 {max_retries} 次，可能IP被封禁")
+                # 快速失败：连续失败2次就放弃，不再长时间等待
+                if consecutive_failures >= max_consecutive_failures:
+                    logger.error("❌ 连续连接被关闭，可能IP被封禁，立即返回空数据（避免阻塞）")
+                    logger.error("   建议：等待30-60分钟后重试，或更换网络环境/使用代理")
                         return pd.DataFrame()
                 else:
+                    # 只重试一次，使用短等待时间
                     if attempt < max_retries - 1:
-                        wait_time = retry_delay * (attempt + 1) * 2  # 递增等待时间，更保守
+                        wait_time = retry_delay  # 固定短等待时间，不递增
                         logger.warning(f"⚠️ 连接被服务器关闭，{wait_time}秒后重试 (尝试 {attempt + 1}/{max_retries}): {e}")
-                        logger.warning(f"   连续失败次数: {consecutive_failures}/3")
+                        logger.warning(f"   连续失败次数: {consecutive_failures}/{max_consecutive_failures}")
                         time.sleep(wait_time)
                         continue
                     else:
-                        logger.error(f"❌ 连接失败，已重试 {max_retries} 次")
+                        logger.error(f"❌ 连接失败，已重试 {max_retries} 次，返回空数据")
                         return pd.DataFrame()
             else:
-                logger.error(f"网络连接错误: {e}")
+                logger.error(f"网络连接错误: {e}，立即返回空数据")
                 return pd.DataFrame()
                 
         except requests.exceptions.Timeout as e:
             if attempt < max_retries - 1:
-                wait_time = retry_delay * (attempt + 1)
+                wait_time = retry_delay  # 固定短等待时间
                 logger.warning(f"请求超时，{wait_time}秒后重试 (尝试 {attempt + 1}/{max_retries}): {e}")
                 time.sleep(wait_time)
                 continue
             else:
-                logger.error(f"请求超时，已重试 {max_retries} 次: {e}")
+                logger.error(f"请求超时，已重试 {max_retries} 次，返回空数据: {e}")
                 return pd.DataFrame()
                 
         except requests.exceptions.RequestException as e:
-            logger.error(f"请求异常: {e}")
+            logger.error(f"请求异常: {e}，立即返回空数据")
             return pd.DataFrame()
             
         except (KeyError, ValueError) as e:
-            logger.error(f"数据解析错误: {e}")
+            logger.error(f"数据解析错误: {e}，立即返回空数据")
             return pd.DataFrame()
             
         except Exception as e:
-            logger.error(f"未知错误: {e}", exc_info=True)
+            logger.error(f"未知错误: {e}，立即返回空数据", exc_info=True)
             return pd.DataFrame()
     else:
         # 所有重试都失败了
-        logger.error(f"获取股票数据失败，已重试 {max_retries} 次")
+        logger.error(f"获取股票数据失败，已重试 {max_retries} 次，返回空数据")
         return pd.DataFrame()
     temp_df.columns = [
         "最新价",
@@ -417,12 +411,15 @@ def stock_zh_a_spot_em() -> pd.DataFrame:
 @lru_cache()
 def code_id_map_em() -> dict:
     """
-    东方财富-股票和市场代码
+    东方财富-股票和市场代码（优化版：快速失败，避免阻塞）
     http://quote.eastmoney.com/center/gridlist.html#hs_a_board
     :return: 股票和市场代码
     :rtype: dict
     """
+    code_id_dict = {}
     url = "http://80.push2.eastmoney.com/api/qt/clist/get"
+    
+    # 获取上海市场代码
     params = {
         "pn": "1",
         "pz": "50000",
@@ -436,14 +433,19 @@ def code_id_map_em() -> dict:
         "fields": "f12",
         "_": "1623833739532",
     }
-    r = requests.get(url, params=params)
+    try:
+        r = requests.get(url, params=params, timeout=10)
+        r.raise_for_status()
     data_json = r.json()
-    if not data_json["data"]["diff"]:
-        return dict()
+        if data_json.get("data") and data_json["data"].get("diff"):
     temp_df = pd.DataFrame(data_json["data"]["diff"])
     temp_df["market_id"] = 1
     temp_df.columns = ["sh_code", "sh_id"]
     code_id_dict = dict(zip(temp_df["sh_code"], temp_df["sh_id"]))
+    except Exception as e:
+        logger.warning(f"获取上海市场代码失败（快速失败）: {e}")
+    
+    # 获取深圳市场代码
     params = {
         "pn": "1",
         "pz": "50000",
@@ -457,13 +459,18 @@ def code_id_map_em() -> dict:
         "fields": "f12",
         "_": "1623833739532",
     }
-    r = requests.get(url, params=params)
+    try:
+        r = requests.get(url, params=params, timeout=10)
+        r.raise_for_status()
     data_json = r.json()
-    if not data_json["data"]["diff"]:
-        return dict()
+        if data_json.get("data") and data_json["data"].get("diff"):
     temp_df_sz = pd.DataFrame(data_json["data"]["diff"])
     temp_df_sz["sz_id"] = 0
     code_id_dict.update(dict(zip(temp_df_sz["f12"], temp_df_sz["sz_id"])))
+    except Exception as e:
+        logger.warning(f"获取深圳市场代码失败（快速失败）: {e}")
+    
+    # 获取北京市场代码
     params = {
         "pn": "1",
         "pz": "50000",
@@ -477,13 +484,17 @@ def code_id_map_em() -> dict:
         "fields": "f12",
         "_": "1623833739532",
     }
-    r = requests.get(url, params=params)
+    try:
+        r = requests.get(url, params=params, timeout=10)
+        r.raise_for_status()
     data_json = r.json()
-    if not data_json["data"]["diff"]:
-        return dict()
+        if data_json.get("data") and data_json["data"].get("diff"):
     temp_df_sz = pd.DataFrame(data_json["data"]["diff"])
     temp_df_sz["bj_id"] = 0
     code_id_dict.update(dict(zip(temp_df_sz["f12"], temp_df_sz["bj_id"])))
+    except Exception as e:
+        logger.warning(f"获取北京市场代码失败（快速失败）: {e}")
+    
     return code_id_dict
 
 
@@ -525,9 +536,19 @@ def stock_zh_a_hist(
         "end": end_date,
         "_": "1623766962675",
     }
-    r = requests.get(url, params=params)
+    
+    # 添加超时和快速失败机制
+    try:
+        r = requests.get(url, params=params, timeout=10)  # 10秒超时
+        r.raise_for_status()
     data_json = r.json()
-    if not (data_json["data"] and data_json["data"]["klines"]):
+        if not (data_json.get("data") and data_json["data"].get("klines")):
+            return pd.DataFrame()
+    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+        logger.error(f"获取历史数据失败（快速失败）: {e}")
+        return pd.DataFrame()
+    except Exception as e:
+        logger.error(f"获取历史数据失败: {e}")
         return pd.DataFrame()
     temp_df = pd.DataFrame(
         [item.split(",") for item in data_json["data"]["klines"]]
@@ -602,8 +623,19 @@ def stock_zh_a_hist_min_em(
             "secid": f"{code_id_dict[symbol]}.{symbol}",
             "_": "1623766962675",
         }
-        r = requests.get(url, params=params)
+        try:
+            r = requests.get(url, params=params, timeout=10)
+            r.raise_for_status()
         data_json = r.json()
+            if not (data_json.get("data") and data_json["data"].get("trends")):
+                return pd.DataFrame()
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+            logger.error(f"获取分时数据失败（快速失败）: {e}")
+            return pd.DataFrame()
+        except Exception as e:
+            logger.error(f"获取分时数据失败: {e}")
+            return pd.DataFrame()
+        
         temp_df = pd.DataFrame(
             [item.split(",") for item in data_json["data"]["trends"]]
         )
@@ -642,8 +674,19 @@ def stock_zh_a_hist_min_em(
             "end": "20500000",
             "_": "1630930917857",
         }
-        r = requests.get(url, params=params)
+        try:
+            r = requests.get(url, params=params, timeout=10)
+            r.raise_for_status()
         data_json = r.json()
+            if not (data_json.get("data") and data_json["data"].get("klines")):
+                return pd.DataFrame()
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+            logger.error(f"获取分时K线数据失败（快速失败）: {e}")
+            return pd.DataFrame()
+        except Exception as e:
+            logger.error(f"获取分时K线数据失败: {e}")
+            return pd.DataFrame()
+        
         temp_df = pd.DataFrame(
             [item.split(",") for item in data_json["data"]["klines"]]
         )
@@ -721,8 +764,19 @@ def stock_zh_a_hist_pre_min_em(
         "secid": f"{code_id_dict[symbol]}.{symbol}",
         "_": "1623766962675",
     }
-    r = requests.get(url, params=params)
+    try:
+        r = requests.get(url, params=params, timeout=10)
+        r.raise_for_status()
     data_json = r.json()
+        if not (data_json.get("data") and data_json["data"].get("trends")):
+            return pd.DataFrame()
+    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+        logger.error(f"获取盘前分时数据失败（快速失败）: {e}")
+        return pd.DataFrame()
+    except Exception as e:
+        logger.error(f"获取盘前分时数据失败: {e}")
+        return pd.DataFrame()
+    
     temp_df = pd.DataFrame(
         [item.split(",") for item in data_json["data"]["trends"]]
     )

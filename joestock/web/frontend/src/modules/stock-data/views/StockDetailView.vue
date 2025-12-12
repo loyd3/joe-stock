@@ -212,29 +212,29 @@ const stockCode = computed(() => {
 
 // 统一的响应数据提取函数
 const extractRow = (resp: any): any => {
-  if (!resp) return null;
-  // axios interceptor returns resp.data already, so resp is the body
-  if (resp.status === 'success') {
-    // common structure: { status: 'success', data: { rows: [...] } }
-    if (resp.data && Array.isArray(resp.data.rows)) {
-      return resp.data.rows.length > 0 ? resp.data.rows[0] : null;
-    }
-    // older: { status: 'success', data: [...] }
-    if (Array.isArray(resp.data)) {
-      return resp.data.length > 0 ? resp.data[0] : null;
-    }
-    // our live helper returns { status:'success', data: { ... }, tableName:... }
-    if (resp.data && Array.isArray(resp.data)) {
-      return resp.data.length > 0 ? resp.data[0] : null;
-    }
-  }
-  // sometimes backend returns plain array directly
-  if (Array.isArray(resp)) {
-    return resp.length > 0 ? resp[0] : null;
-  }
-  // fallback null
-  return null;
-};
+      if (!resp) return null;
+      // axios interceptor returns resp.data already, so resp is the body
+      if (resp.status === 'success') {
+        // common structure: { status: 'success', data: { rows: [...] } }
+        if (resp.data && Array.isArray(resp.data.rows)) {
+          return resp.data.rows.length > 0 ? resp.data.rows[0] : null;
+        }
+        // older: { status: 'success', data: [...] }
+        if (Array.isArray(resp.data)) {
+          return resp.data.length > 0 ? resp.data[0] : null;
+        }
+        // our live helper returns { status:'success', data: { ... }, tableName:... }
+        if (resp.data && Array.isArray(resp.data)) {
+          return resp.data.length > 0 ? resp.data[0] : null;
+        }
+      }
+      // sometimes backend returns plain array directly
+      if (Array.isArray(resp)) {
+        return resp.length > 0 ? resp[0] : null;
+      }
+      // fallback null
+      return null;
+    };
 
 // 带重试的请求函数
 const requestWithRetry = async <T>(
@@ -297,8 +297,8 @@ const loadStockInfo = async (useCache: boolean = true) => {
           code: stockCode.value,
           type: 'basic',
           source: 'live'  // 优先尝试实时数据
-        }
-      });
+          }
+        });
     });
 
     // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
@@ -441,11 +441,11 @@ const loadIndicators = async (useCache: boolean = true) => {
     // 使用后端封装的接口获取股票指标数据
     const response = await requestWithRetry(async () => {
       return await http.get('/api/stock-detail/save', {
-        params: {
-          code: stockCode.value,
+      params: {
+        code: stockCode.value,
           type: 'indicators'
-        }
-      });
+      }
+    });
     });
 
     // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据对象
@@ -616,8 +616,8 @@ const goToAIAnalysis = () => {
   if (!params.code) {
     ElMessage.warning('请先选择股票');
     return;
-  }
-  
+    }
+
   // 跳转到AI分析页面，并传递当前股票信息
   router.push({
     path: '/ai-analysis',

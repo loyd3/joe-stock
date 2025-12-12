@@ -9,6 +9,7 @@ import logging
 from datetime import datetime
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ class UnifiedNewsAnalyzer:
         
     def get_stock_news_unified(self, stock_code: str, max_news: int = 10, model_info: str = "", company_name: str = "") -> str:
         """
-        统一新闻获取接口
+        统一新闻获取接口（优化版：支持缓存和时效性检查）
         根据股票代码自动识别股票类型并获取相应新闻
         
         Args:
@@ -41,6 +42,13 @@ class UnifiedNewsAnalyzer:
         logger.info(f"[统一新闻工具] 🤖 当前模型信息: {model_info}")
         if company_name:
             logger.info(f"[统一新闻工具] 📝 公司名称: {company_name}")
+        
+        # 检查缓存（优化：只缓存30分钟内的新闻）
+        cache_key = f"news_{stock_code}_{company_name}"
+        cached_result = self._get_cached_news(cache_key, max_age_minutes=30)
+        if cached_result:
+            logger.info(f"[统一新闻工具] ✅ 从缓存获取新闻: {len(cached_result)} 字符")
+            return cached_result
         
         # 如果没有提供公司名称，尝试获取
         if not company_name:
@@ -62,6 +70,10 @@ class UnifiedNewsAnalyzer:
             # 默认使用A股逻辑
             result = self._get_a_share_news(stock_code, max_news, model_info, company_name)
         
+        # 保存到缓存（只缓存成功的、非错误的结果）
+        if result and len(result.strip()) > 100 and not result.startswith("❌"):
+            self._save_cached_news(cache_key, result)
+        
         # 🔍 添加详细的结果调试日志
         logger.info(f"[统一新闻工具] 📊 新闻获取完成，结果长度: {len(result)} 字符")
         logger.info(f"[统一新闻工具] 📋 返回结果预览 (前1000字符): {result[:1000]}")
@@ -72,6 +84,68 @@ class UnifiedNewsAnalyzer:
             logger.warning(f"[统一新闻工具] 📝 完整结果内容: '{result}'")
         
         return result
+    
+    def _get_cached_news(self, cache_key: str, max_age_minutes: int = 30) -> Optional[str]:
+        """
+        从缓存获取新闻（如果缓存未过期）
+        
+        Args:
+            cache_key: 缓存键（格式：news_{stock_code}_{company_name}）
+            max_age_minutes: 最大缓存时间（分钟），默认30分钟
+            
+        Returns:
+            str: 缓存的新闻内容，如果不存在或已过期则返回None
+        """
+        try:
+            from joestock.tradingagents.dataflows.cache_manager import get_cache
+            cache = get_cache()
+            
+            # 从缓存键中提取股票代码
+            # cache_key格式: news_{stock_code}_{company_name}
+            parts = cache_key.split('_', 2)
+            if len(parts) >= 2:
+                symbol = parts[1] if len(parts) > 1 else cache_key
+            else:
+                symbol = cache_key
+            
+            # 查找缓存（使用较短的TTL，因为新闻时效性要求高）
+            max_age_hours = max_age_minutes / 60.0
+            cached_key = cache.find_cached_news_data(symbol, data_source="unified_news_tool", max_age_hours=max_age_hours)
+            if cached_key:
+                news_content = cache.load_news_data(cached_key)
+                if news_content:
+                    logger.info(f"[统一新闻工具] ✅ 从缓存加载新闻: {cache_key} (TTL: {max_age_minutes}分钟)")
+                    return news_content
+        except Exception as e:
+            logger.debug(f"[统一新闻工具] 缓存获取失败: {e}")
+        
+        return None
+    
+    def _save_cached_news(self, cache_key: str, news_content: str):
+        """
+        保存新闻到缓存
+        
+        Args:
+            cache_key: 缓存键（格式：news_{stock_code}_{company_name}）
+            news_content: 新闻内容
+        """
+        try:
+            from joestock.tradingagents.dataflows.cache_manager import get_cache
+            cache = get_cache()
+            
+            # 从缓存键中提取股票代码
+            parts = cache_key.split('_', 2)
+            if len(parts) >= 2:
+                symbol = parts[1] if len(parts) > 1 else cache_key
+            else:
+                symbol = cache_key
+            
+            # 保存到缓存
+            saved_key = cache.save_news_data(symbol, news_content, data_source="unified_news_tool")
+            if saved_key:
+                logger.info(f"[统一新闻工具] ✅ 新闻已缓存: {cache_key} -> {saved_key}")
+        except Exception as e:
+            logger.debug(f"[统一新闻工具] 缓存保存失败: {e}")
     
     def _identify_stock_type(self, stock_code: str) -> str:
         """识别股票类型"""
@@ -100,17 +174,21 @@ class UnifiedNewsAnalyzer:
             return "A股"
     
     def _get_a_share_news(self, stock_code: str, max_news: int, model_info: str = "", company_name: str = "") -> str:
-        """获取A股新闻（优先使用TrendRadar，备用国内新闻源和Google新闻）"""
+        """获取A股新闻（优化版：多数据源融合，时效性排序，智能过滤）"""
         logger.info(f"[统一新闻工具] 获取A股 {stock_code} 新闻，公司名称: {company_name}")
         
-        # 优先尝试从TrendRadar获取
-        trendradar_result = self._get_trendradar_news(stock_code, max_news, company_name)
-        if trendradar_result:
-            logger.info(f"[统一新闻工具] ✅ TrendRadar新闻获取成功: {len(trendradar_result)} 字符")
-            return self._format_news_result(trendradar_result, "TrendRadar热点", model_info)
+        all_news_sources = []
         
-        # 如果TrendRadar不可用，使用国内新闻源
-        all_news = []
+        # 1. 优先尝试从TrendRadar获取（最新热点）
+        try:
+        trendradar_result = self._get_trendradar_news(stock_code, max_news, company_name)
+            if trendradar_result and len(trendradar_result.strip()) > 100:
+                all_news_sources.append(('TrendRadar', trendradar_result))
+            logger.info(f"[统一新闻工具] ✅ TrendRadar新闻获取成功: {len(trendradar_result)} 字符")
+        except Exception as e:
+            logger.warning(f"[统一新闻工具] ⚠️ TrendRadar获取失败: {e}")
+        
+        # 2. 使用国内新闻源（并行获取多个源）
         try:
             # 获取新闻源配置
             news_sources = self._get_news_sources_config()
@@ -120,13 +198,13 @@ class UnifiedNewsAnalyzer:
             from joestock.tradingagents.dataflows.china_news_utils import get_china_stock_news
             
             # 调用国内新闻获取函数（传入公司名称用于过滤）
-            result = get_china_stock_news(stock_code, max_news=max_news, sources=news_sources, company_name=company_name)
+            result = get_china_stock_news(stock_code, max_news=max_news * 2, sources=news_sources, company_name=company_name)
             
             if result and len(result.strip()) > 100:
                 # 检查是否是错误消息
                 if not result.startswith("❌"):
+                    all_news_sources.append(('国内新闻源', result))
                     logger.info(f"[统一新闻工具] ✅ 国内新闻获取成功: {len(result)} 字符")
-                    all_news.append(result)
                 else:
                     logger.warning(f"[统一新闻工具] ⚠️ 国内新闻返回错误消息: {result[:100]}")
             else:
@@ -135,7 +213,7 @@ class UnifiedNewsAnalyzer:
             logger.error(f"[统一新闻工具] ❌ 国内新闻获取失败: {e}", exc_info=True)
             # 即使失败也继续尝试其他新闻源
         
-        # 尝试使用Google新闻作为补充（使用代码和公司名搜索，尝试多种查询方式）
+        # 3. 尝试使用Google新闻作为补充（使用代码和公司名搜索，尝试多种查询方式）
         try:
             from joestock.tradingagents.dataflows.interface import get_google_news
             from datetime import datetime, timedelta
@@ -172,14 +250,14 @@ class UnifiedNewsAnalyzer:
             for search_query in search_queries:
                 logger.info(f"[统一新闻工具] 🔍 尝试Google新闻搜索查询: {search_query}")
                 try:
-                    google_news = get_google_news(search_query, curr_date, look_back_days=14)  # 增加回溯天数到14天
+                    google_news = get_google_news(search_query, curr_date, look_back_days=7)  # 优化：减少到7天，优先最新
                     
                     if google_news and len(google_news.strip()) > 100:
                         # 过滤无关新闻
                         filtered_news = self._filter_irrelevant_news(google_news, stock_code, company_name)
                         if filtered_news:
+                            all_news_sources.append(('Google新闻', filtered_news))
                             logger.info(f"[统一新闻工具] ✅ Google新闻获取成功（查询: {search_query}）: {len(filtered_news)} 字符")
-                            all_news.append(filtered_news)
                             break  # 找到新闻后停止尝试其他查询
                         else:
                             logger.warning(f"[统一新闻工具] ⚠️ Google新闻过滤后为空（查询: {search_query}）")
@@ -194,11 +272,13 @@ class UnifiedNewsAnalyzer:
         except Exception as e:
             logger.warning(f"[统一新闻工具] ⚠️ Google新闻获取过程失败: {e}")
         
-        # 合并所有新闻源的结果
-        if all_news:
-            combined_result = "\n\n".join(all_news)
+        # 4. 合并和去重所有新闻源的结果
+        if all_news_sources:
+            # 合并所有新闻源
+            combined_result = self._merge_and_deduplicate_news(all_news_sources, max_news)
             logger.info(f"[统一新闻工具] ✅ 合并新闻获取成功: {len(combined_result)} 字符")
-            return self._format_news_result(combined_result, "国内新闻源+Google新闻", model_info)
+            source_names = ", ".join([source[0] for source in all_news_sources])
+            return self._format_news_result(combined_result, source_names, model_info)
         else:
             logger.warning(f"[统一新闻工具] ⚠️ 所有新闻源都获取失败")
             # 返回更详细的信息，包括尝试的查询和可能的解决方案
@@ -222,9 +302,150 @@ class UnifiedNewsAnalyzer:
 **提示：** 即使没有最新新闻，也可以基于历史数据和市场趋势进行分析。"""
             return error_msg
     
+    def _merge_and_deduplicate_news(self, news_sources: list, max_news: int) -> str:
+        """
+        合并和去重多个新闻源的结果，按时效性和相关性排序
+        
+        Args:
+            news_sources: 新闻源列表，格式: [('源名称', '新闻内容'), ...]
+            max_news: 最大新闻数量
+            
+        Returns:
+            str: 合并后的新闻内容
+        """
+        from datetime import datetime
+        import re
+        
+        all_news_items = []
+        seen_titles = set()
+        
+        # 解析所有新闻源的内容
+        for source_name, news_content in news_sources:
+            if not news_content or len(news_content.strip()) < 50:
+                continue
+            
+            # 按行分割新闻内容
+            lines = news_content.split('\n')
+            current_item = []
+            
+            for line in lines:
+                line = line.strip()
+                if not line:
+                    if current_item:
+                        item_text = '\n'.join(current_item)
+                        if item_text:
+                            # 提取标题（第一行或包含###的行）
+                            title = self._extract_news_title(item_text)
+                            if title and title not in seen_titles:
+                                seen_titles.add(title)
+                                # 提取时间
+                                item_time = self._extract_news_time(item_text)
+                                all_news_items.append({
+                                    'title': title,
+                                    'text': item_text,
+                                    'time': item_time,
+                                    'source': source_name
+                                })
+                        current_item = []
+                    continue
+                
+                # 检查是否是新闻标题行
+                is_title_line = (line.startswith('###') or line.startswith('**') or 
+                               re.match(r'^\d+[\.\)]', line) or 
+                               re.match(r'^[-*]', line))
+                
+                if is_title_line and current_item:
+                    item_text = '\n'.join(current_item)
+                    if item_text:
+                        title = self._extract_news_title(item_text)
+                        if title and title not in seen_titles:
+                            seen_titles.add(title)
+                            item_time = self._extract_news_time(item_text)
+                            all_news_items.append({
+                                'title': title,
+                                'text': item_text,
+                                'time': item_time,
+                                'source': source_name
+                            })
+                    current_item = [line]
+                else:
+                    current_item.append(line)
+            
+            # 添加最后一个新闻项
+            if current_item:
+                item_text = '\n'.join(current_item)
+                if item_text:
+                    title = self._extract_news_title(item_text)
+                    if title and title not in seen_titles:
+                        seen_titles.add(title)
+                        item_time = self._extract_news_time(item_text)
+                        all_news_items.append({
+                            'title': title,
+                            'text': item_text,
+                            'time': item_time,
+                            'source': source_name
+                        })
+        
+        # 按时间降序排序（最新的在前），然后限制数量
+        all_news_items.sort(key=lambda x: x['time'] if x['time'] else datetime.min, reverse=True)
+        all_news_items = all_news_items[:max_news]
+        
+        # 格式化输出
+        if not all_news_items:
+            return ""
+        
+        result_lines = []
+        for i, item in enumerate(all_news_items, 1):
+            result_lines.append(f"## {i}. {item['title']}")
+            result_lines.append(f"**来源**: {item['source']}")
+            if item['time']:
+                result_lines.append(f"**时间**: {item['time'].strftime('%Y-%m-%d %H:%M:%S')}")
+            result_lines.append("")
+            # 添加新闻正文（去除标题行）
+            text_lines = item['text'].split('\n')
+            for text_line in text_lines:
+                if text_line.strip() and not text_line.strip().startswith('#'):
+                    result_lines.append(text_line)
+            result_lines.append("")
+        
+        return '\n'.join(result_lines)
+    
+    def _extract_news_title(self, news_text: str) -> str:
+        """
+        从新闻文本中提取标题
+        
+        Args:
+            news_text: 新闻文本
+            
+        Returns:
+            str: 新闻标题
+        """
+        if not news_text:
+            return ""
+        
+        lines = news_text.split('\n')
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+            
+            # 检查是否是标题行
+            if line.startswith('###'):
+                return line.replace('###', '').strip()
+            elif line.startswith('**') and line.endswith('**'):
+                return line.replace('**', '').strip()
+            elif re.match(r'^\d+[\.\)]\s+', line):
+                return re.sub(r'^\d+[\.\)]\s+', '', line).strip()
+            elif len(line) > 10 and len(line) < 200:
+                # 可能是标题（长度合理）
+                return line
+        
+        # 如果没有找到明确的标题，返回第一行
+        return lines[0].strip() if lines else ""
+    
     def _filter_irrelevant_news(self, news_content: str, stock_code: str, company_name: str = "") -> str:
         """
-        过滤与当前公司无关的新闻
+        过滤与当前公司无关的新闻（增强版：支持时效性排序和相关性评分）
         
         Args:
             news_content: 原始新闻内容
@@ -232,7 +453,7 @@ class UnifiedNewsAnalyzer:
             company_name: 公司名称
             
         Returns:
-            str: 过滤后的新闻内容
+            str: 过滤后的新闻内容（按时效性和相关性排序）
         """
         if not news_content:
             return ""
@@ -259,18 +480,28 @@ class UnifiedNewsAnalyzer:
         
         logger.info(f"[统一新闻工具] 🔍 过滤关键词: {keywords}")
         
-        # 按行分割新闻内容
+        # 解析新闻项并计算相关性评分
         lines = news_content.split('\n')
-        filtered_lines = []
-        news_items = []
+        news_items_with_score = []
         current_item = []
+        current_time = None
         
         # 解析新闻项（每个新闻项可能跨多行）
         for line in lines:
             line = line.strip()
             if not line:
                 if current_item:
-                    news_items.append('\n'.join(current_item))
+                    item_text = '\n'.join(current_item)
+                    if item_text:
+                        # 计算相关性评分
+                        relevance_score = self._calculate_relevance_score(item_text, keywords, stock_code, company_name)
+                        # 提取时间信息
+                        item_time = self._extract_news_time(item_text)
+                        news_items_with_score.append({
+                            'text': item_text,
+                            'score': relevance_score,
+                            'time': item_time
+                        })
                     current_item = []
                 continue
             
@@ -281,42 +512,145 @@ class UnifiedNewsAnalyzer:
             
             if is_title_line and current_item:
                 # 保存当前新闻项，开始新项
-                news_items.append('\n'.join(current_item))
+                item_text = '\n'.join(current_item)
+                if item_text:
+                    relevance_score = self._calculate_relevance_score(item_text, keywords, stock_code, company_name)
+                    item_time = self._extract_news_time(item_text)
+                    news_items_with_score.append({
+                        'text': item_text,
+                        'score': relevance_score,
+                        'time': item_time
+                    })
                 current_item = [line]
             else:
                 current_item.append(line)
         
         # 添加最后一个新闻项
         if current_item:
-            news_items.append('\n'.join(current_item))
+            item_text = '\n'.join(current_item)
+            if item_text:
+                relevance_score = self._calculate_relevance_score(item_text, keywords, stock_code, company_name)
+                item_time = self._extract_news_time(item_text)
+                news_items_with_score.append({
+                    'text': item_text,
+                    'score': relevance_score,
+                    'time': item_time
+                })
         
-        # 过滤新闻项
-        filtered_count = 0
-        for item in news_items:
-            # 检查新闻项是否包含关键词
-            item_lower = item.lower()
-            is_relevant = False
-            
-            for keyword in keywords:
-                if keyword and len(keyword) > 1:
-                    # 检查关键词是否出现在新闻中
-                    if keyword.lower() in item_lower:
-                        is_relevant = True
-                        filtered_count += 1
-                        logger.debug(f"[统一新闻工具] ✅ 新闻匹配关键词: {keyword[:20]}...")
-                        break
-            
-            if is_relevant:
-                filtered_lines.append(item)
+        # 过滤和排序：只保留相关性评分 >= 0.3 的新闻，按评分和时间排序
+        filtered_items = [item for item in news_items_with_score if item['score'] >= 0.3]
         
-        if filtered_lines:
+        # 按相关性评分降序，然后按时间降序排序
+        filtered_items.sort(key=lambda x: (x['score'], x['time'] if x['time'] else datetime.min), reverse=True)
+        
+        if filtered_items:
+            filtered_lines = [item['text'] for item in filtered_items]
             result = '\n\n'.join(filtered_lines)
-            logger.info(f"[统一新闻工具] ✅ 新闻过滤完成: 原始 {len(news_items)} 条，过滤后 {len(filtered_lines)} 条")
+            logger.info(f"[统一新闻工具] ✅ 新闻过滤完成: 原始 {len(news_items_with_score)} 条，过滤后 {len(filtered_items)} 条")
+            logger.info(f"[统一新闻工具] 📊 相关性评分范围: {min(item['score'] for item in filtered_items):.2f} - {max(item['score'] for item in filtered_items):.2f}")
             return result
         else:
             # 如果过滤后没有新闻，返回原始内容（避免完全丢失）
             logger.warning(f"[统一新闻工具] ⚠️ 过滤后无相关新闻，返回原始内容")
             return news_content
+    
+    def _calculate_relevance_score(self, news_text: str, keywords: list, stock_code: str, company_name: str = "") -> float:
+        """
+        计算新闻相关性评分（0-1）
+        
+        Args:
+            news_text: 新闻文本
+            keywords: 关键词列表
+            stock_code: 股票代码
+            company_name: 公司名称
+            
+        Returns:
+            float: 相关性评分（0-1）
+        """
+        if not news_text:
+            return 0.0
+        
+        score = 0.0
+        text_lower = news_text.lower()
+        
+        # 1. 标题中包含股票代码（高分）
+        if stock_code.lower() in text_lower:
+            score += 0.4
+        clean_code = stock_code.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
+                   .replace('.XSHE', '').replace('.XSHG', '').replace('.HK', '').strip()
+        if clean_code and clean_code.lower() in text_lower:
+            score += 0.3
+        
+        # 2. 标题中包含公司名称（高分）
+        if company_name and company_name != stock_code:
+            if company_name.lower() in text_lower:
+                score += 0.3
+            # 公司名核心词
+            clean_company_name = company_name.replace('股份有限公司', '').replace('有限公司', '')\
+                                             .replace('股份', '').replace('集团', '').strip()
+            if clean_company_name and clean_company_name.lower() in text_lower:
+                score += 0.2
+        
+        # 3. 包含财经关键词（加分）
+        finance_keywords = ['财报', '业绩', '公告', '重组', '并购', '分红', '派息', '增持', '减持', 
+                          '回购', '年报', '季报', '停牌', '复牌', '涨停', '跌停']
+        keyword_count = sum(1 for keyword in finance_keywords if keyword in text_lower)
+        if keyword_count > 0:
+            score += min(0.2, keyword_count * 0.05)
+        
+        # 4. 检查是否在标题行（标题匹配权重更高）
+        first_line = news_text.split('\n')[0] if news_text else ""
+        if any(keyword.lower() in first_line.lower() for keyword in keywords if keyword and len(keyword) > 1):
+            score += 0.1
+        
+        # 确保评分在0-1范围内
+        return min(1.0, score)
+    
+    def _extract_news_time(self, news_text: str) -> Optional[datetime]:
+        """
+        从新闻文本中提取时间信息
+        
+        Args:
+            news_text: 新闻文本
+            
+        Returns:
+            datetime: 新闻时间，如果无法提取则返回None
+        """
+        try:
+            from datetime import datetime
+            import re
+            
+            # 尝试匹配各种时间格式
+            time_patterns = [
+                r'(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})',  # 2024-01-01 12:00:00
+                r'(\d{4}-\d{2}-\d{2})',  # 2024-01-01
+                r'(\d{2}:\d{2}:\d{2})',  # 12:00:00
+                r'(\d{2}:\d{2})',  # 12:00
+            ]
+            
+            for pattern in time_patterns:
+                match = re.search(pattern, news_text)
+                if match:
+                    time_str = match.group(1)
+                    try:
+                        if ':' in time_str and '-' in time_str:
+                            return datetime.strptime(time_str, '%Y-%m-%d %H:%M:%S')
+                        elif '-' in time_str:
+                            return datetime.strptime(time_str, '%Y-%m-%d')
+                        elif ':' in time_str:
+                            # 只有时间，使用今天的日期
+                            today = datetime.now().date()
+                            if len(time_str.split(':')) == 3:
+                                time_obj = datetime.strptime(time_str, '%H:%M:%S').time()
+                            else:
+                                time_obj = datetime.strptime(time_str, '%H:%M').time()
+                            return datetime.combine(today, time_obj)
+                    except:
+                        continue
+        except:
+            pass
+        
+        return None
     
     def _get_trendradar_news(self, stock_code: str, max_news: int, company_name: str = "") -> str:
         """

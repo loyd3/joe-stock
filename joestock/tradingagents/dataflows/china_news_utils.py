@@ -770,8 +770,62 @@ def get_china_stock_news(stock_code: str, max_news: int = 10, sources: Optional[
         seen_titles.add(title)
         unique_news.append(news)
     
-    # 按时间排序（最新的在前）
-    unique_news.sort(key=lambda x: x.get('publish_time', ''), reverse=True)
+    # 按时间排序（最新的在前），并计算时效性评分
+    from datetime import datetime, timedelta
+    
+    current_time = datetime.now()
+    for news in unique_news:
+        # 计算时效性评分（0-1，1表示最新）
+        publish_time_str = news.get('publish_time', '')
+        if publish_time_str:
+            try:
+                # 尝试解析时间
+                if isinstance(publish_time_str, str):
+                    # 尝试多种时间格式
+                    time_formats = [
+                        '%Y-%m-%d %H:%M:%S',
+                        '%Y-%m-%d %H:%M',
+                        '%Y-%m-%d',
+                        '%m-%d %H:%M',
+                        '%H:%M:%S'
+                    ]
+                    publish_time = None
+                    for fmt in time_formats:
+                        try:
+                            publish_time = datetime.strptime(publish_time_str, fmt)
+                            # 如果只有时间没有日期，使用今天的日期
+                            if fmt == '%H:%M:%S' or fmt == '%H:%M':
+                                publish_time = datetime.combine(current_time.date(), publish_time.time())
+                            break
+                        except:
+                            continue
+                    
+                    if publish_time:
+                        # 计算时间差（小时）
+                        time_diff = (current_time - publish_time).total_seconds() / 3600
+                        # 时效性评分：1小时内=1.0，24小时内=0.8，7天内=0.5，超过7天=0.2
+                        if time_diff <= 1:
+                            news['freshness_score'] = 1.0
+                        elif time_diff <= 24:
+                            news['freshness_score'] = 0.8
+                        elif time_diff <= 168:  # 7天
+                            news['freshness_score'] = 0.5
+                        else:
+                            news['freshness_score'] = 0.2
+                    else:
+                        news['freshness_score'] = 0.5  # 无法解析时间，给中等评分
+                else:
+                    news['freshness_score'] = 0.5
+            except:
+                news['freshness_score'] = 0.5
+        else:
+            news['freshness_score'] = 0.3  # 没有时间信息，给较低评分
+    
+    # 按时效性评分和时间排序（时效性优先，然后按时间）
+    unique_news.sort(key=lambda x: (
+        x.get('freshness_score', 0.5),
+        x.get('publish_time', '')
+    ), reverse=True)
     
     # 限制数量
     unique_news = unique_news[:max_news]
@@ -788,7 +842,15 @@ def get_china_stock_news(stock_code: str, max_news: int = 10, sources: Optional[
         result_lines.append(f"## {i}. {news.get('title', '无标题')}\n")
         result_lines.append(f"**来源**: {news.get('source', '未知')}\n")
         if news.get('publish_time'):
-            result_lines.append(f"**时间**: {news.get('publish_time')}\n")
+            # 计算时效性标签
+            freshness_score = news.get('freshness_score', 0.5)
+            if freshness_score >= 0.8:
+                time_label = "🆕 最新"
+            elif freshness_score >= 0.5:
+                time_label = "📅 近期"
+            else:
+                time_label = "📰 历史"
+            result_lines.append(f"**时间**: {news.get('publish_time')} {time_label}\n")
         if news.get('content'):
             result_lines.append(f"**摘要**: {news.get('content')}\n")
         if news.get('url'):
