@@ -66,7 +66,7 @@
         </el-form-item>
         <el-form-item label="启用AI分析">
           <el-switch v-model="filters.enableAIAnalysis" />
-          <span style="margin-left: 8px; color: #999; font-size: 12px;">（分析前10只推荐股票）</span>
+          <span style="margin-left: 8px; color: #999; font-size: 12px;">（快速分析高分股票（总分≥60），显示买入/卖出/持有建议）</span>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="generateRecommendations" :loading="loading">
@@ -263,6 +263,23 @@
             </el-tag>
           </template>
         </el-table-column>
+        <el-table-column prop="ai_decision" label="AI建议" width="120" v-if="hasAIAnalysis">
+          <template #default="{ row }">
+            <div v-if="row.ai_analysis && row.ai_analysis.decision">
+              <el-tag 
+                :type="getAIDecisionType(row.ai_analysis.decision.action)" 
+                size="large"
+                effect="dark"
+              >
+                {{ formatAIDecision(row.ai_analysis.decision.action) }}
+              </el-tag>
+              <div style="margin-top: 4px; font-size: 11px; color: #909399;">
+                置信度: {{ (row.ai_analysis.decision.confidence * 100).toFixed(0) }}%
+              </div>
+            </div>
+            <span v-else style="color: #c0c4cc;">-</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="risk_level_cn" label="风险" width="100">
           <template #default="{ row }">
             <el-tag :type="getRiskType(row.risk_level)" size="small">
@@ -399,7 +416,7 @@ const filters = reactive({
   minScore: 40,  // 默认最低评分放松到40分
   maxRecommendations: 50,
   recommendationTypes: [] as string[],  // 空数组表示不过滤，包含所有类型
-  enableAIAnalysis: false,  // 默认不启用AI分析（耗时较长）
+  enableAIAnalysis: true,  // 默认启用AI分析（快速模式）
   saveToDatabase: true  // 默认保存到数据库
 });
 
@@ -474,7 +491,10 @@ const generateRecommendations = async () => {
       maxRecommendations: filters.maxRecommendations,
       recommendationTypes: filters.recommendationTypes,
       enableAIAnalysis: filters.enableAIAnalysis,
-      saveToDatabase: filters.saveToDatabase
+      saveToDatabase: filters.saveToDatabase,
+      // 快速AI分析模式：使用默认设置
+      llmProvider: 'deepseek',
+      researchDepth: 1  // 快速模式：深度1
     });
 
     // http.ts的响应拦截器已经返回了response.data，所以这里直接访问response
@@ -512,7 +532,7 @@ const resetFilters = () => {
   filters.minScore = 0;  // 去掉评分限制
   filters.maxRecommendations = 50;
   filters.recommendationTypes = [];  // 空数组表示不过滤
-  filters.enableAIAnalysis = false;
+      filters.enableAIAnalysis = true;
   filters.saveToDatabase = true;
   recommendations.value = [];
   marketData.value = null;
@@ -589,6 +609,35 @@ const getRiskType = (riskLevel: string): string => {
     high: 'danger'
   };
   return typeMap[riskLevel] || 'info';
+};
+
+// 检查是否有AI分析结果
+const hasAIAnalysis = computed(() => {
+  return recommendations.value.some(item => item.ai_analysis && item.ai_analysis.decision);
+});
+
+// 格式化AI决策
+const formatAIDecision = (action: string): string => {
+  const actionMap: Record<string, string> = {
+    '买入': '买入',
+    '卖出': '卖出',
+    '持有': '持有',
+    'BUY': '买入',
+    'SELL': '卖出',
+    'HOLD': '持有',
+    'buy': '买入',
+    'sell': '卖出',
+    'hold': '持有'
+  };
+  return actionMap[action] || action || '持有';
+};
+
+// 获取AI决策类型
+const getAIDecisionType = (action: string): string => {
+  const actionStr = formatAIDecision(action);
+  if (actionStr === '买入') return 'success';
+  if (actionStr === '卖出') return 'danger';
+  return 'info';
 };
 
 // 过滤后的推荐列表

@@ -181,7 +181,7 @@ class UnifiedNewsAnalyzer:
         
         # 1. 优先尝试从TrendRadar获取（最新热点）
         try:
-        trendradar_result = self._get_trendradar_news(stock_code, max_news, company_name)
+            trendradar_result = self._get_trendradar_news(stock_code, max_news, company_name)
             if trendradar_result and len(trendradar_result.strip()) > 100:
                 all_news_sources.append(('TrendRadar', trendradar_result))
             logger.info(f"[统一新闻工具] ✅ TrendRadar新闻获取成功: {len(trendradar_result)} 字符")
@@ -213,9 +213,9 @@ class UnifiedNewsAnalyzer:
             logger.error(f"[统一新闻工具] ❌ 国内新闻获取失败: {e}", exc_info=True)
             # 即使失败也继续尝试其他新闻源
         
-        # 3. 尝试使用Google新闻作为补充（使用代码和公司名搜索，尝试多种查询方式）
+        # 3. 尝试使用百度新闻作为补充（使用代码和公司名搜索，尝试多种查询方式）
         try:
-            from joestock.tradingagents.dataflows.interface import get_google_news
+            from joestock.tradingagents.dataflows.interface import get_baidu_news
             from datetime import datetime, timedelta
             
             # 构建搜索查询：同时包含代码和公司名
@@ -246,31 +246,31 @@ class UnifiedNewsAnalyzer:
                 if clean_company_name and clean_company_name not in search_queries[-1]:
                     search_queries.append(f"{clean_company_name}")
             
-            google_news = None
+            baidu_news = None
             for search_query in search_queries:
-                logger.info(f"[统一新闻工具] 🔍 尝试Google新闻搜索查询: {search_query}")
+                logger.info(f"[统一新闻工具] 🔍 尝试百度新闻搜索查询: {search_query}")
                 try:
-                    google_news = get_google_news(search_query, curr_date, look_back_days=7)  # 优化：减少到7天，优先最新
+                    baidu_news = get_baidu_news(search_query, curr_date, look_back_days=30)  # 扩大时间范围到30天
                     
-                    if google_news and len(google_news.strip()) > 100:
+                    if baidu_news and len(baidu_news.strip()) > 100:
                         # 过滤无关新闻
-                        filtered_news = self._filter_irrelevant_news(google_news, stock_code, company_name)
+                        filtered_news = self._filter_irrelevant_news(baidu_news, stock_code, company_name)
                         if filtered_news:
-                            all_news_sources.append(('Google新闻', filtered_news))
-                            logger.info(f"[统一新闻工具] ✅ Google新闻获取成功（查询: {search_query}）: {len(filtered_news)} 字符")
+                            all_news_sources.append(('百度新闻', filtered_news))
+                            logger.info(f"[统一新闻工具] ✅ 百度新闻获取成功（查询: {search_query}）: {len(filtered_news)} 字符")
                             break  # 找到新闻后停止尝试其他查询
                         else:
-                            logger.warning(f"[统一新闻工具] ⚠️ Google新闻过滤后为空（查询: {search_query}）")
+                            logger.warning(f"[统一新闻工具] ⚠️ 百度新闻过滤后为空（查询: {search_query}）")
                     else:
-                        logger.debug(f"[统一新闻工具] ⚠️ Google新闻查询无结果（查询: {search_query}）")
+                        logger.debug(f"[统一新闻工具] ⚠️ 百度新闻查询无结果（查询: {search_query}）")
                 except Exception as query_e:
-                    logger.debug(f"[统一新闻工具] ⚠️ Google新闻查询失败（查询: {search_query}）: {query_e}")
+                    logger.debug(f"[统一新闻工具] ⚠️ 百度新闻查询失败（查询: {search_query}）: {query_e}")
                     continue  # 继续尝试下一个查询
             
-            if not google_news or len(google_news.strip()) <= 100:
-                logger.warning(f"[统一新闻工具] ⚠️ 所有Google新闻查询都未找到结果")
+            if not baidu_news or len(baidu_news.strip()) <= 100:
+                logger.warning(f"[统一新闻工具] ⚠️ 所有百度新闻查询都未找到结果")
         except Exception as e:
-            logger.warning(f"[统一新闻工具] ⚠️ Google新闻获取过程失败: {e}")
+            logger.warning(f"[统一新闻工具] ⚠️ 百度新闻获取过程失败: {e}")
         
         # 4. 合并和去重所有新闻源的结果
         if all_news_sources:
@@ -287,7 +287,7 @@ class UnifiedNewsAnalyzer:
 **尝试的新闻源：**
 - TrendRadar热点数据
 - 国内新闻源（财联社、新浪财经、同花顺、雪球、和讯网等）
-- Google新闻搜索
+- 百度新闻搜索
 
 **可能的原因：**
 1. 该股票近期没有相关新闻
@@ -810,7 +810,7 @@ class UnifiedNewsAnalyzer:
             return ['cailianpress', 'sina', '10jqka', 'xueqiu', 'hexun']
     
     def _get_hk_share_news(self, stock_code: str, max_news: int, model_info: str = "", company_name: str = "") -> str:
-        """获取港股新闻（使用国内新闻源和Google新闻）"""
+        """获取港股新闻（使用国内新闻源和百度新闻）"""
         logger.info(f"[统一新闻工具] 获取港股 {stock_code} 新闻，公司名称: {company_name}")
         
         all_news = []
@@ -835,9 +835,9 @@ class UnifiedNewsAnalyzer:
         except Exception as e:
             logger.error(f"[统一新闻工具] ❌ 港股国内新闻获取失败: {e}", exc_info=True)
         
-        # 尝试使用Google新闻作为补充（使用代码和公司名搜索）
+        # 尝试使用百度新闻作为补充（使用代码和公司名搜索）
         try:
-            from joestock.tradingagents.dataflows.interface import get_google_news
+            from joestock.tradingagents.dataflows.interface import get_baidu_news
             from datetime import datetime
             
             # 构建搜索查询：同时包含代码和公司名
@@ -850,41 +850,41 @@ class UnifiedNewsAnalyzer:
             
             # 组合搜索查询
             search_query = " ".join(search_keywords) + " 港股 公司 新闻"
-            logger.info(f"[统一新闻工具] 🔍 港股Google新闻搜索查询: {search_query}")
+            logger.info(f"[统一新闻工具] 🔍 港股百度新闻搜索查询: {search_query}")
             
             # 获取当前日期
             curr_date = datetime.now().strftime('%Y-%m-%d')
             
-            # 调用Google新闻搜索
-            google_news = get_google_news(search_query, curr_date, look_back_days=7)
+            # 调用百度新闻搜索
+            baidu_news = get_baidu_news(search_query, curr_date, look_back_days=30)  # 扩大时间范围到30天
             
-            if google_news and len(google_news.strip()) > 100:
+            if baidu_news and len(baidu_news.strip()) > 100:
                 # 过滤无关新闻
-                filtered_news = self._filter_irrelevant_news(google_news, stock_code, company_name)
+                filtered_news = self._filter_irrelevant_news(baidu_news, stock_code, company_name)
                 if filtered_news:
-                    logger.info(f"[统一新闻工具] ✅ 港股Google新闻获取成功: {len(filtered_news)} 字符")
+                    logger.info(f"[统一新闻工具] ✅ 港股百度新闻获取成功: {len(filtered_news)} 字符")
                     all_news.append(filtered_news)
         except Exception as e:
-            logger.warning(f"[统一新闻工具] ⚠️ 港股Google新闻获取失败: {e}")
+            logger.warning(f"[统一新闻工具] ⚠️ 港股百度新闻获取失败: {e}")
         
         # 合并所有新闻源的结果
         if all_news:
             combined_result = "\n\n".join(all_news)
             logger.info(f"[统一新闻工具] ✅ 港股合并新闻获取成功: {len(combined_result)} 字符")
-            return self._format_news_result(combined_result, "国内新闻源+Google新闻（港股）", model_info)
+            return self._format_news_result(combined_result, "国内新闻源+百度新闻（港股）", model_info)
         else:
             logger.warning(f"[统一新闻工具] ⚠️ 港股所有新闻源都获取失败")
             return f"❌ 无法获取港股 {stock_code} 的新闻数据，所有新闻源暂时不可用"
     
     def _get_us_share_news(self, stock_code: str, max_news: int, model_info: str = "", company_name: str = "") -> str:
-        """获取美股新闻（使用Google新闻和Finnhub）"""
+        """获取美股新闻（使用百度新闻和Finnhub）"""
         logger.info(f"[统一新闻工具] 获取美股 {stock_code} 新闻，公司名称: {company_name}")
         
         all_news = []
         
-        # 尝试使用Google新闻（使用代码和公司名搜索）
+        # 尝试使用百度新闻（使用代码和公司名搜索，百度新闻也支持英文搜索）
         try:
-            from joestock.tradingagents.dataflows.interface import get_google_news
+            from joestock.tradingagents.dataflows.interface import get_baidu_news
             from datetime import datetime
             
             # 构建搜索查询：同时包含代码和公司名
@@ -893,24 +893,24 @@ class UnifiedNewsAnalyzer:
                 # 美股使用英文公司名
                 search_keywords.append(company_name)
             
-            # 组合搜索查询（英文）
+            # 组合搜索查询（英文，百度新闻也支持英文搜索）
             search_query = " ".join(search_keywords) + " stock news"
-            logger.info(f"[统一新闻工具] 🔍 美股Google新闻搜索查询: {search_query}")
+            logger.info(f"[统一新闻工具] 🔍 美股百度新闻搜索查询: {search_query}")
             
             # 获取当前日期
             curr_date = datetime.now().strftime('%Y-%m-%d')
             
-            # 调用Google新闻搜索
-            google_news = get_google_news(search_query, curr_date, look_back_days=7)
+            # 调用百度新闻搜索
+            baidu_news = get_baidu_news(search_query, curr_date, look_back_days=30)  # 扩大时间范围到30天
             
-            if google_news and len(google_news.strip()) > 100:
+            if baidu_news and len(baidu_news.strip()) > 100:
                 # 过滤无关新闻
-                filtered_news = self._filter_irrelevant_news(google_news, stock_code, company_name)
+                filtered_news = self._filter_irrelevant_news(baidu_news, stock_code, company_name)
                 if filtered_news:
-                    logger.info(f"[统一新闻工具] ✅ 美股Google新闻获取成功: {len(filtered_news)} 字符")
+                    logger.info(f"[统一新闻工具] ✅ 美股百度新闻获取成功: {len(filtered_news)} 字符")
                     all_news.append(filtered_news)
         except Exception as e:
-            logger.warning(f"[统一新闻工具] ⚠️ 美股Google新闻获取失败: {e}")
+            logger.warning(f"[统一新闻工具] ⚠️ 美股百度新闻获取失败: {e}")
         
         # 尝试使用Finnhub新闻
         try:
@@ -934,7 +934,7 @@ class UnifiedNewsAnalyzer:
         if all_news:
             combined_result = "\n\n".join(all_news)
             logger.info(f"[统一新闻工具] ✅ 美股合并新闻获取成功: {len(combined_result)} 字符")
-            return self._format_news_result(combined_result, "Google新闻+Finnhub（美股）", model_info)
+            return self._format_news_result(combined_result, "百度新闻+Finnhub（美股）", model_info)
         else:
             logger.warning(f"[统一新闻工具] ⚠️ 美股所有新闻源都获取失败")
             return f"❌ 无法获取美股 {stock_code} 的新闻数据，所有新闻源暂时不可用"
@@ -1063,9 +1063,9 @@ def create_unified_news_tool(toolkit):
 - 自动识别股票类型（A股/港股/美股）
 - 使用代码和公司名称进行搜索，提高相关性
 - 自动过滤与当前公司无关的新闻
-- A股: 使用国内新闻源（财联社、新浪财经、同花顺、雪球、和讯网）+ Google新闻
-- 港股: 使用国内新闻源 + Google新闻
-- 美股: 使用Google新闻 + Finnhub新闻
+- A股: 使用国内新闻源（财联社、新浪财经、同花顺、雪球、和讯网）+ 百度新闻
+- 港股: 使用国内新闻源 + 百度新闻
+- 美股: 使用百度新闻 + Finnhub新闻
 - 返回格式化的新闻内容
 - 支持Google模型的特殊长度控制
 - 可通过配置系统自定义新闻源

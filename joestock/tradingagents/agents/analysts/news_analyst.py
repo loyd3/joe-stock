@@ -111,7 +111,6 @@ def create_news_analyst(llm, toolkit):
             
             if hotspots and len(hotspots) > 0:
                 # 按时效性排序（最新的在前）
-                from datetime import datetime
                 try:
                     hotspots_sorted = sorted(
                         hotspots,

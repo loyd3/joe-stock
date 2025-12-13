@@ -4,6 +4,7 @@ import os
 from .reddit_utils import fetch_top_from_category
 from .chinese_finance_utils import get_chinese_social_sentiment
 from .googlenews_utils import *
+from .baidunews_utils import getBaiduNewsData
 from .finnhub_utils import get_data_in_range
 
 # 导入统一日志系统
@@ -385,6 +386,60 @@ def get_google_news(
 
     logger.info(f"[Google新闻] 成功获取 {len(news_results)} 条新闻，查询: {query}")
     return f"## {query.replace('+', ' ')} Google News, from {before} to {curr_date}:\n\n{news_str}"
+
+
+def get_baidu_news(
+    query: Annotated[str, "Query to search with"],
+    curr_date: Annotated[str, "Curr date in yyyy-mm-dd format"],
+    look_back_days: Annotated[int, "how many days to look back"] = 30,
+) -> str:
+    """
+    从百度新闻搜索获取新闻
+    """
+    # 判断是否为A股查询
+    is_china_stock = False
+    if any(code in query for code in ['SH', 'SZ', 'XSHE', 'XSHG']) or query.isdigit() or (len(query) == 6 and query[:6].isdigit()):
+        is_china_stock = True
+    
+    # 尝试使用StockUtils判断
+    try:
+        from joestock.tradingagents.utils.stock_utils import StockUtils
+        market_info = StockUtils.get_market_info(query.split()[0])
+        if market_info['is_china']:
+            is_china_stock = True
+    except Exception:
+        # 如果StockUtils判断失败，使用上面的简单判断
+        pass
+    
+    # 对A股查询添加中文关键词
+    if is_china_stock:
+        logger.info(f"[百度新闻] 检测到A股查询: {query}，使用中文搜索")
+        if '股票' not in query and '股价' not in query and '公司' not in query:
+            query = f"{query} 股票 公司 财报 新闻"
+    
+    # 百度新闻不需要替换空格为+，直接使用中文查询
+    # query = query.replace(" ", "+")  # 注释掉，保持原始查询格式
+
+    start_date = datetime.strptime(curr_date, "%Y-%m-%d")
+    before = start_date - relativedelta(days=look_back_days)
+    before = before.strftime("%Y-%m-%d")
+
+    logger.info(f"[百度新闻] 开始获取新闻，查询: {query}, 时间范围: {before} 至 {curr_date}")
+    news_results = getBaiduNewsData(query, before, curr_date)
+
+    news_str = ""
+
+    for news in news_results:
+        news_str += (
+            f"### {news['title']} (source: {news['source']}) \n\n{news['snippet']}\n\n"
+        )
+
+    if len(news_results) == 0:
+        logger.warning(f"[百度新闻] 未找到相关新闻，查询: {query}")
+        return ""
+
+    logger.info(f"[百度新闻] 成功获取 {len(news_results)} 条新闻，查询: {query}")
+    return f"## {query} 百度新闻, from {before} to {curr_date}:\n\n{news_str}"
 
 
 def get_reddit_global_news(

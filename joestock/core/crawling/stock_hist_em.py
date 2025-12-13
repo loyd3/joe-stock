@@ -10,6 +10,8 @@ from functools import lru_cache
 import time
 import logging
 
+logger = logging.getLogger(__name__)
+
 __author__ = 'joe '
 __date__ = '2023/5/22 '
 
@@ -240,7 +242,7 @@ def stock_zh_a_spot_em() -> pd.DataFrame:
                 if consecutive_failures >= max_consecutive_failures:
                     logger.error("❌ 连续连接被关闭，可能IP被封禁，立即返回空数据（避免阻塞）")
                     logger.error("   建议：等待30-60分钟后重试，或更换网络环境/使用代理")
-                        return pd.DataFrame()
+                    return pd.DataFrame()
                 else:
                     # 只重试一次，使用短等待时间
                     if attempt < max_retries - 1:
@@ -436,12 +438,12 @@ def code_id_map_em() -> dict:
     try:
         r = requests.get(url, params=params, timeout=10)
         r.raise_for_status()
-    data_json = r.json()
+        data_json = r.json()
         if data_json.get("data") and data_json["data"].get("diff"):
-    temp_df = pd.DataFrame(data_json["data"]["diff"])
-    temp_df["market_id"] = 1
-    temp_df.columns = ["sh_code", "sh_id"]
-    code_id_dict = dict(zip(temp_df["sh_code"], temp_df["sh_id"]))
+            temp_df = pd.DataFrame(data_json["data"]["diff"])
+            temp_df["market_id"] = 1
+            temp_df.columns = ["sh_code", "sh_id"]
+            code_id_dict = dict(zip(temp_df["sh_code"], temp_df["sh_id"]))
     except Exception as e:
         logger.warning(f"获取上海市场代码失败（快速失败）: {e}")
     
@@ -462,11 +464,11 @@ def code_id_map_em() -> dict:
     try:
         r = requests.get(url, params=params, timeout=10)
         r.raise_for_status()
-    data_json = r.json()
+        data_json = r.json()
         if data_json.get("data") and data_json["data"].get("diff"):
-    temp_df_sz = pd.DataFrame(data_json["data"]["diff"])
-    temp_df_sz["sz_id"] = 0
-    code_id_dict.update(dict(zip(temp_df_sz["f12"], temp_df_sz["sz_id"])))
+            temp_df_sz = pd.DataFrame(data_json["data"]["diff"])
+            temp_df_sz["sz_id"] = 0
+            code_id_dict.update(dict(zip(temp_df_sz["f12"], temp_df_sz["sz_id"])))
     except Exception as e:
         logger.warning(f"获取深圳市场代码失败（快速失败）: {e}")
     
@@ -487,11 +489,11 @@ def code_id_map_em() -> dict:
     try:
         r = requests.get(url, params=params, timeout=10)
         r.raise_for_status()
-    data_json = r.json()
+        data_json = r.json()
         if data_json.get("data") and data_json["data"].get("diff"):
-    temp_df_sz = pd.DataFrame(data_json["data"]["diff"])
-    temp_df_sz["bj_id"] = 0
-    code_id_dict.update(dict(zip(temp_df_sz["f12"], temp_df_sz["bj_id"])))
+            temp_df_sz = pd.DataFrame(data_json["data"]["diff"])
+            temp_df_sz["bj_id"] = 0
+            code_id_dict.update(dict(zip(temp_df_sz["f12"], temp_df_sz["bj_id"])))
     except Exception as e:
         logger.warning(f"获取北京市场代码失败（快速失败）: {e}")
     
@@ -541,7 +543,7 @@ def stock_zh_a_hist(
     try:
         r = requests.get(url, params=params, timeout=10)  # 10秒超时
         r.raise_for_status()
-    data_json = r.json()
+        data_json = r.json()
         if not (data_json.get("data") and data_json["data"].get("klines")):
             return pd.DataFrame()
     except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
@@ -626,7 +628,7 @@ def stock_zh_a_hist_min_em(
         try:
             r = requests.get(url, params=params, timeout=10)
             r.raise_for_status()
-        data_json = r.json()
+            data_json = r.json()
             if not (data_json.get("data") and data_json["data"].get("trends")):
                 return pd.DataFrame()
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
@@ -677,7 +679,7 @@ def stock_zh_a_hist_min_em(
         try:
             r = requests.get(url, params=params, timeout=10)
             r.raise_for_status()
-        data_json = r.json()
+            data_json = r.json()
             if not (data_json.get("data") and data_json["data"].get("klines")):
                 return pd.DataFrame()
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
@@ -767,7 +769,7 @@ def stock_zh_a_hist_pre_min_em(
     try:
         r = requests.get(url, params=params, timeout=10)
         r.raise_for_status()
-    data_json = r.json()
+        data_json = r.json()
         if not (data_json.get("data") and data_json["data"].get("trends")):
             return pd.DataFrame()
     except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:

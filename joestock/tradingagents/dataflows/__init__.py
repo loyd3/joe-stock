@@ -1,6 +1,7 @@
 # 导入基础模块
 from .finnhub_utils import get_data_in_range
 from .googlenews_utils import getNewsData
+from .baidunews_utils import getBaiduNewsData
 from .reddit_utils import fetch_top_from_category
 
 # 导入日志模块
@@ -31,6 +32,7 @@ from .interface import (
     get_finnhub_company_insider_sentiment,
     get_finnhub_company_insider_transactions,
     get_google_news,
+    get_baidu_news,
     get_reddit_global_news,
     get_reddit_company_news,
     # Financial statements functions
@@ -65,6 +67,7 @@ __all__ = [
     "get_finnhub_company_insider_sentiment",
     "get_finnhub_company_insider_transactions",
     "get_google_news",
+    "get_baidu_news",
     "get_reddit_global_news",
     "get_reddit_company_news",
     # Financial statements functions

@@ -117,42 +117,51 @@ class StockRecommendationHandler(webBase.BaseHandler):
             )
             logging.info(f"生成推荐完成，共 {len(recommendations) if recommendations else 0} 条推荐")
             
-            # 对推荐股票进行AI分析（可选，如果启用）
+            # 对推荐股票进行AI分析（默认启用快速模式，仅分析高分股票）
             ai_analysis_results = {}
-            if data.get('enableAIAnalysis', False) and recommendations:
-                logging.info("开始AI分析推荐股票...")
-                # 只分析高分股票（按总分排序，取前5只或分数>=60的）
+            enable_ai = data.get('enableAIAnalysis', True)  # 默认启用
+            if enable_ai and recommendations:
+                logging.info("开始AI分析推荐股票（快速模式，仅高分股票）...")
+                # 筛选高分股票：总分>=60的股票
                 high_score_recommendations = [
                     rec for rec in recommendations 
                     if rec.total_score >= 60
                 ]
-                # 如果高分股票少于5只，取前5只（按分数降序）
-                if len(high_score_recommendations) < 5:
-                    high_score_recommendations = sorted(
-                        recommendations, 
-                        key=lambda x: x.total_score, 
-                        reverse=True
-                    )[:5]
-                else:
-                    # 只取前5只高分股票
+                
+                # 如果高分股票数量较多，限制分析数量（最多分析前20只）
+                if len(high_score_recommendations) > 20:
                     high_score_recommendations = sorted(
                         high_score_recommendations,
                         key=lambda x: x.total_score,
                         reverse=True
-                    )[:5]
+                    )[:20]
+                    logging.info(f"高分股票数量较多，仅分析前20只（分数范围: {min(r.total_score for r in high_score_recommendations):.2f} - {max(r.total_score for r in high_score_recommendations):.2f}）")
+                elif len(high_score_recommendations) > 0:
+                    # 按分数降序排序
+                    high_score_recommendations = sorted(
+                        high_score_recommendations,
+                        key=lambda x: x.total_score,
+                        reverse=True
+                    )
+                    logging.info(f"筛选出 {len(high_score_recommendations)} 只高分股票进行AI分析（分数范围: {min(r.total_score for r in high_score_recommendations):.2f} - {max(r.total_score for r in high_score_recommendations):.2f}）")
                 
                 if high_score_recommendations:
-                    logging.info(f"筛选出 {len(high_score_recommendations)} 只高分股票进行AI分析（分数范围: {min(r.total_score for r in high_score_recommendations):.2f} - {max(r.total_score for r in high_score_recommendations):.2f}）")
+                    # 获取快速分析参数
+                    llm_provider = data.get('llmProvider', 'deepseek')
+                    llm_model = data.get('llmModel')
+                    research_depth = data.get('researchDepth', 1)  # 默认快速模式：深度1
+                    
+                    logging.info(f"将对 {len(high_score_recommendations)} 只高分股票进行快速AI分析（深度={research_depth}）")
                     ai_analysis_results = yield self._run_ai_analysis_for_recommendations(
                         high_score_recommendations,
                         market_type,
-                        data.get('llmProvider', 'deepseek'),
-                        data.get('llmModel'),
-                        data.get('researchDepth', 2)
+                        llm_provider,
+                        llm_model,
+                        research_depth
                     )
                     logging.info(f"AI分析完成，共分析 {len(ai_analysis_results)} 只股票")
                 else:
-                    logging.info("没有高分股票需要AI分析")
+                    logging.info("没有高分股票（总分>=60）需要AI分析")
             
             # 格式化结果
             formatted_recommendations = self.recommendation_service.format_recommendations_for_display(
@@ -698,22 +707,26 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     config["deep_think_llm"] = llm_model
                     config["quick_think_llm"] = llm_model
                     
-                    # 根据研究深度调整配置（只支持1-3级）
+                    # 根据研究深度调整配置（快速模式优化）
                     if research_depth == 1:  # 快速分析
                         config["max_debate_rounds"] = 1
                         config["max_risk_discuss_rounds"] = 1
+                        # 快速模式：只使用市场分析师和基本面分析师，减少分析时间
+                        analysts_to_use = ['market', 'fundamentals']
                     elif research_depth == 2:  # 标准分析
                         config["max_debate_rounds"] = 1
                         config["max_risk_discuss_rounds"] = 1
+                        analysts_to_use = ['market', 'fundamentals', 'news']
                     else:  # 深度分析（3级）
                         config["max_debate_rounds"] = 2
                         config["max_risk_discuss_rounds"] = 2
+                        analysts_to_use = ['market', 'fundamentals', 'news', 'social']
                     
                     # 创建分析图并运行
                     graph = TradingAgentsGraph(config=config)
                     result = graph.run(
                         stock_data=preparation_result.stock_data,
-                        analysts=['market', 'fundamentals']
+                        analysts=analysts_to_use
                     )
                     
                     decision = result.get('decision', {})
@@ -780,12 +793,15 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         "date": date
                     }
             
-            # 串行处理：逐个分析股票
-            for rec in recommendations:
+            # 串行处理：逐个分析股票（快速模式，避免资源竞争）
+            # 对于快速模式，使用串行处理以确保稳定性
+            total_count = len(recommendations)
+            for idx, rec in enumerate(recommendations, 1):
                 code = rec.code
                 name = rec.name
                 
                 try:
+                    logging.info(f"[{idx}/{total_count}] 开始AI分析: {code} {name}")
                     result = run_ai_analysis(
                         code=code,
                         date=rec.date,
@@ -797,13 +813,20 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     )
                     
                     if result and result.get('status') == 'success':
+                        decision = result.get('decision', {})
                         ai_results[code] = {
-                            'decision': result.get('decision', {}),
-                            'confidence': result.get('decision', {}).get('confidence', 0),
-                            'risk_score': result.get('decision', {}).get('risk_score', 0.3),
+                            'decision': decision,
+                            'confidence': decision.get('confidence', 0),
+                            'risk_score': decision.get('risk_score', 0.3),
                         }
+                        action = decision.get('action', '持有')
+                        confidence = decision.get('confidence', 0)
+                        logging.info(f"[{idx}/{total_count}] ✅ {code} {name} AI分析完成: {action}, 置信度: {confidence:.2f}")
+                    else:
+                        error_msg = result.get('message', '未知错误') if result else '无返回结果'
+                        logging.warning(f"[{idx}/{total_count}] ⚠️ {code} {name} AI分析失败: {error_msg}")
                 except Exception as e:
-                    logging.warning(f"股票 {code} AI分析失败: {e}")
+                    logging.warning(f"[{idx}/{total_count}] ⚠️ 股票 {code} AI分析异常: {e}")
                     continue
             
         except Exception as e:
@@ -999,6 +1022,36 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         details
                     )
                     
+                    # 解析AI分析结果（如果存在）
+                    ai_analysis = None
+                    ai_analysis_str = row.get('ai_analysis')
+                    if ai_analysis_str:
+                        try:
+                            if isinstance(ai_analysis_str, str):
+                                ai_analysis = json.loads(ai_analysis_str)
+                            else:
+                                ai_analysis = ai_analysis_str
+                        except:
+                            ai_analysis = None
+                    
+                    # 如果没有解析到decision，尝试从confidence和risk_score构建
+                    if ai_analysis and not ai_analysis.get('decision'):
+                        ai_confidence = row.get('ai_confidence')
+                        ai_risk_score = row.get('ai_risk_score')
+                        if ai_confidence is not None:
+                            # 根据置信度和风险评分推断决策
+                            if ai_confidence >= 0.7:
+                                action = '买入'
+                            elif ai_confidence >= 0.4:
+                                action = '持有'
+                            else:
+                                action = '卖出'
+                            ai_analysis['decision'] = {
+                                'action': action,
+                                'confidence': float(ai_confidence) if ai_confidence else 0.5,
+                                'risk_score': float(ai_risk_score) if ai_risk_score else 0.3
+                            }
+                    
                     formatted_recommendations.append({
                         'date': str(row.get('date', '')),
                         'code': row.get('code', ''),
@@ -1019,6 +1072,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         ),
                         'recommendation_reason': recommendation_reason,
                         'details': details,
+                        'ai_analysis': ai_analysis,  # 添加AI分析结果
                         'create_time': str(row.get('create_time', ''))
                     })
                 except Exception as row_error:

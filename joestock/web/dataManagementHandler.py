@@ -482,7 +482,7 @@ class ExportDataHandler(webBase.BaseHandler, ABC):
             
             # 向后兼容：如果没有 menu_id，尝试使用 table_name
             if not table_name:
-            table_name = self.get_argument("table_name", default=None, strip=False)
+                table_name = self.get_argument("table_name", default=None, strip=False)
             
             date = self.get_argument("date", default=None, strip=False)
             
