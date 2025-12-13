@@ -101,9 +101,10 @@ class StockRecommendationService:
                     rec_type = score.recommendation
                     recommendation_stats[rec_type] = recommendation_stats.get(rec_type, 0) + 1
                     
-                    # 过滤条件（去掉评分限制，只保留推荐类型过滤）
-                    # if score.total_score < min_score:
-                    #     continue
+                    # 过滤条件：最低评分和推荐类型
+                    if min_score > 0 and score.total_score < min_score:
+                        logger.debug(f"股票 {code} 评分 {score.total_score:.2f} 低于最低评分 {min_score}，已过滤")
+                        continue
                     
                     if score.recommendation not in recommendation_types:
                         logger.debug(f"股票 {code} 推荐类型 {rec_type} 不在允许的类型 {recommendation_types} 中，已过滤")

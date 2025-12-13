@@ -19,22 +19,20 @@ from .handlers.profile_handler import (
 )
 
 
-class CompanyProfileModule(BaseModule):
+class DataResearchModule(BaseModule):
     """
-    公司档案模块
-    
+    数据研究模块（父模块，包含公司档案等子页面）
+
     提供以下功能：
-    - 公司档案的创建、查询、更新
-    - 按时间归档数据、信息、新闻
-    - 档案数据查看和管理
-    - 基于档案数据的AI分析
+    - 数据驱动研究功能集合
+    - 包含公司档案页面作为子模块
     """
-    
+
     def __init__(self):
         super().__init__(
-            module_id='company-profile',
-            module_name='公司档案',
-            module_path='/joestock'
+            module_id='data-research',
+            module_name='数据研究',
+            module_path='/data-research'
         )
     
     def get_routes(self) -> List[ModuleRoute]:
@@ -45,19 +43,13 @@ class CompanyProfileModule(BaseModule):
             路由列表
         """
         return [
-            # 档案管理
+            # 父页面与公司档案相关路由
+            ModuleRoute(r"/data-research", CompanyProfileHandler),
+            # 保持原有后端 API 路径不变（公司档案功能）
             ModuleRoute(r"/joestock/api/company-profile", CompanyProfileHandler),
             ModuleRoute(r"/joestock/api/company-profile/list", CompanyProfileListHandler),
-            
-            # 档案数据
             ModuleRoute(r"/joestock/api/company-profile/data", CompanyProfileDataHandler),
-            
-            # 档案新闻
             ModuleRoute(r"/joestock/api/company-profile/news", CompanyProfileNewsHandler),
-            
-            # 档案分析
             ModuleRoute(r"/joestock/api/company-profile/analysis", CompanyProfileAnalysisHandler),
-            
-            # 档案快照
             ModuleRoute(r"/joestock/api/company-profile/snapshot", CompanyProfileSnapshotHandler),
         ]

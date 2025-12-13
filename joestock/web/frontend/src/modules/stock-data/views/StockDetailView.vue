@@ -46,6 +46,14 @@
         >
           <i class="fa fa-refresh"></i> 刷新数据
         </el-button>
+        <el-button
+          type="success"
+          :disabled="!stockCode"
+          :loading="creatingProfile"
+          @click="oneClickCreateProfile"
+        >
+          <i class="fa fa-folder-open"></i> 一键建档
+        </el-button>
         <!-- <el-button
           type="success"
           :disabled="!stockCode"
@@ -175,7 +183,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch, reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import IndicatorsView from '@/views/IndicatorsView.vue';
 import http, { aiAnalysisHttp } from '@/api/http';
 
@@ -193,6 +201,7 @@ const aiAnalysisData = ref<any>(null);
 const klineData = ref<any[]>([]);
 const isFavorite = ref(false);
 const savingData = ref(false);
+const creatingProfile = ref(false);
 
 // 数据缓存（避免重复请求）
 const dataCache = ref<Map<string, { data: any; timestamp: number }>>(new Map());
@@ -797,6 +806,130 @@ onMounted(() => {
   // 使用并行加载，提升加载速度
   loadAllData();
 });
+
+// 一键建档：创建档案并把能获取到的数据写入档案
+const oneClickCreateProfile = async () => {
+  if (!stockCode.value) {
+    ElMessage.warning('股票代码不能为空');
+    return;
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `确定为 ${stockInfo.value?.name || stockCode.value} 创建档案并将当前可用数据写入吗？`,
+      '确认一键建档',
+      { confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning' }
+    );
+  } catch {
+    return; // user canceled
+  }
+
+  creatingProfile.value = true;
+  try {
+    // Use background mode to avoid long blocking operations
+    const profileResp: any = await http.post('/joestock/api/company-profile', {
+      code: stockCode.value,
+      name: stockInfo.value?.name || '',
+      background: true
+    });
+
+    if (!profileResp || profileResp.status !== 'success' || !profileResp.data) {
+      ElMessage.error((profileResp && profileResp.message) || '创建档案失败');
+      return;
+    }
+
+    const profileId = profileResp.data.id;
+
+    // quick snapshot (fire-and-forget)
+    try {
+      const snapshotDate = (stockInfo.value && stockInfo.value.date) || new Date().toISOString().split('T')[0];
+      const dataSummary = stockInfo.value ? JSON.stringify({ code: stockCode.value, name: stockInfo.value.name, price: stockInfo.value.new_price }) : '';
+      http.post('/joestock/api/company-profile/snapshot', {
+        code: stockCode.value,
+        profile_id: profileId,
+        snapshot_date: snapshotDate,
+        data_summary: dataSummary
+      });
+    } catch (e) {
+      // ignore
+    }
+
+    // upload immediate UI data in background (non-blocking)
+    const tasks: Promise<any>[] = [];
+    if (stockInfo.value) {
+      const date = stockInfo.value.date || new Date().toISOString().split('T')[0];
+      tasks.push(http.post('/joestock/api/company-profile/data', {
+        code: stockCode.value,
+        profile_id: profileId,
+        date,
+        data_type: 'basic',
+        data_category: '基础信息',
+        data_key: 'basic_info',
+        data_value: stockInfo.value,
+        data_source: 'ui',
+        background: true
+      }));
+    }
+
+    if (indicatorsData.value) {
+      const date = indicatorsData.value.date || stockInfo.value?.date || new Date().toISOString().split('T')[0];
+      tasks.push(http.post('/joestock/api/company-profile/data', {
+        code: stockCode.value,
+        profile_id: profileId,
+        date,
+        data_type: 'indicators',
+        data_category: '技术指标',
+        data_key: 'indicators',
+        data_value: indicatorsData.value,
+        data_source: 'ui',
+        background: true
+      }));
+    }
+
+    if (klineData.value && klineData.value.length > 0) {
+      const date = stockInfo.value?.date || new Date().toISOString().split('T')[0];
+      tasks.push(http.post('/joestock/api/company-profile/data', {
+        code: stockCode.value,
+        profile_id: profileId,
+        date,
+        data_type: 'kline',
+        data_category: 'K线',
+        data_key: 'kline_30',
+        data_value: klineData.value.slice(-30),
+        data_source: 'ui',
+        background: true
+      }));
+    }
+
+    if (aiAnalysisData.value) {
+      const date = (aiAnalysisData.value?.date) || new Date().toISOString().split('T')[0];
+      tasks.push(http.post('/joestock/api/company-profile/data', {
+        code: stockCode.value,
+        profile_id: profileId,
+        date,
+        data_type: 'ai_analysis',
+        data_category: 'AI分析',
+        data_key: 'ai_result',
+        data_value: aiAnalysisData.value,
+        data_source: 'ui',
+        background: true
+      }));
+    }
+
+    // fire-and-forget the data uploads, but try to run them
+    Promise.allSettled(tasks).catch(() => {});
+
+    ElMessage.success('一键建档已触发（后台执行），稍后可在公司档案中查看结果');
+
+    // redirect to company profile list and open created profile
+    router.push({ path: '/company-profile', query: { code: stockCode.value } });
+  } catch (error: any) {
+    console.error('一键建档失败', error);
+    ElMessage.error('一键建档失败: ' + (error?.message || '未知错误'));
+  } finally {
+    creatingProfile.value = false;
+  }
+};
 </script>
 
 <style scoped>

@@ -9,6 +9,7 @@
 from abc import ABC
 from tornado import gen
 import tornado.escape
+import tornado.ioloop
 import logging
 import json
 from decimal import Decimal
@@ -94,8 +95,10 @@ class CompanyProfileHandler(webBase.BaseHandler, ABC):
         """创建或更新档案"""
         try:
             self.set_header('Content-Type', 'application/json; charset=utf-8')
+            logging.error(f"CompanyProfileHandler.POST invoked: path={self.request.path}, method={self.request.method}, remote={self.request.remote_ip}")
             
             data = json.loads(self.request.body.decode('utf-8'))
+            logging.error(f"CompanyProfileHandler.POST payload keys: {list(data.keys()) if isinstance(data, dict) else type(data)}")
             code = data.get('code')
             name = data.get('name')
             
@@ -134,8 +137,15 @@ class CompanyProfileHandler(webBase.BaseHandler, ABC):
                     profile_id
                 )
                 
-                # 自动归档现有数据
-                yield self._auto_archive_data(profile_id, code)
+                # 自动归档现有数据（支持后台执行以避免阻塞请求）
+                if data.get('background'):
+                    try:
+                        tornado.ioloop.IOLoop.current().spawn_callback(self._auto_archive_data, profile_id, code)
+                    except Exception:
+                        # fallback to direct call (best-effort)
+                        yield self._auto_archive_data(profile_id, code)
+                else:
+                    yield self._auto_archive_data(profile_id, code)
                 
                 self.write(json.dumps({
                     'status': 'success',
@@ -161,8 +171,14 @@ class CompanyProfileHandler(webBase.BaseHandler, ABC):
                     data.get('user_id')
                 )
                 
-                # 自动归档现有数据
-                yield self._auto_archive_data(profile_id, code)
+                # 自动归档现有数据（支持后台执行以避免阻塞请求）
+                if data.get('background'):
+                    try:
+                        tornado.ioloop.IOLoop.current().spawn_callback(self._auto_archive_data, profile_id, code)
+                    except Exception:
+                        yield self._auto_archive_data(profile_id, code)
+                else:
+                    yield self._auto_archive_data(profile_id, code)
                 
                 self.write(json.dumps({
                     'status': 'success',

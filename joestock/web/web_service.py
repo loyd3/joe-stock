@@ -120,7 +120,7 @@ class Application(tornado.web.Application):
             }),
             # 设置路由
             (r"/", HomeHandler),
-            (r"/joestock/", HomeHandler),
+            (r"/joestock/$", HomeHandler),
             # 菜单数据 API
             (r"/joestock/api/menu", MenuHandler),
         ]
@@ -128,6 +128,11 @@ class Application(tornado.web.Application):
         # 从模块系统获取所有路由
         module_routes = get_all_routes()
         for route in module_routes:
+            # Log registered module routes for debugging
+            try:
+                logging.error(f"Registering module route: pattern={route.pattern}, handler={getattr(route.handler_class, '__name__', str(route.handler_class))}")
+            except Exception:
+                logging.error(f"Registering module route: pattern={route.pattern}, handler=<unknown>")
             handlers.append((route.pattern, route.handler_class, route.kwargs))
         
             # SPA 前端路由通配 - 必须放在最后，处理所有前端路由

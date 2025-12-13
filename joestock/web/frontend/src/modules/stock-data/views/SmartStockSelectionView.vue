@@ -66,7 +66,40 @@
         </el-form-item>
         <el-form-item label="启用AI分析">
           <el-switch v-model="filters.enableAIAnalysis" />
-          <span style="margin-left: 8px; color: #999; font-size: 12px;">（快速分析高分股票（总分≥60），显示买入/卖出/持有建议）</span>
+        </el-form-item>
+        <el-form-item v-if="filters.enableAIAnalysis" label="分析范围">
+          <el-radio-group v-model="filters.aiAnalysisScope" size="small">
+            <el-radio-button label="top">前N只</el-radio-button>
+            <el-radio-button label="score">分数≥X</el-radio-button>
+            <el-radio-button label="all">全部</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="filters.enableAIAnalysis && filters.aiAnalysisScope === 'top'" label="分析数量">
+          <el-input-number
+            v-model="filters.aiAnalysisCount"
+            :min="1"
+            :max="50"
+            :step="1"
+            style="width: 120px"
+          />
+          <span style="margin-left: 8px; color: #999; font-size: 12px;">只（按分数排序）</span>
+        </el-form-item>
+        <el-form-item v-if="filters.enableAIAnalysis && filters.aiAnalysisScope === 'score'" label="最低分数">
+          <el-input-number
+            v-model="filters.aiMinScore"
+            :min="0"
+            :max="100"
+            :step="5"
+            style="width: 120px"
+          />
+          <span style="margin-left: 8px; color: #999; font-size: 12px;">分</span>
+        </el-form-item>
+        <el-form-item v-if="filters.enableAIAnalysis" label="分析速度">
+          <el-radio-group v-model="filters.aiAnalysisSpeed" size="small">
+            <el-radio-button label="fast">快速（深度1）</el-radio-button>
+            <el-radio-button label="normal">标准（深度2）</el-radio-button>
+            <el-radio-button label="deep">深度（深度3）</el-radio-button>
+          </el-radio-group>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="generateRecommendations" :loading="loading">
@@ -263,7 +296,21 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="ai_decision" label="AI建议" width="120" v-if="hasAIAnalysis">
+        <el-table-column prop="risk_level_cn" label="风险" width="100">
+          <template #default="{ row }">
+            <el-tag :type="getRiskType(row.risk_level)" size="small">
+              {{ row.risk_level_cn }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="recommendation_reason" label="推荐原因" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            <el-tooltip :content="row.recommendation_reason || '暂无推荐原因'" placement="top">
+              <span class="reason-text">{{ row.recommendation_reason || '-' }}</span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
+        <el-table-column prop="ai_decision" label="AI建议" width="140" v-if="filters.enableAIAnalysis">
           <template #default="{ row }">
             <div v-if="row.ai_analysis && row.ai_analysis.decision">
               <el-tag 
@@ -277,21 +324,10 @@
                 置信度: {{ (row.ai_analysis.decision.confidence * 100).toFixed(0) }}%
               </div>
             </div>
+            <div v-else-if="row.ai_analysis && row.ai_analysis.decision === undefined" style="color: #e6a23c;">
+              <i class="fa fa-spinner fa-spin"></i> 分析中...
+            </div>
             <span v-else style="color: #c0c4cc;">-</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="risk_level_cn" label="风险" width="100">
-          <template #default="{ row }">
-            <el-tag :type="getRiskType(row.risk_level)" size="small">
-              {{ row.risk_level_cn }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="recommendation_reason" label="推荐原因" min-width="200" show-overflow-tooltip>
-          <template #default="{ row }">
-            <el-tooltip :content="row.recommendation_reason || '暂无推荐原因'" placement="top">
-              <span class="reason-text">{{ row.recommendation_reason || '-' }}</span>
-            </el-tooltip>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="200" fixed="right">
@@ -391,6 +427,28 @@
             </el-tag>
           </el-descriptions-item>
         </el-descriptions>
+        
+        <el-divider />
+
+        <!-- AI 分析结论 -->
+        <div v-if="selectedStock.ai_analysis">
+          <el-descriptions title="AI 分析结论" :column="1" border>
+            <el-descriptions-item label="AI 建议">
+              <el-tag :type="getAIDecisionType(selectedStock.ai_analysis.decision?.action)" size="large">
+                {{ formatAIDecision(selectedStock.ai_analysis.decision?.action) }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="置信度">
+              <span>{{ Math.round((selectedStock.ai_analysis.decision?.confidence || 0) * 100) }}%</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="分析理由" :span="1">
+              <div v-if="selectedStock.ai_analysis.decision?.reasoning" class="reasoning-text" v-html="formatAIReasoning(selectedStock.ai_analysis.decision?.reasoning)"></div>
+              <div v-else-if="selectedStock.ai_analysis.summary" class="reasoning-text" v-html="formatAIReasoning(selectedStock.ai_analysis.summary)"></div>
+              <div v-else-if="selectedStock.ai_analysis.state && selectedStock.ai_analysis.state.fundamentals_report" class="reasoning-text" v-html="formatAIReasoning(selectedStock.ai_analysis.state.fundamentals_report)"></div>
+              <div v-else style="color:#909399">暂无分析理由</div>
+            </el-descriptions-item>
+          </el-descriptions>
+        </div>
       </div>
     </el-dialog>
 
@@ -413,10 +471,14 @@ const CACHE_KEY = 'smart_stock_selection_cache';
 const filters = reactive({
   date: '',
   marketType: 'A股',
-  minScore: 40,  // 默认最低评分放松到40分
+  minScore: 60,  // 默认最低评分60分
   maxRecommendations: 50,
   recommendationTypes: [] as string[],  // 空数组表示不过滤，包含所有类型
   enableAIAnalysis: true,  // 默认启用AI分析（快速模式）
+  aiAnalysisScope: 'top' as 'top' | 'score' | 'all',  // 分析范围：前N只、分数≥X、全部
+  aiAnalysisCount: 10,  // 前N只的数量
+  aiMinScore: 60,  // 最低分数阈值
+  aiAnalysisSpeed: 'fast' as 'fast' | 'normal' | 'deep',  // 分析速度：快速、标准、深度
   saveToDatabase: true  // 默认保存到数据库
 });
 
@@ -492,9 +554,12 @@ const generateRecommendations = async () => {
       recommendationTypes: filters.recommendationTypes,
       enableAIAnalysis: filters.enableAIAnalysis,
       saveToDatabase: filters.saveToDatabase,
-      // 快速AI分析模式：使用默认设置
+      // AI分析配置
       llmProvider: 'deepseek',
-      researchDepth: 1  // 快速模式：深度1
+      researchDepth: filters.aiAnalysisSpeed === 'fast' ? 1 : (filters.aiAnalysisSpeed === 'normal' ? 2 : 3),
+      aiAnalysisScope: filters.aiAnalysisScope,
+      aiAnalysisCount: filters.aiAnalysisCount,
+      aiMinScore: filters.aiMinScore
     });
 
     // http.ts的响应拦截器已经返回了response.data，所以这里直接访问response
@@ -529,10 +594,14 @@ const generateRecommendations = async () => {
 const resetFilters = () => {
   filters.date = '';
   filters.marketType = 'A股';
-  filters.minScore = 0;  // 去掉评分限制
+  filters.minScore = 60;  // 默认最低评分60分
   filters.maxRecommendations = 50;
   filters.recommendationTypes = [];  // 空数组表示不过滤
       filters.enableAIAnalysis = true;
+  filters.aiAnalysisScope = 'top';
+  filters.aiAnalysisCount = 10;
+  filters.aiMinScore = 60;
+  filters.aiAnalysisSpeed = 'fast';
   filters.saveToDatabase = true;
   recommendations.value = [];
   marketData.value = null;
@@ -638,6 +707,23 @@ const getAIDecisionType = (action: string): string => {
   if (actionStr === '买入') return 'success';
   if (actionStr === '卖出') return 'danger';
   return 'info';
+};
+
+// 格式化 AI 分析理由（简单处理换行显示）
+const formatAIReasoning = (text: any): string => {
+  if (!text) return '';
+  if (typeof text === 'object') {
+    // 如果是对象尝试取常见字段
+    if (text.content) return ('' + text.content).replace(/\n/g, '<br/>');
+    if (text.raw) return ('' + text.raw).replace(/\n/g, '<br/>');
+    return JSON.stringify(text).replace(/\n/g, '<br/>');
+  }
+  // 转义基本的 HTML 再将换行替换为 <br/>
+  const escaped = String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return escaped.replace(/\n/g, '<br/>');
 };
 
 // 过滤后的推荐列表

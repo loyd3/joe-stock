@@ -12,6 +12,9 @@ from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 from tornado.ioloop import IOLoop
 import tornado.escape
+import time
+import threading
+from collections import OrderedDict
 
 import joestock.web.base as webBase
 import joestock.lib.database as mdb
@@ -56,6 +59,9 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
     
     # 线程池用于执行耗时的分析任务
     _executor = None
+    # 简单的图实例缓存（避免频繁初始化带来的开销）
+    _graph_cache = OrderedDict()
+    _graph_cache_lock = threading.Lock()
     
     # 决策历史记录（用于平衡买入/卖出/持有建议）
     _decision_history = {
@@ -70,8 +76,56 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
     def get_executor(cls):
         """获取或创建线程池"""
         if cls._executor is None:
-            cls._executor = ThreadPoolExecutor(max_workers=2)
+            try:
+                cpu = os.cpu_count() or 2
+            except Exception:
+                cpu = 2
+            # 合理放大线程池以支持并发分析请求，但限制最大值
+            max_workers = min(8, max(2, cpu * 2))
+            cls._executor = ThreadPoolExecutor(max_workers=max_workers)
+            logging.info(f"线程池创建: max_workers={max_workers}")
         return cls._executor
+
+    @classmethod
+    def _get_cached_graph(cls, analysts, config, max_cache=4):
+        """尝试返回缓存的 TradingAgentsGraph 实例（线程安全）。
+        注意：若 TradingAgentsGraph 不是线程安全的，该缓存可能需要关闭。"""
+        try:
+            # 构建简化的缓存键，仅基于分析器列表和主要配置字段
+            key = (
+                tuple(sorted(analysts)),
+                config.get('llm_provider'),
+                config.get('deep_think_llm'),
+                config.get('quick_think_llm'),
+                bool(config.get('enable_parallel_analysts')),
+                bool(config.get('enable_parallel_data_fetch')),
+                bool(config.get('online_tools'))
+            )
+
+            with cls._graph_cache_lock:
+                # 如果已缓存并且实例没有被显式标记为不可用，返回缓存
+                entry = cls._graph_cache.get(key)
+                if entry:
+                    # 更新到最近使用
+                    cls._graph_cache.move_to_end(key)
+                    logging.debug("使用缓存的 TradingAgentsGraph 实例")
+                    return entry
+
+            # 未缓存：创建并缓存（在调用方线程中创建）
+            graph = TradingAgentsGraph(analysts, config=config, debug=False)
+
+            with cls._graph_cache_lock:
+                cls._graph_cache[key] = graph
+                # 限制缓存大小
+                while len(cls._graph_cache) > max_cache:
+                    cls._graph_cache.popitem(last=False)
+
+            logging.info("已创建并缓存新的 TradingAgentsGraph 实例")
+            return graph
+        except Exception:
+            # 如果缓存或创建失败，退回为直接创建（不缓存）
+            logging.debug("创建缓存图失败，退回到直接创建实例", exc_info=True)
+            return TradingAgentsGraph(analysts, config=config, debug=False)
     
     @classmethod
     def _get_decision_balance(cls):
@@ -404,23 +458,19 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                     "date": date
                 }
             
-            # 如果分析成功，保存到数据库
+            # 如果分析成功，异步保存到数据库以加快响应速度（不阻塞返回）
             if result.get('status') == 'success':
                 try:
-                    self._save_analysis_to_db(
-                        code=code,
-                        name=name,
-                        date=date,
-                        market_type=market_type,
-                        llm_provider=llm_provider,
-                        llm_model=llm_model,
-                        research_depth=research_depth,
-                        analysts=analysts,
-                        result=result
+                    executor = self.get_executor()
+                    IOLoop.current().run_in_executor(
+                        executor,
+                        self._save_analysis_to_db,
+                        code, name, date, market_type, llm_provider, llm_model, research_depth, analysts, result
                     )
+                    logging.info("已调度异步保存AI分析结果到数据库（后台执行）")
                 except Exception as e:
-                    # 保存失败不影响分析结果返回
-                    logging.warning(f"保存AI分析结果到数据库失败: {e}", exc_info=True)
+                    # 调度失败不影响结果返回
+                    logging.warning(f"异步保存AI分析结果调度失败: {e}", exc_info=True)
             
             # 使用项目统一的JSON编码方式
             try:
@@ -766,6 +816,8 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
     def _run_analysis(self, code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys=None):
         """执行股票分析（在线程中运行）"""
         try:
+            start_time = time.time()
+            phase_times = {}
             # 1. 数据预获取和验证
             logging.info(f"验证股票代码并预获取数据: code={code}, market_type={market_type}")
             
@@ -778,12 +830,15 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 period_days = 30
             
             try:
+                t0 = time.time()
                 preparation_result = prepare_stock_data(
                     stock_code=code,
                     market_type=market_type,
                     period_days=period_days,
                     analysis_date=date
                 )
+                phase_times['data_prep'] = time.time() - t0
+                logging.info(f"⌛ 数据准备耗时: {phase_times['data_prep']:.3f}s")
             except Exception as e:
                 logging.error(f"数据准备失败: {e}", exc_info=True)
                 return {
@@ -838,11 +893,11 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         logging.info(f"✅ 已设置 API 密钥到配置: {key} (长度: {len(value)})")
                 
                 # 根据研究深度调整配置（只支持1-3级）
-                if research_depth == 1:  # 快速分析
+                if research_depth == 1:  # 快速分析 - 降低外部调用与内存开销
                     config["max_debate_rounds"] = 1
                     config["max_risk_discuss_rounds"] = 1
-                    config["memory_enabled"] = True
-                    config["online_tools"] = True
+                    config["memory_enabled"] = False
+                    config["online_tools"] = False  # 禁用在线工具以节省时间
                     config["enable_parallel_analysts"] = True  # 启用并行分析师
                     config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
                 elif research_depth == 2:  # 标准分析
@@ -900,7 +955,14 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             # 4. 初始化交易图
             try:
                 logging.info(f"初始化分析引擎: analysts={analysts}")
-                graph = TradingAgentsGraph(analysts, config=config, debug=False)
+                t1 = time.time()
+                # 尝试使用缓存以避免重复初始化开销
+                try:
+                    graph = AIAnalysisHandler._get_cached_graph(analysts, config)
+                except Exception:
+                    graph = TradingAgentsGraph(analysts, config=config, debug=False)
+                phase_times['graph_init'] = time.time() - t1
+                logging.info(f"⌛ 分析引擎初始化耗时: {phase_times['graph_init']:.3f}s")
             except Exception as e:
                 logging.error(f"分析引擎初始化失败: {e}", exc_info=True)
                 return {
@@ -913,7 +975,10 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             # 5. 执行分析
             try:
                 logging.info(f"开始分析: symbol={formatted_symbol}, date={date}")
+                t2 = time.time()
                 state, decision = graph.propagate(formatted_symbol, date)
+                phase_times['propagate'] = time.time() - t2
+                logging.info(f"⌛ propagate 耗时: {phase_times['propagate']:.3f}s")
             except Exception as e:
                 logging.error(f"分析执行失败: {e}", exc_info=True)
                 error_msg = str(e)
@@ -930,9 +995,13 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             
             # 6. 格式化结果
             try:
+                t3 = time.time()
                 formatted_decision = self._format_decision(decision)
                 formatted_state = self._format_state(state)
-                
+                phase_times['format'] = time.time() - t3
+                total_elapsed = time.time() - start_time
+                logging.info(f"⌛ 结果格式化耗时: {phase_times['format']:.3f}s, 总耗时: {total_elapsed:.3f}s")
+
                 result = {
                     "status": "success",
                     "code": code,
@@ -1088,7 +1157,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                     if content_str:
                         formatted["reports"][key] = {
                             "title": title,
-                            "content": content_str,
+                                "content": content_str,
                             "raw": content
                         }
                     else:

@@ -541,7 +541,7 @@ class SystemLogsHandler(webBase.BaseHandler):
             return 'DEBUG'
         else:
             return 'INFO'
-    
+
     @gen.coroutine
     def delete(self):
         """

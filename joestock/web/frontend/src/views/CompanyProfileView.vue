@@ -25,6 +25,21 @@
       </template>
 
       <!-- 搜索和筛选 -->
+      <!-- 最近一键建档 -->
+      <div v-if="recentOneClick.length > 0" style="margin-bottom: 12px">
+        <el-card shadow="never" class="recent-card">
+          <template #header>
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <div><i class="fa fa-clock-o"></i> 最近一键建档（24小时）</div>
+            </div>
+          </template>
+          <div style="display:flex;gap:12px;flex-wrap:wrap">
+            <el-tag v-for="p in recentOneClick" :key="p.code" type="info" @click="viewProfile(p)" style="cursor:pointer">
+              {{ p.code }} {{ p.name }}
+            </el-tag>
+          </div>
+        </el-card>
+      </div>
       <el-form :inline="true" :model="filters" class="filter-form">
         <el-form-item label="搜索">
           <el-input
@@ -414,6 +429,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 
@@ -441,6 +457,30 @@ const currentAnalysis = ref<any>(null)
 const editingProfile = ref(false)
 
 const activeTab = ref('data')
+
+const route = useRoute()
+
+// 最近一键建档条目（基于 updated_at 在近 24 小时内的档案）
+const recentOneClick = ref<any[]>([])
+
+const loadRecentOneClick = async () => {
+  try {
+    const response: any = await http.get('/joestock/api/company-profile/list', { params: { page: 1, page_size: 100 } })
+    if (response && response.status === 'success' && response.data) {
+      const list = response.data.list || []
+      const now = new Date()
+      const result = list.filter((p: any) => {
+        if (!p.updated_at) return false
+        const t = new Date(p.updated_at)
+        const diff = (now.getTime() - t.getTime()) / (1000 * 60 * 60) // hours
+        return diff <= 24 // within 24 hours
+      })
+      recentOneClick.value = result
+    }
+  } catch (e) {
+    // ignore
+  }
+}
 
 const filters = reactive({
   search: '',
@@ -758,6 +798,14 @@ const formatAnalysisResult = (result: any): string => {
 // 初始化
 onMounted(() => {
   loadProfileList()
+  loadRecentOneClick()
+
+  // 如果带有 ?code=xxx，自动打开对应档案详情
+  const params: any = route.query
+  if (params && params.code) {
+    // Try to open profile detail for code
+    viewProfile({ code: params.code, name: params.name })
+  }
 })
 </script>
 

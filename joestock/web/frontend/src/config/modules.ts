@@ -390,28 +390,38 @@ const tradeModule: ModuleConfig = {
 };
 
 /**
- * 公司档案模块配置
+ * 数据研究（父菜单）模块配置
+ * 公司档案作为其子菜单
  */
-const companyProfileModule: ModuleConfig = {
-  id: 'company-profile',
-  name: '公司档案',
-  icon: 'fa fa-folder-open',
-  path: '/company-profile',
-  description: '建立公司档案，按时间归档数据、信息、新闻，支持AI分析',
+const dataResearchModule: ModuleConfig = {
+  id: 'data-research',
+  name: '数据研究',
+  icon: 'fa fa-database',
+  path: '/data-research',
+  description: '数据驱动的研究与工具集合（公司档案、智能分析等）',
   routes: [
     {
+      // 父页面：暂时复用 CompanyProfileView 作为数据研究的概览页面
+      path: '/data-research',
+      name: 'data-research',
+      component: () => import('@/views/CompanyProfileView.vue'),
+      meta: { title: '数据研究', icon: 'fa fa-database', requiresAuth: true }
+    },
+    {
+      // 公司档案子页面仍保留原始路径，作为独立视图
       path: '/company-profile',
       name: 'company-profile',
       component: () => import('@/views/CompanyProfileView.vue'),
-      meta: { 
-        title: '公司档案', 
-        icon: 'fa fa-folder-open',
-        requiresAuth: true
-      }
+      meta: { title: '公司档案', icon: 'fa fa-folder-open', requiresAuth: true }
     }
   ],
   menuItems: [
-    { path: '/company-profile', name: '公司档案', icon: 'fa fa-folder-open', order: 1 }
+    {
+      path: '/company-profile',
+      name: '公司档案',
+      icon: 'fa fa-folder-open',
+      order: 1
+    }
   ],
   apiModule: 'company-profile'
 };
@@ -426,7 +436,7 @@ export const modules: ModuleConfig[] = [
   systemManagementModule,
   userModule,
   tradeModule,
-  companyProfileModule
+  dataResearchModule
 ];
 
 /**

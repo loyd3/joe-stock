@@ -14,7 +14,7 @@ from .user.module import UserModule
 from .trade.module import TradeModule
 from .hotspot.module import HotspotModule
 from .stock_recommendation.module import StockRecommendationModule
-from .company_profile.module import CompanyProfileModule
+from .company_profile.module import DataResearchModule
 
 
 def load_all_modules():
@@ -35,7 +35,7 @@ def load_all_modules():
     registry.register(HotspotModule())
     registry.register(SystemManagementModule())
     registry.register(StockRecommendationModule())
-    registry.register(CompanyProfileModule())
+    registry.register(DataResearchModule())
 
 
 def get_all_routes():

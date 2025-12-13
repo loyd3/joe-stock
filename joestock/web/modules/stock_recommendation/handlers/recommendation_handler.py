@@ -47,7 +47,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
             # 获取参数
             filters = data.get('filters', {})
             analysis_date = filters.get('date')
-            min_score = data.get('minScore', 0.0)  # 去掉评分限制，默认不过滤
+            min_score = data.get('minScore', 60.0)  # 默认最低评分60分
             max_recommendations = data.get('maxRecommendations', 50)
             # 如果没有指定推荐类型，默认包含所有类型（不过滤）
             recommendation_types = data.get('recommendationTypes', [])
@@ -117,43 +117,60 @@ class StockRecommendationHandler(webBase.BaseHandler):
             )
             logging.info(f"生成推荐完成，共 {len(recommendations) if recommendations else 0} 条推荐")
             
-            # 对推荐股票进行AI分析（默认启用快速模式，仅分析高分股票）
+            # 对推荐股票进行AI分析（支持用户自定义分析范围）
             ai_analysis_results = {}
             enable_ai = data.get('enableAIAnalysis', True)  # 默认启用
             if enable_ai and recommendations:
-                logging.info("开始AI分析推荐股票（快速模式，仅高分股票）...")
-                # 筛选高分股票：总分>=60的股票
-                high_score_recommendations = [
-                    rec for rec in recommendations 
-                    if rec.total_score >= 60
-                ]
+                # 获取分析范围配置
+                analysis_scope = data.get('aiAnalysisScope', 'top')  # top, score, all
+                analysis_count = data.get('aiAnalysisCount', 10)  # 前N只
+                min_score = data.get('aiMinScore', 60)  # 最低分数
                 
-                # 如果高分股票数量较多，限制分析数量（最多分析前20只）
-                if len(high_score_recommendations) > 20:
-                    high_score_recommendations = sorted(
-                        high_score_recommendations,
-                        key=lambda x: x.total_score,
-                        reverse=True
-                    )[:20]
-                    logging.info(f"高分股票数量较多，仅分析前20只（分数范围: {min(r.total_score for r in high_score_recommendations):.2f} - {max(r.total_score for r in high_score_recommendations):.2f}）")
-                elif len(high_score_recommendations) > 0:
-                    # 按分数降序排序
-                    high_score_recommendations = sorted(
-                        high_score_recommendations,
-                        key=lambda x: x.total_score,
-                        reverse=True
-                    )
-                    logging.info(f"筛选出 {len(high_score_recommendations)} 只高分股票进行AI分析（分数范围: {min(r.total_score for r in high_score_recommendations):.2f} - {max(r.total_score for r in high_score_recommendations):.2f}）")
+                # 按分数降序排序所有推荐股票
+                sorted_recommendations = sorted(
+                    recommendations,
+                    key=lambda x: x.total_score,
+                    reverse=True
+                )
                 
-                if high_score_recommendations:
-                    # 获取快速分析参数
+                # 根据用户选择的分析范围筛选股票
+                if analysis_scope == 'top':
+                    # 前N只
+                    stocks_to_analyze = sorted_recommendations[:analysis_count]
+                    logging.info(f"分析范围：前 {analysis_count} 只股票（按分数排序）")
+                elif analysis_scope == 'score':
+                    # 分数>=X
+                    stocks_to_analyze = [
+                        rec for rec in sorted_recommendations 
+                        if rec.total_score >= min_score
+                    ]
+                    logging.info(f"分析范围：分数 >= {min_score} 的股票，共 {len(stocks_to_analyze)} 只")
+                else:  # all
+                    # 全部
+                    stocks_to_analyze = sorted_recommendations
+                    logging.info(f"分析范围：全部股票，共 {len(stocks_to_analyze)} 只")
+                
+                if stocks_to_analyze:
+                    # 获取分析速度配置
                     llm_provider = data.get('llmProvider', 'deepseek')
                     llm_model = data.get('llmModel')
+                    # 如果没有提供模型名称，使用默认模型
+                    if not llm_model:
+                        default_models = {
+                            'deepseek': 'deepseek-chat',
+                            'openai': 'gpt-4o-mini',
+                            'dashscope': 'qwen-plus',
+                            'alibaba': 'qwen-plus',
+                            'anthropic': 'claude-3-haiku-20240307',
+                            'google': 'gemini-pro'
+                        }
+                        llm_model = default_models.get(llm_provider.lower(), 'deepseek-chat')
+                        logging.info(f"未提供模型名称，使用默认模型: {llm_model}")
                     research_depth = data.get('researchDepth', 1)  # 默认快速模式：深度1
                     
-                    logging.info(f"将对 {len(high_score_recommendations)} 只高分股票进行快速AI分析（深度={research_depth}）")
+                    logging.info(f"开始AI分析 {len(stocks_to_analyze)} 只股票（深度={research_depth}，模型={llm_model}）")
                     ai_analysis_results = yield self._run_ai_analysis_for_recommendations(
-                        high_score_recommendations,
+                        stocks_to_analyze,
                         market_type,
                         llm_provider,
                         llm_model,
@@ -161,7 +178,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     )
                     logging.info(f"AI分析完成，共分析 {len(ai_analysis_results)} 只股票")
                 else:
-                    logging.info("没有高分股票（总分>=60）需要AI分析")
+                    logging.info("没有符合条件的股票需要AI分析")
             
             # 格式化结果
             formatted_recommendations = self.recommendation_service.format_recommendations_for_display(
@@ -672,20 +689,51 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 logging.error(f"TradingAgents模块不可用: {e}")
                 return {}
             
+            # 从数据库获取API密钥
+            api_key = None
+            try:
+                provider_config_map = {
+                    'dashscope': 'api_key_dashscope',
+                    'alibaba': 'api_key_dashscope',  # 阿里百炼使用 dashscope
+                    'openai': 'api_key_openai',
+                    'anthropic': 'api_key_anthropic',
+                    'google': 'api_key_google',
+                    'deepseek': 'api_key_deepseek',
+                }
+                api_key_config_key = provider_config_map.get(llm_provider.lower())
+                if not api_key_config_key:
+                    api_key_config_key = f"api_key_{llm_provider.lower()}"
+                
+                logging.info(f"🔍 正在从数据库读取 {llm_provider} API 密钥，配置键: {api_key_config_key}")
+                
+                # 从全局配置读取（智能选股使用全局配置）
+                api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND is_active = 1 ORDER BY user_id DESC, updated_at DESC LIMIT 1"
+                api_key_result = self.db.query(api_key_sql, api_key_config_key)
+                
+                if api_key_result and len(api_key_result) > 0 and api_key_result[0].get('config_value'):
+                    api_key = api_key_result[0]['config_value'].strip()
+                    if api_key:
+                        logging.info(f"✅ 从数据库读取 {llm_provider} API 密钥成功，长度: {len(api_key)}")
+                    else:
+                        logging.warning(f"⚠️ 配置表中的 {llm_provider} API 密钥为空")
+                else:
+                    logging.warning(f"⚠️ 配置表中未找到 {llm_provider} API 密钥配置（配置键: {api_key_config_key}）")
+            except Exception as e:
+                logging.warning(f"⚠️ 读取配置表 API 密钥失败: {e}", exc_info=True)
+            
+            if not api_key:
+                logging.error(f"❌ 无法获取 {llm_provider} API 密钥，AI分析无法继续")
+                return {}
+            
             # 串行分析（逐个处理，避免并行）
             # 定义辅助函数来运行分析（避免实例化RequestHandler）
-            def run_ai_analysis(code, date, name, market_type, llm_provider, llm_model, research_depth):
+            def run_ai_analysis(code, date, name, market_type, llm_provider, llm_model, research_depth, api_key):
                 """运行AI分析的辅助函数"""
                 try:
                     logging.info(f"开始AI分析股票: {code} {name}")
                     
-                    # 准备股票数据（只支持1-3级）
-                    if research_depth == 1:  # 快速分析
-                        period_days = 20
-                    elif research_depth == 2:  # 标准分析
-                        period_days = 25
-                    else:  # 深度分析（3级）
-                        period_days = 30
+                    # 批量分析简化：减少数据准备时间
+                    period_days = 10  # 只使用最近10天的数据，加快速度
                     preparation_result = prepare_stock_data(
                         stock_code=code,
                         market_type=market_type,
@@ -704,33 +752,59 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     # 创建配置
                     config = DEFAULT_CONFIG.copy()
                     config["llm_provider"] = llm_provider
+                    # 确保模型名称不为None
+                    if not llm_model:
+                        default_models = {
+                            'deepseek': 'deepseek-chat',
+                            'openai': 'gpt-4o-mini',
+                            'dashscope': 'qwen-plus',
+                            'alibaba': 'qwen-plus',
+                            'anthropic': 'claude-3-haiku-20240307',
+                            'google': 'gemini-pro'
+                        }
+                        llm_model = default_models.get(llm_provider.lower(), 'deepseek-chat')
+                        logging.warning(f"模型名称为None，使用默认模型: {llm_model}")
                     config["deep_think_llm"] = llm_model
                     config["quick_think_llm"] = llm_model
                     
-                    # 根据研究深度调整配置（快速模式优化）
-                    if research_depth == 1:  # 快速分析
-                        config["max_debate_rounds"] = 1
-                        config["max_risk_discuss_rounds"] = 1
-                        # 快速模式：只使用市场分析师和基本面分析师，减少分析时间
-                        analysts_to_use = ['market', 'fundamentals']
-                    elif research_depth == 2:  # 标准分析
-                        config["max_debate_rounds"] = 1
-                        config["max_risk_discuss_rounds"] = 1
-                        analysts_to_use = ['market', 'fundamentals', 'news']
-                    else:  # 深度分析（3级）
-                        config["max_debate_rounds"] = 2
-                        config["max_risk_discuss_rounds"] = 2
-                        analysts_to_use = ['market', 'fundamentals', 'news', 'social']
+                    # 设置API密钥到config中
+                    if llm_provider.lower() in ['dashscope', 'alibaba']:
+                        config["dashscope_api_key"] = api_key
+                    elif llm_provider.lower() == 'openai':
+                        config["openai_api_key"] = api_key
+                    elif llm_provider.lower() == 'anthropic':
+                        config["anthropic_api_key"] = api_key
+                    elif llm_provider.lower() == 'google':
+                        config["google_api_key"] = api_key
+                    elif llm_provider.lower() == 'deepseek':
+                        config["deepseek_api_key"] = api_key
+                    else:
+                        config[f"{llm_provider.lower()}_api_key"] = api_key
+                    
+                    # 批量分析：禁用并行处理，使用串行处理以确保稳定性
+                    config["enable_parallel_analysts"] = False
+                    config["enable_parallel_data_fetch"] = False
+                    
+                    # 批量分析简化配置：只使用市场和基本面分析师，尽可能简单
+                    config["max_debate_rounds"] = 0  # 不进行辩论，直接给出建议
+                    config["max_risk_discuss_rounds"] = 0  # 不进行风险讨论
+                    config["memory_enabled"] = False  # 禁用内存功能，加快速度
+                    # 只使用市场分析师和基本面分析师，给出简单操作建议
+                    analysts_to_use = ['market', 'fundamentals']
+                    
+                    # 格式化股票代码（用于propagate方法）
+                    if market_type == "A股":
+                        formatted_symbol = code
+                    elif market_type == "港股":
+                        formatted_symbol = code.upper()
+                        if not formatted_symbol.endswith('.HK') and formatted_symbol.isdigit():
+                            formatted_symbol = f"{formatted_symbol.zfill(4)}.HK"
+                    else:  # 美股
+                        formatted_symbol = code.upper()
                     
                     # 创建分析图并运行
-                    graph = TradingAgentsGraph(config=config)
-                    result = graph.run(
-                        stock_data=preparation_result.stock_data,
-                        analysts=analysts_to_use
-                    )
-                    
-                    decision = result.get('decision', {})
-                    state = result.get('state', {})
+                    graph = TradingAgentsGraph(selected_analysts=analysts_to_use, config=config, debug=False)
+                    state, decision = graph.propagate(formatted_symbol, date)
                     
                     # 格式化决策结果（包含平衡机制）
                     action_translation = {
@@ -793,8 +867,8 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         "date": date
                     }
             
-            # 串行处理：逐个分析股票（快速模式，避免资源竞争）
-            # 对于快速模式，使用串行处理以确保稳定性
+            # 串行处理：逐个分析股票，每个分析完成后等待一段时间
+            import time
             total_count = len(recommendations)
             for idx, rec in enumerate(recommendations, 1):
                 code = rec.code
@@ -809,15 +883,15 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         market_type=market_type,
                         llm_provider=llm_provider,
                         llm_model=llm_model,
-                        research_depth=research_depth
+                        research_depth=research_depth,
+                        api_key=api_key
                     )
                     
                     if result and result.get('status') == 'success':
                         decision = result.get('decision', {})
+                        # 保存完整的decision对象，前端需要访问decision.action和decision.confidence
                         ai_results[code] = {
-                            'decision': decision,
-                            'confidence': decision.get('confidence', 0),
-                            'risk_score': decision.get('risk_score', 0.3),
+                            'decision': decision,  # 包含action, confidence, risk_score, reasoning等
                         }
                         action = decision.get('action', '持有')
                         confidence = decision.get('confidence', 0)
@@ -825,8 +899,18 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     else:
                         error_msg = result.get('message', '未知错误') if result else '无返回结果'
                         logging.warning(f"[{idx}/{total_count}] ⚠️ {code} {name} AI分析失败: {error_msg}")
+                    
+                    # 等待一段时间再处理下一个（避免API限流和资源竞争）
+                    if idx < total_count:  # 最后一个不需要等待
+                        wait_seconds = 2  # 等待2秒
+                        logging.info(f"[{idx}/{total_count}] 等待 {wait_seconds} 秒后处理下一个...")
+                        time.sleep(wait_seconds)
+                        
                 except Exception as e:
                     logging.warning(f"[{idx}/{total_count}] ⚠️ 股票 {code} AI分析异常: {e}")
+                    # 即使出错也等待一段时间
+                    if idx < total_count:
+                        time.sleep(1)
                     continue
             
         except Exception as e:
@@ -890,8 +974,14 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     if ai_analysis_results and rec.code in ai_analysis_results:
                         ai_data = ai_analysis_results[rec.code]
                         ai_analysis = json.dumps(ai_data, ensure_ascii=False)
-                        ai_confidence = ai_data.get('confidence')
-                        ai_risk_score = ai_data.get('risk_score')
+                        # 从decision中提取confidence和risk_score
+                        decision = ai_data.get('decision', {})
+                        if isinstance(decision, dict):
+                            ai_confidence = decision.get('confidence')
+                            ai_risk_score = decision.get('risk_score')
+                        else:
+                            ai_confidence = None
+                            ai_risk_score = None
                     
                     # 使用推荐结果自己的日期（确保每个推荐结果使用正确的日期）
                     rec_date = rec.date if hasattr(rec, 'date') and rec.date else date_key

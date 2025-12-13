@@ -174,6 +174,17 @@
             <i class="fa fa-rocket"></i> 
             <span>{{ analysisResult && analysisResult.status === 'success' ? '重新分析' : '开始分析' }}</span>
           </el-button>
+          <el-button
+            type="success"
+            size="large"
+            :loading="creatingProfile"
+            :disabled="!query.code || !analysisResult"
+            @click="createProfileFromAnalysis"
+            class="secondary-action"
+          >
+            <i class="fa fa-folder-open"></i>
+            <span>一键建档</span>
+          </el-button>
           <el-button 
             @click="resetQuery" 
             size="large"
@@ -191,6 +202,17 @@
           >
             <i class="fa fa-arrow-down"></i> 
             <span>查看结果</span>
+          </el-button>
+          <el-button
+            type="success"
+            size="large"
+            class="secondary-action"
+            :loading="creatingProfile"
+            v-if="analysisResult && analysisResult.status === 'success'"
+            @click="createProfileFromAnalysis"
+          >
+            <i class="fa fa-folder-open"></i>
+            <span>一键建档</span>
           </el-button>
         </el-form-item>
       </el-form>
@@ -382,12 +404,13 @@
 </template>
 
 <script setup lang="ts">
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import http, { aiAnalysisHttp } from '@/api/http';
 
 const route = useRoute();
+const router = useRouter();
 
 // 提供商默认模型映射
 const providerDefaultModels: Record<string, string> = {
@@ -431,6 +454,7 @@ const saving = ref(false);
 const error = ref('');
 const analysisResult = ref<any>(null);
 const activeTab = ref('');
+const creatingProfile = ref(false);
 
 // 研究深度选项（3级）
 const depthOptions = [
@@ -490,6 +514,68 @@ onMounted(async () => {
     await loadExistingAnalysis();
   }
 });
+
+// 从分析结果创建档案并把分析结果存为档案数据
+const createProfileFromAnalysis = async () => {
+  if (!query.code) {
+    ElMessage.warning('股票代码不能为空');
+    return;
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `确定为 ${query.name || query.code} 创建档案并保存当前AI分析结果吗？`,
+      '确认一键建档',
+      { confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning' }
+    );
+  } catch {
+    return;
+  }
+
+  creatingProfile.value = true;
+  try {
+    const resp: any = await http.post('/joestock/api/company-profile', {
+      code: query.code,
+      name: query.name || '',
+      background: true
+    });
+
+    if (!resp || resp.status !== 'success' || !resp.data) {
+      ElMessage.error((resp && resp.message) || '创建档案失败');
+      return;
+    }
+
+    const profileId = resp.data.id;
+
+    // 保存AI分析结果到档案数据（后台标志）
+    if (analysisResult.value) {
+      try {
+        const date = query.date || (analysisResult.value.date || new Date().toISOString().split('T')[0]);
+        http.post('/joestock/api/company-profile/data', {
+          code: query.code,
+          profile_id: profileId,
+          date,
+          data_type: 'ai_analysis',
+          data_category: 'AI分析',
+          data_key: 'ai_result',
+          data_value: analysisResult.value,
+          data_source: 'ai',
+          background: true
+        });
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    ElMessage.success('一键建档已触发（后台执行），稍后可在公司档案中查看结果');
+    router.push({ path: '/company-profile', query: { code: query.code } });
+  } catch (e: any) {
+    console.error('创建档案失败', e);
+    ElMessage.error('一键建档失败: ' + (e?.message || '未知错误'));
+  } finally {
+    creatingProfile.value = false;
+  }
+};
 
 // 解析原始的辩论状态对象
 const parseDebateState = (debateState: any, type: 'investment' | 'risk'): any => {
@@ -630,7 +716,7 @@ const analysisReports = computed(() => {
       
       // 如果 reports 中没有或为空，使用 raw_state 中的
       if (!reports.fundamentals_report || isEmpty) {
-        reports.fundamentals_report = rawState.fundamentals_report;
+      reports.fundamentals_report = rawState.fundamentals_report;
       }
     }
     if (rawState.sentiment_report && !reports.sentiment_report) {

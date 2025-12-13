@@ -377,7 +377,7 @@ const generateChineseLabel = (prop: string): string => {
       return translated;
     }
   }
-  
+
   // 如果无法生成，返回原字段名
   return prop;
 };
