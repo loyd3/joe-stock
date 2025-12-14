@@ -125,7 +125,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch, onMounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { fetchTableData, getModuleMeta, getModuleMetaByMenuId } from '@/api/modules/dashboard';
@@ -777,6 +777,16 @@ onMounted(() => {
     return;
   }
   fetchData();
+});
+
+const __dataRefreshHandler = () => {
+  fetchData();
+};
+onMounted(() => {
+  window.addEventListener('data-refresh', __dataRefreshHandler as EventListener);
+});
+onUnmounted(() => {
+  window.removeEventListener('data-refresh', __dataRefreshHandler as EventListener);
 });
 </script>
 

@@ -193,6 +193,18 @@ const handleDataFetch = async () => {
       return;
     }
     
+    if (typeof (result as any).has_new_data !== 'undefined' && (result as any).has_new_data === false) {
+      fetchStatus.value = {
+        type: 'info',
+        message: result.message || '没有新的数据需要更新'
+      };
+      taskProgress.value = 0;
+      isFetching.value = false;
+      showStatusDialog.value = false;
+      ElMessage.info(result.message || '没有新的数据需要更新');
+      return;
+    }
+    
     // 检查 result.status 是否存在
     if (!result.status) {
       console.warn('executeDataFetch 返回的对象缺少 status 字段:', result);
@@ -284,10 +296,20 @@ const startTaskStatusPolling = (taskId: string) => {
       
       if (status.status === 'completed') {
         taskProgress.value = 100;
-        fetchStatus.value = {
-          type: 'success',
-          message: `任务执行成功！完成时间: ${status.end_time || '未知'}`
-        };
+        if (typeof status.has_new_data !== 'undefined' && status.has_new_data === false) {
+          fetchStatus.value = {
+            type: 'info',
+            message: `任务执行完成，但没有新的数据更新`
+          };
+        } else {
+          fetchStatus.value = {
+            type: 'success',
+            message: `任务执行成功！完成时间: ${status.end_time || '未知'}`
+          };
+          if (typeof status.has_new_data !== 'undefined' && status.has_new_data === true) {
+            window.dispatchEvent(new CustomEvent('data-refresh', { detail: { taskId, time: Date.now() } }));
+          }
+        }
         isFetching.value = false;
         if (taskStatusInterval.value) {
           clearInterval(taskStatusInterval.value);

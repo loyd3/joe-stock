@@ -226,13 +226,51 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
             script_name = task_map[task_type]
             script_path = os.path.join(cpath, "joestock", "job", script_name)
             
+            tables = []
+            if task_type == "all":
+                tables = ["cn_stock_spot", "cn_etf_spot", "cn_stock_fund_flow", "cn_stock_indicators", "cn_stock_pattern"]
+            elif task_type == "basic":
+                tables = ["cn_stock_spot", "cn_etf_spot"]
+            elif task_type == "basic_other":
+                tables = ["cn_stock_fund_flow"]
+            elif task_type == "indicators":
+                tables = ["cn_stock_indicators"]
+            elif task_type == "kline":
+                tables = ["cn_stock_pattern"]
+            else:
+                tables = []
+            def _parse_date(v):
+                if v is None:
+                    return None
+                if isinstance(v, datetime.datetime):
+                    return v.date()
+                if isinstance(v, datetime.date):
+                    return v
+                try:
+                    return datetime.datetime.strptime(str(v), "%Y-%m-%d").date()
+                except Exception:
+                    return None
+            pre_latest = {}
+            for tbl in tables:
+                try:
+                    if mdb.checkTableIsExist(tbl):
+                        res = self.db.query(f"SELECT MAX(`date`) as latest_date FROM `{tbl}`")
+                        latest_val = res[0]["latest_date"] if res and res[0]["latest_date"] else None
+                        pre_latest[tbl] = _parse_date(latest_val)
+                    else:
+                        pre_latest[tbl] = None
+                except Exception:
+                    pre_latest[tbl] = None
+            has_new_data = None
+            
             # 初始化任务状态
             with _task_lock:
                 _task_status[task_id] = {
                     "status": "running",
                     "start_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     "progress": 0,
-                    "message": "任务已启动"
+                    "message": "任务已启动",
+                    "has_new_data": None
                 }
             
             # 在后台线程中执行任务
@@ -254,6 +292,27 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
                     
                     stdout, stderr = process.communicate()
                     
+                    post_latest = {}
+                    for tbl in tables:
+                        try:
+                            if mdb.checkTableIsExist(tbl):
+                                res2 = self.db.query(f"SELECT MAX(`date`) as latest_date FROM `{tbl}`")
+                                latest_val2 = res2[0]["latest_date"] if res2 and res2[0]["latest_date"] else None
+                                post_latest[tbl] = _parse_date(latest_val2)
+                            else:
+                                post_latest[tbl] = None
+                        except Exception:
+                            post_latest[tbl] = None
+                    changed = False
+                    for tbl in tables:
+                        before = pre_latest.get(tbl)
+                        after = post_latest.get(tbl)
+                        if before is None and after is not None:
+                            changed = True
+                            break
+                        if before is not None and after is not None and after > before:
+                            changed = True
+                            break
                     with _task_lock:
                         output_text = stdout if stdout else ""
                         error_text = stderr if stderr else ""
@@ -327,7 +386,8 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
                                     "progress": 100,
                                     "message": "任务执行失败（检测到错误）",
                                     "error": error_text or output_text,
-                                    "output": output_text
+                                    "output": output_text,
+                                    "has_new_data": None
                                 }
                             else:
                                 # 返回码为0且没有真正的错误，认为成功（警告信息单独记录）
@@ -337,7 +397,8 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
                                     "progress": 100,
                                     "message": "任务执行成功",
                                     "output": output_text,
-                                    "warnings": error_text if error_text else None  # 将警告信息单独记录，不影响成功判断
+                                    "warnings": error_text if error_text else None,
+                                    "has_new_data": changed
                                 }
                         else:
                             # 返回码非0，肯定是失败
@@ -348,7 +409,8 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
                                 "progress": 100,
                                 "message": "任务执行失败",
                                 "error": error_msg,
-                                "output": output_text
+                                "output": output_text,
+                                "has_new_data": None
                             }
                 except Exception as e:
                     with _task_lock:
@@ -356,17 +418,15 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
                             "status": "failed",
                             "end_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                             "progress": 100,
-                            "message": f"任务执行异常: {str(e)}"
+                            "message": f"任务执行异常: {str(e)}",
+                            "has_new_data": None
                         }
             
             thread = threading.Thread(target=run_task, daemon=True)
             thread.start()
-            
-            result = {
-                "status": "success",
-                "task_id": task_id,
-                "message": "任务已启动"
-            }
+
+            resp_msg = "任务已启动"
+            result = {"status": "success", "task_id": task_id, "message": resp_msg}
             self.set_header('Content-Type', 'application/json;charset=UTF-8')
             self.write(json.dumps(result, ensure_ascii=False))
         except Exception as e:

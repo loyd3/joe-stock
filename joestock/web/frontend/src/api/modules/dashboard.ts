@@ -391,30 +391,44 @@ export const fetchTabsByParentName = async (parentName: string): Promise<MenuIte
   }
 };
 
-export const executeDataFetch = async (): Promise<{ status: string; task_id: string; message: string }> => {
+export const executeDataFetch = async (): Promise<{ status: string; task_id?: string; message?: string; has_new_data?: boolean }> => {
   try {
-    // 注意：HTTP响应拦截器已经将响应转换为response.data
-    // 所以这里直接使用 response 即可
-    const response = await http.post<{ status: string; task_id: string; message: string }>('/api/task/execute', {
+    const response = await http.post<{ status: string; task_id?: string; message?: string; has_new_data?: boolean }>('/api/task/execute', {
       task_type: 'all'
     });
     
-    // 检查响应是否存在
     if (!response) {
-      console.error('executeDataFetch: 响应为空');
       throw new Error('服务器返回空响应');
     }
     
-    // 如果响应有 data 字段，返回 data；否则返回整个响应
+    let data: any = response;
     if (response && typeof response === 'object' && 'data' in response) {
-      return response.data as { status: string; task_id: string; message: string };
+      data = (response as any).data;
     }
-    
-    // 如果响应本身就是要返回的数据
-    return response as { status: string; task_id: string; message: string };
+
+    const msg = typeof data?.message === 'string' ? data.message : '';
+    let hasNewData: boolean | undefined = undefined;
+    if (typeof data?.has_new_data === 'boolean') {
+      hasNewData = data.has_new_data;
+    } else if (data?.data && typeof data.data.has_new_data === 'boolean') {
+      hasNewData = data.data.has_new_data;
+    } else {
+      const lowerMsg = String(msg).toLowerCase();
+      const enHints = ['no new data', 'no data updates', 'up to date', 'already up to date'];
+      const cnHints = ['没有新数据', '无新数据', '无需更新', '已是最新', '已经是最新'];
+      if (enHints.some(s => lowerMsg.includes(s)) || cnHints.some(s => String(msg).includes(s))) {
+        hasNewData = false;
+      }
+    }
+
+    return {
+      status: data?.status,
+      task_id: data?.task_id,
+      message: msg,
+      has_new_data: hasNewData
+    };
   } catch (error: any) {
     console.error('executeDataFetch 错误:', error);
-    // 如果是网络错误或其他错误，重新抛出
     if (error.response) {
       const errorData = error.response.data || error.response;
       throw new Error(errorData?.message || `HTTP ${error.response.status}: ${error.response.statusText}`);
