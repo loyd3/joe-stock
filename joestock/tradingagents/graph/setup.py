@@ -183,6 +183,8 @@ class GraphSetup:
         # 检查是否启用并行分析师（性能优化）
         enable_parallel = self.config.get("enable_parallel_analysts", False) and len(selected_analysts) > 1
         
+        enable_debates = bool(self.config.get("enable_debates", True))
+        
         if enable_parallel:
             # 并行执行模式：创建并行执行包装节点
             logger.info(f"🚀 [性能优化] 启用并行分析师模式，{len(selected_analysts)} 个分析师将并行执行")
@@ -250,8 +252,11 @@ class GraphSetup:
             # 从START连接到并行节点
             workflow.add_edge(START, "Parallel Analysts")
             
-            # 并行节点完成后直接连接到Bull Researcher
-            workflow.add_edge("Parallel Analysts", "Bull Researcher")
+            # 并行节点完成后连接到后续流程（根据是否启用辩论）
+            if enable_debates:
+                workflow.add_edge("Parallel Analysts", "Bull Researcher")
+            else:
+                workflow.add_edge("Parallel Analysts", "Research Manager")
         else:
             # 串行执行模式（原有逻辑）
             first_analyst = selected_analysts[0]
@@ -276,53 +281,60 @@ class GraphSetup:
                     next_analyst = f"{selected_analysts[i+1].capitalize()} Analyst"
                     workflow.add_edge(current_clear, next_analyst)
                 else:
-                    workflow.add_edge(current_clear, "Bull Researcher")
+                    if enable_debates:
+                        workflow.add_edge(current_clear, "Bull Researcher")
+                    else:
+                        workflow.add_edge(current_clear, "Research Manager")
 
         # Add remaining edges
-        # 正常流程，不跳过任何步骤（通过并行和优化提升速度）
-        workflow.add_conditional_edges(
-            "Bull Researcher",
-            self.conditional_logic.should_continue_debate,
-            {
-                "Bear Researcher": "Bear Researcher",
-                "Research Manager": "Research Manager",
-            },
-        )
-        workflow.add_conditional_edges(
-            "Bear Researcher",
-            self.conditional_logic.should_continue_debate,
-            {
-                "Bull Researcher": "Bull Researcher",
-                "Research Manager": "Research Manager",
-            },
-        )
-        workflow.add_edge("Research Manager", "Trader")
-        workflow.add_edge("Trader", "Risky Analyst")
-        workflow.add_conditional_edges(
-            "Risky Analyst",
-            self.conditional_logic.should_continue_risk_analysis,
-            {
-                "Safe Analyst": "Safe Analyst",
-                "Risk Judge": "Risk Judge",
-            },
-        )
-        workflow.add_conditional_edges(
-            "Safe Analyst",
-            self.conditional_logic.should_continue_risk_analysis,
-            {
-                "Neutral Analyst": "Neutral Analyst",
-                "Risk Judge": "Risk Judge",
-            },
-        )
-        workflow.add_conditional_edges(
-            "Neutral Analyst",
-            self.conditional_logic.should_continue_risk_analysis,
-            {
-                "Risky Analyst": "Risky Analyst",
-                "Risk Judge": "Risk Judge",
-            },
-        )
-        workflow.add_edge("Risk Judge", END)
+        if enable_debates:
+            workflow.add_conditional_edges(
+                "Bull Researcher",
+                self.conditional_logic.should_continue_debate,
+                {
+                    "Bear Researcher": "Bear Researcher",
+                    "Research Manager": "Research Manager",
+                },
+            )
+            workflow.add_conditional_edges(
+                "Bear Researcher",
+                self.conditional_logic.should_continue_debate,
+                {
+                    "Bull Researcher": "Bull Researcher",
+                    "Research Manager": "Research Manager",
+                },
+            )
+            workflow.add_edge("Research Manager", "Trader")
+            workflow.add_edge("Trader", "Risky Analyst")
+            workflow.add_conditional_edges(
+                "Risky Analyst",
+                self.conditional_logic.should_continue_risk_analysis,
+                {
+                    "Safe Analyst": "Safe Analyst",
+                    "Risk Judge": "Risk Judge",
+                },
+            )
+            workflow.add_conditional_edges(
+                "Safe Analyst",
+                self.conditional_logic.should_continue_risk_analysis,
+                {
+                    "Neutral Analyst": "Neutral Analyst",
+                    "Risk Judge": "Risk Judge",
+                },
+            )
+            workflow.add_conditional_edges(
+                "Neutral Analyst",
+                self.conditional_logic.should_continue_risk_analysis,
+                {
+                    "Risky Analyst": "Risky Analyst",
+                    "Risk Judge": "Risk Judge",
+                },
+            )
+            workflow.add_edge("Risk Judge", END)
+        else:
+            workflow.add_edge("Research Manager", "Trader")
+            workflow.add_edge("Trader", "Risk Judge")
+            workflow.add_edge("Risk Judge", END)
 
         # Compile and return
         return workflow.compile()

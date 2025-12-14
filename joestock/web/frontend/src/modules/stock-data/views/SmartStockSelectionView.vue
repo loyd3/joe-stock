@@ -407,6 +407,9 @@ v-model="batchDialogVisible" title="批量AI分析" width="720px" :modal-append-
             <el-checkbox label="fundamentals">基本面</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
+        <el-form-item label="辩论分析">
+          <el-switch v-model="batchForm.enable_debate" active-text="开启" inactive-text="关闭" />
+        </el-form-item>
       </el-form>
 
       <div v-if="batchAnalysisLoading || batchResults.length > 0" class="batch-progress">
@@ -867,6 +870,7 @@ const batchForm = ref({
   llm_model: '',
   research_depth: 2,
   analysts: ['market', 'social', 'news', 'fundamentals'] as string[]
+  , enable_debate: true
 });
 const batchAnalysisLoading = ref(false);
 const batchResults = ref<any[]>([]);
@@ -919,6 +923,7 @@ const startBatchAnalysis = async () => {
         llm_model: batchForm.value.llm_model || undefined,
         research_depth: String(batchForm.value.research_depth),
         analysts: batchForm.value.analysts.join(',')
+        , enable_debate: batchForm.value.enable_debate
       };
       const res: any = await analyzeSingleStock(params);
       if (res && res.status === 'success') {

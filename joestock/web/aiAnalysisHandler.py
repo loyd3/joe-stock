@@ -279,6 +279,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         llm_provider = self.get_argument("llm_provider", default="deepseek", strip=False)
         llm_model = self.get_argument("llm_model", default=None, strip=False)
         use_cache = self.get_argument("use_cache", default="true", strip=False).lower() == "true"
+        enable_debate = self.get_argument("enable_debate", default="true", strip=False).lower() == "true"
         
         # 根据提供商自动设置默认模型（如果未指定或模型不匹配）
         provider_default_models = {
@@ -446,7 +447,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             result = yield IOLoop.current().run_in_executor(
                 executor,
                 self._run_analysis,
-                code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys
+                code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys, enable_debate
             )
             
             # 确保返回格式统一
@@ -813,7 +814,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             self.write(tornado.escape.json_encode(error_response))
             self.finish()
     
-    def _run_analysis(self, code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys=None):
+    def _run_analysis(self, code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys=None, enable_debate=True):
         """执行股票分析（在线程中运行）"""
         try:
             start_time = time.time()
@@ -914,6 +915,9 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                     config["online_tools"] = True
                     config["enable_parallel_analysts"] = True  # 启用并行分析师
                     config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
+                
+                # 辩论开关（统一管理）
+                config["enable_debates"] = bool(enable_debate)
                 
                 # 根据 LLM 提供商设置后端 URL
                 if llm_provider == "dashscope":

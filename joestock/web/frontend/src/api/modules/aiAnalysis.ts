@@ -15,6 +15,7 @@ export interface SingleStockAnalysisParams {
   use_cache?: boolean;
   research_depth?: string;
   analysts?: string[];
+  enable_debate?: boolean;
 }
 
 export interface StrategyScreeningParams {
