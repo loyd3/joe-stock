@@ -20,13 +20,13 @@
           <div class="menu-management">
             <!-- 操作栏 -->
             <div class="menu-actions">
-              <el-button type="primary" @click="handleAddMenu" :icon="Plus">
+              <el-button type="primary" :icon="Plus" @click="handleAddMenu">
                 添加菜单
               </el-button>
-              <el-button @click="handleRefresh" :icon="Refresh" :loading="loading">
+              <el-button :icon="Refresh" :loading="loading" @click="handleRefresh">
                 刷新
               </el-button>
-              <el-button @click="handleSaveMenu" type="success" :loading="saving">
+              <el-button type="success" :loading="saving" @click="handleSaveMenu">
                 保存配置
               </el-button>
             </div>

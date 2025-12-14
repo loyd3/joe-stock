@@ -177,8 +177,8 @@
                 <el-button
                   text
                   type="primary"
-                  @click="toggleIndicatorCollapse(indicator.title)"
                   class="collapse-btn"
+                  @click="toggleIndicatorCollapse(indicator.title)"
                 >
                   <i class="fa" :class="collapsedIndicators[indicator.title] ? 'fa-chevron-right' : 'fa-chevron-down'"></i>
                 </el-button>
@@ -187,9 +187,9 @@
                   text
                   type="info"
                   size="small"
-                  @click="showIndicatorUsage(indicator.title)"
                   class="usage-btn"
                   title="查看指标用法"
+                  @click="showIndicatorUsage(indicator.title)"
                 >
                   <i class="fa fa-question-circle"></i>
                 </el-button>

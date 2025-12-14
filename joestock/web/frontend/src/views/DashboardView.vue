@@ -15,7 +15,7 @@
 
     <!-- 统计卡片 -->
     <el-row :gutter="24" class="stats-cards-section">
-      <el-col :xs="24" :sm="12" :md="12" v-for="stat in heroStats" :key="stat.key">
+      <el-col v-for="stat in heroStats" :key="stat.key" :xs="24" :sm="12" :md="12">
         <el-card 
           class="stat-card metric-card" 
           shadow="hover"
@@ -66,7 +66,7 @@
               </el-button>
             </div>
               <div class="module-card__body">
-              <div class="module-card__stat" v-for="stat in (module.stats || [])" :key="stat.label">
+              <div v-for="stat in (module.stats || [])" :key="stat.label" class="module-card__stat">
                 <div class="label" style="background-color: #f0f2f5;box-shadow: 0 5px 10px rgba(15, 23, 42, 0.08);">{{ stat.label }}</div>
                 <div class="value">{{ stat.value }}</div>
               </div>

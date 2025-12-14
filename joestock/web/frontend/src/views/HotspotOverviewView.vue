@@ -21,8 +21,8 @@
             v-model="searchKeyword"
             placeholder="输入关键词搜索热点"
             clearable
-            @keyup.enter="handleSearch"
             style="width: 300px"
+            @keyup.enter="handleSearch"
           >
             <template #prefix>
               <i class="fa fa-search"></i>
@@ -65,7 +65,7 @@
     </el-card>
 
     <!-- 热门话题 -->
-    <el-card shadow="hover" class="trending-card" v-if="trendingTopics.length > 0">
+    <el-card v-if="trendingTopics.length > 0" shadow="hover" class="trending-card">
       <template #header>
         <div class="card-header">
           <span>
@@ -152,7 +152,7 @@
         </div>
 
         <!-- 分页 -->
-        <div class="pagination-container" v-if="hotspotList.length > 0">
+        <div v-if="hotspotList.length > 0" class="pagination-container">
           <el-pagination
             v-model:current-page="currentPage"
             v-model:page-size="pageSize"

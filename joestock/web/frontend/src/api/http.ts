@@ -17,7 +17,7 @@ export const aiAnalysisHttp = axios.create({
 const requestInterceptor = (config: any) => {
   // 从cookie获取token
   const cookies = document.cookie.split(';');
-  for (let cookie of cookies) {
+  for (const cookie of cookies) {
     const [name, value] = cookie.trim().split('=');
     if (name === 'session_token') {
       const token = decodeURIComponent(value);

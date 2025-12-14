@@ -23,7 +23,7 @@
       </template>
       <el-checkbox-group v-model="selectedDataSources" class="data-sources-group">
         <el-row :gutter="20">
-          <el-col :xs="24" :sm="12" :md="6" v-for="source in dataSources" :key="source.key">
+          <el-col v-for="source in dataSources" :key="source.key" :xs="24" :sm="12" :md="6">
             <el-checkbox :label="source.key" class="data-source-checkbox">
               <div class="checkbox-content">
                 <i :class="source.icon" class="source-icon"></i>
@@ -92,7 +92,7 @@
           </el-col>
           <el-col :xs="24" :sm="12" :md="8">
             <el-form-item>
-              <el-button type="primary" @click="handleIntegrate" :loading="integrating">
+              <el-button type="primary" :loading="integrating" @click="handleIntegrate">
                 <i class="fa fa-magic"></i>
                 整合数据
               </el-button>
@@ -104,16 +104,16 @@
     </el-card>
 
     <!-- 整合结果 -->
-    <el-card shadow="hover" class="results-card" v-if="integratedData">
+    <el-card v-if="integratedData" shadow="hover" class="results-card">
       <template #header>
         <div class="card-header">
           <i class="fa fa-database"></i>
           <span>整合结果</span>
           <div class="header-actions">
-            <el-button type="primary" @click="sendToAI" :disabled="!integratedData">
+            <el-button type="primary" :disabled="!integratedData" @click="sendToAI">
               发送给AI分析
             </el-button>
-            <el-button @click="exportData" :disabled="!integratedData">
+            <el-button :disabled="!integratedData" @click="exportData">
               导出数据
             </el-button>
           </div>
@@ -140,11 +140,11 @@
       <el-tabs v-model="activeTab" class="data-tabs">
         <el-tab-pane label="基本数据" name="basic">
           <el-table
+            v-loading="loading"
             :data="integratedData?.basicData || []"
             border
             stripe
             max-height="400"
-            v-loading="loading"
           >
             <el-table-column
               v-for="col in basicDataColumns"
@@ -158,11 +158,11 @@
 
         <el-tab-pane label="技术指标" name="indicators">
           <el-table
+            v-loading="loading"
             :data="integratedData?.indicators || []"
             border
             stripe
             max-height="400"
-            v-loading="loading"
           >
             <el-table-column
               v-for="col in indicatorColumns"

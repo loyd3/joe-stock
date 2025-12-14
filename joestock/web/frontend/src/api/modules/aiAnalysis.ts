@@ -145,6 +145,30 @@ export const getAIAnalysisStockList = async (
   return response;
 };
 
+export interface SaveAIAnalysisParams {
+  code: string;
+  name?: string;
+  date?: string;
+  market_type?: string;
+  llm_provider?: string;
+  llm_model?: string;
+  research_depth?: number;
+  analysts?: string[];
+  result: any;
+}
+
+export interface SaveAIAnalysisResponse {
+  status: string;
+  message?: string;
+}
+
+export const saveAIAnalysis = async (
+  body: SaveAIAnalysisParams
+): Promise<SaveAIAnalysisResponse> => {
+  const response = await aiAnalysisHttp.post('/api/ai/save', body);
+  return response;
+};
+
 /**
  * 删除 AI 分析记录
  */

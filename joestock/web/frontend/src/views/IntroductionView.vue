@@ -20,7 +20,7 @@
           </el-space>
         </div>
         <div class="hero-badges">
-          <div class="hero-badge" v-for="badge in badges" :key="badge.label">
+          <div v-for="badge in badges" :key="badge.label" class="hero-badge">
             <div class="value">{{ badge.value }}</div>
             <div class="label">{{ badge.label }}</div>
           </div>
@@ -29,7 +29,7 @@
     </el-card>
 
     <el-row :gutter="24" style="margin-top: 24px">
-      <el-col :xs="24" :md="12" v-for="section in sections" :key="section.title">
+      <el-col v-for="section in sections" :key="section.title" :xs="24" :md="12">
         <el-card class="intro-section" shadow="hover">
           <template #header>
             <div class="section-header">
@@ -40,7 +40,7 @@
           <p v-for="paragraph in section.paragraphs" :key="paragraph.slice(0, 24)">
             {{ paragraph }}
           </p>
-          <el-space wrap v-if="section.tags?.length">
+          <el-space v-if="section.tags?.length" wrap>
             <el-tag v-for="tag in section.tags" :key="tag" size="small" effect="plain">
               {{ tag }}
             </el-tag>

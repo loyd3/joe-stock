@@ -60,6 +60,7 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             refresh = self.get_argument("refresh", default="false", strip=False).lower() == "true"  # 是否强制刷新
             
             logging.info(f"StockDetailHandler 参数: code={code}, type={data_type}, days={days}, source={source}, refresh={refresh}")
+            target_days = max(days, 7)
             
             if not code:
                 self.set_status(400)
@@ -72,7 +73,7 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             # 先从数据库获取数据
             result = None
             if not refresh and source != 'live':
-                result = yield self._get_stock_detail_from_db(code, data_type, days)
+                result = yield self._get_stock_detail_from_db(code, data_type, target_days)
             
             # 如果数据库中没有数据，或者需要刷新，则从现有来源获取数据
             if not result:
@@ -92,13 +93,32 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                 
                 # 获取K线数据
                 if data_type in ['all', 'kline']:
-                    kline_info = yield self._get_kline_info(code, days)
+                    kline_info = yield self._get_kline_info(code, target_days)
                     if kline_info:
                         result['klineInfo'] = kline_info
-                
-                # 将获取的数据保存到数据库
-                if result and (data_type == 'all' or (data_type in result.keys())):
-                    yield self._save_stock_detail_to_db(code, result, days)
+            
+            if data_type in ['all', 'basic']:
+                basic_series = yield self._get_basic_info_series(code, target_days)
+                if basic_series and len(basic_series) > 0:
+                    if 'basicInfo' not in result:
+                        result['basicInfo'] = basic_series[-1]
+                    result['basicInfoSeries'] = basic_series
+            
+            if data_type in ['all', 'indicators']:
+                indicators_series = yield self._get_indicators_series(code, target_days)
+                if indicators_series and len(indicators_series) > 0:
+                    if 'indicatorsInfo' not in result:
+                        result['indicatorsInfo'] = indicators_series[-1]
+                    result['indicatorsInfoSeries'] = indicators_series
+            
+            if data_type in ['all', 'kline']:
+                if 'klineInfo' not in result:
+                    kline_info2 = yield self._get_kline_info(code, target_days)
+                    if kline_info2:
+                        result['klineInfo'] = kline_info2
+            
+            if result:
+                yield self._save_stock_detail_to_db(code, result, target_days)
             
             self.write(json.dumps({
                 'status': 'success',
@@ -218,6 +238,48 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             return None
         except Exception as e:
             logging.error(f"获取股票K线数据失败: code={code}, error={e}", exc_info=True)
+            return None
+    
+    @gen.coroutine
+    def _get_basic_info_series(self, code, days=7):
+        try:
+            logging.error(f"_get_basic_info_series 开始: code={code}, days={days}")
+            sql = """
+                SELECT * FROM cn_stock_spot
+                WHERE code = %s
+                ORDER BY date DESC
+                LIMIT %s
+            """
+            rows = self.db.query(sql, code, days)
+            logging.error(f"数据库查询返回: type={type(rows)}, length={len(rows) if rows is not None else 0}")
+            if rows and len(rows) > 0:
+                series = list(reversed(rows))
+                logging.info(f"获取基本信息序列成功: code={code}, 记录数={len(series)}")
+                return series
+            return None
+        except Exception as e:
+            logging.error(f"获取基本信息序列失败: code={code}, error={e}", exc_info=True)
+            return None
+    
+    @gen.coroutine
+    def _get_indicators_series(self, code, days=7):
+        try:
+            logging.error(f"_get_indicators_series 开始: code={code}, days={days}")
+            sql = """
+                SELECT * FROM cn_stock_indicators
+                WHERE code = %s
+                ORDER BY date DESC
+                LIMIT %s
+            """
+            rows = self.db.query(sql, code, days)
+            logging.error(f"数据库查询返回: type={type(rows)}, length={len(rows) if rows is not None else 0}")
+            if rows and len(rows) > 0:
+                series = list(reversed(rows))
+                logging.info(f"获取指标信息序列成功: code={code}, 记录数={len(series)}")
+                return series
+            return None
+        except Exception as e:
+            logging.error(f"获取指标信息序列失败: code={code}, error={e}", exc_info=True)
             return None
     
     @gen.coroutine
@@ -455,18 +517,32 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                 # 根据data_type获取相应的数据
                 if data_type in ['all', 'basic'] and row.get('basic_info'):
                     logging.error(f"basic_info 数据: {row.get('basic_info')}")
-                    result['basicInfo'] = json.loads(row['basic_info'])
+                    bi = json.loads(row['basic_info'])
+                    if isinstance(bi, dict) and ('latest' in bi or 'series' in bi):
+                        if 'latest' in bi:
+                            result['basicInfo'] = bi.get('latest')
+                        if 'series' in bi:
+                            result['basicInfoSeries'] = bi.get('series')
+                    else:
+                        result['basicInfo'] = bi
                 
                 if data_type in ['all', 'indicators'] and row.get('indicators_info'):
                     logging.error(f"indicators_info 数据: {row.get('indicators_info')}")
-                    result['indicatorsInfo'] = json.loads(row['indicators_info'])
+                    ii = json.loads(row['indicators_info'])
+                    if isinstance(ii, dict) and ('latest' in ii or 'series' in ii):
+                        if 'latest' in ii:
+                            result['indicatorsInfo'] = ii.get('latest')
+                        if 'series' in ii:
+                            result['indicatorsInfoSeries'] = ii.get('series')
+                    else:
+                        result['indicatorsInfo'] = ii
                 
                 if data_type in ['all', 'kline'] and row.get('kline_info'):
                     logging.error(f"kline_info 数据: {row.get('kline_info')}")
                     kline_info = json.loads(row['kline_info'])
                     # 如果指定了days参数，截取最近的days天数据
                     if days and isinstance(kline_info, list):
-                        result['klineInfo'] = kline_info[:days]
+                        result['klineInfo'] = kline_info[-days:]
                     else:
                         result['klineInfo'] = kline_info
                 
@@ -486,11 +562,120 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
         try:
             # 获取当前日期
             current_date = datetime.date.today()
+            max_days = max(int(days or 0), 7)
             
-            # 准备要保存的数据
-            basic_info = json.dumps(data.get('basicInfo', {}), cls=MyEncoder, ensure_ascii=False) if 'basicInfo' in data else None
-            indicators_info = json.dumps(data.get('indicatorsInfo', {}), cls=MyEncoder, ensure_ascii=False) if 'indicatorsInfo' in data else None
-            kline_info = json.dumps(data.get('klineInfo', []), cls=MyEncoder, ensure_ascii=False) if 'klineInfo' in data else None
+            # 读取已有数据用于叠加
+            existing = self.db.query("""
+                SELECT basic_info, indicators_info, kline_info
+                FROM cn_stock_detail
+                WHERE code = %s
+                ORDER BY date DESC
+                LIMIT 1
+            """, code)
+            existing_basic_series = []
+            existing_indicators_series = []
+            existing_kline = []
+            if existing and len(existing) > 0:
+                row = existing[0]
+                try:
+                    if row.get('basic_info'):
+                        bi = json.loads(row['basic_info'])
+                        if isinstance(bi, dict):
+                            if 'series' in bi and isinstance(bi['series'], list):
+                                existing_basic_series = bi['series']
+                            elif len(bi.keys()) > 0:
+                                existing_basic_series = [bi]
+                        elif isinstance(bi, list):
+                            existing_basic_series = bi
+                    if row.get('indicators_info'):
+                        ii = json.loads(row['indicators_info'])
+                        if isinstance(ii, dict):
+                            if 'series' in ii and isinstance(ii['series'], list):
+                                existing_indicators_series = ii['series']
+                            elif len(ii.keys()) > 0:
+                                existing_indicators_series = [ii]
+                        elif isinstance(ii, list):
+                            existing_indicators_series = ii
+                    if row.get('kline_info'):
+                        ki = json.loads(row['kline_info'])
+                        if isinstance(ki, list):
+                            existing_kline = ki
+                except Exception:
+                    pass
+            try:
+                max_days = max(max_days, len(existing_basic_series), len(existing_indicators_series), len(existing_kline))
+            except Exception:
+                pass
+            
+            # 叠加基础信息
+            new_basic_latest = data.get('basicInfo') or {}
+            new_basic_series = data.get('basicInfoSeries') or []
+            basic_map = {}
+            for item in existing_basic_series:
+                d = str(item.get('date')) if isinstance(item, dict) else None
+                if d:
+                    basic_map[d] = item
+            for item in new_basic_series:
+                d = str(item.get('date')) if isinstance(item, dict) else None
+                if d:
+                    basic_map[d] = item
+            if isinstance(new_basic_latest, dict) and new_basic_latest.get('date'):
+                basic_map[str(new_basic_latest.get('date'))] = new_basic_latest
+            basic_series = list(basic_map.values())
+            try:
+                basic_series.sort(key=lambda x: str(x.get('date')))
+            except Exception:
+                pass
+            if len(basic_series) > max_days:
+                basic_series = basic_series[-max_days:]
+            latest_basic = basic_series[-1] if len(basic_series) > 0 else (new_basic_latest if isinstance(new_basic_latest, dict) else {})
+            basic_payload = {'latest': latest_basic, 'series': basic_series} if len(basic_series) > 0 else (latest_basic if latest_basic else None)
+            basic_info = json.dumps(basic_payload, cls=MyEncoder, ensure_ascii=False) if basic_payload is not None else None
+            
+            # 叠加指标信息
+            new_ind_latest = data.get('indicatorsInfo') or {}
+            new_ind_series = data.get('indicatorsInfoSeries') or []
+            ind_map = {}
+            for item in existing_indicators_series:
+                d = str(item.get('date')) if isinstance(item, dict) else None
+                if d:
+                    ind_map[d] = item
+            for item in new_ind_series:
+                d = str(item.get('date')) if isinstance(item, dict) else None
+                if d:
+                    ind_map[d] = item
+            if isinstance(new_ind_latest, dict) and new_ind_latest.get('date'):
+                ind_map[str(new_ind_latest.get('date'))] = new_ind_latest
+            ind_series = list(ind_map.values())
+            try:
+                ind_series.sort(key=lambda x: str(x.get('date')))
+            except Exception:
+                pass
+            if len(ind_series) > max_days:
+                ind_series = ind_series[-max_days:]
+            latest_ind = ind_series[-1] if len(ind_series) > 0 else (new_ind_latest if isinstance(new_ind_latest, dict) else {})
+            indicators_payload = {'latest': latest_ind, 'series': ind_series} if len(ind_series) > 0 else (latest_ind if latest_ind else None)
+            indicators_info = json.dumps(indicators_payload, cls=MyEncoder, ensure_ascii=False) if indicators_payload is not None else None
+            
+            # 叠加K线信息
+            new_kline = data.get('klineInfo') or []
+            k_map = {}
+            for item in existing_kline:
+                d = str(item.get('date')) if isinstance(item, dict) else None
+                if d:
+                    k_map[d] = item
+            for item in new_kline:
+                d = str(item.get('date')) if isinstance(item, dict) else None
+                if d:
+                    k_map[d] = item
+            k_series = list(k_map.values())
+            try:
+                k_series.sort(key=lambda x: str(x.get('date')))
+            except Exception:
+                pass
+            if len(k_series) > max_days:
+                k_series = k_series[-max_days:]
+            kline_info = json.dumps(k_series, cls=MyEncoder, ensure_ascii=False) if len(k_series) > 0 else None
             
             # 构建SQL语句
             sql = """
@@ -499,8 +684,7 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                 ON DUPLICATE KEY UPDATE
                     basic_info = VALUES(basic_info),
                     indicators_info = VALUES(indicators_info),
-                    kline_info = VALUES(kline_info),
-                    updated_at = NOW()
+                    kline_info = VALUES(kline_info)
             """
             
             self.db.execute(sql, current_date, code, basic_info, indicators_info, kline_info)

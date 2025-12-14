@@ -4,9 +4,9 @@
       <el-menu
         mode="horizontal"
         :default-active="activeModulePath"
-        @select="handleSelect"
         class="module-nav__menu"
         :ellipsis="false"
+        @select="handleSelect"
       >
         <el-menu-item index="/dashboard" class="module-nav__item">
           <i class="fa fa-home"></i>

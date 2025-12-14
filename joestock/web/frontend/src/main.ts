@@ -26,7 +26,7 @@ const app = createApp(App);
  * 配置 ECharts 图表组件
  * vue-echarts 6.x 版本需要手动提供 ECharts 实例
  */
-app.component('v-chart', ECharts);
+app.component('VChart', ECharts);
 app.provide('echarts', echarts);
 
 // 注册插件

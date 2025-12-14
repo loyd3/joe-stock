@@ -61,10 +61,10 @@
         </div>
       </template>
       <el-table
+        v-loading="loading"
         :data="configList"
         border
         height="500"
-        v-loading="loading"
         empty-text="暂无配置"
       >
         <el-table-column prop="config_key" label="配置键" width="200" />
@@ -101,9 +101,9 @@
       v-model="dialogVisible"
       :title="dialogTitle"
       width="600px"
-      @close="resetForm"
       :modal-append-to-body="true"
       :append-to-body="true"
+      @close="resetForm"
     >
       <el-form
         ref="formRef"
@@ -200,9 +200,9 @@
           <el-divider />
           <div class="template-configs">
             <div 
-              class="config-item" 
               v-for="config in template.configs" 
-              :key="config.key"
+              :key="config.key" 
+              class="config-item"
               :class="{ 'config-secret': config.isSecret }"
             >
               <div class="config-left">
@@ -252,9 +252,9 @@
               <el-divider />
               <div class="template-configs">
                 <div 
-                  class="config-item" 
                   v-for="config in template.configs" 
-                  :key="config.key"
+                  :key="config.key" 
+                  class="config-item"
                   :class="{ 'config-secret': config.isSecret }"
                 >
                   <div class="config-left">
@@ -283,9 +283,9 @@
         <el-button @click="showTemplateDialog = false">取消</el-button>
         <el-button 
           type="primary" 
-          @click="applyTemplate"
           :disabled="!selectedTemplate"
           :loading="applyingTemplate"
+          @click="applyTemplate"
         >
           应用模板
         </el-button>

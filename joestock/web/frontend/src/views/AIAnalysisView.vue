@@ -167,9 +167,9 @@
           <el-button 
             type="primary" 
             :loading="loading" 
-            @click="startAnalysis"
             class="action-button primary-action"
             size="large"
+            @click="startAnalysis"
           >
             <i class="fa fa-rocket"></i> 
             <span>{{ analysisResult && analysisResult.status === 'success' ? '重新分析' : '开始分析' }}</span>
@@ -179,36 +179,36 @@
             size="large"
             :loading="creatingProfile"
             :disabled="!query.code || !analysisResult"
-            @click="createProfileFromAnalysis"
             class="secondary-action"
+            @click="createProfileFromAnalysis"
           >
             <i class="fa fa-folder-open"></i>
             <span>一键建档</span>
           </el-button>
           <el-button 
-            @click="resetQuery" 
-            size="large"
+            size="large" 
             class="secondary-action"
+            @click="resetQuery"
           >
             <i class="fa fa-refresh"></i> 
             <span>重置</span>
           </el-button>
           <el-button 
-            @click="scrollToResults" 
+            v-if="analysisResult && analysisResult.status === 'success'" 
             size="large"
             class="secondary-action"
             :disabled="!analysisResult || analysisResult.status !== 'success'"
-            v-if="analysisResult && analysisResult.status === 'success'"
+            @click="scrollToResults"
           >
             <i class="fa fa-arrow-down"></i> 
             <span>查看结果</span>
           </el-button>
           <el-button
+            v-if="analysisResult && analysisResult.status === 'success'"
             type="success"
             size="large"
             class="secondary-action"
             :loading="creatingProfile"
-            v-if="analysisResult && analysisResult.status === 'success'"
             @click="createProfileFromAnalysis"
           >
             <i class="fa fa-folder-open"></i>
@@ -245,7 +245,7 @@
     </el-card>
 
     <!-- 空状态 -->
-    <el-card shadow="never" v-if="!analysisResult && !loading && !error" class="empty-card">
+    <el-card v-if="!analysisResult && !loading && !error" shadow="never" class="empty-card">
       <el-empty description="请输入股票代码并点击开始分析">
         <template #image>
           <i class="fa fa-line-chart empty-icon"></i>
@@ -254,7 +254,7 @@
     </el-card>
 
     <!-- 加载状态 -->
-    <el-card shadow="hover" v-if="loading" class="loading-card">
+    <el-card v-if="loading" shadow="hover" class="loading-card">
       <div class="loading-container">
         <div class="loading-spinner">
           <i class="fa fa-spinner fa-spin fa-3x"></i>
@@ -339,7 +339,7 @@
                 <div class="metric-value">{{ Math.round(analysisResult.decision.risk_score * 100) }}%</div>
               </div>
             </el-col>
-            <el-col :xs="24" :sm="12" :md="6" v-if="analysisResult.decision.target_price">
+            <el-col v-if="analysisResult.decision.target_price" :xs="24" :sm="12" :md="6">
               <div class="metric-item">
                 <div class="metric-label">
                   <i class="fa fa-tag"></i>
@@ -365,7 +365,7 @@
       </el-card>
 
       <!-- 分析报告标签页 -->
-      <el-card shadow="hover" class="reports-card" v-if="Object.keys(analysisReports).length > 0" id="analysis-reports">
+      <el-card v-if="Object.keys(analysisReports).length > 0" id="analysis-reports" shadow="hover" class="reports-card">
         <template #header>
           <div class="card-header">
             <div class="card-header-left">
@@ -376,8 +376,8 @@
             <el-button
               type="primary"
               size="small"
-              @click="exportAnalysis"
               class="export-btn"
+              @click="exportAnalysis"
             >
               导出
             </el-button>

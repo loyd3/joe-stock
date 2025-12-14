@@ -78,10 +78,10 @@
         </div>
       </template>
       <el-table
+        v-loading="loading.db"
         :data="tables"
         border
         height="420"
-        v-loading="loading.db"
         empty-text="暂无数据"
       >
         <el-table-column prop="table_name" label="表名" />

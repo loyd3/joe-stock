@@ -62,17 +62,17 @@
           />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="loadRecommendations" :loading="loading">
+          <el-button type="primary" :loading="loading" @click="loadRecommendations">
             <i class="fa fa-search"></i> 查询
           </el-button>
           <el-button @click="resetFilters">
             <i class="fa fa-refresh"></i> 重置
           </el-button>
           <el-button 
+            v-if="filters.date" 
             type="danger" 
-            @click="handleBatchDeleteByDate" 
             :disabled="!filters.date || loading"
-            v-if="filters.date"
+            @click="handleBatchDeleteByDate"
           >
             <i class="fa fa-trash"></i> 删除该日期所有记录
           </el-button>
@@ -81,7 +81,7 @@
     </el-card>
 
     <!-- 统计信息 -->
-    <el-row :gutter="20" class="stats-row" v-if="statistics">
+    <el-row v-if="statistics" :gutter="20" class="stats-row">
       <el-col :xs="24" :sm="12" :md="6">
         <el-card shadow="hover" class="stat-card">
           <div class="stat-content">

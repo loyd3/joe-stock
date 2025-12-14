@@ -1328,26 +1328,31 @@ class SaveAIAnalysisHandler(webBase.BaseHandler, ABC):
             elif not isinstance(analysts, list):
                 analysts = []
             
-            # 调用保存方法
-            handler = AIAnalysisHandler(self.application, self.request)
-            handler._save_analysis_to_db(
-                code=code,
-                name=name,
-                date=date,
-                market_type=market_type,
-                llm_provider=llm_provider,
-                llm_model=llm_model,
-                research_depth=int(research_depth) if research_depth else 3,
-                analysts=analysts,
-                result=result
-            )
-            
-            self.set_header('Content-Type', 'application/json;charset=UTF-8')
-            self.write(tornado.escape.json_encode({
-                "status": "success",
-                "message": "分析结果已保存到数据库"
-            }))
-            self.finish()
+            # 调度后台保存，快速返回响应
+            try:
+                handler = AIAnalysisHandler(self.application, self.request)
+                executor = AIAnalysisHandler.get_executor()
+                tornado.ioloop.IOLoop.current().run_in_executor(
+                    executor,
+                    handler._save_analysis_to_db,
+                    code, name, date, market_type, llm_provider, llm_model,
+                    int(research_depth) if research_depth else 3,
+                    analysts, result
+                )
+                self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                self.write(tornado.escape.json_encode({
+                    "status": "success",
+                    "message": "保存已调度，后台写入中"
+                }))
+                self.finish()
+            except Exception as e:
+                logging.error(f"调度保存失败: {e}", exc_info=True)
+                self.set_header('Content-Type', 'application/json;charset=UTF-8')
+                self.write(tornado.escape.json_encode({
+                    "status": "error",
+                    "message": f"保存调度失败: {str(e)}"
+                }))
+                self.finish()
         except Exception as e:
             logging.error(f"保存AI分析结果失败: {e}", exc_info=True)
             self.set_header('Content-Type', 'application/json;charset=UTF-8')

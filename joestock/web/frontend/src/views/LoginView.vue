@@ -28,9 +28,9 @@
         <!-- 登录表单 -->
         <el-form
           v-if="!showRegister"
+          ref="loginFormRef"
           :model="loginForm"
           :rules="loginRules"
-          ref="loginFormRef"
           label-width="0"
           class="login-form"
         >
@@ -65,8 +65,8 @@
               type="primary"
               size="large"
               :loading="loginLoading"
-              @click="handleLogin"
               class="login-button"
+              @click="handleLogin"
             >
               登录
             </el-button>
@@ -74,8 +74,8 @@
           <el-form-item>
             <el-button
               type="text"
-              @click="showRegister = true"
               class="register-link"
+              @click="showRegister = true"
             >
               还没有账户？立即注册
             </el-button>
@@ -85,9 +85,9 @@
         <!-- 注册表单 -->
         <el-form
           v-else
+          ref="registerFormRef"
           :model="registerForm"
           :rules="registerRules"
-          ref="registerFormRef"
           label-width="0"
           class="login-form"
         >
@@ -115,7 +115,7 @@
                 <i class="fa fa-lock"></i>
               </template>
             </el-input>
-            <div class="password-strength" v-if="registerForm.password">
+            <div v-if="registerForm.password" class="password-strength">
               <div class="strength-label">密码强度：</div>
               <el-progress
                 :percentage="passwordStrength.percentage"
@@ -169,8 +169,8 @@
               type="primary"
               size="large"
               :loading="registerLoading"
-              @click="handleRegister"
               class="login-button"
+              @click="handleRegister"
             >
               <i class="fa fa-user-plus"></i> 注册
             </el-button>
@@ -178,8 +178,8 @@
           <el-form-item>
             <el-button
               type="text"
-              @click="showRegister = false"
               class="register-link"
+              @click="showRegister = false"
             >
               已有账户？立即登录
             </el-button>

@@ -10,12 +10,12 @@
     <el-card class="content-card" shadow="hover">
       <div class="card-header">
         <div>
-          <el-button type="primary" @click="addMenu" class="add-btn">
+          <el-button type="primary" class="add-btn" @click="addMenu">
             <i class="fa fa-plus"></i> 新增菜单
           </el-button>
         </div>
         <div>
-          <el-button type="success" @click="saveAll" :loading="saving" class="save-all-btn">
+          <el-button type="success" :loading="saving" class="save-all-btn" @click="saveAll">
             <i class="fa fa-save"></i> 保存所有
           </el-button>
         </div>
@@ -38,7 +38,7 @@
           <div class="tree-node-content" :class="`level-${node.level}`">
             <!-- 菜单名称和图标 -->
             <div class="node-info">
-              <i :class="['menu-icon', data.icon]" v-if="data.icon"></i>
+              <i v-if="data.icon" :class="['menu-icon', data.icon]"></i>
               <span class="menu-name">{{ data.name }}</span>
               <!-- <el-tag 
                 :type="node.level === 1 ? 'primary' : node.level === 2 ? 'success' : 'info'" 
@@ -70,19 +70,19 @@
               <el-button 
                 type="primary" 
                 size="small" 
-                @click.prevent.stop="editMenu(data, node)"
                 class="action-btn"
+                @click.prevent.stop="editMenu(data, node)"
               >
                 <i class="fa fa-edit"></i> 编辑
               </el-button>
               
               <!-- 新增子菜单按钮（一级和二级菜单可以添加子菜单） -->
               <el-button 
+                v-if="node.level <= 2" 
                 type="success" 
-                size="small" 
-                @click.prevent.stop="addSubMenu(data, node)"
+                size="small"
                 class="action-btn"
-                v-if="node.level <= 2"
+                @click.prevent.stop="addSubMenu(data, node)"
               >
                 <i class="fa fa-plus"></i> {{ node.level === 1 ? '次页面' : 'Tab' }}
               </el-button>
@@ -91,8 +91,8 @@
               <el-button 
                 type="danger" 
                 size="small" 
-                @click.prevent.stop="removeMenu(data, node)"
                 class="action-btn"
+                @click.prevent.stop="removeMenu(data, node)"
               >
                 <i class="fa fa-trash"></i> 删除
               </el-button>
@@ -109,7 +109,7 @@
         :modal-append-to-body="true"
         :append-to-body="true"
       >
-        <el-form :model="editingMenu" :rules="menuRules" ref="formRef" label-width="120px">
+        <el-form ref="formRef" :model="editingMenu" :rules="menuRules" label-width="120px">
           <!-- 菜单层级显示 -->
           <el-form-item label="菜单层级">
             <el-tag :type="getLevelTagType()">{{ getLevelLabel() }}</el-tag>
@@ -117,8 +117,8 @@
           
           <!-- 父菜单选择（仅对二级和三级菜单显示） -->
           <el-form-item 
-            label="父菜单" 
-            v-if="editingMenu.parentId !== null || editingMenu.parentId === undefined"
+            v-if="editingMenu.parentId !== null || editingMenu.parentId === undefined" 
+            label="父菜单"
             prop="parentId"
           >
             <el-select 
@@ -140,9 +140,9 @@
           
           <!-- 类型（仅对一级菜单显示，二级和三级继承父菜单） -->
           <el-form-item 
-            label="类型" 
+            v-if="!editingMenu.parentId" 
+            label="类型"
             prop="type"
-            v-if="!editingMenu.parentId"
           >
             <el-select v-model="editingMenu.type" placeholder="选择菜单类型" style="width: 100%">
               <el-option label="主页面" value="主页面" />
@@ -157,8 +157,8 @@
           
           <!-- SPA路径（仅对二级菜单显示，三级菜单不需要） -->
           <el-form-item 
-            label="SPA路径" 
-            v-if="getMenuLevel() !== 3"
+            v-if="getMenuLevel() !== 3" 
+            label="SPA路径"
           >
             <el-input v-model="editingMenu.spaPath" placeholder="如 /stock-data/basic" />
             <div class="form-item-tip">前端路由路径，三级菜单（Tab）不需要此字段</div>
@@ -177,8 +177,8 @@
           
           <!-- 表名（仅对三级菜单显示） -->
           <el-form-item 
-            label="表名" 
-            v-if="getMenuLevel() === 3"
+            v-if="getMenuLevel() === 3" 
+            label="表名"
             prop="tableName"
           >
             <el-input v-model="editingMenu.tableName" placeholder="数据库表名，如 cn_stock_spot" />
@@ -188,8 +188,8 @@
           
           <!-- 排序方式（仅对三级菜单显示） -->
           <el-form-item 
-            label="排序方式" 
-            v-if="getMenuLevel() === 3"
+            v-if="getMenuLevel() === 3" 
+            label="排序方式"
           >
             <el-input v-model="editingMenu.orderBy" placeholder="如: `cdatetime` DESC" />
             <div class="form-item-tip">ORDER BY 子句，引用排序字段中的别名</div>
@@ -208,8 +208,8 @@
           
           <!-- 实时数据（仅对三级菜单显示） -->
           <el-form-item 
-            label="实时数据" 
-            v-if="getMenuLevel() === 3"
+            v-if="getMenuLevel() === 3" 
+            label="实时数据"
           >
             <el-switch v-model="editingMenu.isRealtime" active-text="是" inactive-text="否" />
             <div class="form-item-tip">是否实时更新数据</div>
@@ -218,7 +218,7 @@
         <template #footer>
           <span class="dialog-footer">
             <el-button @click="dialogVisible = false">取消</el-button>
-            <el-button type="primary" @click="saveMenu" :loading="savingDialog">
+            <el-button type="primary" :loading="savingDialog" @click="saveMenu">
               保存
             </el-button>
           </span>

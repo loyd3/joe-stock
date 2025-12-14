@@ -178,7 +178,7 @@ export const useUserStore = defineStore('user', {
 
     getTokenFromCookie(): string | null {
       const cookies = document.cookie.split(';');
-      for (let cookie of cookies) {
+      for (const cookie of cookies) {
         const [name, value] = cookie.trim().split('=');
         if (name === 'session_token') {
           return decodeURIComponent(value);

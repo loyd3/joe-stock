@@ -101,43 +101,149 @@
       <!-- 基本信息 -->
       <div v-if="activeTab === 'basic'" class="tab-content">
         <el-skeleton v-if="loadingStates.basic" :rows="10" animated />
-        <div v-else-if="stockInfo">
-          <el-descriptions title="股票基本信息" :column="2" border>
-            <el-descriptions-item label="股票代码">{{ stockInfo.code || stockCode }}</el-descriptions-item>
-            <el-descriptions-item label="股票名称">{{ stockInfo.name || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="当前价格">
-              <span :class="getPriceClass(stockInfo.new_price, stockInfo.pre_close_price)">
-                {{ formatPrice(stockInfo.new_price) }}
-              </span>
-            </el-descriptions-item>
-            <el-descriptions-item label="涨跌幅">
-              <span :class="getChangeRateClass(stockInfo.change_rate)">
-                {{ formatChangeRate(stockInfo.change_rate) }}
-              </span>
-            </el-descriptions-item>
-            <el-descriptions-item label="涨跌额">
-              <span :class="getChangeRateClass(stockInfo.change_rate)">
-                {{ formatPrice(stockInfo.ups_downs) }}
-              </span>
-            </el-descriptions-item>
-            <el-descriptions-item label="成交量">{{ formatVolume(stockInfo.volume) }}</el-descriptions-item>
-            <el-descriptions-item label="成交额">{{ formatAmount(stockInfo.deal_amount) }}</el-descriptions-item>
-            <el-descriptions-item label="换手率">{{ formatPercent(stockInfo.turnoverrate) }}</el-descriptions-item>
-            <el-descriptions-item label="振幅">{{ formatPercent(stockInfo.amplitude) }}</el-descriptions-item>
-            <el-descriptions-item label="量比">{{ formatNumber(stockInfo.volume_ratio) }}</el-descriptions-item>
-            <el-descriptions-item label="市盈率">{{ formatNumber(stockInfo.pe9 || stockInfo.pe) }}</el-descriptions-item>
-            <el-descriptions-item label="市净率">{{ formatNumber(stockInfo.pbnewmrq || stockInfo.pb) }}</el-descriptions-item>
-            <el-descriptions-item label="ROE">{{ formatPercent(stockInfo.roe_weight || stockInfo.roe) }}</el-descriptions-item>
-            <el-descriptions-item label="行业">{{ stockInfo.industry || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="上市日期">{{ formatDate(stockInfo.listing_date) }}</el-descriptions-item>
-            <el-descriptions-item label="数据日期">{{ formatDate(stockInfo.date) }}</el-descriptions-item>
-          </el-descriptions>
-        </div>
-        <el-empty v-else description="暂无数据" />
+      <div v-else-if="stockInfo">
+        <el-descriptions title="股票基本信息" :column="2" border>
+          <el-descriptions-item label="股票代码">{{ stockInfo.code || stockCode }}</el-descriptions-item>
+          <el-descriptions-item label="股票名称">{{ stockInfo.name || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="当前价格">
+            <span :class="getPriceClass(stockInfo.new_price, stockInfo.pre_close_price)">
+              {{ formatPrice(stockInfo.new_price) }}
+            </span>
+          </el-descriptions-item>
+          <el-descriptions-item label="涨跌幅">
+            <span :class="getChangeRateClass(stockInfo.change_rate)">
+              {{ formatChangeRate(stockInfo.change_rate) }}
+            </span>
+          </el-descriptions-item>
+          <el-descriptions-item label="涨跌额">
+            <span :class="getChangeRateClass(stockInfo.change_rate)">
+              {{ formatPrice(stockInfo.ups_downs) }}
+            </span>
+          </el-descriptions-item>
+          <el-descriptions-item label="成交量">{{ formatVolume(stockInfo.volume) }}</el-descriptions-item>
+          <el-descriptions-item label="成交额">{{ formatAmount(stockInfo.deal_amount) }}</el-descriptions-item>
+          <el-descriptions-item label="换手率">{{ formatPercent(stockInfo.turnoverrate) }}</el-descriptions-item>
+          <el-descriptions-item label="振幅">{{ formatPercent(stockInfo.amplitude) }}</el-descriptions-item>
+          <el-descriptions-item label="量比">{{ formatNumber(stockInfo.volume_ratio) }}</el-descriptions-item>
+          <el-descriptions-item label="市盈率">{{ formatNumber(stockInfo.pe9 || stockInfo.pe) }}</el-descriptions-item>
+          <el-descriptions-item label="市净率">{{ formatNumber(stockInfo.pbnewmrq || stockInfo.pb) }}</el-descriptions-item>
+          <el-descriptions-item label="ROE">{{ formatPercent(stockInfo.roe_weight || stockInfo.roe) }}</el-descriptions-item>
+          <el-descriptions-item label="行业">{{ stockInfo.industry || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="上市日期">{{ formatDate(stockInfo.listing_date) }}</el-descriptions-item>
+          <el-descriptions-item label="数据日期">{{ formatDate(stockInfo.date) }}</el-descriptions-item>
+        </el-descriptions>
+        <el-divider />
+        <el-card shadow="never" class="content-card">
+          <template #header>
+            <div class="chart-header">
+              <span>最近一周基础数据</span>
+            </div>
+          </template>
+          <el-table :data="basicSeries.slice(-7)" size="small" style="width: 100%">
+            <el-table-column prop="date" label="日期" width="110" />
+            <el-table-column prop="new_price" label="收盘" width="100">
+              <template #default="scope">
+                {{ formatPrice(scope.row?.new_price) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="change_rate" label="涨跌幅" width="100">
+              <template #default="scope">
+                {{ formatChangeRate(scope.row?.change_rate) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="volume" label="成交量" width="120">
+              <template #default="scope">
+                {{ formatVolume(scope.row?.volume) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="deal_amount" label="成交额" width="140">
+              <template #default="scope">
+                {{ formatAmount(scope.row?.deal_amount) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="turnoverrate" label="换手率" width="100">
+              <template #default="scope">
+                {{ formatPercent(scope.row?.turnoverrate) }}
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
       </div>
+      <el-empty v-else description="暂无数据" />
+    </div>
 
-      <!-- 技术指标/K线形态 -->
-      <div v-else-if="activeTab === 'indicators'" class="tab-content">
+    <!-- 技术指标/K线形态 -->
+    <div v-else-if="activeTab === 'indicators'" class="tab-content">
+        <el-card shadow="never" class="content-card" style="margin-bottom: 16px;">
+          <template #header>
+            <div class="chart-header">
+              <span>最近一周K线</span>
+            </div>
+          </template>
+          <el-table :data="klineData.slice(-7)" size="small" style="width: 100%">
+            <el-table-column prop="date" label="日期" width="110" />
+            <el-table-column prop="open" label="开盘" width="90">
+              <template #default="scope">
+                {{ formatPrice(scope.row?.open) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="close" label="收盘" width="90">
+              <template #default="scope">
+                {{ formatPrice(scope.row?.close) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="low" label="最低" width="90">
+              <template #default="scope">
+                {{ formatPrice(scope.row?.low) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="high" label="最高" width="90">
+              <template #default="scope">
+                {{ formatPrice(scope.row?.high) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="change_rate" label="涨跌幅" width="100">
+              <template #default="scope">
+                {{ formatChangeRate(scope.row?.change_rate) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="volume" label="成交量" width="120">
+              <template #default="scope">
+                {{ formatVolume(scope.row?.volume) }}
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
+        <el-card shadow="never" class="content-card" style="margin-bottom: 16px;">
+          <template #header>
+            <div class="chart-header">
+              <span>最近一周指标</span>
+            </div>
+          </template>
+          <el-table :data="indicatorsSeries.slice(-7)" size="small" style="width: 100%">
+            <el-table-column prop="date" label="日期" width="110" />
+            <el-table-column prop="close" label="收盘" width="90">
+              <template #default="scope">
+                {{ formatPrice(scope.row?.close) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="macd" label="MACD" width="100">
+              <template #default="scope">
+                {{ formatNumber(scope.row?.macd) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="kdjk" label="KDJ-K" width="100">
+              <template #default="scope">
+                {{ formatNumber(scope.row?.kdjk) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="rsi" label="RSI" width="100">
+              <template #default="scope">
+                {{ formatNumber(scope.row?.rsi) }}
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
         <IndicatorsView 
           :code="stockCode" 
           :name="stockInfo?.name" 
@@ -169,7 +275,7 @@
             <el-descriptions-item label="分析理由" :span="2">
               <div class="reasoning-text" v-html="formatReasoning(aiAnalysisData.decision?.reasoning)"></div>
             </el-descriptions-item>
-            <el-descriptions-item label="基本面分析报告" :span="2" v-if="aiAnalysisData.state?.fundamentals_report">
+            <el-descriptions-item v-if="aiAnalysisData.state?.fundamentals_report" label="基本面分析报告" :span="2">
               <div class="report-text" v-html="formatReasoning(aiAnalysisData.state.fundamentals_report)"></div>
             </el-descriptions-item>
           </el-descriptions>
@@ -199,6 +305,8 @@ const stockInfo = ref<any>(null);
 const indicatorsData = ref<any>(null);
 const aiAnalysisData = ref<any>(null);
 const klineData = ref<any[]>([]);
+const basicSeries = ref<any[]>([]);
+const indicatorsSeries = ref<any[]>([]);
 const isFavorite = ref(false);
 const savingData = ref(false);
 const creatingProfile = ref(false);
@@ -411,6 +519,7 @@ const loadAllData = async (useCache: boolean = true) => {
     loadStockInfo(useCache),
     loadIndicators(useCache),
     loadKlineData(useCache),
+    loadWeeklySeries(),
     loadExistingAIAnalysis(useCache),
     checkFavoriteStatus()
   ];
@@ -462,6 +571,9 @@ const loadIndicators = async (useCache: boolean = true) => {
       indicatorsData.value = (response as any).data.indicatorsInfo;
       setCachedData(cacheKey, indicatorsData.value);
     }
+    if (response && (response as any).data && (response as any).data.indicatorsInfoSeries) {
+      indicatorsSeries.value = (response as any).data.indicatorsInfoSeries || [];
+    }
   } catch (error: any) {
     console.error('加载技术指标失败:', error);
   } finally {
@@ -510,6 +622,32 @@ const loadKlineData = async (useCache: boolean = true, days: number = 360) => {
   }
 };
 
+// 加载最近一周序列（基础、指标、K线）
+const loadWeeklySeries = async () => {
+  if (!stockCode.value) return;
+  try {
+    const response = await http.get('/api/stock-detail/save', {
+      params: {
+        code: stockCode.value,
+        type: 'all',
+        days: 7
+      }
+    });
+    if (response && (response as any).status === 'success' && (response as any).data) {
+      const d: any = (response as any).data;
+      if (d.basicInfo) {
+        stockInfo.value = d.basicInfo;
+      }
+      basicSeries.value = d.basicInfoSeries || [];
+      indicatorsSeries.value = d.indicatorsInfoSeries || [];
+      if (Array.isArray(d.klineInfo) && d.klineInfo.length > 0) {
+        klineData.value = d.klineInfo;
+      }
+    }
+  } catch (error: any) {
+    console.error('加载最近一周序列失败:', error);
+  }
+};
 // 保存股票详情数据到数据库
 const saveStockDetailData = async () => {
   if (!stockCode.value) {

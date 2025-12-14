@@ -43,8 +43,8 @@
             v-model="searchCode"
             :placeholder="activeTab === 'stock' ? '输入股票代码搜索' : '输入市场类型或日期搜索'"
             clearable
-            @keyup.enter="handleSearch"
             style="width: 300px"
+            @keyup.enter="handleSearch"
           >
             <template #prefix>
               <i class="fa fa-search"></i>
@@ -110,7 +110,9 @@
           stripe
           :style="{ width: '100%' }"
           @row-click="handleRowClick"
+          @selection-change="handleSelectionChange"
         >
+          <el-table-column type="selection" width="55" />
           <el-table-column prop="code" label="股票代码" fixed="left">
             <template #default="{ row }">
               <el-link type="primary" :underline="false" @click.stop="viewAnalysis(row)">
@@ -190,8 +192,25 @@
           </el-table-column>
         </el-table>
 
+        <div class="batch-actions">
+          <el-tag type="info">已选 {{ selectedStocks.length }} 项</el-tag>
+          <el-button
+            type="primary"
+            :disabled="selectedStocks.length === 0"
+            @click="openBatchDialog"
+          >
+            <i class="fa fa-rocket"></i> 批量AI分析
+          </el-button>
+          <el-button
+            :disabled="selectedStocks.length === 0"
+            @click="clearSelection"
+          >
+            清除选择
+          </el-button>
+        </div>
+
         <!-- 分页 -->
-        <div class="pagination-container" v-if="total > 0">
+        <div v-if="total > 0" class="pagination-container">
           <el-pagination
             v-model:current-page="currentPage"
             v-model:page-size="pageSize"
@@ -205,8 +224,94 @@
       </div>
     </el-card>
 
-    <!-- 市场分析列表 -->
-    <el-card v-if="activeTab === 'market'" shadow="hover" class="list-card">
+    <el-dialog v-model="batchDialogVisible" title="批量AI分析" width="720px">
+      <el-form label-width="100px">
+        <el-form-item label="市场类型">
+          <el-select v-model="batchForm.market_type" style="width: 200px">
+            <el-option label="A股" value="A股" />
+            <el-option label="港股" value="港股" />
+            <el-option label="美股" value="美股" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="LLM提供商">
+          <el-select v-model="batchForm.llm_provider" style="width: 220px">
+            <el-option label="DeepSeek" value="deepseek" />
+            <el-option label="DashScope" value="dashscope" />
+            <el-option label="OpenAI" value="openai" />
+            <el-option label="Google" value="google" />
+            <el-option label="Anthropic" value="anthropic" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="LLM模型">
+          <el-input v-model="batchForm.llm_model" placeholder="留空使用默认模型" style="width: 300px" />
+        </el-form-item>
+        <el-form-item label="研究深度">
+          <el-select v-model="batchForm.research_depth" style="width: 220px">
+            <el-option :value="1" label="快速 (1级)" />
+            <el-option :value="2" label="标准 (2级)" />
+            <el-option :value="3" label="深度 (3级)" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="分析师">
+          <el-checkbox-group v-model="batchForm.analysts">
+            <el-checkbox label="market">市场</el-checkbox>
+            <el-checkbox label="social">社交</el-checkbox>
+            <el-checkbox label="news">新闻</el-checkbox>
+            <el-checkbox label="fundamentals">基本面</el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+      </el-form>
+
+      <div v-if="batchAnalysisLoading || batchResults.length > 0" class="batch-progress">
+        <div class="progress-header">
+          <el-tag type="info">进度 {{ batchProgress.current }}/{{ batchProgress.total }}</el-tag>
+          <el-tag :type="batchErrorCount > 0 ? 'danger' : 'success'">
+            成功 {{ batchSuccessCount }} | 失败 {{ batchErrorCount }}
+          </el-tag>
+        </div>
+        <el-table :data="batchResults" size="small" style="width: 100%">
+          <el-table-column prop="code" label="代码" width="90" />
+          <el-table-column prop="name" label="名称" width="120" />
+          <el-table-column label="建议" width="120">
+            <template #default="{ row }">
+              <el-tag v-if="row.decision?.action" :type="getActionTagType(row.decision.action) as any" size="small">
+                {{ row.decision.action }}
+              </el-tag>
+              <span v-else>-</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="信心度" width="120">
+            <template #default="{ row }">
+              <el-progress
+                v-if="row.decision?.confidence !== undefined"
+                :percentage="Math.round(row.decision.confidence * 100)"
+                :color="getConfidenceColor(row.decision.confidence)"
+                :stroke-width="8"
+              />
+              <span v-else>-</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="status" label="状态" width="100">
+            <template #default="{ row }">
+              <el-tag :type="row.status === 'success' ? 'success' : 'danger'" size="small">
+                {{ row.status === 'success' ? '成功' : '失败' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="message" label="说明" />
+        </el-table>
+      </div>
+
+      <template #footer>
+        <el-button :disabled="batchAnalysisLoading" @click="batchDialogVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="batchAnalysisLoading" :disabled="selectedStocks.length === 0" @click="startBatchAnalysis">
+          开始分析
+        </el-button>
+      </template>
+    </el-dialog>
+
+  <!-- 市场分析列表 -->
+  <el-card v-if="activeTab === 'market'" shadow="hover" class="list-card">
       <template #header>
         <div class="card-header">
           <span>
@@ -307,7 +412,7 @@
         </el-table>
 
         <!-- 分页 -->
-        <div class="pagination-container" v-if="marketTotal > 0">
+        <div v-if="marketTotal > 0" class="pagination-container">
           <el-pagination
             v-model:current-page="marketCurrentPage"
             v-model:page-size="marketPageSize"
@@ -335,6 +440,7 @@ import {
   deleteMarketAnalysis,
   type MarketAnalysisItem
 } from '@/api/modules/aiAnalysis';
+import { analyzeSingleStock, saveAIAnalysis } from '@/api/modules/aiAnalysis';
 
 const router = useRouter();
 
@@ -344,10 +450,111 @@ const activeTab = ref('stock');
 // 股票分析数据
 const loading = ref(false);
 const stockList = ref<AIAnalysisStockItem[]>([]);
+const selectedStocks = ref<AIAnalysisStockItem[]>([]);
 const total = ref(0);
 const currentPage = ref(1);
 const pageSize = ref(20);
 const searchCode = ref('');
+
+const batchDialogVisible = ref(false);
+const batchForm = ref({
+  market_type: 'A股',
+  llm_provider: 'deepseek',
+  llm_model: '',
+  research_depth: 2,
+  analysts: ['market', 'social', 'news', 'fundamentals'] as string[]
+});
+const batchAnalysisLoading = ref(false);
+const batchResults = ref<any[]>([]);
+const batchProgress = ref({ current: 0, total: 0 });
+
+const batchSuccessCount = ref(0);
+const batchErrorCount = ref(0);
+
+const handleSelectionChange = (rows: AIAnalysisStockItem[]) => {
+  selectedStocks.value = rows;
+};
+
+const clearSelection = () => {
+  selectedStocks.value = [];
+};
+
+const openBatchDialog = () => {
+  batchDialogVisible.value = true;
+  batchResults.value = [];
+  batchProgress.value = { current: 0, total: selectedStocks.value.length };
+  batchSuccessCount.value = 0;
+  batchErrorCount.value = 0;
+};
+
+const startBatchAnalysis = async () => {
+  if (selectedStocks.value.length === 0) {
+    ElMessage.warning('请先选择股票');
+    return;
+  }
+  batchAnalysisLoading.value = true;
+  batchResults.value = [];
+  batchProgress.value = { current: 0, total: selectedStocks.value.length };
+  batchSuccessCount.value = 0;
+  batchErrorCount.value = 0;
+  for (const item of selectedStocks.value) {
+    batchProgress.value.current += 1;
+    try {
+      const params: any = {
+        code: item.code,
+        name: item.name,
+        market_type: batchForm.value.market_type,
+        llm_provider: batchForm.value.llm_provider,
+        llm_model: batchForm.value.llm_model || undefined,
+        research_depth: String(batchForm.value.research_depth),
+        analysts: batchForm.value.analysts.join(',')
+      };
+      const res: any = await analyzeSingleStock(params);
+      if (res && res.status === 'success') {
+        batchSuccessCount.value += 1;
+        const decision = res.decision || {};
+        batchResults.value.push({
+          code: item.code,
+          name: item.name,
+          decision,
+          status: 'success',
+          message: ''
+        });
+        const saveBody: any = {
+          code: item.code,
+          name: item.name,
+          date: res?.date || new Date().toISOString().slice(0, 10),
+          market_type: batchForm.value.market_type,
+          llm_provider: batchForm.value.llm_provider,
+          llm_model: batchForm.value.llm_model || undefined,
+          research_depth: batchForm.value.research_depth,
+          analysts: batchForm.value.analysts,
+          result: res
+        };
+        saveAIAnalysis(saveBody).catch(() => {});
+      } else {
+        batchErrorCount.value += 1;
+        batchResults.value.push({
+          code: item.code,
+          name: item.name,
+          status: 'error',
+          message: res?.message || '分析失败'
+        });
+      }
+    } catch (e: any) {
+      batchErrorCount.value += 1;
+      batchResults.value.push({
+        code: item.code,
+        name: item.name,
+        status: 'error',
+        message: e?.message || '分析异常'
+      });
+    }
+  }
+  batchAnalysisLoading.value = false;
+  ElMessage.success('批量分析已完成');
+  loadStockList();
+};
 
 // 市场分析数据
 const marketLoading = ref(false);
@@ -867,6 +1074,12 @@ onMounted(() => {
         justify-content: center;
         background: #fff;
         border-radius: 4px;
+      }
+      .batch-actions {
+        margin-top: 16px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
       }
     }
   }

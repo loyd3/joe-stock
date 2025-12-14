@@ -115,27 +115,27 @@
           <el-button 
             type="primary" 
             :loading="loading" 
-            @click="startAnalysis"
             class="action-button primary-action"
             size="large"
+            @click="startAnalysis"
           >
             <i class="fa fa-rocket"></i> 
             <span>{{ analysisResult && analysisResult.status === 'success' ? '重新分析' : '开始分析' }}</span>
           </el-button>
           <el-button 
-            @click="resetQuery" 
-            size="large"
+            size="large" 
             class="secondary-action"
+            @click="resetQuery"
           >
             <i class="fa fa-refresh"></i> 
             <span>重置</span>
           </el-button>
           <el-button 
-            @click="scrollToResults" 
+            v-if="analysisResult && analysisResult.status === 'success'" 
             size="large"
             class="secondary-action"
             :disabled="!analysisResult || analysisResult.status !== 'success'"
-            v-if="analysisResult && analysisResult.status === 'success'"
+            @click="scrollToResults"
           >
             <i class="fa fa-arrow-down"></i> 
             <span>查看结果</span>
@@ -163,7 +163,7 @@
     </el-card>
 
     <!-- 空状态 -->
-    <el-card shadow="never" v-if="!analysisResult && !loading && !error" class="empty-card">
+    <el-card v-if="!analysisResult && !loading && !error" shadow="never" class="empty-card">
       <el-empty description="请选择市场类型并点击开始分析">
         <template #image>
           <i class="fa fa-line-chart empty-icon"></i>
@@ -172,7 +172,7 @@
     </el-card>
 
     <!-- 加载状态 -->
-    <el-card shadow="hover" v-if="loading" class="loading-card">
+    <el-card v-if="loading" shadow="hover" class="loading-card">
       <div class="loading-container">
         <div class="loading-spinner">
           <i class="fa fa-spinner fa-spin fa-3x"></i>
@@ -210,7 +210,7 @@
     <!-- 分析结果 -->
     <div v-if="analysisResult && analysisResult.status === 'success'" class="results-container">
       <!-- 市场数据概览 -->
-      <el-card shadow="hover" class="market-data-card" v-if="analysisResult.market_data">
+      <el-card v-if="analysisResult.market_data" shadow="hover" class="market-data-card">
         <template #header>
           <div class="card-header">
             <i class="fa fa-bar-chart"></i>
@@ -251,7 +251,7 @@
           <div v-if="analysisResult.market_data.indices && analysisResult.market_data.indices.length > 0" class="indices-section">
             <h3 class="section-title">主要指数（一周表现）</h3>
             <el-row :gutter="20">
-              <el-col :xs="24" :sm="12" :md="6" v-for="index in analysisResult.market_data.indices" :key="index.code">
+              <el-col v-for="index in analysisResult.market_data.indices" :key="index.code" :xs="24" :sm="12" :md="6">
                 <div class="index-card" :class="getIndexClass(index.weekly_change || index.p_change)">
                   <div class="index-name">{{ index.name }}</div>
                   <div class="index-value">{{ index.close?.toFixed(2) || '-' }}</div>
@@ -285,7 +285,7 @@
                 <div class="summary-card-value">
                   <el-tag type="success" size="large">{{ analysisResult.market_data.market_summary.up_count || 0 }}</el-tag>
                 </div>
-                <div class="summary-card-ratio" v-if="analysisResult.market_data.market_summary.total_stocks">
+                <div v-if="analysisResult.market_data.market_summary.total_stocks" class="summary-card-ratio">
                   {{ ((analysisResult.market_data.market_summary.up_count || 0) / analysisResult.market_data.market_summary.total_stocks * 100).toFixed(1) }}%
                 </div>
               </div>
@@ -294,7 +294,7 @@
                 <div class="summary-card-value">
                   <el-tag type="danger" size="large">{{ analysisResult.market_data.market_summary.down_count || 0 }}</el-tag>
                 </div>
-                <div class="summary-card-ratio" v-if="analysisResult.market_data.market_summary.total_stocks">
+                <div v-if="analysisResult.market_data.market_summary.total_stocks" class="summary-card-ratio">
                   {{ ((analysisResult.market_data.market_summary.down_count || 0) / analysisResult.market_data.market_summary.total_stocks * 100).toFixed(1) }}%
                 </div>
               </div>
@@ -328,7 +328,7 @@
       </el-card>
 
       <!-- AI分析结果 - 使用Tabs组织内容 -->
-      <el-card shadow="hover" class="analysis-card" v-if="analysisResult.analysis" id="analysis-results">
+      <el-card v-if="analysisResult.analysis" id="analysis-results" shadow="hover" class="analysis-card">
         <template #header>
           <div class="card-header">
             <div class="card-header-left">
@@ -439,8 +439,8 @@
                         v-if="analysisResult.analysis.debate.investment.bull_view || analysisResult.analysis.debate.investment.bear_view"
                         type="text" 
                         size="small"
-                        @click="showInvestmentDetails = !showInvestmentDetails"
                         class="debate-toggle-btn"
+                        @click="showInvestmentDetails = !showInvestmentDetails"
                       >
                         <i :class="showInvestmentDetails ? 'fa fa-chevron-up' : 'fa fa-chevron-down'"></i>
                         {{ showInvestmentDetails ? '收起详细观点' : '展开详细观点' }}
@@ -489,8 +489,8 @@
                         v-if="analysisResult.analysis.debate.risk.risky_view || analysisResult.analysis.debate.risk.safe_view || analysisResult.analysis.debate.risk.neutral_view"
                         type="text" 
                         size="small"
-                        @click="showRiskDetails = !showRiskDetails"
                         class="debate-toggle-btn"
+                        @click="showRiskDetails = !showRiskDetails"
                       >
                         <i :class="showRiskDetails ? 'fa fa-chevron-up' : 'fa fa-chevron-down'"></i>
                         {{ showRiskDetails ? '收起详细观点' : '展开详细观点' }}

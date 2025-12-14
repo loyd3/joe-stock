@@ -34,7 +34,7 @@
             </div>
           </template>
           <div style="display:flex;gap:12px;flex-wrap:wrap">
-            <el-tag v-for="p in recentOneClick" :key="p.code" type="info" @click="viewProfile(p)" style="cursor:pointer">
+            <el-tag v-for="p in recentOneClick" :key="p.code" type="info" style="cursor:pointer" @click="viewProfile(p)">
               {{ p.code }} {{ p.name }}
             </el-tag>
           </div>
@@ -65,8 +65,8 @@
 
       <!-- 档案表格 -->
       <el-table
-        :data="profileList"
         v-loading="loading"
+        :data="profileList"
         stripe
         border
         style="width: 100%"
@@ -74,7 +74,7 @@
       >
         <el-table-column prop="code" label="股票代码" width="120" fixed="left">
           <template #default="{ row }">
-            <el-link type="primary" @click.stop="viewProfile(row)" :underline="false">
+            <el-link type="primary" :underline="false" @click.stop="viewProfile(row)">
               {{ row.code }}
             </el-link>
           </template>
@@ -108,9 +108,9 @@
         :total="pagination.total"
         :page-sizes="[10, 20, 50, 100]"
         layout="total, sizes, prev, pager, next, jumper"
+        style="margin-top: 20px; justify-content: center"
         @size-change="loadProfileList"
         @current-change="loadProfileList"
-        style="margin-top: 20px; justify-content: center"
       />
     </el-card>
 
@@ -119,6 +119,8 @@
       v-model="showCreateDialog"
       :title="editingProfile ? '编辑档案' : '新建档案'"
       width="600px"
+      :modal-append-to-body="true"
+      :append-to-body="true"
     >
       <el-form :model="profileForm" label-width="100px">
         <el-form-item label="股票代码" required>
@@ -159,7 +161,7 @@
       </el-form>
       <template #footer>
         <el-button @click="showCreateDialog = false">取消</el-button>
-        <el-button type="primary" @click="saveProfile" :loading="saving">保存</el-button>
+        <el-button type="primary" :loading="saving" @click="saveProfile">保存</el-button>
       </template>
     </el-dialog>
 
@@ -169,6 +171,8 @@
       :title="`${currentProfile?.name || ''} (${currentProfile?.code || ''}) - 档案详情`"
       width="90%"
       :close-on-click-modal="false"
+      :modal-append-to-body="true"
+      :append-to-body="true"
     >
       <div v-if="currentProfile" class="profile-detail">
         <!-- 档案信息 -->
@@ -228,7 +232,7 @@
                 </el-form-item>
               </el-form>
 
-              <el-table :data="profileData" border stripe v-loading="dataLoading" max-height="500">
+              <el-table v-loading="dataLoading" :data="profileData" border stripe max-height="500">
                 <el-table-column prop="date" label="日期" width="120" />
                 <el-table-column prop="data_type" label="数据类型" width="120" />
                 <el-table-column prop="data_category" label="数据分类" width="120" />
@@ -265,7 +269,7 @@
                 </el-form-item>
               </el-form>
 
-              <el-table :data="profileNews" border stripe v-loading="newsLoading" max-height="500">
+              <el-table v-loading="newsLoading" :data="profileNews" border stripe max-height="500">
                 <el-table-column prop="news_date" label="日期" width="120" />
                 <el-table-column prop="title" label="标题" min-width="300" show-overflow-tooltip />
                 <el-table-column prop="source" label="来源" width="150" />
@@ -312,7 +316,7 @@
                     </el-select>
                   </el-form-item>
                   <el-form-item>
-                    <el-button type="primary" @click="createAnalysis" :loading="analysisLoading">
+                    <el-button type="primary" :loading="analysisLoading" @click="createAnalysis">
                       <i class="fa fa-magic"></i> 开始分析
                     </el-button>
                   </el-form-item>
@@ -327,7 +331,7 @@
                 </el-form-item>
               </el-card>
 
-              <el-table :data="profileAnalysis" border stripe v-loading="analysisListLoading" style="margin-top: 20px">
+              <el-table v-loading="analysisListLoading" :data="profileAnalysis" border stripe style="margin-top: 20px">
                 <el-table-column prop="analysis_date" label="分析日期" width="120" />
                 <el-table-column prop="analysis_type" label="分析类型" width="120" />
                 <el-table-column prop="analysis_scope" label="分析范围" width="120" />
@@ -354,7 +358,9 @@
     </el-dialog>
 
     <!-- 新闻详情对话框 -->
-    <el-dialog v-model="showNewsDialog" title="新闻详情" width="800px">
+    <el-dialog
+v-model="showNewsDialog" title="新闻详情" width="800px" :modal-append-to-body="true"
+      :append-to-body="true">
       <div v-if="currentNews">
         <h3>{{ currentNews.title }}</h3>
         <el-descriptions :column="2" border style="margin-top: 20px">
@@ -382,7 +388,9 @@
     </el-dialog>
 
     <!-- 分析结果对话框 -->
-    <el-dialog v-model="showAnalysisDialog" title="AI分析结果" width="90%">
+    <el-dialog
+v-model="showAnalysisDialog" title="AI分析结果" width="90%" :modal-append-to-body="true"
+      :append-to-body="true">
       <div v-if="currentAnalysis" class="analysis-result">
         <el-descriptions :column="2" border>
           <el-descriptions-item label="分析日期">{{ currentAnalysis.analysis_date }}</el-descriptions-item>

@@ -45,8 +45,8 @@
               <el-link
                 type="primary"
                 :underline="false"
-                @click="viewStock(stock)"
                 class="stock-code-link"
+                @click="viewStock(stock)"
               >
                 {{ stock.code }}
               </el-link>
@@ -135,7 +135,7 @@
               <el-button @click="viewKline(stock)">
                 <i class="fa fa-line-chart"></i> 查看K线
               </el-button>
-              <el-button @click="viewAnalysis(stock)" :disabled="!stock.has_analysis">
+              <el-button :disabled="!stock.has_analysis" @click="viewAnalysis(stock)">
                 <i class="fa fa-magic"></i> AI分析
               </el-button>
             </el-button-group>

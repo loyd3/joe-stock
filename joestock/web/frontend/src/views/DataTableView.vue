@@ -4,7 +4,7 @@
       <template #header>
         <div class="card-header filter-card-header">
           <span>数据筛选</span>
-          <el-button :loading="loading" @click="fetchData" class="filter-query-btn">
+          <el-button :loading="loading" class="filter-query-btn" @click="fetchData">
             <i class="fa fa-search" />
           </el-button>
         </div>
@@ -72,15 +72,15 @@
       </template>
 
       <el-table
+        v-loading="loading"
         :data="rows"
         border
         stripe
         style="width: 100%"
-        v-loading="loading"
         height="540"
         :default-sort="sort.prop && sort.order ? { prop: sort.prop, order: sort.order as 'ascending' | 'descending' } : undefined"
-        @sort-change="handleSortChange"
         class="data-table"
+        @sort-change="handleSortChange"
       >
         <el-table-column
           v-for="column in tableColumns"

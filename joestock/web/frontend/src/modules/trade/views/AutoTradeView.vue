@@ -14,7 +14,7 @@
     </el-card>
 
     <!-- 操作指南提示 -->
-    <el-card shadow="hover" class="help-card" v-if="showHelp">
+    <el-card v-if="showHelp" shadow="hover" class="help-card">
       <template #header>
         <div class="help-header">
           <span><i class="fa fa-question-circle"></i> 自动交易操作指南</span>
@@ -249,14 +249,14 @@ bash joestock/bin/run_trade.sh</code></pre>
             
             <div class="pagination-container">
               <el-pagination
-                @size-change="handleOrderSizeChange"
-                @current-change="handleOrderPageChange"
                 :current-page="orderPage"
                 :page-sizes="[10, 20, 50, 100]"
                 :page-size="orderPageSize"
                 layout="total, sizes, prev, pager, next, jumper"
                 :total="orderTotal"
                 background
+                @size-change="handleOrderSizeChange"
+                @current-change="handleOrderPageChange"
               />
             </div>
           </div>
@@ -311,7 +311,7 @@ bash joestock/bin/run_trade.sh</code></pre>
               <h3>交易统计</h3>
             </div>
             
-            <el-row :gutter="20" v-if="statistics.today">
+            <el-row v-if="statistics.today" :gutter="20">
               <el-col :span="6">
                 <el-card shadow="hover">
                   <div class="stat-item">
@@ -390,14 +390,14 @@ bash joestock/bin/run_trade.sh</code></pre>
             
             <div class="pagination-container">
               <el-pagination
-                @size-change="handleLogSizeChange"
-                @current-change="handleLogPageChange"
                 :current-page="logPage"
                 :page-sizes="[20, 50, 100, 200]"
                 :page-size="logPageSize"
                 layout="total, sizes, prev, pager, next, jumper"
                 :total="logTotal"
                 background
+                @size-change="handleLogSizeChange"
+                @current-change="handleLogPageChange"
               />
             </div>
           </div>
@@ -486,8 +486,8 @@ bash joestock/bin/run_trade.sh</code></pre>
                 />
               </el-form-item>
               <el-form-item 
-                label="通讯密码" 
-                v-if="editingConfig.broker === 'ht_client'"
+                v-if="editingConfig.broker === 'ht_client'" 
+                label="通讯密码"
               >
                 <el-input 
                   v-model="editingConfig.client_config.comm_password" 
@@ -496,12 +496,12 @@ bash joestock/bin/run_trade.sh</code></pre>
                   show-password
                 />
               </el-form-item>
-              <div class="form-item-tip" v-if="editingConfig.broker === 'eastmoney' || editingConfig.broker === 'dfcf'">
+              <div v-if="editingConfig.broker === 'eastmoney' || editingConfig.broker === 'dfcf'" class="form-item-tip">
                 <i class="fa fa-info-circle"></i>
                 如果 easytrader 支持东方财富自动登录，可以使用此方式；否则请使用同花顺方式
               </div>
             </el-tab-pane>
-            <el-tab-pane label="雪球配置" name="xq" v-if="editingConfig.broker === 'xq'">
+            <el-tab-pane v-if="editingConfig.broker === 'xq'" label="雪球配置" name="xq">
               <el-form-item label="Cookies">
                 <el-input 
                   v-model="editingConfig.client_config.cookies" 
@@ -587,7 +587,7 @@ bash joestock/bin/run_trade.sh</code></pre>
       </el-form>
       <template #footer>
         <el-button @click="configDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSaveConfig" :loading="configSaving">
+        <el-button type="primary" :loading="configSaving" @click="handleSaveConfig">
           保存
         </el-button>
       </template>

@@ -74,8 +74,8 @@
                 type="primary"
                 link
                 size="small"
-                @click="formatJsonData"
                 :disabled="!screeningDataJson"
+                @click="formatJsonData"
               >
                 <i class="fa fa-code"></i>
                 格式化JSON
@@ -84,8 +84,8 @@
                 type="danger"
                 link
                 size="small"
-                @click="clearData"
                 :disabled="!screeningDataJson"
+                @click="clearData"
               >
                 <i class="fa fa-trash"></i>
                 清空数据
@@ -97,10 +97,10 @@
                 <el-descriptions-item label="股票数量">
                   <el-tag type="success">{{ dataStats.totalStocks }}</el-tag>
                 </el-descriptions-item>
-                <el-descriptions-item label="日期范围" v-if="dataStats.dateRange">
+                <el-descriptions-item v-if="dataStats.dateRange" label="日期范围">
                   {{ dataStats.dateRange }}
                 </el-descriptions-item>
-                <el-descriptions-item label="数据来源" v-if="dataStats.hasIndicators">
+                <el-descriptions-item v-if="dataStats.hasIndicators" label="数据来源">
                   <el-tag size="small" type="info">包含技术指标</el-tag>
                 </el-descriptions-item>
               </el-descriptions>
@@ -146,7 +146,7 @@
             </div>
             <el-checkbox-group v-model="selectedStrategies" class="strategy-group">
               <el-row :gutter="16">
-                <el-col :xs="24" :sm="12" :md="8" :lg="6" v-for="strategy in filteredStrategies" :key="strategy.name">
+                <el-col v-for="strategy in filteredStrategies" :key="strategy.name" :xs="24" :sm="12" :md="8" :lg="6">
                   <el-card 
                     shadow="hover" 
                     class="strategy-card"
@@ -231,18 +231,18 @@
           <el-button
             type="primary"
             :loading="screeningLoading"
-            @click="startScreening"
             size="large"
             :disabled="!screeningDataJson || selectedStrategies.length === 0"
             class="action-button"
+            @click="startScreening"
           >
             <i class="fa fa-filter"></i>
             <span>开始分析</span>
           </el-button>
           <el-button
-            @click="resetScreening"
             size="large"
             class="secondary-action"
+            @click="resetScreening"
           >
             <i class="fa fa-refresh"></i>
             <span>重置</span>
@@ -330,8 +330,8 @@
               <el-button
                 type="primary"
                 size="small"
-                @click="exportResults"
                 :disabled="!displayedStocks || displayedStocks.length === 0"
+                @click="exportResults"
               >
                 <i class="fa fa-download"></i>
                 导出结果
@@ -348,12 +348,12 @@
           </div>
         </template>
         <el-table
+          v-loading="tableLoading"
           :data="displayedStocks"
           border
           stripe
           :max-height="tableExpanded ? 600 : 400"
           style="width: 100%"
-          v-loading="tableLoading"
           @sort-change="handleSortChange"
         >
           <el-table-column type="index" label="序号" width="60" fixed="left" />

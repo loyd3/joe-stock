@@ -14,7 +14,7 @@
 
     <!-- Tab导航栏 - 独立显示 -->
     <div class="tabs-container">
-      <el-tabs v-model="activeTab" class="standalone-tabs" v-loading="loading">
+      <el-tabs v-model="activeTab" v-loading="loading" class="standalone-tabs">
         <el-tab-pane 
           v-for="tab in tabs" 
           :key="tab.id || ''" 

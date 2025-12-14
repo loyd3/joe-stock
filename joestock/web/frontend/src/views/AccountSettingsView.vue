@@ -13,7 +13,7 @@
     </el-card>
 
     <!-- 用户信息概览 -->
-    <el-card shadow="hover" class="overview-card" v-if="currentUser">
+    <el-card v-if="currentUser" shadow="hover" class="overview-card">
       <div class="user-overview">
         <div class="avatar-section">
           <el-avatar :size="80" :src="currentUser.avatar || ''" class="user-avatar">
@@ -36,7 +36,7 @@
       </div>
       
       <!-- 账户统计 -->
-      <el-row :gutter="20" class="stats-row" v-if="accountStats">
+      <el-row v-if="accountStats" :gutter="20" class="stats-row">
         <el-col :xs="12" :sm="12" :md="6">
           <div class="stat-item">
             <div class="stat-value">{{ accountStats.favorites_count || 0 }}</div>
@@ -72,7 +72,7 @@
       </el-row>
     </el-card>
 
-    <el-card shadow="hover" class="settings-card" v-if="currentUser">
+    <el-card v-if="currentUser" shadow="hover" class="settings-card">
       <template #header>
         <div class="card-header-with-action">
           <div class="card-header">
@@ -98,8 +98,8 @@
               <el-button 
                 type="primary" 
                 size="small"
-                @click="updateProfile"
                 :loading="profileLoading"
+                @click="updateProfile"
               >
                 <i class="fa fa-save"></i> 保存
               </el-button>
@@ -134,7 +134,7 @@
       
       <!-- 编辑模式 -->
       <div v-else>
-        <el-form :model="profileForm" label-width="120px" :rules="profileRules" ref="profileFormRef">
+        <el-form ref="profileFormRef" :model="profileForm" label-width="120px" :rules="profileRules">
           <el-form-item label="用户名" prop="username">
             <el-input v-model="currentUser.username" disabled />
           </el-form-item>
@@ -154,7 +154,7 @@
                 placeholder="头像URL（可选）" 
                 class="avatar-input"
               />
-              <el-button type="text" @click="generateGravatarUrl" v-if="profileForm.email">
+              <el-button v-if="profileForm.email" type="text" @click="generateGravatarUrl">
                 <i class="fa fa-image"></i> 关于Gravatar
               </el-button>
             </div>
@@ -166,7 +166,7 @@
           <i class="fa fa-lock"></i> 修改密码
         </el-divider>
         
-        <el-form :model="passwordForm" label-width="120px" :rules="passwordRules" ref="passwordFormRef">
+        <el-form ref="passwordFormRef" :model="passwordForm" label-width="120px" :rules="passwordRules">
           <el-form-item label="当前密码" prop="old_password">
             <el-input v-model="passwordForm.old_password" type="password" placeholder="请输入当前密码" show-password />
           </el-form-item>
@@ -179,7 +179,7 @@
                 show-password 
                 @input="checkPasswordStrength"
               />
-              <div class="password-strength" v-if="passwordForm.new_password">
+              <div v-if="passwordForm.new_password" class="password-strength">
                 <div class="strength-label">密码强度：</div>
                 <el-progress 
                   :percentage="passwordStrength.percentage" 
@@ -197,7 +197,7 @@
             <el-input v-model="passwordForm.confirm_password" type="password" placeholder="请再次输入新密码" show-password />
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" @click="changePassword" :loading="passwordLoading">
+            <el-button type="primary" :loading="passwordLoading" @click="changePassword">
               <i class="fa fa-key"></i> 修改密码
             </el-button>
           </el-form-item>
@@ -206,7 +206,7 @@
     </el-card>
 
     <!-- 未登录时显示提示 -->
-    <el-card shadow="hover" class="settings-card" v-if="!currentUser">
+    <el-card v-if="!currentUser" shadow="hover" class="settings-card">
       <template #header>
         <div class="card-header">
           <i class="fa fa-info-circle"></i>
@@ -215,13 +215,13 @@
       </template>
       <div class="login-prompt">
         <p>您尚未登录，请先登录以访问账户设置功能。</p>
-        <el-button type="primary" @click="goToLogin" size="large">
+        <el-button type="primary" size="large" @click="goToLogin">
           <i class="fa fa-sign-in"></i> 前往登录
         </el-button>
       </div>
     </el-card>
 
-    <el-card shadow="hover" class="settings-card" v-if="currentUser">
+    <el-card v-if="currentUser" shadow="hover" class="settings-card">
       <template #header>
         <div class="card-header">
           <i class="fa fa-cog"></i>
@@ -229,7 +229,7 @@
         </div>
       </template>
       
-      <el-button type="danger" @click="handleLogout" :loading="logoutLoading">
+      <el-button type="danger" :loading="logoutLoading" @click="handleLogout">
         <i class="fa fa-sign-out"></i> 退出登录
       </el-button>
     </el-card>

@@ -10,8 +10,8 @@
         size="default"
         :loading="isFetching"
         :disabled="isFetching"
-        @click="handleDataFetch"
         class="data-fetch-btn"
+        @click="handleDataFetch"
       >
         <i class="fa fa-download"></i>
         <span class="data-fetch-text">{{ isFetching ? '获取中...' : '获取数据' }}</span>
@@ -38,9 +38,9 @@
         v-if="userStore.isAuthenticated"
         type="danger"
         text
-        @click="handleLogout"
         :loading="logoutLoading"
         class="logout-btn"
+        @click="handleLogout"
       >
         <i class="fa fa-sign-out"></i>
         <span class="logout-text">退出</span>
@@ -98,8 +98,8 @@
             v-if="!isFetching" 
             type="primary" 
             size="large"
-            @click="closeStatusDialog"
             class="dialog-confirm-btn"
+            @click="closeStatusDialog"
           >
             <i class="fa fa-check"></i>
             <span style="margin-left: 10px;">确定</span>

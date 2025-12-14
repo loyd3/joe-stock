@@ -68,7 +68,7 @@
         </el-form-item>
         
         <el-form-item>
-          <el-button type="primary" @click="handleFilterChange" :loading="loading">
+          <el-button type="primary" :loading="loading" @click="handleFilterChange">
             <i class="fa fa-search"></i> 搜索
           </el-button>
           <el-button @click="handleRefresh">
@@ -77,7 +77,7 @@
           <el-button @click="handleClearFilters">
             <i class="fa fa-eraser"></i> 清空筛选
           </el-button>
-          <el-button type="danger" @click="handleClearLogs" :loading="clearing">
+          <el-button type="danger" :loading="clearing" @click="handleClearLogs">
             <i class="fa fa-trash"></i> 清空日志
           </el-button>
         </el-form-item>
@@ -132,7 +132,7 @@
       </el-table>
       
       <!-- 分页 -->
-      <div class="pagination-wrapper" v-if="pagination.total > 0">
+      <div v-if="pagination.total > 0" class="pagination-wrapper">
         <el-pagination
           v-model:current-page="pagination.page"
           v-model:page-size="pagination.page_size"
