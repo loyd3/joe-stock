@@ -120,23 +120,6 @@ python main.py --init-db --start  # 初始化数据库并启动
 python main.py --check            # 检查系统环境
 ```
 
-#### 方式二：使用原有脚本
-
-```bash
-# 启动Web服务
-cd joestock/bin
-python run_web.bat  # Windows
-# 或
-bash run_web.sh     # Linux/Mac
-
-# 运行数据抓取和分析（每天17:00执行）
-python run_job.bat  # Windows
-# 或
-bash run_job.sh     # Linux/Mac
-```
-
-访问 http://localhost:9988/ 查看系统界面。
-
 ## 项目结构
 
 ```
@@ -168,7 +151,6 @@ joe-stock/
 ├── requirements-dev.txt        # 开发依赖
 ├── setup.py                    # 安装配置
 ├── README.md                   # 项目说明
-├── CONTRIBUTING.md             # 贡献指南
 └── CHANGELOG.md                # 更新日志
 ```
 
@@ -717,10 +699,6 @@ docker rmi mayanghua/joestock:latest library/mariadb:latest
 
 详细的项目结构说明请参考 [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)。
 
-### 贡献代码
-
-欢迎贡献代码！请参考 [CONTRIBUTING.md](CONTRIBUTING.md) 了解如何参与项目开发。
-
 ### 系统架构
 
 详细系统架构请参考 [系统架构文档](docs/ARCHITECTURE.md)。
@@ -779,10 +757,6 @@ A: 进入 `joestock/web/frontend/` 目录，运行 `npm install` 安装依赖，
 本系统参考了 shidenggui、pythonstock、sngyai 等项目。
 
 **⚠️ 风险提示**：股市有风险，投资需谨慎。本系统仅供学习、股票分析使用，投资盈亏概不负责。
-
-## 贡献
-
-欢迎贡献代码！请参考 [CONTRIBUTING.md](CONTRIBUTING.md) 了解如何参与项目开发。
 
 ## 相关文档
 

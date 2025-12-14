@@ -163,3 +163,4 @@ test/
 config/
 /tradingagents/dataflows/data_cache/
 /tradingagents/dataflows/data_cache/metadata/
+/config/
