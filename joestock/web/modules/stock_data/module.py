@@ -66,6 +66,8 @@ class StockDataModule(BaseModule):
             ModuleRoute(r"/joestock/api/data/latest", dataManagementHandler.GetLatestDataDateHandler),
             ModuleRoute(r"/joestock/api/data/export", dataManagementHandler.ExportDataHandler),
             ModuleRoute(r"/joestock/api/data/statistics", dataManagementHandler.GetStatisticsHandler),
+            # 数据刷新专用接口（封装execute_daily_job.py）
+            ModuleRoute(r"/joestock/api/data/refresh", dataManagementHandler.ExecuteDailyJobAPIHandler),
             
             # 数据整合相关
             ModuleRoute(r"/joestock/api/stock-data/integrate", StockDataIntegrationHandler),
