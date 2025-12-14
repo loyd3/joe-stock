@@ -35,25 +35,31 @@ class MyEncoder(json.JSONEncoder):
 class StockDetailHandler(webBase.BaseHandler, ABC):
     """股票详情 Handler - 获取和保存股票详情数据"""
     
+    def initialize(self):
+        """初始化处理器"""
+        super().initialize()
+        logging.error(f"StockDetailHandler 初始化")
+    
     @gen.coroutine
     def get(self):
         """获取股票详情数据（基本信息、指标数据、K线数据）"""
         try:
+            # 记录请求信息用于调试
+            logging.error(f"StockDetailHandler GET 请求: path={self.request.path}, method={self.request.method}")
+            
             # 设置响应头，禁用缓存，确保返回 JSON
             self.set_header('Content-Type', 'application/json; charset=utf-8')
             self.set_header('Cache-Control', 'no-cache, no-store, must-revalidate')
             self.set_header('Pragma', 'no-cache')
             self.set_header('Expires', '0')
             
-            # 记录请求信息用于调试
-            logging.info(f"StockDetailHandler GET 请求: path={self.request.path}, method={self.request.method}")
-            
             code = self.get_argument("code", default=None, strip=False)
             data_type = self.get_argument("type", default="all", strip=False)  # all, basic, indicators, kline
             days = int(self.get_argument("days", default="360", strip=False) or 360)
             source = self.get_argument("source", default=None, strip=False)  # live 或 None
+            refresh = self.get_argument("refresh", default="false", strip=False).lower() == "true"  # 是否强制刷新
             
-            logging.info(f"StockDetailHandler 参数: code={code}, type={data_type}, days={days}, source={source}")
+            logging.info(f"StockDetailHandler 参数: code={code}, type={data_type}, days={days}, source={source}, refresh={refresh}")
             
             if not code:
                 self.set_status(400)
@@ -63,25 +69,36 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                 }, cls=MyEncoder, ensure_ascii=False))
                 return
             
-            result = {}
+            # 先从数据库获取数据
+            result = None
+            if not refresh and source != 'live':
+                result = yield self._get_stock_detail_from_db(code, data_type, days)
             
-            # 获取基本信息
-            if data_type in ['all', 'basic']:
-                basic_info = yield self._get_basic_info(code, source)
-                if basic_info:
-                    result['basicInfo'] = basic_info
-            
-            # 获取指标数据
-            if data_type in ['all', 'indicators']:
-                indicators_info = yield self._get_indicators_info(code)
-                if indicators_info:
-                    result['indicatorsInfo'] = indicators_info
-            
-            # 获取K线数据
-            if data_type in ['all', 'kline']:
-                kline_info = yield self._get_kline_info(code, days)
-                if kline_info:
-                    result['klineInfo'] = kline_info
+            # 如果数据库中没有数据，或者需要刷新，则从现有来源获取数据
+            if not result:
+                result = {}
+                
+                # 获取基本信息
+                if data_type in ['all', 'basic']:
+                    basic_info = yield self._get_basic_info(code, source)
+                    if basic_info:
+                        result['basicInfo'] = basic_info
+                
+                # 获取指标数据
+                if data_type in ['all', 'indicators']:
+                    indicators_info = yield self._get_indicators_info(code)
+                    if indicators_info:
+                        result['indicatorsInfo'] = indicators_info
+                
+                # 获取K线数据
+                if data_type in ['all', 'kline']:
+                    kline_info = yield self._get_kline_info(code, days)
+                    if kline_info:
+                        result['klineInfo'] = kline_info
+                
+                # 将获取的数据保存到数据库
+                if result and (data_type == 'all' or (data_type in result.keys())):
+                    yield self._save_stock_detail_to_db(code, result, days)
             
             self.write(json.dumps({
                 'status': 'success',
@@ -102,21 +119,27 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
     def _get_basic_info(self, code, source=None):
         """获取股票基本信息"""
         try:
+            logging.error(f"_get_basic_info 开始: code={code}, source={source}")
             # 如果请求实时数据，尝试从数据源获取
             if source == 'live':
                 try:
                     import joestock.core.stockfetch as stf
+                    logging.error(f"尝试从实时数据源获取: code={code}")
                     df = stf.fetch_stocks(date=None)
+                    logging.error(f"实时数据源返回: type={type(df)}, empty={df.empty if df is not None else 'None'}")
                     if df is not None and not df.empty:
+                        logging.error(f"实时数据源返回 {len(df)} 条数据")
                         rows = df[df['code'] == code]
                         if rows.empty and 'symbol' in df.columns:
+                            logging.error(f"按code={code}查找为空，尝试按symbol查找")
                             rows = df[df['symbol'] == code]
+                        logging.error(f"实时数据源过滤后返回 {len(rows)} 条数据")
                         if not rows.empty:
                             row = rows.iloc[-1].to_dict()
-                            logging.info(f"从实时数据源获取股票信息成功: code={code}")
+                            logging.error(f"从实时数据源获取股票信息成功: code={code}, row={row}")
                             return row
                 except Exception as e:
-                    logging.warning(f"从实时数据源获取失败，回退到数据库: {e}")
+                    logging.error(f"从实时数据源获取失败，回退到数据库: {e}", exc_info=True)
             
             # 从数据库获取最新数据
             sql = """
@@ -125,9 +148,11 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                 ORDER BY date DESC
                 LIMIT 1
             """
+            logging.error(f"执行SQL查询基本信息: {sql}, code={code}")
             rows = self.db.query(sql, code)
+            logging.error(f"数据库查询返回: type={type(rows)}, length={len(rows) if rows is not None else 0}")
             if rows and len(rows) > 0:
-                logging.info(f"从数据库获取股票信息成功: code={code}")
+                logging.error(f"从数据库获取股票信息成功: code={code}, rows={rows}")
                 return rows[0]
             return None
         except Exception as e:
@@ -138,15 +163,18 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
     def _get_indicators_info(self, code):
         """获取股票指标数据"""
         try:
+            logging.error(f"_get_indicators_info 开始: code={code}")
             sql = """
                 SELECT * FROM cn_stock_indicators
                 WHERE code = %s
                 ORDER BY date DESC
                 LIMIT 1
             """
+            logging.error(f"执行SQL查询指标数据: {sql}, code={code}")
             rows = self.db.query(sql, code)
+            logging.error(f"数据库查询返回: type={type(rows)}, length={len(rows) if rows is not None else 0}")
             if rows and len(rows) > 0:
-                logging.info(f"获取股票指标数据成功: code={code}")
+                logging.error(f"获取股票指标数据成功: code={code}, rows={rows}")
                 return rows[0]
             return None
         except Exception as e:
@@ -157,6 +185,7 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
     def _get_kline_info(self, code, days=360):
         """获取股票K线数据"""
         try:
+            logging.error(f"_get_kline_info 开始: code={code}, days={days}")
             sql = """
                 SELECT date, open_price, high_price, low_price, new_price, 
                        volume, deal_amount, change_rate, ups_downs
@@ -165,8 +194,11 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                 ORDER BY date DESC
                 LIMIT %s
             """
+            logging.error(f"执行SQL查询K线数据: {sql}, code={code}, days={days}")
             rows = self.db.query(sql, code, days)
+            logging.error(f"数据库查询返回: type={type(rows)}, length={len(rows) if rows is not None else 0}")
             if rows and len(rows) > 0:
+                logging.error(f"从数据库获取K线数据成功: code={code}, rows={rows}")
                 # 转换为K线数据格式，并反转顺序（从早到晚）
                 kline_data = []
                 for row in reversed(rows):
@@ -397,3 +429,83 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
         except Exception as e:
             logging.error(f"保存关联信息失败: code={code}, error={e}", exc_info=True)
             # 不抛出异常，允许继续处理其他数据
+    
+    @gen.coroutine
+    def _get_stock_detail_from_db(self, code, data_type, days=360):
+        """从cn_stock_detail表获取股票详情数据"""
+        try:
+            logging.error(f"_get_stock_detail_from_db 开始: code={code}, data_type={data_type}, days={days}")
+            # 获取最新日期
+            sql = """
+                SELECT date, basic_info, indicators_info, kline_info
+                FROM cn_stock_detail
+                WHERE code = %s
+                ORDER BY date DESC
+                LIMIT 1
+            """
+            logging.error(f"执行SQL查询股票详情数据: {sql}, code={code}")
+            row = self.db.query(sql, code)
+            logging.error(f"数据库查询返回: type={type(row)}, length={len(row) if row is not None else 0}")
+            
+            if row and len(row) > 0:
+                row = row[0]
+                logging.error(f"获取到股票详情数据行: {row}")
+                result = {}
+                
+                # 根据data_type获取相应的数据
+                if data_type in ['all', 'basic'] and row.get('basic_info'):
+                    logging.error(f"basic_info 数据: {row.get('basic_info')}")
+                    result['basicInfo'] = json.loads(row['basic_info'])
+                
+                if data_type in ['all', 'indicators'] and row.get('indicators_info'):
+                    logging.error(f"indicators_info 数据: {row.get('indicators_info')}")
+                    result['indicatorsInfo'] = json.loads(row['indicators_info'])
+                
+                if data_type in ['all', 'kline'] and row.get('kline_info'):
+                    logging.error(f"kline_info 数据: {row.get('kline_info')}")
+                    kline_info = json.loads(row['kline_info'])
+                    # 如果指定了days参数，截取最近的days天数据
+                    if days and isinstance(kline_info, list):
+                        result['klineInfo'] = kline_info[:days]
+                    else:
+                        result['klineInfo'] = kline_info
+                
+                logging.error(f"从数据库获取股票详情成功: code={code}, data_type={data_type}, result={result}")
+                return result
+            
+            logging.error(f"数据库中没有找到股票详情数据: code={code}")
+            return None
+            
+        except Exception as e:
+            logging.error(f"从数据库获取股票详情失败: code={code}, error={e}", exc_info=True)
+            return None
+    
+    @gen.coroutine
+    def _save_stock_detail_to_db(self, code, data, days=360):
+        """将股票详情数据保存到cn_stock_detail表"""
+        try:
+            # 获取当前日期
+            current_date = datetime.date.today()
+            
+            # 准备要保存的数据
+            basic_info = json.dumps(data.get('basicInfo', {}), cls=MyEncoder, ensure_ascii=False) if 'basicInfo' in data else None
+            indicators_info = json.dumps(data.get('indicatorsInfo', {}), cls=MyEncoder, ensure_ascii=False) if 'indicatorsInfo' in data else None
+            kline_info = json.dumps(data.get('klineInfo', []), cls=MyEncoder, ensure_ascii=False) if 'klineInfo' in data else None
+            
+            # 构建SQL语句
+            sql = """
+                INSERT INTO cn_stock_detail (date, code, basic_info, indicators_info, kline_info)
+                VALUES (%s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                    basic_info = VALUES(basic_info),
+                    indicators_info = VALUES(indicators_info),
+                    kline_info = VALUES(kline_info),
+                    updated_at = NOW()
+            """
+            
+            self.db.execute(sql, current_date, code, basic_info, indicators_info, kline_info)
+            logging.error(f"保存股票详情到数据库成功: code={code}, date={current_date}")
+            
+        except Exception as e:
+            logging.error(f"保存股票详情到数据库失败: code={code}, error={e}", exc_info=True)
+            raise

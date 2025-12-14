@@ -127,6 +127,7 @@ class Application(tornado.web.Application):
         
         # 从模块系统获取所有路由
         module_routes = get_all_routes()
+        logging.error(f"共获取到 {len(module_routes)} 条模块路由")
         for route in module_routes:
             # Log registered module routes for debugging
             try:
@@ -135,7 +136,10 @@ class Application(tornado.web.Application):
                 logging.error(f"Registering module route: pattern={route.pattern}, handler=<unknown>")
             handlers.append((route.pattern, route.handler_class, route.kwargs))
         
-            # SPA 前端路由通配 - 必须放在最后，处理所有前端路由
+        # 记录所有路由，用于调试
+        logging.error(f"所有路由配置: {handlers}")
+        
+        # SPA 前端路由通配 - 必须放在最后，处理所有前端路由
         handlers.append((r"/joestock/.*", HomeHandler))
         settings = dict(  # 配置
             template_path=os.path.join(os.path.dirname(__file__), "templates"),

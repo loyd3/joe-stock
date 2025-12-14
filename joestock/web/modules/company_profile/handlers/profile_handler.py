@@ -13,7 +13,6 @@ import tornado.ioloop
 import logging
 import json
 from decimal import Decimal
-import datetime
 from typing import Optional, Dict, Any, List
 from datetime import date, datetime, timedelta
 
@@ -24,10 +23,8 @@ import joestock.lib.database as mdb
 class MyEncoder(json.JSONEncoder):
     """自定义 JSON 编码器，处理日期和 Decimal 类型"""
     def default(self, obj):
-        if isinstance(obj, datetime.date):
-            return obj.strftime("%Y-%m-%d")
-        elif isinstance(obj, datetime.datetime):
-            return obj.strftime("%Y-%m-%d %H:%M:%S")
+        if isinstance(obj, (date, datetime)):
+            return obj.strftime("%Y-%m-%d %H:%M:%S" if isinstance(obj, datetime) else "%Y-%m-%d")
         elif isinstance(obj, Decimal):
             return float(obj)
         else:

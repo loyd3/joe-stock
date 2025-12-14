@@ -7,6 +7,7 @@
 提供股票数据查询、技术指标计算、数据管理等功能
 """
 
+import logging
 from typing import List
 import joestock.web.dataTableHandler as dataTableHandler
 import joestock.web.dataIndicatorsHandler as dataIndicatorsHandler
@@ -45,7 +46,7 @@ class StockDataModule(BaseModule):
             - 数据管理API
             - 数据整合API
         """
-        return [
+        routes = [
             # 数据表相关
             ModuleRoute(r"/joestock/api_data", dataTableHandler.GetStockDataHandler),
             ModuleRoute(r"/joestock/api/data/simple", dataTableHandler.GetStockDataSimpleHandler),
@@ -72,5 +73,14 @@ class StockDataModule(BaseModule):
             
             # 股票详情相关
             ModuleRoute(r"/joestock/api/stock-detail/save", StockDetailHandler),
+            ModuleRoute(r"/joestock/data/stock", StockDetailHandler),
         ]
+        
+        for route in routes:
+            try:
+                logging.error(f"路由: {route.pattern} -> {route.handler_class.__name__}")
+            except Exception as e:
+                logging.error(f"路由: {route.pattern} -> <unknown>: {e}")
+        
+        return routes
 

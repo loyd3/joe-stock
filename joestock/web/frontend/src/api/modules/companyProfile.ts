@@ -14,14 +14,14 @@ export function getProfileList(params: {
   market_type?: string;
   status?: string;
 }) {
-  return http.get('/joestock/api/company-profile/list', { params });
+  return http.get('/api/company-profile/list', { params });
 }
 
 /**
  * 获取单个档案
  */
 export function getProfile(params: { code?: string; id?: string }) {
-  return http.get('/joestock/api/company-profile', { params });
+  return http.get('/api/company-profile', { params });
 }
 
 /**
@@ -37,7 +37,7 @@ export function saveProfile(data: {
   tags?: string;
   profile_status?: string;
 }) {
-  return http.post('/joestock/api/company-profile', data);
+  return http.post('/api/company-profile', data);
 }
 
 /**
@@ -52,7 +52,7 @@ export function getProfileData(params: {
   page?: number;
   page_size?: number;
 }) {
-  return http.get('/joestock/api/company-profile/data', { params });
+  return http.get('/api/company-profile/data', { params });
 }
 
 /**
@@ -70,7 +70,7 @@ export function addProfileData(data: {
   data_quality?: string;
   notes?: string;
 }) {
-  return http.post('/joestock/api/company-profile/data', data);
+  return http.post('/api/company-profile/data', data);
 }
 
 /**
@@ -84,7 +84,7 @@ export function getProfileNews(params: {
   page?: number;
   page_size?: number;
 }) {
-  return http.get('/joestock/api/company-profile/news', { params });
+  return http.get('/api/company-profile/news', { params });
 }
 
 /**
@@ -106,7 +106,7 @@ export function addProfileNews(data: {
   relevance_score?: number;
   tags?: string;
 }) {
-  return http.post('/joestock/api/company-profile/news', data);
+  return http.post('/api/company-profile/news', data);
 }
 
 /**
@@ -122,7 +122,7 @@ export function getProfileAnalysis(params: {
   page?: number;
   page_size?: number;
 }) {
-  return http.get('/joestock/api/company-profile/analysis', { params });
+  return http.get('/api/company-profile/analysis', { params });
 }
 
 /**
@@ -135,7 +135,7 @@ export function createProfileAnalysis(data: {
   analysis_scope?: string;
   analysis_prompt?: string;
 }) {
-  return http.post('/joestock/api/company-profile/analysis', data);
+  return http.post('/api/company-profile/analysis', data);
 }
 
 /**
@@ -147,7 +147,7 @@ export function getProfileSnapshot(params: {
   snapshot_date?: string;
   snapshot_type?: string;
 }) {
-  return http.get('/joestock/api/company-profile/snapshot', { params });
+  return http.get('/api/company-profile/snapshot', { params });
 }
 
 /**
@@ -160,5 +160,5 @@ export function createProfileSnapshot(data: {
   snapshot_type?: string;
   data_summary?: string;
 }) {
-  return http.post('/joestock/api/company-profile/snapshot', data);
+  return http.post('/api/company-profile/snapshot', data);
 }

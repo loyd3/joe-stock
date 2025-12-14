@@ -465,7 +465,7 @@ const recentOneClick = ref<any[]>([])
 
 const loadRecentOneClick = async () => {
   try {
-    const response: any = await http.get('/joestock/api/company-profile/list', { params: { page: 1, page_size: 100 } })
+    const response: any = await http.get('/api/company-profile/list', { params: { page: 1, page_size: 100 } })
     if (response && response.status === 'success' && response.data) {
       const list = response.data.list || []
       const now = new Date()
@@ -531,7 +531,7 @@ const loadProfileList = async () => {
     if (filters.search) params.search = filters.search
     if (filters.market_type) params.market_type = filters.market_type
 
-    const response = await http.get('/joestock/api/company-profile/list', { params })
+    const response = await http.get('/api/company-profile/list', { params })
     if (response.status === 'success' && response.data) {
       profileList.value = response.data.list || []
       pagination.total = response.data.total || 0
@@ -555,7 +555,7 @@ const resetFilters = () => {
 const saveProfile = async () => {
   try {
     saving.value = true
-    const response = await http.post('/joestock/api/company-profile', profileForm)
+    const response = await http.post('/api/company-profile', profileForm)
     if (response.status === 'success') {
       ElMessage.success(editingProfile.value ? '档案更新成功' : '档案创建成功')
       showCreateDialog.value = false
@@ -589,7 +589,7 @@ const viewProfile = async (profile: any) => {
     activeTab.value = 'data'
     
     // 加载档案详情
-    const response = await http.get('/joestock/api/company-profile', {
+    const response = await http.get('/api/company-profile', {
       params: { code: profile.code }
     })
     if (response.status === 'success' && response.data) {
@@ -641,7 +641,7 @@ const loadProfileData = async () => {
       params.data_type = dataFilters.data_type
     }
     
-    const response = await http.get('/joestock/api/company-profile/data', { params })
+    const response = await http.get('/api/company-profile/data', { params })
     if (response.status === 'success' && response.data) {
       profileData.value = response.data.list || []
     }
@@ -669,7 +669,7 @@ const loadProfileNews = async () => {
       params.end_date = newsFilters.dateRange[1]
     }
     
-    const response = await http.get('/joestock/api/company-profile/news', { params })
+    const response = await http.get('/api/company-profile/news', { params })
     if (response.status === 'success' && response.data) {
       profileNews.value = response.data.list || []
     }
@@ -692,7 +692,7 @@ const loadProfileAnalysis = async () => {
       page_size: 20
     }
     
-    const response = await http.get('/joestock/api/company-profile/analysis', { params })
+    const response = await http.get('/api/company-profile/analysis', { params })
     if (response.status === 'success' && response.data) {
       profileAnalysis.value = response.data.list || []
     }
@@ -733,7 +733,7 @@ const createAnalysis = async () => {
   
   try {
     analysisLoading.value = true
-    const response = await http.post('/joestock/api/company-profile/analysis', {
+    const response = await http.post('/api/company-profile/analysis', {
       code: currentProfile.value.code,
       profile_id: currentProfile.value.id,
       analysis_type: analysisForm.analysis_type,
@@ -773,7 +773,7 @@ const viewNewsDetail = (news: any) => {
 // 查看分析详情
 const viewAnalysisDetail = async (analysis: any) => {
   try {
-    const response = await http.get('/joestock/api/company-profile/analysis', {
+    const response = await http.get('/api/company-profile/analysis', {
       params: { id: analysis.id }
     })
     if (response.status === 'success' && response.data) {

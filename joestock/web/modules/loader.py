@@ -6,6 +6,7 @@
 自动加载并注册所有模块
 """
 
+import logging
 from .registry import registry
 from .stock_data.module import StockDataModule
 from .ai_analysis.module import AIAnalysisModule
@@ -28,14 +29,35 @@ def load_all_modules():
     4. UserModule - 用户模块
     5. TradeModule - 交易模块
     """
-    registry.register(StockDataModule())
+    logging.error("开始加载所有模块")
+    
+    stock_data_module = StockDataModule()
+    logging.error(f"创建 StockDataModule 实例: {stock_data_module}")
+    registry.register(stock_data_module)
+    logging.error("已注册 StockDataModule")
+    
     registry.register(AIAnalysisModule())
+    logging.error("已注册 AIAnalysisModule")
+    
     registry.register(UserModule())
+    logging.error("已注册 UserModule")
+    
     registry.register(TradeModule())
+    logging.error("已注册 TradeModule")
+    
     registry.register(HotspotModule())
+    logging.error("已注册 HotspotModule")
+    
     registry.register(SystemManagementModule())
+    logging.error("已注册 SystemManagementModule")
+    
     registry.register(StockRecommendationModule())
+    logging.error("已注册 StockRecommendationModule")
+    
     registry.register(DataResearchModule())
+    logging.error("已注册 DataResearchModule")
+    
+    logging.error(f"总共注册了 {len(registry._modules)} 个模块")
 
 
 def get_all_routes():

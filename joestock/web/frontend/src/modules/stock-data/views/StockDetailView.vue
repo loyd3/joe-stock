@@ -827,7 +827,7 @@ const oneClickCreateProfile = async () => {
   creatingProfile.value = true;
   try {
     // Use background mode to avoid long blocking operations
-    const profileResp: any = await http.post('/joestock/api/company-profile', {
+    const profileResp: any = await http.post('/api/company-profile', {
       code: stockCode.value,
       name: stockInfo.value?.name || '',
       background: true
@@ -844,7 +844,7 @@ const oneClickCreateProfile = async () => {
     try {
       const snapshotDate = (stockInfo.value && stockInfo.value.date) || new Date().toISOString().split('T')[0];
       const dataSummary = stockInfo.value ? JSON.stringify({ code: stockCode.value, name: stockInfo.value.name, price: stockInfo.value.new_price }) : '';
-      http.post('/joestock/api/company-profile/snapshot', {
+      http.post('/api/company-profile/snapshot', {
         code: stockCode.value,
         profile_id: profileId,
         snapshot_date: snapshotDate,
@@ -858,7 +858,7 @@ const oneClickCreateProfile = async () => {
     const tasks: Promise<any>[] = [];
     if (stockInfo.value) {
       const date = stockInfo.value.date || new Date().toISOString().split('T')[0];
-      tasks.push(http.post('/joestock/api/company-profile/data', {
+      tasks.push(http.post('/api/company-profile/data', {
         code: stockCode.value,
         profile_id: profileId,
         date,
@@ -873,7 +873,7 @@ const oneClickCreateProfile = async () => {
 
     if (indicatorsData.value) {
       const date = indicatorsData.value.date || stockInfo.value?.date || new Date().toISOString().split('T')[0];
-      tasks.push(http.post('/joestock/api/company-profile/data', {
+      tasks.push(http.post('/api/company-profile/data', {
         code: stockCode.value,
         profile_id: profileId,
         date,
@@ -888,7 +888,7 @@ const oneClickCreateProfile = async () => {
 
     if (klineData.value && klineData.value.length > 0) {
       const date = stockInfo.value?.date || new Date().toISOString().split('T')[0];
-      tasks.push(http.post('/joestock/api/company-profile/data', {
+      tasks.push(http.post('/api/company-profile/data', {
         code: stockCode.value,
         profile_id: profileId,
         date,
@@ -903,7 +903,7 @@ const oneClickCreateProfile = async () => {
 
     if (aiAnalysisData.value) {
       const date = (aiAnalysisData.value?.date) || new Date().toISOString().split('T')[0];
-      tasks.push(http.post('/joestock/api/company-profile/data', {
+      tasks.push(http.post('/api/company-profile/data', {
         code: stockCode.value,
         profile_id: profileId,
         date,

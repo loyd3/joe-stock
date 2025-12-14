@@ -63,8 +63,8 @@ class GetDataIndicatorsHandler(webBase.BaseHandler, ABC):
             if source == 'db':
                 # attempt to read joined cn_stock_spot + cn_stock_indicators historical rows
                 try:
-                    # 如果提供了日期，获取从该日期往前7天的数据；否则获取最新日期往前7天的数据
-                    days = 7
+                    # 如果提供了日期，获取从该日期往前365天的数据；否则获取最新日期往前365天的数据
+                    days = 365
                     # 明确指定需要的列，避免列名冲突（date, code, name 在两个表中都存在）
                     if date:
                         # 使用指定日期作为截止日期，往前获取7天数据

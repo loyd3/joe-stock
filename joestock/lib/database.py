@@ -308,3 +308,66 @@ def executeSqlCount(sql, params=()):
             except Exception as e:
                 logging.error(f"database.select_count计算数量处理异常：{e}")
     return 0
+
+
+# 兼容旧的torndb.DB接口的类
+class DB:
+    """
+    兼容旧的torndb.DB接口的数据库连接类
+    用于替换旧代码中使用的torndb.DB()
+    """
+    
+    def __init__(self):
+        pass
+    
+    def query(self, sql, *params):
+        """
+        执行查询SQL并返回结果列表
+        
+        Args:
+            sql: SQL语句
+            params: 查询参数
+            
+        Returns:
+            list: 查询结果列表，每个结果是字典类型
+        """
+        conn = get_connection()
+        if conn is None:
+            raise Exception("无法获取数据库连接")
+        
+        try:
+            with conn.cursor(pymysql.cursors.DictCursor) as db:
+                db.execute(sql, params)
+                return db.fetchall()
+        except Exception as e:
+            logging.error(f"DB.query执行SQL失败：{sql[:100]}... - {str(e)}")
+            raise
+        finally:
+            conn.close()
+    
+    def execute(self, sql, *params):
+        """
+        执行SQL语句（增删改）
+        
+        Args:
+            sql: SQL语句
+            params: 查询参数
+            
+        Returns:
+            int: 受影响的行数
+        """
+        conn = get_connection()
+        if conn is None:
+            raise Exception("无法获取数据库连接")
+        
+        try:
+            with conn.cursor() as db:
+                result = db.execute(sql, params)
+                conn.commit()
+                return result
+        except Exception as e:
+            conn.rollback()
+            logging.error(f"DB.execute执行SQL失败：{sql[:100]}... - {str(e)}")
+            raise
+        finally:
+            conn.close()

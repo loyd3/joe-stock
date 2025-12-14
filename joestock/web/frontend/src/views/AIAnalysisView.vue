@@ -534,7 +534,7 @@ const createProfileFromAnalysis = async () => {
 
   creatingProfile.value = true;
   try {
-    const resp: any = await http.post('/joestock/api/company-profile', {
+    const resp: any = await http.post('/api/company-profile', {
       code: query.code,
       name: query.name || '',
       background: true
@@ -551,7 +551,7 @@ const createProfileFromAnalysis = async () => {
     if (analysisResult.value) {
       try {
         const date = query.date || (analysisResult.value.date || new Date().toISOString().split('T')[0]);
-        http.post('/joestock/api/company-profile/data', {
+        http.post('/api/company-profile/data', {
           code: query.code,
           profile_id: profileId,
           date,
