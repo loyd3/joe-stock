@@ -34,6 +34,36 @@ class MyEncoder(json.JSONEncoder):
 class CompanyProfileHandler(webBase.BaseHandler, ABC):
     """公司档案 Handler - 创建、查询、更新档案"""
     
+    def _ensure_profile_columns(self, db: mdb.DB):
+        try:
+            required_cols = [
+                ('short_name', "VARCHAR(100) NULL"),
+                ('website', "VARCHAR(255) NULL"),
+                ('address', "VARCHAR(255) NULL"),
+                ('province', "VARCHAR(64) NULL"),
+                ('city', "VARCHAR(64) NULL"),
+                ('business_summary', "TEXT NULL"),
+                ('main_products', "TEXT NULL"),
+                ('core_competence', "TEXT NULL"),
+                ('risk_factors', "TEXT NULL"),
+                ('ai_summary', "TEXT NULL"),
+                ('key_findings', "TEXT NULL"),
+                ('risk_assessment', "TEXT NULL"),
+                ('ai_recommendations', "TEXT NULL"),
+                ('ai_risk_level', "VARCHAR(32) NULL"),
+                ('last_analysis_date', "DATE NULL")
+            ]
+            cols = db.query("SHOW COLUMNS FROM company_profile")
+            existing = {c.get('Field') for c in (cols or [])}
+            for name, type_def in required_cols:
+                if name not in existing:
+                    try:
+                        db.execute(f"ALTER TABLE company_profile ADD COLUMN {name} {type_def}")
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+    
     @gen.coroutine
     def get(self):
         """获取单个档案信息"""
@@ -108,6 +138,7 @@ class CompanyProfileHandler(webBase.BaseHandler, ABC):
                 return
             
             db = mdb.DB()
+            self._ensure_profile_columns(db)
             
             # 检查是否已存在
             check_sql = "SELECT id FROM company_profile WHERE code = %s"
@@ -120,6 +151,10 @@ class CompanyProfileHandler(webBase.BaseHandler, ABC):
                     UPDATE company_profile 
                     SET name = %s, market_type = %s, industry = %s, 
                         listing_date = %s, description = %s, tags = %s,
+                        short_name = %s, website = %s, address = %s, province = %s, city = %s,
+                        business_summary = %s, main_products = %s, core_competence = %s, risk_factors = %s,
+                        ai_summary = %s, key_findings = %s, risk_assessment = %s, 
+                        ai_recommendations = %s, ai_risk_level = %s, last_analysis_date = %s,
                         profile_status = %s, updated_at = NOW()
                     WHERE id = %s
                 """
@@ -130,6 +165,21 @@ class CompanyProfileHandler(webBase.BaseHandler, ABC):
                     data.get('listing_date'),
                     data.get('description'),
                     data.get('tags'),
+                    data.get('short_name'),
+                    data.get('website'),
+                    data.get('address'),
+                    data.get('province'),
+                    data.get('city'),
+                    data.get('business_summary'),
+                    data.get('main_products'),
+                    data.get('core_competence'),
+                    data.get('risk_factors'),
+                    data.get('ai_summary'),
+                    data.get('key_findings'),
+                    data.get('risk_assessment'),
+                    data.get('ai_recommendations'),
+                    data.get('ai_risk_level'),
+                    data.get('last_analysis_date'),
                     data.get('profile_status', 'active'),
                     profile_id
                 )
@@ -153,8 +203,16 @@ class CompanyProfileHandler(webBase.BaseHandler, ABC):
                 # 创建新档案
                 insert_sql = """
                     INSERT INTO company_profile 
-                    (code, name, market_type, industry, listing_date, description, tags, profile_status, user_id)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    (code, name, market_type, industry, listing_date, description, tags, 
+                     short_name, website, address, province, city,
+                     business_summary, main_products, core_competence, risk_factors,
+                     ai_summary, key_findings, risk_assessment, ai_recommendations, ai_risk_level, last_analysis_date,
+                     profile_status, user_id)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, 
+                            %s, %s, %s, %s, %s,
+                            %s, %s, %s, %s,
+                            %s, %s, %s, %s, %s, %s,
+                            %s, %s)
                 """
                 profile_id = db.execute(insert_sql,
                     code,
@@ -164,6 +222,21 @@ class CompanyProfileHandler(webBase.BaseHandler, ABC):
                     data.get('listing_date'),
                     data.get('description'),
                     data.get('tags'),
+                    data.get('short_name'),
+                    data.get('website'),
+                    data.get('address'),
+                    data.get('province'),
+                    data.get('city'),
+                    data.get('business_summary'),
+                    data.get('main_products'),
+                    data.get('core_competence'),
+                    data.get('risk_factors'),
+                    data.get('ai_summary'),
+                    data.get('key_findings'),
+                    data.get('risk_assessment'),
+                    data.get('ai_recommendations'),
+                    data.get('ai_risk_level'),
+                    data.get('last_analysis_date'),
                     data.get('profile_status', 'active'),
                     data.get('user_id')
                 )
@@ -941,7 +1014,9 @@ class CompanyProfileAnalysisHandler(webBase.BaseHandler, ABC):
             # 异步执行AI分析（在后台执行，不阻塞响应）
             # 注意：这里应该使用后台任务队列，暂时先同步执行
             try:
-                yield self._run_ai_analysis(analysis_id, profile_id, code, analysis_type, analysis_scope, analysis_prompt)
+                sync_to_profile = bool(data.get('sync_to_profile', True))
+                sync_options = data.get('sync_options') or {}
+                yield self._run_ai_analysis(analysis_id, profile_id, code, analysis_type, analysis_scope, analysis_prompt, sync_to_profile, sync_options)
             except Exception as e:
                 logging.error(f"AI分析执行失败: {e}", exc_info=True)
             
@@ -961,10 +1036,12 @@ class CompanyProfileAnalysisHandler(webBase.BaseHandler, ABC):
     
     @gen.coroutine
     def _run_ai_analysis(self, analysis_id: int, profile_id: int, code: str, 
-                         analysis_type: str, analysis_scope: str, analysis_prompt: str):
+                         analysis_type: str, analysis_scope: str, analysis_prompt: str,
+                         sync_to_profile: bool = True, sync_options: Optional[Dict[str, Any]] = None):
         """执行AI分析"""
         try:
             db = mdb.DB()
+            self._ensure_profile_columns(db)
             
             # 更新状态为处理中
             db.execute("UPDATE company_profile_analysis SET status = 'processing' WHERE id = %s", analysis_id)
@@ -1031,6 +1108,70 @@ class CompanyProfileAnalysisHandler(webBase.BaseHandler, ABC):
                         analysis_id
                     )
                     
+                    try:
+                        if sync_to_profile:
+                            opts = sync_options or {}
+                            fields = opts.get('fields') or ['ai_summary', 'key_findings', 'risk_assessment', 'ai_recommendations', 'ai_risk_level', 'last_analysis_date']
+                            fields = set(fields)
+                            overwrite = bool(opts.get('overwrite', False))
+                            strategies = opts.get('strategies') or {}
+                            risk_strategy = (opts.get('risk_strategy') or 'auto').lower()
+                            
+                            current_sql = """
+                                SELECT ai_summary, key_findings, risk_assessment, ai_recommendations, ai_risk_level, last_analysis_date
+                                FROM company_profile WHERE id = %s
+                            """
+                            cur = db.query(current_sql, profile_id)
+                            cur0 = cur[0] if cur else {}
+                            
+                            def apply_strategy(old, new, fname):
+                                if fname not in fields:
+                                    return old
+                                strat = (strategies.get(fname) or ('overwrite' if overwrite else 'fill')).lower()
+                                if strat == 'overwrite':
+                                    return new
+                                if strat == 'fill':
+                                    if old is None:
+                                        return new
+                                    s = str(old).strip()
+                                    return old if len(s) > 0 else new
+                                if strat == 'append':
+                                    text_fields = {'ai_summary', 'key_findings', 'risk_assessment', 'ai_recommendations'}
+                                    if fname in text_fields:
+                                        if old and str(old).strip():
+                                            prefix = str(old).rstrip()
+                                            suffix = str(new or '').lstrip()
+                                            if not suffix:
+                                                return old
+                                            return prefix + "\n\n" + "[" + date.today().strftime('%Y-%m-%d') + "] " + suffix
+                                        return new
+                                    return new
+                                return new
+                            
+                            if risk_strategy == 'state':
+                                derived_level = self._derive_risk_level_from_result(formatted_result, '')
+                            elif risk_strategy == 'text':
+                                derived_level = self._derive_risk_level(risk_assessment)
+                            else:
+                                derived_level = self._derive_risk_level_from_result(formatted_result, risk_assessment)
+                            
+                            final_summary = apply_strategy(cur0.get('ai_summary'), summary, 'ai_summary')
+                            final_key_findings = apply_strategy(cur0.get('key_findings'), key_findings, 'key_findings')
+                            final_risk_assessment = apply_strategy(cur0.get('risk_assessment'), risk_assessment, 'risk_assessment')
+                            final_recommendations = apply_strategy(cur0.get('ai_recommendations'), recommendations, 'ai_recommendations')
+                            final_risk_level = apply_strategy(cur0.get('ai_risk_level'), derived_level, 'ai_risk_level')
+                            final_last_date = apply_strategy(cur0.get('last_analysis_date'), date.today(), 'last_analysis_date')
+                            
+                            update_profile_sql = """
+                                UPDATE company_profile 
+                                SET ai_summary = %s, key_findings = %s, risk_assessment = %s, 
+                                    ai_recommendations = %s, ai_risk_level = %s, last_analysis_date = %s
+                                WHERE id = %s
+                            """
+                            db.execute(update_profile_sql, final_summary, final_key_findings, final_risk_assessment, final_recommendations, final_risk_level, final_last_date, profile_id)
+                    except Exception:
+                        pass
+                    
                     logging.info(f"AI分析完成: analysis_id={analysis_id}, code={code}")
                 else:
                     # 分析失败
@@ -1066,6 +1207,44 @@ class CompanyProfileAnalysisHandler(webBase.BaseHandler, ABC):
             logging.error(f"执行AI分析失败: {e}", exc_info=True)
             db = mdb.DB()
             db.execute("UPDATE company_profile_analysis SET status = 'failed' WHERE id = %s", analysis_id)
+    
+    def _derive_risk_level(self, text: str) -> str:
+        try:
+            if not text:
+                return '未知'
+            t = str(text).lower()
+            if ('高' in text) or ('high' in t):
+                return '高'
+            if ('中' in text) or ('medium' in t):
+                return '中'
+            if ('低' in text) or ('low' in t):
+                return '低'
+            return '未知'
+        except:
+            return '未知'
+    
+    def _derive_risk_level_from_result(self, result: Dict[str, Any], risk_text: str) -> str:
+        try:
+            state = result.get('state', {}) if isinstance(result, dict) else {}
+            lvl = state.get('risk_level')
+            if isinstance(lvl, str) and len(lvl.strip()) > 0:
+                l = lvl.strip().lower()
+                if 'high' in l or '高' in lvl:
+                    return '高'
+                if 'medium' in l or '中' in lvl:
+                    return '中'
+                if 'low' in l or '低' in lvl:
+                    return '低'
+            score = state.get('risk_score')
+            if isinstance(score, (int, float)):
+                if score >= 0.66:
+                    return '高'
+                if score >= 0.33:
+                    return '中'
+                return '低'
+            return self._derive_risk_level(risk_text)
+        except:
+            return self._derive_risk_level(risk_text)
     
     @gen.coroutine
     def _call_ai_analysis_service(self, code: str, analysis_type: str, 

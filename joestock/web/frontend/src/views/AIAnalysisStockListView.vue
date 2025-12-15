@@ -360,7 +360,7 @@
                     风险：{{ getRiskText(marketDetails[row.id]?.analysis?.risk_assessment) }}
                   </el-tag>
                 </div>
-                <div class="expand-content markdown-content" v-if="marketDetails[row.id]" v-html="formatMarkdown(marketDetails[row.id]?.analysis?.summary || '')"></div>
+                <div v-if="marketDetails[row.id]" class="expand-content markdown-content" v-html="formatMarkdown(marketDetails[row.id]?.analysis?.summary || '')"></div>
                 <div v-else class="expand-loading">
                   <el-skeleton :rows="3" animated />
                 </div>

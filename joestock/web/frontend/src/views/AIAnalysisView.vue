@@ -183,17 +183,6 @@
             <i class="fa fa-rocket"></i> 
             <span>{{ analysisResult && analysisResult.status === 'success' ? '重新分析' : '开始分析' }}</span>
           </el-button>
-          <el-button
-            type="success"
-            size="large"
-            :loading="creatingProfile"
-            :disabled="!query.code || !analysisResult"
-            class="secondary-action"
-            @click="createProfileFromAnalysis"
-          >
-            <i class="fa fa-folder-open"></i>
-            <span>一键建档</span>
-          </el-button>
           <el-button 
             size="large" 
             class="secondary-action"

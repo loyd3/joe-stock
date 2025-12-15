@@ -158,6 +158,36 @@
         <el-form-item label="标签">
           <el-input v-model="profileForm.tags" placeholder="逗号分隔，如：蓝筹,金融,银行" />
         </el-form-item>
+        <el-divider />
+        <el-form-item label="AI摘要">
+          <el-input v-model="profileForm.ai_summary" type="textarea" :rows="3" placeholder="可选：AI摘要" />
+        </el-form-item>
+        <el-form-item label="关键发现">
+          <el-input v-model="profileForm.key_findings" type="textarea" :rows="3" placeholder="可选：关键发现" />
+        </el-form-item>
+        <el-form-item label="投资建议">
+          <el-input v-model="profileForm.ai_recommendations" type="textarea" :rows="3" placeholder="可选：投资建议" />
+        </el-form-item>
+        <el-form-item label="风险评估">
+          <el-input v-model="profileForm.risk_assessment" type="textarea" :rows="3" placeholder="可选：风险评估" />
+        </el-form-item>
+        <el-form-item label="风险等级">
+          <el-select v-model="profileForm.ai_risk_level" style="width: 100%" placeholder="可选">
+            <el-option label="高" value="高" />
+            <el-option label="中" value="中" />
+            <el-option label="低" value="低" />
+            <el-option label="未知" value="未知" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="最近分析日期">
+          <el-date-picker
+            v-model="profileForm.last_analysis_date"
+            type="date"
+            value-format="YYYY-MM-DD"
+            style="width: 100%"
+            placeholder="可选"
+          />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showCreateDialog = false">取消</el-button>
@@ -179,7 +209,10 @@
         <el-card shadow="never" class="detail-section">
           <template #header>
             <span>档案信息</span>
-            <el-button type="primary" size="small" @click="editProfile">编辑</el-button>
+            <div>
+              <el-button type="primary" size="small" @click="editProfile">编辑</el-button>
+              <el-button type="success" size="small" style="margin-left: 8px" @click="archiveData(currentProfile)">一键归档</el-button>
+            </div>
           </template>
           <el-descriptions :column="3" border>
             <el-descriptions-item label="股票代码">{{ currentProfile.code }}</el-descriptions-item>
@@ -192,11 +225,31 @@
                 {{ currentProfile.profile_status === 'active' ? '活跃' : '已归档' }}
               </el-tag>
             </el-descriptions-item>
+            <el-descriptions-item label="最近分析">{{ currentProfile.last_analysis_date || 'N/A' }}</el-descriptions-item>
+            <el-descriptions-item label="风险等级">
+              <el-tag
+                :type="currentProfile.ai_risk_level === '高' ? 'danger' : currentProfile.ai_risk_level === '中' ? 'warning' : currentProfile.ai_risk_level === '低' ? 'success' : 'info'"
+              >
+                {{ currentProfile.ai_risk_level || '未知' }}
+              </el-tag>
+            </el-descriptions-item>
             <el-descriptions-item label="创建时间" :span="3">
               {{ currentProfile.created_at }}
             </el-descriptions-item>
             <el-descriptions-item label="公司简介" :span="3">
               {{ currentProfile.description || '暂无' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="AI摘要" :span="3">
+              {{ currentProfile.ai_summary || '暂无' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="关键发现" :span="3">
+              <span style="white-space: pre-wrap">{{ currentProfile.key_findings || '暂无' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="投资建议" :span="3">
+              {{ currentProfile.ai_recommendations || '暂无' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="风险评估" :span="3">
+              <span style="white-space: pre-wrap">{{ currentProfile.risk_assessment || '暂无' }}</span>
             </el-descriptions-item>
           </el-descriptions>
         </el-card>
@@ -297,29 +350,107 @@
           <el-tab-pane label="AI分析" name="analysis">
             <div class="tab-content">
               <el-card shadow="never" class="analysis-control-card">
-                <el-form :inline="true">
-                  <el-form-item label="分析类型">
-                    <el-select v-model="analysisForm.analysis_type" style="width: 200px">
-                      <el-option label="综合分析" value="comprehensive" />
-                      <el-option label="基本面分析" value="fundamental" />
-                      <el-option label="技术分析" value="technical" />
-                      <el-option label="新闻分析" value="news" />
-                      <el-option label="情绪分析" value="sentiment" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item label="分析范围">
-                    <el-select v-model="analysisForm.analysis_scope" style="width: 200px">
-                      <el-option label="最近7天" value="最近7天" />
-                      <el-option label="最近30天" value="最近30天" />
-                      <el-option label="最近90天" value="最近90天" />
-                      <el-option label="最近1年" value="最近1年" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item>
-                    <el-button type="primary" :loading="analysisLoading" @click="createAnalysis">
-                      <i class="fa fa-magic"></i> 开始分析
-                    </el-button>
-                  </el-form-item>
+              <el-form :inline="true">
+                <el-form-item label="分析类型">
+                  <el-select v-model="analysisForm.analysis_type" style="width: 200px">
+                    <el-option label="综合分析" value="comprehensive" />
+                    <el-option label="基本面分析" value="fundamental" />
+                    <el-option label="技术分析" value="technical" />
+                    <el-option label="新闻分析" value="news" />
+                    <el-option label="情绪分析" value="sentiment" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="分析范围">
+                  <el-select v-model="analysisForm.analysis_scope" style="width: 200px">
+                    <el-option label="最近7天" value="最近7天" />
+                    <el-option label="最近30天" value="最近30天" />
+                    <el-option label="最近90天" value="最近90天" />
+                    <el-option label="最近1年" value="最近1年" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="同步到主表">
+                  <el-switch v-model="analysisForm.sync_to_profile" active-text="是" inactive-text="否" />
+                </el-form-item>
+                <el-form-item label="同步字段" v-if="analysisForm.sync_to_profile">
+                  <el-checkbox-group v-model="analysisForm.sync_fields">
+                    <el-checkbox label="ai_summary">AI摘要</el-checkbox>
+                    <el-checkbox label="key_findings">关键发现</el-checkbox>
+                    <el-checkbox label="risk_assessment">风险评估</el-checkbox>
+                    <el-checkbox label="ai_recommendations">投资建议</el-checkbox>
+                    <el-checkbox label="ai_risk_level">风险等级</el-checkbox>
+                    <el-checkbox label="last_analysis_date">最近分析日期</el-checkbox>
+                  </el-checkbox-group>
+                </el-form-item>
+                <el-form-item label="字段策略" v-if="analysisForm.sync_to_profile">
+                  <el-row :gutter="8" style="width: 100%">
+                    <el-col :span="8">
+                      <el-form-item label="AI摘要">
+                        <el-select v-model="analysisForm.strategies.ai_summary" style="width: 160px">
+                          <el-option label="补空" value="fill" />
+                          <el-option label="覆盖" value="overwrite" />
+                          <el-option label="追加" value="append" />
+                        </el-select>
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="8">
+                      <el-form-item label="关键发现">
+                        <el-select v-model="analysisForm.strategies.key_findings" style="width: 160px">
+                          <el-option label="补空" value="fill" />
+                          <el-option label="覆盖" value="overwrite" />
+                          <el-option label="追加" value="append" />
+                        </el-select>
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="8">
+                      <el-form-item label="风险评估">
+                        <el-select v-model="analysisForm.strategies.risk_assessment" style="width: 160px">
+                          <el-option label="补空" value="fill" />
+                          <el-option label="覆盖" value="overwrite" />
+                          <el-option label="追加" value="append" />
+                        </el-select>
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="8">
+                      <el-form-item label="投资建议">
+                        <el-select v-model="analysisForm.strategies.ai_recommendations" style="width: 160px">
+                          <el-option label="补空" value="fill" />
+                          <el-option label="覆盖" value="overwrite" />
+                          <el-option label="追加" value="append" />
+                        </el-select>
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="8">
+                      <el-form-item label="风险等级">
+                        <el-select v-model="analysisForm.strategies.ai_risk_level" style="width: 160px">
+                          <el-option label="补空" value="fill" />
+                          <el-option label="覆盖" value="overwrite" />
+                          <el-option label="追加" value="append" />
+                        </el-select>
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="8">
+                      <el-form-item label="最近分析日期">
+                        <el-select v-model="analysisForm.strategies.last_analysis_date" style="width: 160px">
+                          <el-option label="补空" value="fill" />
+                          <el-option label="覆盖" value="overwrite" />
+                          <el-option label="追加" value="append" />
+                        </el-select>
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+                </el-form-item>
+                <el-form-item label="风险等级策略" v-if="analysisForm.sync_to_profile">
+                  <el-select v-model="analysisForm.risk_strategy" style="width: 180px">
+                    <el-option label="自动" value="auto" />
+                    <el-option label="基于状态" value="state" />
+                    <el-option label="基于文本" value="text" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item>
+                  <el-button type="primary" :loading="analysisLoading" @click="createAnalysis">
+                    <i class="fa fa-magic"></i> 开始分析
+                  </el-button>
+                </el-form-item>
                 </el-form>
                 <el-form-item label="自定义提示词" style="width: 100%">
                   <el-input
@@ -509,7 +640,13 @@ const profileForm = reactive({
   industry: '',
   listing_date: '',
   description: '',
-  tags: ''
+  tags: '',
+  ai_summary: '',
+  key_findings: '',
+  risk_assessment: '',
+  ai_recommendations: '',
+  ai_risk_level: '',
+  last_analysis_date: ''
 })
 
 const dataFilters = reactive({
@@ -524,7 +661,18 @@ const newsFilters = reactive({
 const analysisForm = reactive({
   analysis_type: 'comprehensive',
   analysis_scope: '最近30天',
-  analysis_prompt: ''
+  analysis_prompt: '',
+  sync_to_profile: true,
+  sync_fields: ['ai_summary', 'key_findings', 'risk_assessment', 'ai_recommendations', 'ai_risk_level', 'last_analysis_date'],
+  risk_strategy: 'auto',
+  strategies: {
+    ai_summary: 'fill',
+    key_findings: 'fill',
+    risk_assessment: 'fill',
+    ai_recommendations: 'fill',
+    ai_risk_level: 'fill',
+    last_analysis_date: 'fill'
+  }
 })
 
 // 加载档案列表
@@ -586,6 +734,12 @@ const resetProfileForm = () => {
   profileForm.listing_date = ''
   profileForm.description = ''
   profileForm.tags = ''
+  profileForm.ai_summary = ''
+  profileForm.key_findings = ''
+  profileForm.risk_assessment = ''
+  profileForm.ai_recommendations = ''
+  profileForm.ai_risk_level = ''
+  profileForm.last_analysis_date = ''
   editingProfile.value = false
 }
 
@@ -623,6 +777,12 @@ const editProfile = () => {
     profileForm.listing_date = currentProfile.value.listing_date || ''
     profileForm.description = currentProfile.value.description || ''
     profileForm.tags = currentProfile.value.tags || ''
+    profileForm.ai_summary = currentProfile.value.ai_summary || ''
+    profileForm.key_findings = currentProfile.value.key_findings || ''
+    profileForm.risk_assessment = currentProfile.value.risk_assessment || ''
+    profileForm.ai_recommendations = currentProfile.value.ai_recommendations || ''
+    profileForm.ai_risk_level = currentProfile.value.ai_risk_level || ''
+    profileForm.last_analysis_date = currentProfile.value.last_analysis_date || ''
     editingProfile.value = true
     showCreateDialog.value = true
   }
@@ -723,10 +883,23 @@ const archiveData = async (profile: any) => {
         type: 'info'
       }
     )
-    
-    // 调用归档接口（需要实现）
-    ElMessage.info('归档功能开发中...')
-    // TODO: 实现归档接口调用
+    const payload: any = {
+      code: profile.code,
+      name: profile.name,
+      market_type: profile.market_type || 'A股',
+      background: true
+    }
+    const resp = await http.post('/api/company-profile', payload)
+    if (resp && resp.status === 'success') {
+      ElMessage.success('已开始归档，稍后刷新查看数据')
+      loadProfileList()
+      if (currentProfile.value && currentProfile.value.code === profile.code) {
+        loadProfileData()
+        loadProfileNews()
+      }
+    } else {
+      ElMessage.info('归档请求已发送')
+    }
   } catch {
     // 用户取消
   }
@@ -746,7 +919,13 @@ const createAnalysis = async () => {
       profile_id: currentProfile.value.id,
       analysis_type: analysisForm.analysis_type,
       analysis_scope: analysisForm.analysis_scope,
-      analysis_prompt: analysisForm.analysis_prompt
+      analysis_prompt: analysisForm.analysis_prompt,
+      sync_to_profile: analysisForm.sync_to_profile,
+      sync_options: {
+        fields: analysisForm.sync_fields,
+        risk_strategy: analysisForm.risk_strategy,
+        strategies: analysisForm.strategies
+      }
     })
     
     if (response.status === 'success') {
