@@ -40,7 +40,8 @@ _safe_url = MYSQL_CONN_URL.split('@')[0].split('://')[0] + '://***@' + MYSQL_CON
 logging.info(f"数据库链接信息：{_safe_url}")
 
 MYSQL_CONN_DBAPI = {'host': db_host, 'user': db_user, 'password': db_password, 'database': db_database,
-                    'charset': db_charset, 'port': db_port, 'autocommit': True}
+                    'charset': db_charset, 'port': db_port, 'autocommit': True,
+                    'connect_timeout': 10, 'read_timeout': 15, 'write_timeout': 15}
 
 MYSQL_CONN_TORNDB = {'host': f'{db_host}:{str(db_port)}', 'user': db_user, 'password': db_password,
                      'database': db_database, 'charset': db_charset, 'max_idle_time': 3600, 'connect_timeout': 1000}

@@ -11,6 +11,12 @@ import json
 from decimal import Decimal
 import datetime
 from typing import Optional
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from tornado.ioloop import IOLoop
+from tornado import gen
+import functools
+import os
 
 import joestock.web.base as webBase
 import joestock.lib.database as mdb
@@ -31,6 +37,9 @@ class MyEncoder(json.JSONEncoder):
 
 class StockRecommendationHandler(webBase.BaseHandler):
     """股票推荐 Handler"""
+    
+    _provider_api_key_cache = {}
+    _provider_api_key_cache_lock = threading.Lock()
     
     def initialize(self):
         """初始化 handler"""
@@ -208,7 +217,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     logging.info(f"analysis_date 为空，使用默认日期: {analysis_date}")
                 
                 # 按日期分组保存推荐结果（支持不同日期的推荐结果）
-                yield self._save_recommendations_to_db(recommendations, analysis_date, ai_analysis_results if ai_analysis_results else None)
+                yield self._save_recommendations_to_db(formatted_recommendations, analysis_date, ai_analysis_results if ai_analysis_results else None)
             
             # 返回结果
             self.set_header('Content-Type', 'application/json; charset=utf-8')
@@ -704,20 +713,38 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 if not api_key_config_key:
                     api_key_config_key = f"api_key_{llm_provider.lower()}"
                 
-                logging.info(f"🔍 正在从数据库读取 {llm_provider} API 密钥，配置键: {api_key_config_key}")
-                
                 # 从全局配置读取（智能选股使用全局配置）
-                api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND is_active = 1 ORDER BY user_id DESC, updated_at DESC LIMIT 1"
-                api_key_result = self.db.query(api_key_sql, api_key_config_key)
-                
-                if api_key_result and len(api_key_result) > 0 and api_key_result[0].get('config_value'):
-                    api_key = api_key_result[0]['config_value'].strip()
-                    if api_key:
-                        logging.info(f"✅ 从数据库读取 {llm_provider} API 密钥成功，长度: {len(api_key)}")
-                    else:
-                        logging.warning(f"⚠️ 配置表中的 {llm_provider} API 密钥为空")
+                cache_key = llm_provider.lower()
+                cached = None
+                with StockRecommendationHandler._provider_api_key_cache_lock:
+                    cached = StockRecommendationHandler._provider_api_key_cache.get(cache_key)
+                if cached:
+                    api_key = cached
                 else:
-                    logging.warning(f"⚠️ 配置表中未找到 {llm_provider} API 密钥配置（配置键: {api_key_config_key}）")
+                    env_map = {
+                        'dashscope': 'DASHSCOPE_API_KEY',
+                        'alibaba': 'DASHSCOPE_API_KEY',
+                        'openai': 'OPENAI_API_KEY',
+                        'anthropic': 'ANTHROPIC_API_KEY',
+                        'google': 'GOOGLE_API_KEY',
+                        'deepseek': 'DEEPSEEK_API_KEY',
+                    }
+                    env_key = env_map.get(llm_provider.lower())
+                    env_val = os.environ.get(env_key) if env_key else None
+                    if env_val:
+                        api_key = env_val
+                        with StockRecommendationHandler._provider_api_key_cache_lock:
+                            StockRecommendationHandler._provider_api_key_cache[cache_key] = api_key
+                    else:
+                        api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND is_active = 1 ORDER BY user_id DESC, updated_at DESC LIMIT 1"
+                        api_key_result = self.db.query(api_key_sql, api_key_config_key)
+                        if api_key_result and len(api_key_result) > 0 and api_key_result[0].get('config_value'):
+                            api_key = api_key_result[0]['config_value'].strip()
+                            if api_key:
+                                if env_key:
+                                    os.environ[env_key] = api_key
+                                with StockRecommendationHandler._provider_api_key_cache_lock:
+                                    StockRecommendationHandler._provider_api_key_cache[cache_key] = api_key
             except Exception as e:
                 logging.warning(f"⚠️ 读取配置表 API 密钥失败: {e}", exc_info=True)
             
@@ -789,6 +816,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     config["max_debate_rounds"] = 0  # 不进行辩论，直接给出建议
                     config["max_risk_discuss_rounds"] = 0  # 不进行风险讨论
                     config["memory_enabled"] = False  # 禁用内存功能，加快速度
+                    config["enable_debates"] = False
                     # 只使用市场分析师和基本面分析师，给出简单操作建议
                     analysts_to_use = ['market', 'fundamentals']
                     
@@ -867,8 +895,10 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         "date": date
                     }
             
-            # 串行处理：逐个分析股票，每个分析完成后等待一段时间
-            import time
+            # 使用线程池执行以支持超时控制（保持单线程以避免资源竞争）
+            executor = ThreadPoolExecutor(max_workers=1)
+            # 根据研究深度设置默认超时（秒）
+            default_timeout = 25 if research_depth == 1 else (45 if research_depth == 2 else 75)
             total_count = len(recommendations)
             for idx, rec in enumerate(recommendations, 1):
                 code = rec.code
@@ -876,16 +906,21 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 
                 try:
                     logging.info(f"[{idx}/{total_count}] 开始AI分析: {code} {name}")
-                    result = run_ai_analysis(
-                        code=code,
-                        date=rec.date,
-                        name=name,
-                        market_type=market_type,
-                        llm_provider=llm_provider,
-                        llm_model=llm_model,
-                        research_depth=research_depth,
-                        api_key=api_key
+                    future = IOLoop.current().run_in_executor(
+                        executor,
+                        functools.partial(
+                            run_ai_analysis,
+                            code=code,
+                            date=rec.date,
+                            name=name,
+                            market_type=market_type,
+                            llm_provider=llm_provider,
+                            llm_model=llm_model,
+                            research_depth=research_depth,
+                            api_key=api_key
+                        )
                     )
+                    result = yield gen.with_timeout(IOLoop.current().time() + default_timeout, future)
                     
                     if result and result.get('status') == 'success':
                         decision = result.get('decision', {})
@@ -902,16 +937,28 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     
                     # 等待一段时间再处理下一个（避免API限流和资源竞争）
                     if idx < total_count:  # 最后一个不需要等待
-                        wait_seconds = 2  # 等待2秒
+                        wait_seconds = 2
                         logging.info(f"[{idx}/{total_count}] 等待 {wait_seconds} 秒后处理下一个...")
-                        time.sleep(wait_seconds)
+                        yield gen.sleep(wait_seconds)
                         
+                except gen.TimeoutError:
+                    logging.warning(f"[{idx}/{total_count}] ⏱️ 股票 {code} {name} AI分析超时（>{default_timeout}s）")
+                    # 记录失败结果以便前端显示状态
+                    ai_results[code] = {
+                        'decision': {},
+                    }
+                    # 不中断后续任务
                 except Exception as e:
                     logging.warning(f"[{idx}/{total_count}] ⚠️ 股票 {code} AI分析异常: {e}")
                     # 即使出错也等待一段时间
                     if idx < total_count:
-                        time.sleep(1)
+                        yield gen.sleep(1)
                     continue
+            
+            try:
+                executor.shutdown(wait=False)
+            except Exception:
+                pass
             
         except Exception as e:
             logging.error(f"AI分析执行失败: {e}", exc_info=True)
@@ -934,92 +981,143 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 logging.warning("推荐结果为空，跳过保存")
                 return
             
-            # 确保 default_date 不为 None
             if not default_date:
                 default_date = datetime.date.today().strftime('%Y-%m-%d')
                 logging.warning(f"default_date 为空，使用今天日期: {default_date}")
             
             table_name = 'cn_stock_recommendation'
             
-            # 检查表是否存在，不存在则报错
             if not mdb.checkTableIsExist(table_name):
                 error_msg = f"数据表 {table_name} 不存在，请先执行数据库初始化脚本 database/init_all.sql 创建表"
                 logging.error(error_msg)
                 raise Exception(error_msg)
             
-            # 按日期分组推荐结果
+            # 分组准备（在主线程做轻量逻辑）
             recommendations_by_date = {}
             for rec in recommendations:
-                # 使用推荐结果自己的日期，如果没有则使用默认日期
                 rec_date = rec.date if hasattr(rec, 'date') and rec.date else default_date
-                if rec_date not in recommendations_by_date:
-                    recommendations_by_date[rec_date] = []
-                recommendations_by_date[rec_date].append(rec)
+                recommendations_by_date.setdefault(rec_date, []).append(rec)
             
-            # 按日期分别保存
-            total_saved = 0
-            for date_key, date_recommendations in recommendations_by_date.items():
-                # 删除该日期的旧数据
-                del_sql = f"DELETE FROM `{table_name}` WHERE `date` = %s"
-                mdb.executeSql(del_sql, (date_key,))
-                logging.info(f"已删除日期 {date_key} 的旧推荐数据")
-                
-                # 插入新数据
-                for rec in date_recommendations:
-                    # 获取AI分析结果
-                    ai_analysis = None
-                    ai_confidence = None
-                    ai_risk_score = None
-                    
-                    if ai_analysis_results and rec.code in ai_analysis_results:
-                        ai_data = ai_analysis_results[rec.code]
-                        ai_analysis = json.dumps(ai_data, ensure_ascii=False)
-                        # 从decision中提取confidence和risk_score
-                        decision = ai_data.get('decision', {})
-                        if isinstance(decision, dict):
-                            ai_confidence = decision.get('confidence')
-                            ai_risk_score = decision.get('risk_score')
-                        else:
-                            ai_confidence = None
-                            ai_risk_score = None
-                    
-                    # 使用推荐结果自己的日期（确保每个推荐结果使用正确的日期）
-                    rec_date = rec.date if hasattr(rec, 'date') and rec.date else date_key
-                    
-                    # 插入数据（包含AI分析字段，如果表有这些字段）
-                    insert_sql = f"""
-                        INSERT INTO `{table_name}` 
-                        (date, code, name, total_score, fundamental_score, technical_score,
-                         capital_score, news_score, market_score, risk_level, recommendation, 
-                         details, ai_analysis, ai_confidence, ai_risk_score)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    """
-                    mdb.executeSql(insert_sql, (
-                        rec_date,
-                        rec.code,
-                        rec.name,
-                        rec.total_score,
-                        rec.fundamental_score,
-                        rec.technical_score,
-                        rec.capital_score,
-                        rec.news_score,
-                        rec.market_score,
-                        rec.risk_level,
-                        rec.recommendation,
-                        json.dumps(rec.details, ensure_ascii=False),
-                        ai_analysis,
-                        ai_confidence,
-                        ai_risk_score
-                    ))
-                    total_saved += 1
-                
-                logging.info(f"日期 {date_key} 的推荐结果已保存到数据库，数量: {len(date_recommendations)}")
+            # 在线程池中执行批量数据库写入，避免阻塞IOLoop
+            def _save_sync():
+                import pymysql
+                conn = mdb.get_connection()
+                if conn is None:
+                    raise Exception("无法获取数据库连接用于保存推荐结果")
+                try:
+                    with conn.cursor() as cursor:
+                        total_saved_local = 0
+                        for date_key, date_recommendations in recommendations_by_date.items():
+                            # 删除旧数据（该日期）
+                            del_sql = f"DELETE FROM `{table_name}` WHERE `date` = %s"
+                            cursor.execute(del_sql, (date_key,))
+                            
+                            # 构建批量插入参数
+                            insert_sql = f"""
+                                INSERT INTO `{table_name}` 
+                                (date, code, name, total_score, fundamental_score, technical_score,
+                                 capital_score, news_score, market_score, risk_level, recommendation, 
+                                 details, ai_analysis, ai_confidence, ai_risk_score)
+                                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            """
+                            # 先按 code 去重（保留得分更高的或最后出现的）
+                            rec_map = {}
+                            for rec in date_recommendations:
+                                # 兼容 dict 和对象
+                                if isinstance(rec, dict):
+                                    rec_code = rec.get('code')
+                                    rec_name = rec.get('name')
+                                    rec_total_score = rec.get('total_score')
+                                    rec_fundamental_score = rec.get('fundamental_score')
+                                    rec_technical_score = rec.get('technical_score')
+                                    rec_capital_score = rec.get('capital_score')
+                                    rec_news_score = rec.get('news_score')
+                                    rec_market_score = rec.get('market_score')
+                                    rec_risk_level = rec.get('risk_level')
+                                    rec_recommendation = rec.get('recommendation')
+                                    rec_details = rec.get('details', {})
+                                    rec_date = rec.get('date') or date_key
+                                else:
+                                    rec_code = getattr(rec, 'code', None)
+                                    rec_name = getattr(rec, 'name', None)
+                                    rec_total_score = getattr(rec, 'total_score', None)
+                                    rec_fundamental_score = getattr(rec, 'fundamental_score', None)
+                                    rec_technical_score = getattr(rec, 'technical_score', None)
+                                    rec_capital_score = getattr(rec, 'capital_score', None)
+                                    rec_news_score = getattr(rec, 'news_score', None)
+                                    rec_market_score = getattr(rec, 'market_score', None)
+                                    rec_risk_level = getattr(rec, 'risk_level', None)
+                                    rec_recommendation = getattr(rec, 'recommendation', None)
+                                    rec_details = getattr(rec, 'details', {})
+                                    rec_date = getattr(rec, 'date', None) or date_key
+                                if not rec_code:
+                                    continue
+                                existing = rec_map.get(rec_code)
+                                if (existing is None) or ((rec_total_score or 0) >= (existing.get('total_score') or 0)):
+                                    rec_map[rec_code] = {
+                                        'date': rec_date,
+                                        'code': rec_code,
+                                        'name': rec_name,
+                                        'total_score': rec_total_score,
+                                        'fundamental_score': rec_fundamental_score,
+                                        'technical_score': rec_technical_score,
+                                        'capital_score': rec_capital_score,
+                                        'news_score': rec_news_score,
+                                        'market_score': rec_market_score,
+                                        'risk_level': rec_risk_level,
+                                        'recommendation': rec_recommendation,
+                                        'details': rec_details
+                                    }
+                            
+                            # 生成批量插入列表
+                            params_list = []
+                            for rec_code, rec_data in rec_map.items():
+                                ai_analysis = None
+                                ai_confidence = None
+                                ai_risk_score = None
+                                if ai_analysis_results and rec_code in ai_analysis_results:
+                                    ai_data = ai_analysis_results[rec_code]
+                                    ai_analysis = json.dumps(ai_data, ensure_ascii=False)
+                                    decision = ai_data.get('decision', {})
+                                    if isinstance(decision, dict):
+                                        ai_confidence = decision.get('confidence')
+                                        ai_risk_score = decision.get('risk_score')
+                                params_list.append((
+                                    rec_data['date'],
+                                    rec_data['code'],
+                                    rec_data['name'],
+                                    rec_data['total_score'],
+                                    rec_data['fundamental_score'],
+                                    rec_data['technical_score'],
+                                    rec_data['capital_score'],
+                                    rec_data['news_score'],
+                                    rec_data['market_score'],
+                                    rec_data['risk_level'],
+                                    rec_data['recommendation'],
+                                    json.dumps(rec_data['details'], ensure_ascii=False),
+                                    ai_analysis,
+                                    ai_confidence,
+                                    ai_risk_score
+                                ))
+                            
+                            if params_list:
+                                cursor.executemany(insert_sql, params_list)
+                                total_saved_local += len(params_list)
+                        conn.commit()
+                        return total_saved_local
+                finally:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
             
-            logging.info(f"所有推荐结果已保存到数据库，共 {len(recommendations_by_date)} 个日期，总计 {total_saved} 条记录")
+            future = IOLoop.current().run_in_executor(None, _save_sync)
+            total_saved = yield future
+            logging.info(f"所有推荐结果已保存到数据库（后台批量写入），总计 {total_saved} 条记录")
             
         except Exception as e:
             logging.error(f"保存推荐结果到数据库失败：{e}", exc_info=True)
-            raise  # 重新抛出异常，让调用者知道失败
+            raise
     
     @gen.coroutine
     def get(self):
@@ -1031,6 +1129,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
             risk_level_param = self.get_argument('riskLevel', None)
             code_param = self.get_argument('code', None)
             min_score = self.get_argument('minScore', None)
+            ai_decision_action_param = self.get_argument('aiDecisionAction', None)
             
             where_parts = []
             params = []
@@ -1068,7 +1167,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
                        ai_confidence, ai_risk_score, create_time, id
                 FROM cn_stock_recommendation
                 WHERE {where_clause}
-                ORDER BY date DESC, total_score DESC
+                ORDER BY date DESC, create_time DESC, total_score DESC, id DESC
                 LIMIT %s
             """
             
@@ -1086,8 +1185,13 @@ class StockRecommendationHandler(webBase.BaseHandler):
             
             # 格式化结果
             formatted_recommendations = []
+            seen_keys = set()
             for row in rows:
                 try:
+                    key = (str(row.get('date', '')), row.get('code', ''))
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
                     # torndb 返回的是字典，可以直接使用 get 方法
                     # 解析 details JSON 字段
                     details_str = row.get('details', '{}')
@@ -1142,6 +1246,23 @@ class StockRecommendationHandler(webBase.BaseHandler):
                                 'risk_score': float(ai_risk_score) if ai_risk_score else 0.3
                             }
                     
+                    # 提取AI建议字段以便前端直接展示
+                    ai_decision_action = None
+                    ai_decision_confidence = None
+                    ai_decision_risk_score = None
+                    if ai_analysis and isinstance(ai_analysis, dict):
+                        decision_obj = ai_analysis.get('decision')
+                        if isinstance(decision_obj, dict):
+                            ai_decision_action = decision_obj.get('action')
+                            ai_decision_confidence = decision_obj.get('confidence')
+                            ai_decision_risk_score = decision_obj.get('risk_score')
+                    
+                    # 应用AI建议动作筛选（仅当提供筛选条件时）
+                    if ai_decision_action_param:
+                        # 仅保留存在AI建议且动作匹配的记录
+                        if not ai_decision_action or ai_decision_action != ai_decision_action_param:
+                            continue
+                    
                     formatted_recommendations.append({
                         'date': str(row.get('date', '')),
                         'code': row.get('code', ''),
@@ -1163,6 +1284,9 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         'recommendation_reason': recommendation_reason,
                         'details': details,
                         'ai_analysis': ai_analysis,  # 添加AI分析结果
+                        'ai_decision_action': ai_decision_action,
+                        'ai_decision_confidence': ai_decision_confidence,
+                        'ai_decision_risk_score': ai_decision_risk_score,
                         'create_time': str(row.get('create_time', ''))
                     })
                 except Exception as row_error:

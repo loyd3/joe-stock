@@ -67,6 +67,7 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
         llm_model = self.get_argument("llm_model", default=None, strip=False)
         research_depth = int(self.get_argument("research_depth", default="3", strip=False))
         use_cache = self.get_argument("use_cache", default="true", strip=False).lower() == "true"
+        enable_debate = self.get_argument("enable_debate", default="true", strip=False).lower() == "true"
         
         # 如果没有指定日期，使用今天
         if not date:
@@ -91,7 +92,7 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             result = yield IOLoop.current().run_in_executor(
                 executor,
                 self._run_market_analysis,
-                market_type, date, llm_provider, llm_model, research_depth
+                market_type, date, llm_provider, llm_model, research_depth, enable_debate
             )
             
             # 确保返回格式统一
@@ -302,7 +303,7 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             logging.error(f"保存市场概览数据失败: {e}", exc_info=True)
             raise
     
-    def _run_market_analysis(self, market_type, date, llm_provider, llm_model, research_depth):
+    def _run_market_analysis(self, market_type, date, llm_provider, llm_model, research_depth, enable_debate=True):
         """执行市场趋势分析（使用tradingagents框架）"""
         try:
             # 检查tradingagents是否可用
@@ -372,6 +373,8 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             config["online_tools"] = True
             config["enable_parallel_analysts"] = True
             config["enable_parallel_data_fetch"] = True
+            # 辩论开关（统一管理）
+            config["enable_debates"] = bool(enable_debate)
             
             # 设置后端URL
             if llm_provider == "dashscope":
@@ -960,6 +963,30 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             if not api_key_config_key:
                 api_key_config_key = f"api_key_{llm_provider.lower()}"
             
+            env_map = {
+                'dashscope': 'DASHSCOPE_API_KEY',
+                'alibaba': 'DASHSCOPE_API_KEY',
+                'openai': 'OPENAI_API_KEY',
+                'anthropic': 'ANTHROPIC_API_KEY',
+                'google': 'GOOGLE_API_KEY',
+                'deepseek': 'DEEPSEEK_API_KEY',
+            }
+            env_key = env_map.get(llm_provider.lower())
+            env_val = os.environ.get(env_key) if env_key else None
+            if env_val:
+                if llm_provider.lower() in ['dashscope', 'alibaba']:
+                    return {'dashscope_api_key': env_val}
+                elif llm_provider.lower() == 'openai':
+                    return {'openai_api_key': env_val}
+                elif llm_provider.lower() == 'anthropic':
+                    return {'anthropic_api_key': env_val}
+                elif llm_provider.lower() == 'google':
+                    return {'google_api_key': env_val}
+                elif llm_provider.lower() == 'deepseek':
+                    return {'deepseek_api_key': env_val}
+                else:
+                    return {f"{llm_provider.lower()}_api_key": env_val}
+            
             from joestock.web.user_utils import get_user_id_from_session
             user_id = get_user_id_from_session(self)
             
@@ -974,14 +1001,24 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
                 api_key = result[0]['config_value'].strip()
                 if api_key:
                     if llm_provider.lower() in ['dashscope', 'alibaba']:
+                        if env_key:
+                            os.environ[env_key] = api_key
                         return {'dashscope_api_key': api_key}
                     elif llm_provider.lower() == 'openai':
+                        if env_key:
+                            os.environ[env_key] = api_key
                         return {'openai_api_key': api_key}
                     elif llm_provider.lower() == 'anthropic':
+                        if env_key:
+                            os.environ[env_key] = api_key
                         return {'anthropic_api_key': api_key}
                     elif llm_provider.lower() == 'google':
+                        if env_key:
+                            os.environ[env_key] = api_key
                         return {'google_api_key': api_key}
                     elif llm_provider.lower() == 'deepseek':
+                        if env_key:
+                            os.environ[env_key] = api_key
                         return {'deepseek_api_key': api_key}
                     else:
                         return {f"{llm_provider.lower()}_api_key": api_key}

@@ -62,6 +62,8 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
     # 简单的图实例缓存（避免频繁初始化带来的开销）
     _graph_cache = OrderedDict()
     _graph_cache_lock = threading.Lock()
+    _api_key_cache = {}
+    _api_key_cache_lock = threading.Lock()
     
     # 决策历史记录（用于平衡买入/卖出/持有建议）
     _decision_history = {
@@ -279,7 +281,10 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         llm_provider = self.get_argument("llm_provider", default="deepseek", strip=False)
         llm_model = self.get_argument("llm_model", default=None, strip=False)
         use_cache = self.get_argument("use_cache", default="true", strip=False).lower() == "true"
-        enable_debate = self.get_argument("enable_debate", default="true", strip=False).lower() == "true"
+        enable_debate_arg = self.get_argument("enable_debate", default=None, strip=False)
+        if enable_debate_arg is None:
+            enable_debate_arg = self.get_argument("enableDebate", default="true", strip=False)
+        enable_debate = str(enable_debate_arg).lower() == "true"
         
         # 根据提供商自动设置默认模型（如果未指定或模型不匹配）
         provider_default_models = {
@@ -366,69 +371,79 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 if not api_key_config_key:
                     api_key_config_key = f"api_key_{llm_provider.lower()}"
                 
-                logging.info(f"🔍 正在从数据库读取 {llm_provider} API 密钥，配置键: {api_key_config_key}")
                 # 获取用户ID
                 from joestock.web.user_utils import get_user_id_from_session
                 user_id = get_user_id_from_session(self)
-                
-                if user_id:
-                    # 已登录用户：从用户配置读取
-                    api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND user_id = %s AND is_active = 1"
-                    api_key_result = self.db.query(api_key_sql, api_key_config_key, user_id)
+                cache_key = (llm_provider.lower(), user_id if user_id else None)
+                cached = None
+                with AIAnalysisHandler._api_key_cache_lock:
+                    cached = AIAnalysisHandler._api_key_cache.get(cache_key)
+                if cached:
+                    api_keys.update(cached)
                 else:
-                    # 未登录用户：从全局配置读取（向后兼容）
-                    api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND user_id IS NULL AND is_active = 1"
-                    api_key_result = self.db.query(api_key_sql, api_key_config_key)
-                if api_key_result and len(api_key_result) > 0 and api_key_result[0].get('config_value'):
-                    api_key = api_key_result[0]['config_value'].strip()
-                    if api_key:
-                        # 根据不同的提供商设置不同的配置键
+                    env_map = {
+                        'dashscope': 'DASHSCOPE_API_KEY',
+                        'alibaba': 'DASHSCOPE_API_KEY',
+                        'openai': 'OPENAI_API_KEY',
+                        'anthropic': 'ANTHROPIC_API_KEY',
+                        'google': 'GOOGLE_API_KEY',
+                        'deepseek': 'DEEPSEEK_API_KEY',
+                    }
+                    env_key = env_map.get(llm_provider.lower())
+                    env_val = os.environ.get(env_key) if env_key else None
+                    if env_val:
                         if llm_provider.lower() in ['dashscope', 'alibaba']:
-                            api_keys['dashscope_api_key'] = api_key
-                            logging.info(f"✅ 从配置表读取 {llm_provider} API 密钥成功，长度: {len(api_key)}")
+                            api_keys['dashscope_api_key'] = env_val
                         elif llm_provider.lower() == 'openai':
-                            api_keys['openai_api_key'] = api_key
-                            logging.info(f"✅ 从配置表读取 {llm_provider} API 密钥成功，长度: {len(api_key)}")
+                            api_keys['openai_api_key'] = env_val
                         elif llm_provider.lower() == 'anthropic':
-                            api_keys['anthropic_api_key'] = api_key
-                            logging.info(f"✅ 从配置表读取 {llm_provider} API 密钥成功，长度: {len(api_key)}")
+                            api_keys['anthropic_api_key'] = env_val
                         elif llm_provider.lower() == 'google':
-                            api_keys['google_api_key'] = api_key
-                            logging.info(f"✅ 从配置表读取 {llm_provider} API 密钥成功，长度: {len(api_key)}")
+                            api_keys['google_api_key'] = env_val
                         elif llm_provider.lower() == 'deepseek':
-                            api_keys['deepseek_api_key'] = api_key
-                            logging.info(f"✅ 从配置表读取 {llm_provider} API 密钥成功，长度: {len(api_key)}")
+                            api_keys['deepseek_api_key'] = env_val
                         else:
-                            api_keys[f"{llm_provider.lower()}_api_key"] = api_key
-                            logging.info(f"✅ 从配置表读取 {llm_provider} API 密钥成功，长度: {len(api_key)}")
+                            api_keys[f"{llm_provider.lower()}_api_key"] = env_val
+                        with AIAnalysisHandler._api_key_cache_lock:
+                            AIAnalysisHandler._api_key_cache[cache_key] = api_keys.copy()
                     else:
-                        logging.warning(f"⚠️ 配置表中的 {llm_provider} API 密钥为空，将尝试从环境变量读取")
-                else:
-                    logging.warning(f"⚠️ 配置表中未找到 {llm_provider} API 密钥配置（配置键: {api_key_config_key}），将尝试从环境变量读取")
+                        if user_id:
+                            api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND user_id = %s AND is_active = 1"
+                            api_key_result = self.db.query(api_key_sql, api_key_config_key, user_id)
+                        else:
+                            api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND user_id IS NULL AND is_active = 1"
+                            api_key_result = self.db.query(api_key_sql, api_key_config_key)
+                        if api_key_result and len(api_key_result) > 0 and api_key_result[0].get('config_value'):
+                            api_key = api_key_result[0]['config_value'].strip()
+                            if api_key:
+                                if llm_provider.lower() in ['dashscope', 'alibaba']:
+                                    api_keys['dashscope_api_key'] = api_key
+                                elif llm_provider.lower() == 'openai':
+                                    api_keys['openai_api_key'] = api_key
+                                elif llm_provider.lower() == 'anthropic':
+                                    api_keys['anthropic_api_key'] = api_key
+                                elif llm_provider.lower() == 'google':
+                                    api_keys['google_api_key'] = api_key
+                                elif llm_provider.lower() == 'deepseek':
+                                    api_keys['deepseek_api_key'] = api_key
+                                else:
+                                    api_keys[f"{llm_provider.lower()}_api_key"] = api_key
+                                if env_key:
+                                    os.environ[env_key] = api_key
+                                with AIAnalysisHandler._api_key_cache_lock:
+                                    AIAnalysisHandler._api_key_cache[cache_key] = api_keys.copy()
             except Exception as e:
                 logging.warning(f"⚠️ 读取配置表 API 密钥失败: {e}，将尝试从环境变量读取", exc_info=True)
             
             # 3. 从数据库读取 Tushare Token 并设置到环境变量
             try:
-                logging.info("🔍 正在从数据库读取 Tushare Token")
-                tushare_token_sql = "SELECT config_value FROM ai_config WHERE config_key = 'tushare_token' AND is_active = 1"
-                tushare_token_result = self.db.query(tushare_token_sql)
-                if tushare_token_result and len(tushare_token_result) > 0 and tushare_token_result[0].get('config_value'):
-                    tushare_token = tushare_token_result[0]['config_value'].strip()
-                    if tushare_token:
-                        # 设置到环境变量，供 tradingagents 模块使用
-                        os.environ['TUSHARE_TOKEN'] = tushare_token
-                        logging.info(f"✅ 从配置表读取 Tushare Token 成功，已设置到环境变量，长度: {len(tushare_token)}")
-                    else:
-                        logging.warning("⚠️ 配置表中的 Tushare Token 为空，将尝试从环境变量读取")
-                        # 如果配置表中为空，尝试从现有环境变量读取（如果存在）
-                        if 'TUSHARE_TOKEN' not in os.environ:
-                            logging.warning("⚠️ 环境变量中也没有 TUSHARE_TOKEN，Tushare 数据源可能不可用")
-                else:
-                    logging.warning("⚠️ 配置表中未找到 Tushare Token 配置，将尝试从环境变量读取")
-                    # 如果配置表中没有，尝试从现有环境变量读取（如果存在）
-                    if 'TUSHARE_TOKEN' not in os.environ:
-                        logging.warning("⚠️ 环境变量中也没有 TUSHARE_TOKEN，Tushare 数据源可能不可用")
+                if 'TUSHARE_TOKEN' not in os.environ:
+                    tushare_token_sql = "SELECT config_value FROM ai_config WHERE config_key = 'tushare_token' AND is_active = 1"
+                    tushare_token_result = self.db.query(tushare_token_sql)
+                    if tushare_token_result and len(tushare_token_result) > 0 and tushare_token_result[0].get('config_value'):
+                        tushare_token = tushare_token_result[0]['config_value'].strip()
+                        if tushare_token:
+                            os.environ['TUSHARE_TOKEN'] = tushare_token
             except Exception as e:
                 logging.warning(f"⚠️ 读取配置表 Tushare Token 失败: {e}，将尝试从环境变量读取", exc_info=True)
             
@@ -444,11 +459,26 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             
             # 在线程池中执行分析（传递 API 密钥）
             executor = self.get_executor()
-            result = yield IOLoop.current().run_in_executor(
-                executor,
-                self._run_analysis,
-                code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys, enable_debate
-            )
+            # 超时限制（可通过查询参数覆盖，默认120秒）
+            try:
+                try:
+                    timeout_sec = int(self.get_argument("timeout_sec", default="120", strip=False))
+                except (ValueError, TypeError):
+                    timeout_sec = 120
+                future = IOLoop.current().run_in_executor(
+                    executor,
+                    self._run_analysis,
+                    code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys, enable_debate
+                )
+                result = yield gen.with_timeout(IOLoop.current().time() + timeout_sec, future)
+            except gen.TimeoutError:
+                logging.error(f"AI分析超时: code={code}, timeout={timeout_sec}s")
+                result = {
+                    "status": "error",
+                    "message": f"分析超时（>{timeout_sec}s），请降低分析深度或稍后重试",
+                    "code": code,
+                    "date": date
+                }
             
             # 确保返回格式统一
             if not isinstance(result, dict):
@@ -599,13 +629,14 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                              research_depth, analysts, result):
         """保存分析结果到数据库"""
         try:
+            db = mdb.DB()
             # 获取股票数据信息（从数据库获取）
             stock_data_info = {}
             try:
                 # 尝试从数据库获取股票基础数据
                 if date and code:
-                    stock_sql = f"SELECT * FROM `cn_stock_spot` WHERE `code` = '{code}' AND `date` = '{date}' LIMIT 1"
-                    stock_data = self.db.query(stock_sql)
+                    stock_sql = "SELECT * FROM `cn_stock_spot` WHERE `code` = %s AND `date` = %s LIMIT 1"
+                    stock_data = db.query(stock_sql, code, date)
                     if stock_data:
                         stock_data_info = stock_data[0] if isinstance(stock_data, list) else stock_data
             except Exception as e:
@@ -737,7 +768,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             
             # 检查是否已存在相同记录（根据 code 和 date）
             check_sql = "SELECT id FROM cn_stock_ai_analysis WHERE code = %s AND date = %s"
-            existing = self.db.query(check_sql, code, date)
+            existing = db.query(check_sql, code, date)
             
             if existing:
                 # 更新现有记录
@@ -750,7 +781,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                     investment_plan = %s, trader_investment_plan = %s, final_trade_decision = %s,
                     analysis_result = %s, stock_data = %s, updated_at = NOW()
                     WHERE code = %s AND date = %s"""
-                self.db.execute(update_sql, 
+                db.execute(update_sql, 
                     name or '', market_type or '', llm_provider or '', llm_model or '',
                     research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
                     decision.get('action', ''), decision.get('confidence', 0),
@@ -770,7 +801,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                      news_report, risk_assessment, investment_plan, trader_investment_plan,
                      final_trade_decision, analysis_result, stock_data, created_at, updated_at)
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())"""
-                self.db.execute(insert_sql,
+                db.execute(insert_sql,
                     code, name or '', date, market_type or '', llm_provider or '', llm_model or '',
                     research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
                     decision.get('action', ''), decision.get('confidence', 0),

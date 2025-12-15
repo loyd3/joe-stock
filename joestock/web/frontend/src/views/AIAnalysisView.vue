@@ -437,7 +437,7 @@ const query = reactive({
   llmModel: 'deepseek-chat',
   researchDepth: 3,
   analysts: ['market', 'social', 'news', 'fundamentals'],
-  enableDebate: true
+  enableDebate: false
 });
 
 // 监听提供商变化，自动更新模型

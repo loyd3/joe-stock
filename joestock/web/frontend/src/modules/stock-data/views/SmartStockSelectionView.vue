@@ -584,7 +584,7 @@ const filters = reactive({
   minScore: 60,  // 默认最低评分60分
   maxRecommendations: 50,
   recommendationTypes: [] as string[],  // 空数组表示不过滤，包含所有类型
-  enableAIAnalysis: true,  // 默认启用AI分析（快速模式）
+  enableAIAnalysis: false,  // 默认启用AI分析（快速模式）
   aiAnalysisScope: 'top' as 'top' | 'score' | 'all',  // 分析范围：前N只、分数≥X、全部
   aiAnalysisCount: 10,  // 前N只的数量
   aiMinScore: 60,  // 最低分数阈值
@@ -707,7 +707,7 @@ const resetFilters = () => {
   filters.minScore = 60;  // 默认最低评分60分
   filters.maxRecommendations = 50;
   filters.recommendationTypes = [];  // 空数组表示不过滤
-      filters.enableAIAnalysis = true;
+  filters.enableAIAnalysis = false;
   filters.aiAnalysisScope = 'top';
   filters.aiAnalysisCount = 10;
   filters.aiMinScore = 60;
@@ -870,7 +870,7 @@ const batchForm = ref({
   llm_model: '',
   research_depth: 2,
   analysts: ['market', 'social', 'news', 'fundamentals'] as string[]
-  , enable_debate: true
+  , enable_debate: false
 });
 const batchAnalysisLoading = ref(false);
 const batchResults = ref<any[]>([]);
