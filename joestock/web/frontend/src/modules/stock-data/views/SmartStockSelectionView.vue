@@ -65,51 +65,17 @@
           />
         </el-form-item>
         <el-form-item label="启用AI分析">
-          <el-switch v-model="filters.enableAIAnalysis" />
-        </el-form-item>
-        <el-form-item v-if="filters.enableAIAnalysis" label="分析范围">
-          <el-radio-group v-model="filters.aiAnalysisScope" size="small">
-            <el-radio-button label="top">前N只</el-radio-button>
-            <el-radio-button label="score">分数≥X</el-radio-button>
-            <el-radio-button label="all">全部</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item v-if="filters.enableAIAnalysis && filters.aiAnalysisScope === 'top'" label="分析数量">
-          <el-input-number
-            v-model="filters.aiAnalysisCount"
-            :min="1"
-            :max="50"
-            :step="1"
-            style="width: 120px"
-          />
-          <span style="margin-left: 8px; color: #999; font-size: 12px;">只（按分数排序）</span>
-        </el-form-item>
-        <el-form-item v-if="filters.enableAIAnalysis && filters.aiAnalysisScope === 'score'" label="最低分数">
-          <el-input-number
-            v-model="filters.aiMinScore"
-            :min="0"
-            :max="100"
-            :step="5"
-            style="width: 120px"
-          />
-          <span style="margin-left: 8px; color: #999; font-size: 12px;">分</span>
-        </el-form-item>
-        <el-form-item v-if="filters.enableAIAnalysis" label="分析速度">
-          <el-radio-group v-model="filters.aiAnalysisSpeed" size="small">
-            <el-radio-button label="fast">快速（深度1）</el-radio-button>
-            <el-radio-button label="normal">标准（深度2）</el-radio-button>
-            <el-radio-button label="deep">深度（深度3）</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item v-if="filters.enableAIAnalysis" label="超时设置（秒）">
-          <el-input-number
-            v-model="filters.timeoutSec"
-            :min="0"
-            :max="3600"
-            :step="10"
-            style="width: 120px"
-          />
-          <span style="margin-left: 8px; color: #999; font-size: 12px;">0表示不限制</span>
+          <el-space>
+            <el-switch v-model="filters.enableAIAnalysis" />
+            <el-button 
+              type="primary" 
+              size="small" 
+              @click="openAIAnalysisDialog"
+              :disabled="!filters.enableAIAnalysis"
+            >
+              <i class="fa fa-cog"></i> 设置
+            </el-button>
+          </el-space>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="loading" @click="generateRecommendations">
@@ -470,6 +436,90 @@ v-model="batchDialogVisible" title="批量AI分析" width="720px" :modal-append-
       </template>
     </el-dialog>
 
+    <!-- AI分析设置对话框 -->
+    <el-dialog
+      v-model="aiAnalysisDialogVisible"
+      title="AI分析条件设置"
+      width="800px"
+      :modal-append-to-body="true"
+      :append-to-body="true"
+    >
+      <el-form label-width="120px">
+        <el-form-item label="分析范围">
+          <el-radio-group v-model="aiAnalysisSettings.aiAnalysisScope" size="small">
+            <el-radio-button label="top">前N只</el-radio-button>
+            <el-radio-button label="score">分数≥X</el-radio-button>
+            <el-radio-button label="all">全部</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="aiAnalysisSettings.aiAnalysisScope === 'top'" label="分析数量">
+          <el-input-number
+            v-model="aiAnalysisSettings.aiAnalysisCount"
+            :min="1"
+            :max="50"
+            :step="1"
+            style="width: 120px"
+          />
+          <span style="margin-left: 8px; color: #999; font-size: 12px;">只（按分数排序）</span>
+        </el-form-item>
+        <el-form-item v-if="aiAnalysisSettings.aiAnalysisScope === 'score'" label="最低分数">
+          <el-input-number
+            v-model="aiAnalysisSettings.aiMinScore"
+            :min="0"
+            :max="100"
+            :step="5"
+            style="width: 120px"
+          />
+          <span style="margin-left: 8px; color: #999; font-size: 12px;">分</span>
+        </el-form-item>
+        <el-form-item label="分析速度">
+          <el-radio-group v-model="aiAnalysisSettings.aiAnalysisSpeed" size="small">
+            <el-radio-button label="fast">快速（深度1）</el-radio-button>
+            <el-radio-button label="normal">标准（深度2）</el-radio-button>
+            <el-radio-button label="deep">深度（深度3）</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="超时设置（秒）">
+          <el-input-number
+            v-model="aiAnalysisSettings.timeoutSec"
+            :min="0"
+            :max="3600"
+            :step="10"
+            style="width: 120px"
+          />
+          <span style="margin-left: 8px; color: #999; font-size: 12px;">0表示不限制</span>
+        </el-form-item>
+        <el-form-item label="LLM提供商">
+          <el-select v-model="aiAnalysisSettings.llmProvider" style="width: 220px">
+            <el-option label="DeepSeek" value="deepseek" />
+            <el-option label="DashScope" value="dashscope" />
+            <el-option label="OpenAI" value="openai" />
+            <el-option label="Google" value="google" />
+            <el-option label="Anthropic" value="anthropic" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="LLM模型">
+          <el-input v-model="aiAnalysisSettings.llmModel" placeholder="留空使用默认模型" style="width: 300px" />
+        </el-form-item>
+        <el-form-item label="分析师">
+          <el-checkbox-group v-model="aiAnalysisSettings.analysts">
+            <el-checkbox label="market">市场</el-checkbox>
+            <el-checkbox label="social">社交</el-checkbox>
+            <el-checkbox label="news">新闻</el-checkbox>
+            <el-checkbox label="fundamentals">基本面</el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+        <el-form-item label="辩论分析">
+          <el-switch v-model="aiAnalysisSettings.enableDebate" active-text="开启" inactive-text="关闭" />
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="aiAnalysisDialogVisible = false">关闭</el-button>
+        <el-button type="primary" @click="saveAIAnalysisSettings">保存设置</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 详情对话框 -->
     <el-dialog
       v-model="detailDialogVisible"
@@ -591,16 +641,20 @@ const CACHE_KEY = 'smart_stock_selection_cache';
 const filters = reactive({
   date: '',
   marketType: 'A股',
-  minScore: 60,  // 默认最低评分60分
-  maxRecommendations: 50,
+  minScore: 65,
+  maxRecommendations: 25,
   recommendationTypes: [] as string[],  // 空数组表示不过滤，包含所有类型
   enableAIAnalysis: false,  // 默认启用AI分析（快速模式）
   aiAnalysisScope: 'top' as 'top' | 'score' | 'all',  // 分析范围：前N只、分数≥X、全部
   aiAnalysisCount: 10,  // 前N只的数量
-  aiMinScore: 60,  // 最低分数阈值
+  aiMinScore: 65,  // 最低分数阈值
   aiAnalysisSpeed: 'fast' as 'fast' | 'normal' | 'deep',  // 分析速度：快速、标准、深度
   timeoutSec: 0,
-  saveToDatabase: true  // 默认保存到数据库
+  saveToDatabase: true,  // 默认保存到数据库
+  llmProvider: 'deepseek',  // LLM提供商
+  llmModel: '',  // LLM模型
+  analysts: ['market', 'social', 'news', 'fundamentals'] as string[],  // 分析师类型
+  enableDebate: false  // 辩论分析开关
 });
 
 // 数据
@@ -676,7 +730,10 @@ const generateRecommendations = async () => {
       enableAIAnalysis: filters.enableAIAnalysis,
       saveToDatabase: filters.saveToDatabase,
       // AI分析配置
-      llmProvider: 'deepseek',
+      llmProvider: filters.llmProvider,
+      llmModel: filters.llmModel,
+      analysts: filters.analysts,
+      enableDebate: filters.enableDebate,
       researchDepth: filters.aiAnalysisSpeed === 'fast' ? 1 : (filters.aiAnalysisSpeed === 'normal' ? 2 : 3),
       aiAnalysisScope: filters.aiAnalysisScope,
       aiAnalysisCount: filters.aiAnalysisCount,
@@ -716,13 +773,13 @@ const generateRecommendations = async () => {
 const resetFilters = () => {
   filters.date = '';
   filters.marketType = 'A股';
-  filters.minScore = 60;  // 默认最低评分60分
-  filters.maxRecommendations = 50;
+  filters.minScore = 65; 
+  filters.maxRecommendations = 25;
   filters.recommendationTypes = [];  // 空数组表示不过滤
   filters.enableAIAnalysis = false;
   filters.aiAnalysisScope = 'top';
   filters.aiAnalysisCount = 10;
-  filters.aiMinScore = 60;
+  filters.aiMinScore = 65;
   filters.aiAnalysisSpeed = 'fast';
   filters.saveToDatabase = true;
   recommendations.value = [];
@@ -875,6 +932,22 @@ const filteredRecommendations = computed(() => {
 });
 
 const selectedStocks = ref<any[]>([]);
+
+// AI分析设置对话框
+const aiAnalysisDialogVisible = ref(false);
+const aiAnalysisSettings = ref({
+  aiAnalysisScope: 'top',
+  aiAnalysisCount: 10,
+  aiMinScore: 65,
+  aiAnalysisSpeed: 'fast',
+  timeoutSec: 0,
+  llmProvider: 'deepseek',
+  llmModel: '',
+  analysts: ['market', 'social', 'news', 'fundamentals'] as string[],
+  enableDebate: false
+});
+
+// 批量分析
 const batchDialogVisible = ref(false);
 const batchForm = ref({
   market_type: 'A股',
@@ -896,6 +969,36 @@ const handleSelectionChange = (rows: any[]) => {
 
 const clearSelection = () => {
   selectedStocks.value = [];
+};
+
+const openAIAnalysisDialog = () => {
+  // 打开对话框前，将当前设置同步到对话框表单
+  aiAnalysisSettings.value.aiAnalysisScope = filters.aiAnalysisScope;
+  aiAnalysisSettings.value.aiAnalysisCount = filters.aiAnalysisCount;
+  aiAnalysisSettings.value.aiMinScore = filters.aiMinScore;
+  aiAnalysisSettings.value.aiAnalysisSpeed = filters.aiAnalysisSpeed;
+  aiAnalysisSettings.value.timeoutSec = filters.timeoutSec;
+  aiAnalysisSettings.value.llmProvider = filters.llmProvider;
+  aiAnalysisSettings.value.llmModel = filters.llmModel;
+  aiAnalysisSettings.value.analysts = [...filters.analysts];
+  aiAnalysisSettings.value.enableDebate = filters.enableDebate;
+  aiAnalysisDialogVisible.value = true;
+};
+
+const saveAIAnalysisSettings = () => {
+  // 保存设置到主过滤器
+  filters.aiAnalysisScope = aiAnalysisSettings.value.aiAnalysisScope;
+  filters.aiAnalysisCount = aiAnalysisSettings.value.aiAnalysisCount;
+  filters.aiMinScore = aiAnalysisSettings.value.aiMinScore;
+  filters.aiAnalysisSpeed = aiAnalysisSettings.value.aiAnalysisSpeed;
+  filters.timeoutSec = aiAnalysisSettings.value.timeoutSec;
+  filters.llmProvider = aiAnalysisSettings.value.llmProvider;
+  filters.llmModel = aiAnalysisSettings.value.llmModel;
+  filters.analysts = [...aiAnalysisSettings.value.analysts];
+  filters.enableDebate = aiAnalysisSettings.value.enableDebate;
+  
+  // 关闭对话框
+  aiAnalysisDialogVisible.value = false;
 };
 
 const openBatchDialog = () => {

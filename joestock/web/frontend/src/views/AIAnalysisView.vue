@@ -278,6 +278,16 @@
             <i class="fa fa-lightbulb-o"></i>
             提示：如果分析时间过长，可以尝试降低研究深度
           </p>
+          <p class="loading-timeout">
+            <i class="fa fa-clock-o"></i>
+            超时倒计时：{{ formatTimeRemaining(timeRemaining) }}
+          </p>
+          <div class="loading-actions">
+            <el-button type="warning" @click="cancelAnalysis">
+              <i class="fa fa-times"></i>
+              取消分析
+            </el-button>
+          </div>
         </div>
       </div>
     </el-card>
@@ -466,12 +476,64 @@ const analysisResult = ref<any>(null);
 const activeTab = ref('');
 const creatingProfile = ref(false);
 
+// 超时处理相关变量
+const timeRemaining = ref<number>(1800); // 默认30分钟（1800秒）
+const timeoutInterval = ref<number | null>(null);
+const cancelTokenSource = ref<any>(null);
+
 // 研究深度选项（3级）
 const depthOptions = [
   { value: 1, label: '快速 (1级)', desc: '快速分析，适合快速了解', icon: 'fa fa-bolt' },
   { value: 2, label: '标准 (2级)', desc: '标准分析，平衡速度与深度', icon: 'fa fa-chart-line' },
   { value: 3, label: '深度 (3级)', desc: '深度分析，全面深入研究', icon: 'fa fa-chart-bar' }
 ];
+
+// 格式化剩余时间
+const formatTimeRemaining = (seconds: number): string => {
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  return `${minutes}分${remainingSeconds}秒`;
+};
+
+// 开始倒计时
+const startTimeoutCountdown = () => {
+  // 重置倒计时为30分钟
+  timeRemaining.value = 1800;
+  
+  // 清除之前的定时器
+  if (timeoutInterval.value) {
+    clearInterval(timeoutInterval.value);
+  }
+  
+  // 创建新的定时器
+  timeoutInterval.value = window.setInterval(() => {
+    timeRemaining.value--;
+    if (timeRemaining.value <= 0) {
+      if (timeoutInterval.value) {
+        clearInterval(timeoutInterval.value);
+        timeoutInterval.value = null;
+      }
+    }
+  }, 1000);
+};
+
+// 取消分析
+const cancelAnalysis = () => {
+  if (cancelTokenSource.value) {
+    cancelTokenSource.value.cancel('用户取消了分析');
+    cancelTokenSource.value = null;
+  }
+  
+  // 清除定时器
+  if (timeoutInterval.value) {
+    clearInterval(timeoutInterval.value);
+    timeoutInterval.value = null;
+  }
+  
+  loading.value = false;
+  error.value = '分析已取消';
+  ElMessage.info('分析已取消');
+};
 
 // 加载已有的分析结果
 const loadExistingAnalysis = async () => {
@@ -1150,6 +1212,12 @@ const startAnalysis = async () => {
   loading.value = true;
   error.value = '';
   
+  // 创建取消令牌
+  cancelTokenSource.value = new AbortController();
+  
+  // 开始倒计时
+  startTimeoutCountdown();
+  
   // 判断是否是重新分析（已有分析结果）
   const isReanalysis = analysisResult.value && analysisResult.value.status === 'success';
   
@@ -1185,7 +1253,10 @@ const startAnalysis = async () => {
     }
     
     // 使用专用的 AI 分析 HTTP 客户端，超时时间更长（30 分钟）
-    const res: any = await aiAnalysisHttp.get('/api/ai/analysis', { params });
+    const res: any = await aiAnalysisHttp.get('/api/ai/analysis', { 
+      params,
+      signal: cancelTokenSource.value.signal
+    });
     
     if (res && res.status === 'success') {
       analysisResult.value = res;
@@ -1205,7 +1276,11 @@ const startAnalysis = async () => {
     // 处理各种错误情况
     let errorMessage = '分析失败，请稍后重试';
     
-    if (err.response) {
+    // 处理用户取消的情况
+    if (err.name === 'AbortError') {
+      // 取消操作已经在 cancelAnalysis 函数中处理了，这里不再重复处理
+      return;
+    } else if (err.response) {
       // 服务器返回了响应
       const errorData = err.response.data;
       if (errorData && typeof errorData === 'object') {
@@ -1227,6 +1302,15 @@ const startAnalysis = async () => {
     ElMessage.error(errorMessage);
     console.error('AI分析请求失败:', err);
   } finally {
+    // 清除定时器
+    if (timeoutInterval.value) {
+      clearInterval(timeoutInterval.value);
+      timeoutInterval.value = null;
+    }
+    
+    // 清除取消令牌
+    cancelTokenSource.value = null;
+    
     loading.value = false;
   }
 };
@@ -1907,6 +1991,43 @@ const saveAnalysis = async () => {
 
 .loading-tip i {
   color: #f39c12;
+}
+
+.loading-timeout {
+  font-size: 1rem;
+  color: #e6a23c;
+  margin-top: 1.5rem;
+  padding: 1rem;
+  background: rgba(230, 162, 60, 0.05);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  font-weight: 500;
+}
+
+.loading-timeout i {
+  color: #e6a23c;
+  font-size: 1.2rem;
+}
+
+.loading-actions {
+  margin-top: 2rem;
+  display: flex;
+  justify-content: center;
+}
+
+.loading-actions .el-button {
+  font-size: 1rem;
+  padding: 0.75rem 2rem;
+  border-radius: 8px;
+  transition: all 0.3s ease;
+}
+
+.loading-actions .el-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 15px rgba(230, 162, 60, 0.4);
 }
 
 /* 错误状态 */

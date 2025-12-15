@@ -1,5 +1,5 @@
 {
   "log_level": "INFO",
-  "data_dir": "C:\\Users\\joeya\\Documents\\TradingAgents\\data",
-  "cache_dir": "C:\\Users\\joeya\\Documents\\TradingAgents\\data\\cache"
+  "data_dir": "/Users/loyd/Documents/TradingAgents/data",
+  "cache_dir": "/Users/loyd/Documents/TradingAgents/data/cache"
 }
