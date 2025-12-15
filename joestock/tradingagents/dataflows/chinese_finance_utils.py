@@ -114,17 +114,123 @@ class ChineseFinanceDataAggregator:
             return {'error': str(e), 'sentiment_score': 0, 'confidence': 0}
     
     def _get_stock_forum_sentiment(self, ticker: str, days: int) -> Dict:
-        """获取股票论坛讨论情绪 (模拟数据，实际需要爬虫)"""
-        # 由于东方财富股吧等平台的反爬虫机制，这里返回模拟数据
-        # 实际实现需要更复杂的爬虫技术
-        
-        return {
-            'sentiment_score': 0,
-            'discussion_count': 0,
-            'hot_topics': [],
-            'note': '股票论坛数据获取受限，建议关注官方财经新闻',
-            'confidence': 0
-        }
+        try:
+            stock_code = ticker.replace('.SH', '').replace('.SZ', '').replace('.SS', '').replace('.XSHE', '').replace('.XSHG', '').strip()
+            xq_code = stock_code
+            if stock_code.startswith('60'):
+                xq_code = f"SH{stock_code}"
+            elif stock_code.startswith(('00', '30')):
+                xq_code = f"SZ{stock_code}"
+            guba_code = stock_code
+            if stock_code.startswith('60'):
+                guba_code = f"sh{stock_code}"
+            elif stock_code.startswith(('00', '30')):
+                guba_code = f"sz{stock_code}"
+            items = []
+            company_name = self._get_company_chinese_name(ticker)
+            query_terms = [t for t in [stock_code, company_name] if t]
+            try:
+                url = f"https://xueqiu.com/S/{xq_code}"
+                r = self.session.get(url, timeout=10)
+                if r.status_code == 200:
+                    soup = BeautifulSoup(r.text, 'html.parser')
+                    links = soup.find_all('a', href=re.compile(r'/statuses/|/S/'))[:40]
+                    for link in links:
+                        title = link.get_text(strip=True)
+                        href = link.get('href') or ''
+                        if title and href:
+                            if not href.startswith('http'):
+                                href = f"https://xueqiu.com{href}" if href.startswith('/') else f"https://xueqiu.com/{href}"
+                            items.append({'source': 'xueqiu', 'title': title, 'url': href})
+            except Exception:
+                pass
+            try:
+                url = f"http://guba.eastmoney.com/list,{guba_code},f.html"
+                r = self.session.get(url, timeout=10)
+                if r.status_code == 200:
+                    soup = BeautifulSoup(r.text, 'html.parser')
+                    anchors = soup.find_all('a', href=re.compile(r'/news/|/article/|/view|/topic'))[:60]
+                    for a in anchors:
+                        title = a.get_text(strip=True)
+                        href = a.get('href') or ''
+                        if title and href:
+                            if not href.startswith('http'):
+                                href = f"http://guba.eastmoney.com{href}" if href.startswith('/') else f"http://guba.eastmoney.com/{href}"
+                            items.append({'source': 'guba', 'title': title, 'url': href})
+            except Exception:
+                pass
+            try:
+                for term in query_terms:
+                    url = f"https://s.weibo.com/weibo?q={requests.utils.quote(term)}"
+                    r = self.session.get(url, timeout=10)
+                    if r.status_code == 200:
+                        soup = BeautifulSoup(r.text, 'html.parser')
+                        anchors = soup.find_all('a', href=re.compile(r'weibo.com|/weibo\\?'))[:60]
+                        for a in anchors:
+                            title = a.get_text(strip=True)
+                            href = a.get('href') or ''
+                            if title and len(title) > 5 and href:
+                                if not href.startswith('http'):
+                                    href = f"https://s.weibo.com{href}" if href.startswith('/') else f"https://s.weibo.com/{href}"
+                                items.append({'source': 'weibo', 'title': title, 'url': href})
+            except Exception:
+                pass
+            try:
+                for term in query_terms:
+                    url = f"https://www.zhihu.com/search?q={requests.utils.quote(term)}&type=content"
+                    r = self.session.get(url, timeout=10)
+                    if r.status_code == 200:
+                        soup = BeautifulSoup(r.text, 'html.parser')
+                        anchors = soup.find_all('a', href=re.compile(r'/question/|/p/'))[:60]
+                        for a in anchors:
+                            title = a.get_text(strip=True)
+                            href = a.get('href') or ''
+                            if title and len(title) > 5 and href:
+                                if not href.startswith('http'):
+                                    href = f"https://www.zhihu.com{href}" if href.startswith('/') else f"https://www.zhihu.com/{href}"
+                                items.append({'source': 'zhihu', 'title': title, 'url': href})
+            except Exception:
+                pass
+            titles = [x['title'] for x in items if x.get('title')]
+            pos_words = ['看好', '涨', '利好', '买入', '机构增持', '突破', '强势', '创新高']
+            neg_words = ['下跌', '跌', '利空', '卖出', '风险', '跌停', '减持', '套牢', '爆雷']
+            pos = 0
+            neg = 0
+            for t in titles:
+                tl = t.lower()
+                if any(w in t for w in pos_words):
+                    pos += 1
+                if any(w in t for w in neg_words):
+                    neg += 1
+            total = len(titles)
+            score = 0 if total == 0 else (pos - neg) / max(total, 1)
+            hot_topics = []
+            for it in items[:20]:
+                hot_topics.append({'title': it['title'], 'url': it['url'], 'source': it['source']})
+            confidence = 0.0
+            if total >= 20:
+                confidence = 0.8
+            elif total >= 10:
+                confidence = 0.6
+            elif total >= 3:
+                confidence = 0.4
+            else:
+                confidence = 0.2 if total > 0 else 0.0
+            return {
+                'sentiment_score': score,
+                'discussion_count': total,
+                'hot_topics': hot_topics,
+                'note': '整合雪球与东方财富股吧帖子',
+                'confidence': confidence
+            }
+        except Exception as e:
+            return {
+                'sentiment_score': 0,
+                'discussion_count': 0,
+                'hot_topics': [],
+                'note': f'论坛数据获取失败: {e}',
+                'confidence': 0
+            }
     
     def _get_media_coverage_sentiment(self, ticker: str, days: int) -> Dict:
         """获取媒体报道情绪"""
@@ -351,20 +457,44 @@ def get_chinese_social_sentiment(ticker: str, curr_date: str) -> str:
         
         overall = sentiment_data.get('overall_sentiment', {})
         news = sentiment_data.get('news_sentiment', {})
-        
-        return f"""
+        forum = sentiment_data.get('forum_sentiment', {})
+        media = sentiment_data.get('media_sentiment', {})
+        report_lines = []
+        report_lines.append(f"""
 中国市场情绪分析报告 - {ticker}
 分析日期: {curr_date}
 分析周期: {sentiment_data.get('analysis_period', '7天')}
 
 📊 综合情绪评估:
-{sentiment_data.get('summary', '数据不足')}
+{sentiment_data.get('summary', '数据不足')}""")
+        report_lines.append(f"""
 
 📰 财经新闻情绪:
 - 情绪评分: {news.get('sentiment_score', 0):.2f}
 - 正面新闻比例: {news.get('positive_ratio', 0):.1%}
 - 负面新闻比例: {news.get('negative_ratio', 0):.1%}
 - 新闻数量: {news.get('news_count', 0)}条
+ - 置信度: {news.get('confidence', 0):.2f}""")
+        report_lines.append(f"""
+
+💬 论坛与社区讨论:
+- 讨论热度: {forum.get('discussion_count', 0)} 条
+- 情绪评分: {forum.get('sentiment_score', 0):.2f}
+ - 数据来源: 雪球/东方财富股吧/微博/知乎
+- 置信度: {forum.get('confidence', 0):.2f}
+""")
+        hot_topics = forum.get('hot_topics', []) or []
+        if hot_topics:
+            report_lines.append("热门话题:\n")
+            for i, t in enumerate(hot_topics[:10], 1):
+                title = t.get('title', '')
+                url = t.get('url', '')
+                src = t.get('source', '')
+                line = f"{i}. [{src}] {title}"
+                if url:
+                    line += f" ({url})"
+                report_lines.append(line + "\n")
+        report_lines.append(f"""
 
 💡 投资建议:
 基于当前可获取的中国市场数据，建议投资者:
@@ -378,7 +508,8 @@ def get_chinese_social_sentiment(ticker: str, curr_date: str) -> str:
 建议结合其他分析维度进行综合判断。
 
 生成时间: {sentiment_data.get('timestamp', datetime.now().isoformat())}
-"""
+""")
+        return "".join(report_lines)
         
     except Exception as e:
         return f"""

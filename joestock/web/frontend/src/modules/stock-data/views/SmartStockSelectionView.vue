@@ -26,7 +26,7 @@
           />
         </el-form-item>
         <el-form-item label="市场类型">
-          <el-select v-model="filters.marketType" placeholder="选择市场" style="width: 150px">
+          <el-select v-model="filters.marketType" placeholder="选择市场">
             <el-option label="全部" value="" />
             <el-option label="A股" value="A股" />
           </el-select>
@@ -37,7 +37,6 @@
             :min="0"
             :max="100"
             :step="5"
-            style="width: 120px"
           />
           <span style="margin-left: 8px; color: #999; font-size: 12px;">（0表示不过滤，显示所有股票）</span>
         </el-form-item>
@@ -46,7 +45,6 @@
             v-model="filters.recommendationTypes"
             multiple
             placeholder="选择推荐类型"
-            style="width: 300px"
           >
             <el-option label="强烈买入" value="strong_buy" />
             <el-option label="买入" value="buy" />
@@ -61,7 +59,6 @@
             :min="10"
             :max="200"
             :step="10"
-            style="width: 120px"
           />
         </el-form-item>
         <el-form-item label="启用AI分析">
@@ -70,8 +67,8 @@
             <el-button 
               type="primary" 
               size="small" 
-              @click="openAIAnalysisDialog"
               :disabled="!filters.enableAIAnalysis"
+              @click="openAIAnalysisDialog"
             >
               <i class="fa fa-cog"></i> 设置
             </el-button>
@@ -128,9 +125,6 @@
               <el-button size="small" :disabled="!recommendations.length" @click="exportToExcel">
                 <i class="fa fa-file-excel-o"></i> 导出Excel
               </el-button>
-              <!-- <el-button size="small" @click="exportToCsv" :disabled="!recommendations.length">
-                <i class="fa fa-file-text-o"></i> 导出CSV
-              </el-button> -->
             </el-button-group>
           </div>
         </div>

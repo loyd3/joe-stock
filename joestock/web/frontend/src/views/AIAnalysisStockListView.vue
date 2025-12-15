@@ -346,7 +346,33 @@
           stripe
           :style="{ width: '100%' }"
           @row-click="handleMarketRowClick"
+          @expand-change="handleMarketExpand"
         >
+          <el-table-column type="expand">
+            <template #default="{ row }">
+              <div class="market-expand">
+                <div class="expand-header">
+                  <div class="trend-badge" :class="getTrendClass(marketDetails[row.id]?.analysis?.trend)">
+                    <i :class="getTrendIcon(marketDetails[row.id]?.analysis?.trend)"></i>
+                    <span>趋势：{{ getTrendText(marketDetails[row.id]?.analysis?.trend) }}</span>
+                  </div>
+                  <el-tag v-if="marketDetails[row.id]?.analysis?.risk_assessment" type="warning" size="small">
+                    风险：{{ getRiskText(marketDetails[row.id]?.analysis?.risk_assessment) }}
+                  </el-tag>
+                </div>
+                <div class="expand-content markdown-content" v-if="marketDetails[row.id]" v-html="formatMarkdown(marketDetails[row.id]?.analysis?.summary || '')"></div>
+                <div v-else class="expand-loading">
+                  <el-skeleton :rows="3" animated />
+                </div>
+                <div v-if="marketDetails[row.id]?.analysis?.reports?.sentiment_report" class="expand-social">
+                  <el-divider content-position="left">
+                    <i class="fa fa-comments"></i> 社媒报告（雪球/股吧/微博/知乎）
+                  </el-divider>
+                  <div class="markdown-content" v-html="formatMarkdown(marketDetails[row.id].analysis.reports.sentiment_report)"></div>
+                </div>
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="market_type" label="市场类型" fixed="left" width="120">
             <template #default="{ row }">
               <el-tag :type="getMarketTypeTagType(row.market_type) as any" size="small">
@@ -441,6 +467,7 @@ import {
   type MarketAnalysisItem
 } from '@/api/modules/aiAnalysis';
 import { analyzeSingleStock, saveAIAnalysis } from '@/api/modules/aiAnalysis';
+import { aiAnalysisHttp } from '@/api/http';
 
 const router = useRouter();
 
@@ -563,6 +590,7 @@ const marketTotal = ref(0);
 const marketCurrentPage = ref(1);
 const marketPageSize = ref(20);
 const marketTypeFilter = ref('');
+const marketDetails = ref<Record<number, any>>({});
 
 // 加载股票列表
 const loadStockList = async () => {
@@ -818,6 +846,21 @@ const viewMarketAnalysis = (analysis: MarketAnalysisItem) => {
   });
 };
 
+const handleMarketExpand = async (row: MarketAnalysisItem, expandedRows: any[]) => {
+  const isExpanded = expandedRows.some((r: any) => r.id === row.id);
+  if (isExpanded && !marketDetails.value[row.id]) {
+    try {
+      const res: any = await aiAnalysisHttp.get('/api/ai/market-trend/existing', {
+        params: { market_type: row.market_type, date: row.date }
+      });
+      if (res && res.status === 'success') {
+        marketDetails.value[row.id] = res.data;
+      }
+    } catch (e: any) {
+    }
+  }
+};
+
 // 删除市场分析记录
 const handleDeleteMarket = async (analysis: MarketAnalysisItem) => {
   try {
@@ -869,6 +912,33 @@ const getMarketTypeTagType = (marketType: string) => {
   return typeMap[marketType] || 'info';
 };
 
+const getTrendClass = (trend: string | undefined) => {
+  if (!trend) return 'trend-neutral';
+  if (trend.includes('上涨') || trend.includes('bull')) return 'trend-up';
+  if (trend.includes('下跌') || trend.includes('bear')) return 'trend-down';
+  return 'trend-neutral';
+};
+
+const getTrendIcon = (trend: string | undefined) => {
+  if (!trend) return 'fa fa-minus';
+  if (trend.includes('上涨') || trend.includes('bull')) return 'fa fa-arrow-up';
+  if (trend.includes('下跌') || trend.includes('bear')) return 'fa fa-arrow-down';
+  return 'fa fa-arrows-h';
+};
+
+const getTrendText = (trend: string | undefined) => {
+  if (!trend) return '震荡';
+  if (trend.includes('上涨') || trend.includes('bull')) return '上涨';
+  if (trend.includes('下跌') || trend.includes('bear')) return '下跌';
+  return '震荡';
+};
+
+const getRiskText = (risk: string | undefined) => {
+  if (!risk) return '-';
+  const map: Record<string, string> = { '低': '低风险', '中': '中等风险', '高': '高风险' };
+  return map[risk] || risk;
+};
+
 // 搜索和重置（根据当前标签页）
 const handleSearch = () => {
   if (activeTab.value === 'stock') {
@@ -890,6 +960,38 @@ const handleReset = () => {
 onMounted(() => {
   loadStockList();
 });
+
+const escapeHtml = (str: string) => {
+  const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+  return str.replace(/[&<>"']/g, (m) => map[m]);
+};
+
+const formatMarkdown = (text: string): string => {
+  if (!text) return '';
+  let html = escapeHtml(text);
+  html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  html = html.replace(/^###### (.*$)/gim, '<h6>$1</h6>');
+  html = html.replace(/^##### (.*$)/gim, '<h5>$1</h5>');
+  html = html.replace(/^#### (.*$)/gim, '<h4>$1</h4>');
+  html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
+  html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
+  html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>');
+  html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+  html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img alt="$1" src="$2">');
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  html = html.replace(/(^|[\s>])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+  html = html.replace(/^---$/gim, '<hr>');
+  html = html.replace(/^\*\*\*$/gim, '<hr>');
+  html = html.replace(/^>\s+(.+)$/gim, '<blockquote>$1</blockquote>');
+  html = html.replace(/\n\n/g, '</p><p>');
+  html = html.replace(/\n/g, '<br>');
+  if (!html.startsWith('<')) {
+    html = '<p>' + html + '</p>';
+  }
+  return html;
+};
 </script>
 
 <style scoped lang="scss">
@@ -1003,6 +1105,47 @@ onMounted(() => {
         gap: 10px;
         align-items: center;
       }
+    }
+
+    .market-expand {
+      padding: 1rem 1.25rem;
+      background: rgba(102, 126, 234, 0.03);
+      border-radius: 12px;
+    }
+    .expand-header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 0.75rem;
+    }
+    .trend-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.25rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      border: 1px solid #e4e7ed;
+    }
+    .trend-up { color: #67c23a; border-color: #c2e7b0; }
+    .trend-down { color: #f56c6c; border-color: #fbc4c4; }
+    .trend-neutral { color: #909399; border-color: #dcdfe6; }
+    .markdown-content {
+      line-height: 1.8;
+      color: #606266;
+    }
+    .markdown-content :deep(h1),
+    .markdown-content :deep(h2),
+    .markdown-content :deep(h3) {
+      color: #2c3e50;
+    }
+    .markdown-content :deep(a) {
+      color: #667eea;
+      text-decoration: none;
+      border-bottom: 1px solid transparent;
+    }
+    .markdown-content :deep(a:hover) {
+      border-bottom-color: #667eea;
     }
 
     .stock-list {

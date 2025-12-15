@@ -173,7 +173,19 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
                 ORDER BY a.updated_at DESC 
                 LIMIT 1
             """
-            result = self.db.query(sql, market_type, date)
+            result = None
+            try:
+                result = self.db.query(sql, market_type, date)
+            except Exception:
+                # 回退：不使用 market_summary_id，直接读取结果
+                fallback_sql = """
+                    SELECT result 
+                    FROM ai_market_analysis 
+                    WHERE market_type = %s AND date = %s 
+                    ORDER BY updated_at DESC 
+                    LIMIT 1
+                """
+                result = self.db.query(fallback_sql, market_type, date)
             if result and len(result) > 0:
                 row = result[0]
                 cached_result = row.get('result')
@@ -226,22 +238,45 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
                     logging.warning(f"查找市场概览统计ID失败: {e}")
             
             # 保存或更新分析结果
-            insert_sql = """
-                INSERT INTO ai_market_analysis 
-                (market_type, date, llm_provider, llm_model, research_depth, market_summary_id, result)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-                ON DUPLICATE KEY UPDATE
-                    llm_provider = VALUES(llm_provider),
-                    llm_model = VALUES(llm_model),
-                    research_depth = VALUES(research_depth),
-                    market_summary_id = VALUES(market_summary_id),
-                    result = VALUES(result),
-                    updated_at = CURRENT_TIMESTAMP
-            """
+            # 动态检测是否存在 market_summary_id 字段
+            has_summary_col = False
+            try:
+                col_check = self.db.query("SHOW COLUMNS FROM ai_market_analysis LIKE 'market_summary_id'")
+                has_summary_col = bool(col_check)
+            except Exception:
+                has_summary_col = False
             
-            result_json = json.dumps(result, ensure_ascii=False, default=str)
-            self.db.execute(insert_sql, market_type, date, llm_provider, llm_model, research_depth, market_summary_id, result_json)
-            logging.info(f"市场分析结果已保存到数据库: market_type={market_type}, date={date}, market_summary_id={market_summary_id}")
+            if has_summary_col:
+                insert_sql = """
+                    INSERT INTO ai_market_analysis 
+                    (market_type, date, llm_provider, llm_model, research_depth, market_summary_id, result)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                        llm_provider = VALUES(llm_provider),
+                        llm_model = VALUES(llm_model),
+                        research_depth = VALUES(research_depth),
+                        market_summary_id = VALUES(market_summary_id),
+                        result = VALUES(result),
+                        updated_at = CURRENT_TIMESTAMP
+                """
+                result_json = json.dumps(result, ensure_ascii=False, default=str)
+                self.db.execute(insert_sql, market_type, date, llm_provider, llm_model, research_depth, market_summary_id, result_json)
+                logging.info(f"市场分析结果已保存到数据库: market_type={market_type}, date={date}, market_summary_id={market_summary_id}")
+            else:
+                insert_sql = """
+                    INSERT INTO ai_market_analysis 
+                    (market_type, date, llm_provider, llm_model, research_depth, result)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                        llm_provider = VALUES(llm_provider),
+                        llm_model = VALUES(llm_model),
+                        research_depth = VALUES(research_depth),
+                        result = VALUES(result),
+                        updated_at = CURRENT_TIMESTAMP
+                """
+                result_json = json.dumps(result, ensure_ascii=False, default=str)
+                self.db.execute(insert_sql, market_type, date, llm_provider, llm_model, research_depth, result_json)
+                logging.info(f"市场分析结果已保存到数据库(无market_summary_id列): market_type={market_type}, date={date}")
         except Exception as e:
             logging.error(f"保存市场分析结果失败: {e}", exc_info=True)
             raise
@@ -1134,7 +1169,6 @@ class GetMarketAnalysisListHandler(webBase.BaseHandler, ABC):
                         llm_provider,
                         llm_model,
                         research_depth,
-                        market_summary_id,
                         created_at,
                         updated_at
                     FROM ai_market_analysis 

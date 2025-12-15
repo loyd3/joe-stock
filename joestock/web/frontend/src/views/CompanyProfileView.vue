@@ -407,7 +407,7 @@ v-model="showAnalysisDialog" title="AI分析结果" width="90%" :modal-append-to
 
         <div v-if="currentAnalysis.analysis_result" style="margin-top: 20px">
           <el-card shadow="never">
-            <div v-html="formatAnalysisResult(currentAnalysis.analysis_result)"></div>
+            <div class="markdown-content" v-html="formatAnalysisResult(currentAnalysis.analysis_result)"></div>
           </el-card>
         </div>
 
@@ -795,12 +795,106 @@ const viewAnalysisDetail = async (analysis: any) => {
 
 // 格式化分析结果
 const formatAnalysisResult = (result: any): string => {
-  if (typeof result === 'string') {
-    return result.replace(/\n/g, '<br>')
-  } else if (typeof result === 'object') {
-    return JSON.stringify(result, null, 2).replace(/\n/g, '<br>')
+  const escapeHtml = (str: string) => {
+    const map: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#039;'
+    }
+    return str.replace(/[&<>"']/g, (m) => map[m])
   }
-  return String(result)
+  const convertTables = (input: string) => {
+    const lines = input.split('\n')
+    const out: string[] = []
+    let i = 0
+    const isSeparator = (s: string) => /^\s*\|?\s*(:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$/.test(s.trim())
+    while (i < lines.length) {
+      const line = lines[i]
+      const isHeader = line.includes('|') && !line.trim().startsWith('>') && !/^#{1,6}\s/.test(line.trim())
+      if (isHeader && i + 1 < lines.length && isSeparator(lines[i + 1])) {
+        const headerCells = line.split('|').map((c) => c.trim()).filter((c) => c.length > 0)
+        const alignTokens = lines[i + 1].split('|').map((c) => c.trim()).filter((c) => c.length > 0)
+        const aligns = alignTokens.map((t) => (t.startsWith(':') && t.endsWith(':')) ? 'center' : (t.endsWith(':')) ? 'right' : (t.startsWith(':')) ? 'left' : 'left')
+        const rows: string[][] = []
+        let j = i + 2
+        while (j < lines.length && lines[j].includes('|')) {
+          const rowCells = lines[j].split('|').map((c) => c.trim()).filter((c) => c.length > 0)
+          rows.push(rowCells)
+          j++
+        }
+        let tableHtml = '<table class="md-table"><thead><tr>'
+        headerCells.forEach((h, idx) => {
+          const align = aligns[idx] || 'left'
+          tableHtml += `<th style="text-align:${align}">${h}</th>`
+        })
+        tableHtml += '</tr></thead><tbody>'
+        rows.forEach((r) => {
+          tableHtml += '<tr>'
+          r.forEach((cell, idx) => {
+            const align = aligns[idx] || 'left'
+            tableHtml += `<td style="text-align:${align}">${cell}</td>`
+          })
+          tableHtml += '</tr>'
+        })
+        tableHtml += '</tbody></table>'
+        out.push(tableHtml)
+        i = j
+        continue
+      }
+      out.push(line)
+      i++
+    }
+    return out.join('\n')
+  }
+  const toHtml = (text: string): string => {
+    let html = escapeHtml(text)
+    html = convertTables(html)
+    html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+    html = html.replace(/`([^`]+)`/g, '<code>$1</code>')
+    html = html.replace(/^###### (.*$)/gim, '<h6>$1</h6>')
+    html = html.replace(/^##### (.*$)/gim, '<h5>$1</h5>')
+    html = html.replace(/^#### (.*$)/gim, '<h4>$1</h4>')
+    html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>')
+    html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>')
+    html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>')
+    html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    html = html.replace(/__(.*?)__/g, '<strong>$1</strong>')
+    html = html.replace(/\*(.*?)\*/g, '<em>$1</em>')
+    html = html.replace(/_(.*?)_/g, '<em>$1</em>')
+    html = html.replace(/~~(.*?)~~/g, '<del>$1</del>')
+    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    html = html.replace(/^\d+\.\s+(.+)$/gim, '<li>$1</li>')
+    html = html.replace(/(<li>.*<\/li>)/s, (match) => {
+      if (!match.includes('<ol>')) {
+        return '<ol>' + match + '</ol>'
+      }
+      return match
+    })
+    html = html.replace(/^[*+-]\s+(.+)$/gim, '<li>$1</li>')
+    html = html.replace(/(<li>.*<\/li>)/s, (match) => {
+      if (!match.includes('<ul>') && !match.includes('<ol>')) {
+        return '<ul>' + match + '</ul>'
+      }
+      return match
+    })
+    html = html.replace(/^---$/gim, '<hr>')
+    html = html.replace(/^\*\*\*$/gim, '<hr>')
+    html = html.replace(/^>\s+(.+)$/gim, '<blockquote>$1</blockquote>')
+    html = html.replace(/\n\n/g, '</p><p>')
+    html = html.replace(/\n/g, '<br>')
+    if (!html.startsWith('<')) {
+      html = '<p>' + html + '</p>'
+    }
+    return html
+  }
+  if (typeof result === 'string') {
+    return toHtml(result)
+  } else if (typeof result === 'object') {
+    return `<pre><code>${escapeHtml(JSON.stringify(result, null, 2))}</code></pre>`
+  }
+  return toHtml(String(result))
 }
 
 // 初始化
@@ -820,6 +914,144 @@ onMounted(() => {
 <style scoped lang="scss">
 .company-profile-view {
   padding: 20px;
+
+  .markdown-content {
+    line-height: 1.8;
+    color: #606266;
+  }
+
+  .markdown-content :deep(h1) {
+    font-size: 1.8rem;
+    font-weight: 700;
+    margin: 1.5rem 0 1rem 0;
+    color: #2c3e50;
+    border-bottom: 2px solid #e4e7ed;
+    padding-bottom: 0.5rem;
+  }
+
+  .markdown-content :deep(h2) {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin: 1.5rem 0 1rem 0;
+    color: #2c3e50;
+    border-bottom: 1px solid #e4e7ed;
+    padding-bottom: 0.3rem;
+  }
+
+  .markdown-content :deep(h3) {
+    font-size: 1.2rem;
+    font-weight: 600;
+    margin: 1.2rem 0 0.8rem 0;
+    color: #2c3e50;
+  }
+
+  .markdown-content :deep(p) {
+    margin: 1rem 0;
+    color: #606266;
+  }
+
+  .markdown-content :deep(ul),
+  .markdown-content :deep(ol) {
+    margin: 1rem 0;
+    padding-left: 2rem;
+  }
+
+  .markdown-content :deep(li) {
+    margin: 0.5rem 0;
+    color: #606266;
+  }
+
+  .markdown-content :deep(strong) {
+    color: #2c3e50;
+    font-weight: 600;
+  }
+
+  .markdown-content :deep(em) {
+    font-style: italic;
+    color: #606266;
+  }
+
+  .markdown-content :deep(code) {
+    background: rgba(102, 126, 234, 0.1);
+    padding: 0.2rem 0.4rem;
+    border-radius: 4px;
+    font-family: 'Courier New', monospace;
+    font-size: 0.9em;
+    color: #667eea;
+  }
+
+  .markdown-content :deep(pre) {
+    background: #f5f7fa;
+    padding: 1rem;
+    border-radius: 8px;
+    overflow-x: auto;
+    margin: 1rem 0;
+    border-left: 4px solid #667eea;
+  }
+
+  .markdown-content :deep(pre code) {
+    background: transparent;
+    padding: 0;
+    color: #2c3e50;
+  }
+
+  .markdown-content :deep(blockquote) {
+    border-left: 4px solid #667eea;
+    padding-left: 1rem;
+    margin: 1rem 0;
+    color: #909399;
+    font-style: italic;
+  }
+
+  .markdown-content :deep(a) {
+    color: #667eea;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+    transition: all 0.3s;
+  }
+
+  .markdown-content :deep(a:hover) {
+    border-bottom-color: #667eea;
+  }
+
+  .markdown-content :deep(hr) {
+    border: none;
+    border-top: 2px solid #e4e7ed;
+    margin: 2rem 0;
+  }
+
+  .markdown-content :deep(del) {
+    text-decoration: line-through;
+    color: #909399;
+  }
+
+  .markdown-content :deep(table) {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1rem 0;
+    border: 1px solid #e4e7ed;
+    background: #fff;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .markdown-content :deep(thead th) {
+    background: #f5f7fa;
+    color: #2c3e50;
+    font-weight: 600;
+    border-bottom: 1px solid #e4e7ed;
+    padding: 10px 12px;
+  }
+
+  .markdown-content :deep(tbody td) {
+    border-top: 1px solid #ebeef5;
+    padding: 8px 12px;
+    color: #606266;
+  }
+
+  .markdown-content :deep(tbody tr:nth-child(even)) {
+    background: rgba(102, 126, 234, 0.03);
+  }
 
   .hero-banner {
     margin-bottom: 20px;

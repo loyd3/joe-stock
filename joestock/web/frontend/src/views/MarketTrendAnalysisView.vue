@@ -877,10 +877,10 @@ const truncateText = (text: string, maxLength: number = 300): string => {
   return truncated + '...';
 };
 
-const formatMarkdown = (text: string): string => {
+const formatMarkdown = (text: string | string[]): string => {
   if (!text) return '';
   
-  let html = text;
+  let html = Array.isArray(text) ? text.join('\n') : text;
   
   // 转义HTML特殊字符（防止XSS）
   const escapeHtml = (str: string) => {
@@ -897,11 +897,105 @@ const formatMarkdown = (text: string): string => {
   // 先转义，再处理markdown
   html = escapeHtml(html);
   
+  // 列表分组（支持 1. / 1、 / - * + • ·）
+  const groupLists = (input: string) => {
+    const lines = input.split('\n');
+    const out: string[] = [];
+    let inUL = false;
+    let inOL = false;
+    const closeLists = () => {
+      if (inUL) {
+        out.push('</ul>');
+        inUL = false;
+      }
+      if (inOL) {
+        out.push('</ol>');
+        inOL = false;
+      }
+    };
+    for (const line of lines) {
+      const orderedMatch = line.match(/^\s*\d+[.\uFF0E、]\s+(.+)$/);
+      const unorderedMatch = line.match(/^\s*(?:[*+-]|•|·)\s+(.+)$/);
+      if (orderedMatch) {
+        if (!inOL) {
+          closeLists();
+          out.push('<ol>');
+          inOL = true;
+        }
+        out.push(`<li>${orderedMatch[1]}</li>`);
+        continue;
+      }
+      if (unorderedMatch) {
+        if (!inUL) {
+          closeLists();
+          out.push('<ul>');
+          inUL = true;
+        }
+        out.push(`<li>${unorderedMatch[1]}</li>`);
+        continue;
+      }
+      closeLists();
+      out.push(line);
+    }
+    closeLists();
+    return out.join('\n');
+  };
+  html = groupLists(html);
+  
+  const convertTables = (input: string) => {
+    const lines = input.split('\n');
+    const out: string[] = [];
+    let i = 0;
+    const isSeparator = (s: string) => /^\s*\|?\s*(:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$/.test(s.trim());
+    while (i < lines.length) {
+      const line = lines[i];
+      const isHeader = line.includes('|') && !line.trim().startsWith('>') && !/^#{1,6}\s/.test(line.trim());
+      if (isHeader && i + 1 < lines.length && isSeparator(lines[i + 1])) {
+        const headerCells = line.split('|').map((c) => c.trim()).filter((c) => c.length > 0);
+        const alignTokens = lines[i + 1].split('|').map((c) => c.trim()).filter((c) => c.length > 0);
+        const aligns = alignTokens.map((t) => (t.startsWith(':') && t.endsWith(':')) ? 'center' : (t.endsWith(':')) ? 'right' : (t.startsWith(':')) ? 'left' : 'left');
+        const rows: string[][] = [];
+        let j = i + 2;
+        while (j < lines.length && lines[j].includes('|')) {
+          const rowCells = lines[j].split('|').map((c) => c.trim()).filter((c) => c.length > 0);
+          rows.push(rowCells);
+          j++;
+        }
+        let tableHtml = '<table class="md-table"><thead><tr>';
+        headerCells.forEach((h, idx) => {
+          const align = aligns[idx] || 'left';
+          tableHtml += `<th style="text-align:${align}">${h}</th>`;
+        });
+        tableHtml += '</tr></thead><tbody>';
+        rows.forEach((r) => {
+          tableHtml += '<tr>';
+          r.forEach((cell, idx) => {
+            const align = aligns[idx] || 'left';
+            tableHtml += `<td style="text-align:${align}">${cell}</td>`;
+          });
+          tableHtml += '</tr>';
+        });
+        tableHtml += '</tbody></table>';
+        out.push(tableHtml);
+        i = j;
+        continue;
+      }
+      out.push(line);
+      i++;
+    }
+    return out.join('\n');
+  };
+  
+  html = convertTables(html);
+  
   // 代码块（```code```）
   html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
   
   // 行内代码（`code`）
   html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  
+  // 图片（![alt](url)）
+  html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img alt="$1" src="$2">');
   
   // 标题（支持1-6级）
   html = html.replace(/^###### (.*$)/gim, '<h6>$1</h6>');
@@ -925,23 +1019,8 @@ const formatMarkdown = (text: string): string => {
   // 链接（[text](url)）
   html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
   
-  // 有序列表
-  html = html.replace(/^\d+\.\s+(.+)$/gim, '<li>$1</li>');
-  html = html.replace(/(<li>.*<\/li>)/s, (match) => {
-    if (!match.includes('<ol>')) {
-      return '<ol>' + match + '</ol>';
-    }
-    return match;
-  });
-  
-  // 无序列表（* - +）
-  html = html.replace(/^[\*\-\+]\s+(.+)$/gim, '<li>$1</li>');
-  html = html.replace(/(<li>.*<\/li>)/s, (match) => {
-    if (!match.includes('<ul>') && !match.includes('<ol>')) {
-      return '<ul>' + match + '</ul>';
-    }
-    return match;
-  });
+  // 纯URL自动链接
+  html = html.replace(/(^|[\s>])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
   
   // 水平线（--- 或 ***）
   html = html.replace(/^---$/gim, '<hr>');
@@ -1885,6 +1964,34 @@ const formatMarkdown = (text: string): string => {
 .markdown-content :deep(del) {
   text-decoration: line-through;
   color: #909399;
+}
+
+.markdown-content :deep(table) {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  border: 1px solid #e4e7ed;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.markdown-content :deep(thead th) {
+  background: #f5f7fa;
+  color: #2c3e50;
+  font-weight: 600;
+  border-bottom: 1px solid #e4e7ed;
+  padding: 10px 12px;
+}
+
+.markdown-content :deep(tbody td) {
+  border-top: 1px solid #ebeef5;
+  padding: 8px 12px;
+  color: #606266;
+}
+
+.markdown-content :deep(tbody tr:nth-child(even)) {
+  background: rgba(102, 126, 234, 0.03);
 }
 
 /* 报告标签页 */
