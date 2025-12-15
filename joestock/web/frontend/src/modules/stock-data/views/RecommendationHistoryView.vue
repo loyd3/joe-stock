@@ -52,6 +52,18 @@
             <el-option label="高风险" value="high" />
           </el-select>
         </el-form-item>
+        <el-form-item label="AI建议">
+          <el-select
+            v-model="filters.aiDecisionAction"
+            placeholder="选择AI建议动作"
+            style="width: 150px"
+            clearable
+          >
+            <el-option label="买入" value="买入" />
+            <el-option label="持有" value="持有" />
+            <el-option label="卖出" value="卖出" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="显示数量">
           <el-input-number
             v-model="filters.limit"
@@ -192,6 +204,21 @@
             </el-tag>
           </template>
         </el-table-column>
+        <el-table-column prop="ai_decision_action" label="AI建议" width="100">
+          <template #default="{ row }">
+            <el-tag :type="getAIDecisionType(row.ai_decision_action)" size="small">
+              {{ formatAIDecision(row.ai_decision_action) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="ai_decision_confidence" label="置信度" width="100">
+          <template #default="{ row }">
+            <span v-if="row.ai_decision_confidence !== null && row.ai_decision_confidence !== undefined">
+              {{ Math.round((row.ai_decision_confidence || 0) * 100) }}%
+            </span>
+            <span v-else style="color:#909399">-</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="create_time" label="创建时间" width="180" sortable="custom">
           <template #default="{ row }">
             {{ formatDateTime(row.create_time) }}
@@ -316,6 +343,7 @@ const filters = reactive({
   date: null as string | null,
   recommendation: null as string | null,
   riskLevel: null as string | null,
+  aiDecisionAction: null as string | null,
   limit: 100
 });
 
@@ -373,6 +401,9 @@ const loadRecommendations = async () => {
     if (filters.date) {
       params.date = filters.date;
     }
+    if (filters.aiDecisionAction) {
+      params.aiDecisionAction = filters.aiDecisionAction;
+    }
     
     const response = await getStockRecommendationHistory(params);
     
@@ -410,6 +441,7 @@ const resetFilters = () => {
   filters.date = null;
   filters.recommendation = null;
   filters.riskLevel = null;
+  filters.aiDecisionAction = null;
   filters.limit = 100;
   loadRecommendations();
 };
@@ -567,6 +599,18 @@ const getRecommendationType = (recommendation: string): string => {
   return typeMap[recommendation] || 'info';
 };
 
+// 获取AI建议类型标签
+const getAIDecisionType = (action?: string): string => {
+  if (action === '买入') return 'success';
+  if (action === '卖出') return 'danger';
+  if (action === '持有') return 'info';
+  return 'info';
+};
+
+// 格式化AI建议动作
+const formatAIDecision = (action?: string): string => {
+  return action || '无';
+};
 // 获取风险类型标签
 const getRiskType = (riskLevel: string): string => {
   const typeMap: Record<string, string> = {

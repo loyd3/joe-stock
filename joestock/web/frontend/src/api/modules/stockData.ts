@@ -89,6 +89,13 @@ export interface StockRecommendationParams {
   minScore?: number;
   maxRecommendations?: number;
   recommendationTypes?: string[];
+  enableAIAnalysis?: boolean;
+  llmProvider?: string;
+  researchDepth?: number;
+  aiAnalysisScope?: string;
+  aiAnalysisCount?: number;
+  aiMinScore?: number;
+  timeoutSec?: number;
   saveToDatabase?: boolean;
 }
 

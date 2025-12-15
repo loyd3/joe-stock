@@ -176,6 +176,11 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         llm_model = default_models.get(llm_provider.lower(), 'deepseek-chat')
                         logging.info(f"未提供模型名称，使用默认模型: {llm_model}")
                     research_depth = data.get('researchDepth', 1)  # 默认快速模式：深度1
+                    # 可选超时控制（秒）：默认不限制
+                    try:
+                        timeout_sec = int(data.get('timeoutSec', 0) or 0)
+                    except Exception:
+                        timeout_sec = 0
                     
                     logging.info(f"开始AI分析 {len(stocks_to_analyze)} 只股票（深度={research_depth}，模型={llm_model}）")
                     ai_analysis_results = yield self._run_ai_analysis_for_recommendations(
@@ -183,7 +188,8 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         market_type,
                         llm_provider,
                         llm_model,
-                        research_depth
+                        research_depth,
+                        timeout_sec
                     )
                     logging.info(f"AI分析完成，共分析 {len(ai_analysis_results)} 只股票")
                 else:
@@ -676,7 +682,8 @@ class StockRecommendationHandler(webBase.BaseHandler):
         market_type: str,
         llm_provider: str,
         llm_model: Optional[str],
-        research_depth: int
+        research_depth: int,
+        timeout_sec: Optional[int] = 0
     ):
         """对推荐股票进行AI分析"""
         ai_results = {}
@@ -897,8 +904,6 @@ class StockRecommendationHandler(webBase.BaseHandler):
             
             # 使用线程池执行以支持超时控制（保持单线程以避免资源竞争）
             executor = ThreadPoolExecutor(max_workers=1)
-            # 根据研究深度设置默认超时（秒）
-            default_timeout = 25 if research_depth == 1 else (45 if research_depth == 2 else 75)
             total_count = len(recommendations)
             for idx, rec in enumerate(recommendations, 1):
                 code = rec.code
@@ -920,7 +925,10 @@ class StockRecommendationHandler(webBase.BaseHandler):
                             api_key=api_key
                         )
                     )
-                    result = yield gen.with_timeout(IOLoop.current().time() + default_timeout, future)
+                    if timeout_sec and timeout_sec > 0:
+                        result = yield gen.with_timeout(IOLoop.current().time() + timeout_sec, future)
+                    else:
+                        result = yield future
                     
                     if result and result.get('status') == 'success':
                         decision = result.get('decision', {})
@@ -942,7 +950,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         yield gen.sleep(wait_seconds)
                         
                 except gen.TimeoutError:
-                    logging.warning(f"[{idx}/{total_count}] ⏱️ 股票 {code} {name} AI分析超时（>{default_timeout}s）")
+                    logging.warning(f"[{idx}/{total_count}] ⏱️ 股票 {code} {name} AI分析超时（>{timeout_sec}s）")
                     # 记录失败结果以便前端显示状态
                     ai_results[code] = {
                         'decision': {},

@@ -101,6 +101,16 @@
             <el-radio-button label="deep">深度（深度3）</el-radio-button>
           </el-radio-group>
         </el-form-item>
+        <el-form-item v-if="filters.enableAIAnalysis" label="超时设置（秒）">
+          <el-input-number
+            v-model="filters.timeoutSec"
+            :min="0"
+            :max="3600"
+            :step="10"
+            style="width: 120px"
+          />
+          <span style="margin-left: 8px; color: #999; font-size: 12px;">0表示不限制</span>
+        </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="loading" @click="generateRecommendations">
             <i class="fa fa-search"></i> 生成推荐
@@ -589,6 +599,7 @@ const filters = reactive({
   aiAnalysisCount: 10,  // 前N只的数量
   aiMinScore: 60,  // 最低分数阈值
   aiAnalysisSpeed: 'fast' as 'fast' | 'normal' | 'deep',  // 分析速度：快速、标准、深度
+  timeoutSec: 0,
   saveToDatabase: true  // 默认保存到数据库
 });
 
@@ -669,7 +680,8 @@ const generateRecommendations = async () => {
       researchDepth: filters.aiAnalysisSpeed === 'fast' ? 1 : (filters.aiAnalysisSpeed === 'normal' ? 2 : 3),
       aiAnalysisScope: filters.aiAnalysisScope,
       aiAnalysisCount: filters.aiAnalysisCount,
-      aiMinScore: filters.aiMinScore
+      aiMinScore: filters.aiMinScore,
+      timeoutSec: filters.timeoutSec || 0
     });
 
     // http.ts的响应拦截器已经返回了response.data，所以这里直接访问response

@@ -273,10 +273,10 @@
               <span>{{ formatNumber(aiAnalysisData.decision?.risk_score) }}</span>
             </el-descriptions-item>
             <el-descriptions-item label="分析理由" :span="2">
-              <div class="reasoning-text" v-html="formatReasoning(aiAnalysisData.decision?.reasoning)"></div>
+              <div class="reasoning-text markdown-content" v-html="formatReasoning(aiAnalysisData.decision?.reasoning)"></div>
             </el-descriptions-item>
             <el-descriptions-item v-if="aiAnalysisData.state?.fundamentals_report" label="基本面分析报告" :span="2">
-              <div class="report-text" v-html="formatReasoning(aiAnalysisData.state.fundamentals_report)"></div>
+              <div class="report-text markdown-content" v-html="formatReasoning(aiAnalysisData.state.fundamentals_report)"></div>
             </el-descriptions-item>
           </el-descriptions>
         </div>
@@ -872,7 +872,172 @@ const formatDate = (date: string | null | undefined): string => {
 // 格式化AI分析理由
 const formatReasoning = (reasoning: string | null | undefined): string => {
   if (!reasoning) return '-';
-  return reasoning.replace(/\n/g, '<br>');
+  return formatMarkdownSimple(reasoning);
+};
+
+const escapeHtml = (text: string): string => {
+  const map: Record<string, string> = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;'
+  };
+  return text.replace(/[&<>"']/g, (m) => map[m]);
+};
+
+const formatMarkdownSimple = (text: string | any): string => {
+  if (!text && text !== 0) return '';
+  if (typeof text !== 'string') {
+    if (typeof text === 'object') {
+      text = JSON.stringify(text, null, 2);
+    } else {
+      text = String(text);
+    }
+  }
+  let html = text;
+  const codeBlockPlaceholder = '___CODE_BLOCK_PLACEHOLDER___';
+  const codeBlocks: string[] = [];
+  html = html.replace(/```(\w+)?\n([\s\S]*?)```/g, (_match: string, lang: string | undefined, code: string) => {
+    const language = lang || 'text';
+    const placeholder = `${codeBlockPlaceholder}${codeBlocks.length}___`;
+    codeBlocks.push(`<pre class="markdown-code-block"><code class="language-${language}">${escapeHtml(code.trim())}</code></pre>`);
+    return placeholder;
+  });
+  html = html.replace(/`([^`\n]+)`/g, '<code class="markdown-inline-code">$1</code>');
+  html = html.replace(/^###### (.*$)/gim, '<h6>$1</h6>');
+  html = html.replace(/^##### (.*$)/gim, '<h5>$1</h5>');
+  html = html.replace(/^#### (.*$)/gim, '<h4>$1</h4>');
+  html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
+  html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
+  html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>');
+  html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/__(.*?)__/g, '<strong>$1</strong>');
+  html = html.replace(/\*(?!\*)(.*?)\*(?!\*)/g, '<em>$1</em>');
+  html = html.replace(/_(?!_)(.*?)_(?!_)/g, '<em>$1</em>');
+  html = html.replace(/~~(.*?)~~/g, '<del>$1</del>');
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1" class="markdown-image" />');
+  const tableRegex = /(\|.+\|(?:\n\|[:\-\s\|]+\|)?(?:\n\|.+\|)+)/g;
+  html = html.replace(tableRegex, (match: string) => {
+    const lines = match.trim().split('\n').filter((line: string) => line.trim());
+    if (lines.length < 2) return match;
+    const header = lines[0];
+    const separator = lines[1];
+    const rows = lines.slice(2);
+    if (!separator.includes('-') && !separator.includes(':')) return match;
+    const headerCells = header.split('|').filter((cell: string) => cell.trim()).map((cell: string) => cell.trim());
+    let tableHtml = '<table class="markdown-table"><thead><tr>';
+    headerCells.forEach((cell: string) => {
+      tableHtml += `<th>${cell}</th>`;
+    });
+    tableHtml += '</tr></thead><tbody>';
+    rows.forEach((row: string) => {
+      const cells = row.split('|').filter((cell: string) => cell.trim()).map((cell: string) => cell.trim());
+      tableHtml += '<tr>';
+      cells.forEach((cell: string) => {
+        tableHtml += `<td>${cell}</td>`;
+      });
+      tableHtml += '</tr>';
+    });
+    tableHtml += '</tbody></table>';
+    return tableHtml;
+  });
+  html = html.replace(/^>\s+(.+)$/gim, '<blockquote class="markdown-quote">$1</blockquote>');
+  html = html.replace(/^(\*{3,}|-{3,})$/gim, '<hr class="markdown-hr" />');
+  const processUnorderedList = (text: string): string => {
+    const lines = text.split('\n');
+    let inList = false;
+    let listItems: string[] = [];
+    let result: string[] = [];
+    lines.forEach((line: string) => {
+      const listMatch = line.match(/^[\*\-\+]\s+(.+)$/);
+      if (listMatch) {
+        if (!inList) inList = true;
+        listItems.push(`<li>${listMatch[1]}</li>`);
+      } else {
+        if (inList && listItems.length > 0) {
+          result.push(`<ul class="markdown-list">${listItems.join('')}</ul>`);
+          listItems = [];
+          inList = false;
+        }
+        result.push(line);
+      }
+    });
+    if (inList && listItems.length > 0) {
+      result.push(`<ul class="markdown-list">${listItems.join('')}</ul>`);
+    }
+    return result.join('\n');
+  };
+  html = processUnorderedList(html);
+  const processOrderedList = (text: string): string => {
+    const lines = text.split('\n');
+    let inList = false;
+    let listItems: string[] = [];
+    let result: string[] = [];
+    lines.forEach((line: string) => {
+      const listMatch = line.match(/^\d+\.\s+(.+)$/);
+      if (listMatch) {
+        if (!inList) inList = true;
+        listItems.push(`<li>${listMatch[1]}</li>`);
+      } else {
+        if (inList && listItems.length > 0) {
+          result.push(`<ol class="markdown-list">${listItems.join('')}</ol>`);
+          listItems = [];
+          inList = false;
+        }
+        result.push(line);
+      }
+    });
+    if (inList && listItems.length > 0) {
+      result.push(`<ol class="markdown-list">${listItems.join('')}</ol>`);
+    }
+    return result.join('\n');
+  };
+  html = processOrderedList(html);
+  const lines = html.split('\n');
+  let processedLines: string[] = [];
+  let currentParagraph: string[] = [];
+  lines.forEach((line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (currentParagraph.length > 0) {
+        const paraText = currentParagraph.join(' ').trim();
+        if (paraText && !paraText.match(/^<(h[1-6]|p|div|ul|ol|table|blockquote|hr|pre)/)) {
+          processedLines.push(`<p class="markdown-paragraph">${paraText}</p>`);
+        } else if (paraText) {
+          processedLines.push(paraText);
+        }
+        currentParagraph = [];
+      }
+      return;
+    }
+    if (trimmed.match(/^<(h[1-6]|p|div|ul|ol|table|blockquote|hr|pre|code)/)) {
+      if (currentParagraph.length > 0) {
+        const paraText = currentParagraph.join(' ').trim();
+        if (paraText) {
+          processedLines.push(`<p class="markdown-paragraph">${paraText}</p>`);
+        }
+        currentParagraph = [];
+      }
+      processedLines.push(trimmed);
+      return;
+    }
+    currentParagraph.push(trimmed);
+  });
+  if (currentParagraph.length > 0) {
+    const paraText = currentParagraph.join(' ').trim();
+    if (paraText && !paraText.match(/^<(h[1-6]|p|div|ul|ol|table|blockquote|hr|pre)/)) {
+      processedLines.push(`<p class="markdown-paragraph">${paraText}</p>`);
+    } else if (paraText) {
+      processedLines.push(paraText);
+    }
+  }
+  html = processedLines.join('\n');
+  codeBlocks.forEach((codeBlock, index) => {
+    html = html.replace(`${codeBlockPlaceholder}${index}___`, codeBlock);
+  });
+  return html;
 };
 
 // 获取价格样式类
@@ -1185,12 +1350,167 @@ const oneClickCreateProfile = async () => {
 .report-text {
   line-height: 1.8;
   color: #606266;
-  white-space: pre-wrap;
-  word-wrap: break-word;
   max-height: 600px;
   overflow-y: auto;
   padding: 12px;
   background-color: #f5f7fa;
   border-radius: 4px;
+}
+
+.markdown-content {
+  line-height: 1.8;
+  color: #606266;
+}
+.markdown-content :deep(h1) {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin: 1.5rem 0 1rem 0;
+  color: #2c3e50;
+  border-bottom: 2px solid #e4e7ed;
+  padding-bottom: 0.5rem;
+}
+.markdown-content :deep(h2) {
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin: 1.5rem 0 1rem 0;
+  color: #2c3e50;
+  border-bottom: 1px solid #e4e7ed;
+  padding-bottom: 0.3rem;
+}
+.markdown-content :deep(h3) {
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin: 1.2rem 0 0.8rem 0;
+  color: #2c3e50;
+}
+.markdown-content :deep(p) {
+  margin: 1rem 0;
+  color: #606266;
+}
+.markdown-content :deep(ul),
+.markdown-content :deep(ol) {
+  margin: 1rem 0;
+  padding-left: 2rem;
+}
+.markdown-content :deep(li) {
+  margin: 0.5rem 0;
+  color: #606266;
+}
+.markdown-content :deep(strong) {
+  color: #2c3e50;
+  font-weight: 600;
+}
+.markdown-content :deep(em) {
+  font-style: italic;
+  color: #606266;
+}
+.markdown-content :deep(code) {
+  background: rgba(102, 126, 234, 0.1);
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  font-family: 'Courier New', monospace;
+  font-size: 0.9em;
+  color: #667eea;
+}
+.markdown-content :deep(pre) {
+  background: #f5f7fa;
+  padding: 1rem;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 1rem 0;
+  border-left: 4px solid #667eea;
+}
+.markdown-content :deep(pre code) {
+  background: transparent;
+  padding: 0;
+  color: #2c3e50;
+}
+.markdown-content :deep(blockquote) {
+  border-left: 4px solid #667eea;
+  padding-left: 1rem;
+  margin: 1rem 0;
+  color: #909399;
+  font-style: italic;
+}
+.markdown-content :deep(a) {
+  color: #667eea;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: all 0.3s;
+}
+.markdown-content :deep(a:hover) {
+  border-bottom-color: #667eea;
+}
+.markdown-content :deep(hr) {
+  border: none;
+  border-top: 2px solid #e4e7ed;
+  margin: 2rem 0;
+}
+.markdown-content :deep(del) {
+  text-decoration: line-through;
+  color: #909399;
+}
+.markdown-code-block {
+  background: #f5f5f5;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  padding: 1rem;
+  margin: 1.5rem 0;
+  overflow-x: auto;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+.markdown-inline-code {
+  background: rgba(102, 126, 234, 0.1);
+  color: #667eea;
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: 0.9em;
+  font-weight: 500;
+}
+.markdown-list {
+  margin: 1rem 0;
+  padding-left: 2rem;
+}
+.markdown-quote {
+  border-left: 4px solid #667eea;
+  padding: 0.5rem 1rem;
+  margin: 1rem 0;
+  background: rgba(102, 126, 234, 0.05);
+  border-radius: 4px;
+  color: #606266;
+  font-style: italic;
+}
+.markdown-hr {
+  border: none;
+  border-top: 2px solid #e4e7ed;
+  margin: 2rem 0;
+}
+.markdown-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.5rem 0;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.markdown-table th {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #fff;
+  padding: 0.75rem 1rem;
+  text-align: left;
+  font-weight: 600;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.2);
+}
+.markdown-table td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #e4e7ed;
+  color: #606266;
+}
+.markdown-table tr:last-child td {
+  border-bottom: none;
 }
 </style>

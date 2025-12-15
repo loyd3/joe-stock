@@ -459,18 +459,21 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             
             # 在线程池中执行分析（传递 API 密钥）
             executor = self.get_executor()
-            # 超时限制（可通过查询参数覆盖，默认120秒）
+            # 超时控制：默认不限制；如提供正数timeout_sec则启用
             try:
                 try:
-                    timeout_sec = int(self.get_argument("timeout_sec", default="120", strip=False))
+                    timeout_sec = int(self.get_argument("timeout_sec", default="0", strip=False))
                 except (ValueError, TypeError):
-                    timeout_sec = 120
+                    timeout_sec = 0
                 future = IOLoop.current().run_in_executor(
                     executor,
                     self._run_analysis,
                     code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys, enable_debate
                 )
-                result = yield gen.with_timeout(IOLoop.current().time() + timeout_sec, future)
+                if timeout_sec and timeout_sec > 0:
+                    result = yield gen.with_timeout(IOLoop.current().time() + timeout_sec, future)
+                else:
+                    result = yield future
             except gen.TimeoutError:
                 logging.error(f"AI分析超时: code={code}, timeout={timeout_sec}s")
                 result = {
