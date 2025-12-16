@@ -12,6 +12,7 @@ from datetime import datetime, date
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from .stock_scoring_engine import StockScoringEngine, StockScore
+from .external_data_source import ExternalDataSource
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ class StockRecommendationService:
     def __init__(self):
         """初始化推荐服务"""
         self.scoring_engine = StockScoringEngine()
+        self.external_data_source = ExternalDataSource()
         logger.info("股票推荐服务初始化完成")
     
     def generate_recommendations(
@@ -60,6 +62,66 @@ class StockRecommendationService:
             logger.info("未指定推荐类型，默认包含所有类型")
         
         recommendations = []
+        
+        # 获取所有股票代码
+        stock_codes = [stock.get('code', '') for stock in stocks_data if stock.get('code')]
+        
+        # 整合外部数据源，获取更详尽的数据
+        logger.info(f"从外部数据源获取更详尽的数据，股票数量: {len(stock_codes)}")
+        
+        # 1. 获取实时股票数据
+        real_time_data = self.external_data_source.get_real_time_data(stock_codes)
+        
+        # 2. 获取或补充新闻数据
+        if not news_data:
+            news_data = self.external_data_source.get_news_data(stock_codes)
+        
+        # 3. 获取社交媒体情绪数据
+        social_media_sentiment = self.external_data_source.get_social_media_sentiment(stock_codes)
+        
+        # 4. 获取更详尽的基本面指标
+        fundamental_indicators = self.external_data_source.get_fundamental_indicators(stock_codes)
+        
+        # 5. 获取更详尽的技术指标
+        external_technical_indicators = self.external_data_source.get_technical_indicators(stock_codes)
+        
+        # 6. 获取或补充市场环境数据
+        if not market_data:
+            market_data = self.external_data_source.get_market_environment()
+        else:
+            # 合并市场环境数据
+            external_market_data = self.external_data_source.get_market_environment()
+            market_data = {**external_market_data, **market_data}
+        
+        logger.info("外部数据获取完成，开始整合数据")
+        
+        # 整合数据到stocks_data中
+        for stock in stocks_data:
+            code = stock.get('code', '')
+            if not code:
+                continue
+            
+            # 整合实时数据
+            if code in real_time_data:
+                stock.update(real_time_data[code])
+            
+            # 整合基本面指标
+            if code in fundamental_indicators:
+                stock.update(fundamental_indicators[code])
+            
+            # 添加社交媒体情绪数据
+            if code in social_media_sentiment:
+                stock['social_media_sentiment'] = social_media_sentiment[code]
+        
+        # 整合技术指标数据
+        if not indicators_data:
+            indicators_data = {}
+        
+        for code in stock_codes:
+            if code in external_technical_indicators:
+                if code not in indicators_data:
+                    indicators_data[code] = {}
+                indicators_data[code].update(external_technical_indicators[code])
         
         # 并行计算评分
         with ThreadPoolExecutor(max_workers=10) as executor:

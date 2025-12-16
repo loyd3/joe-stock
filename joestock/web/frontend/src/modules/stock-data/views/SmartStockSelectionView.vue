@@ -177,7 +177,7 @@
       <el-divider />
       <div style="color:#666; line-height:1.8">
         使用方法：
-        <br />1）选择策略周期（短期/中期/长期），系统自动应用对应模板与最低阈值；
+        <br />1）选择预设模板或自定义权重；
         <br />2）需要自定义时选择“自定义”，调整滑块并点击“归一化权重到100%”；
         <br />3）结合“最低技术/资金百分比”和“最低综合分”过滤，提升推荐质量。
       </div>
@@ -287,16 +287,7 @@
           <el-option label="买入" value="buy" />
           <el-option label="持有" value="hold" />
         </el-select>
-        <el-select
-          v-model="filters.strategyHorizon"
-          placeholder="策略周期"
-          clearable
-          style="width: 140px; margin-left: 12px"
-        >
-          <el-option label="短期" value="short" />
-          <el-option label="中期" value="mid" />
-          <el-option label="长期" value="long" />
-        </el-select>
+
         <el-select
           v-model="filterRiskLevel"
           placeholder="筛选风险等级"
@@ -308,10 +299,6 @@
           <el-option label="高风险" value="high" />
         </el-select>
         <el-switch v-model="filters.onlyAI" active-text="仅显示有AI建议" style="margin-left: 12px" />
-        <el-switch v-model="filters.autoAdjustWeights" active-text="自动调权" style="margin-left: 12px" />
-        <el-button type="text" style="margin-left: 8px" @click="applyRelaxedFilters">
-          <i class="fa fa-magic"></i> 一键放宽
-        </el-button>
         <div class="batch-actions">
           <el-tag type="info">已选 {{ selectedStocks.length }} 项</el-tag>
           <el-button
@@ -348,16 +335,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="name" label="名称" width="120" fixed="left" />
-        <el-table-column prop="final_score" label="综合分" width="110" sortable>
-          <template #default="{ row }">
-            <el-progress
-              :percentage="row.final_score"
-              :color="getScoreColor(row.final_score)"
-              :stroke-width="20"
-              :format="() => (row.final_score ?? 0).toFixed(1)"
-            />
-          </template>
-        </el-table-column>
+
         <el-table-column prop="total_score" label="总分" width="100" sortable>
           <template #default="{ row }">
             <el-progress
@@ -782,12 +760,10 @@ const filters = reactive({
   llmModel: '',  // LLM模型
   analysts: ['market', 'social', 'news', 'fundamentals'] as string[],  // 分析师类型
   enableDebate: false,  // 辩论分析开关
-  autoAdjustWeights: true,
-  finalMinScore: 0,
   onlyAI: false,
   minTechnicalPercent: 0,
   minCapitalPercent: 0,
-  strategyHorizon: 'mid' as 'short' | 'mid' | 'long'
+
 });
 
 // 数据
@@ -824,24 +800,7 @@ const applyWeightTemplate = (name: 'balanced'|'aggressive'|'conservative'|'custo
 
 watch(weightTemplate, (val) => applyWeightTemplate(val));
 
-const applyHorizon = (h: 'short'|'mid'|'long') => {
-  if (h === 'short') {
-    weightTemplate.value = 'aggressive';
-    filters.minTechnicalPercent = 60;
-    filters.minCapitalPercent = 50;
-  } else if (h === 'mid') {
-    weightTemplate.value = 'balanced';
-    filters.minTechnicalPercent = 50;
-    filters.minCapitalPercent = 40;
-  } else {
-    weightTemplate.value = 'conservative';
-    filters.minTechnicalPercent = 40;
-    filters.minCapitalPercent = 30;
-  }
-  applyEnhancement();
-};
 
-watch(() => filters.strategyHorizon, (val) => applyHorizon(val));
 
 const totalWeight = computed(() => {
   return Math.round((weights.fundamental + weights.technical + weights.capital + weights.news + weights.market) * 100) / 100;
@@ -890,33 +849,7 @@ const computeFinalScore = (item: any): number => {
 };
 
 const getEffectiveWeights = () => {
-  const base = { ...weights };
-  if (filters.autoAdjustWeights && marketData.value) {
-    const trend = marketData.value.trend;
-    const sentiment = marketData.value.sentiment || 0;
-    if (trend === 'bull') {
-      base.technical *= 1.1;
-      base.capital *= 1.05;
-      base.riskPenaltyMedium *= 0.85;
-      base.riskPenaltyHigh *= 0.85;
-    } else if (trend === 'bear') {
-      base.technical *= 0.85;
-      base.capital *= 0.9;
-      base.fundamental *= 1.1;
-      base.riskPenaltyMedium *= 1.25;
-      base.riskPenaltyHigh *= 1.25;
-    }
-    if (sentiment > 0.1) {
-      base.technical *= 1.05;
-      base.capital *= 1.05;
-    } else if (sentiment < -0.1) {
-      base.technical *= 0.95;
-      base.capital *= 0.95;
-      base.riskPenaltyMedium *= 1.1;
-      base.riskPenaltyHigh *= 1.1;
-    }
-  }
-  return base;
+  return { ...weights };
 };
 
 const applyEnhancement = () => {
@@ -1061,7 +994,6 @@ const resetFilters = () => {
   filters.aiMinScore = 0;
   filters.aiAnalysisSpeed = 'fast';
   filters.saveToDatabase = true;
-  filters.finalMinScore = 0;
   filters.onlyAI = false;
   recommendations.value = [];
   marketData.value = null;
@@ -1102,16 +1034,7 @@ const viewStock = (code: string, name: string) => {
   });
 };
 
-// 一键放宽筛选
-const applyRelaxedFilters = () => {
-  searchText.value = '';
-  filterRecommendation.value = '';
-  filterRiskLevel.value = '';
-  filters.finalMinScore = 0;
-  filters.onlyAI = false;
-  // 不改变策略周期和权重，仅放宽筛选条件
-  ElMessage.success('已放宽筛选条件，显示更多股票');
-};
+
 
 // 获取评分颜色
 // 格式化百分比，保留两位小数，避免精度问题
@@ -1402,7 +1325,7 @@ const startBatchAnalysis = async () => {
 // 统计信息
 const averageScore = computed(() => {
   if (recommendations.value.length === 0) return 0;
-  const sum = recommendations.value.reduce((acc, item) => acc + (item.final_score ?? item.total_score ?? 0), 0);
+  const sum = recommendations.value.reduce((acc, item) => acc + (item.total_score ?? 0), 0);
   return sum / recommendations.value.length;
 });
 
@@ -1561,7 +1484,7 @@ onMounted(() => {
   }
 });
 
-watch(() => [weights.fundamental, weights.technical, weights.capital, weights.news, weights.market, weights.riskPenaltyMedium, weights.riskPenaltyHigh, weights.aiBoostBuy, filters.autoAdjustWeights, marketData.value?.trend, marketData.value?.sentiment], () => {
+watch(() => [weights.fundamental, weights.technical, weights.capital, weights.news, weights.market, weights.riskPenaltyMedium, weights.riskPenaltyHigh, weights.aiBoostBuy], () => {
   if (recommendations.value.length) applyEnhancement();
 });
 </script>
