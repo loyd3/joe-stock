@@ -110,9 +110,6 @@
           <i class="fa fa-database"></i>
           <span>整合结果</span>
           <div class="header-actions">
-            <el-button type="primary" :disabled="!integratedData" @click="sendToAI">
-              发送给AI分析
-            </el-button>
             <el-button :disabled="!integratedData" @click="exportData">
               导出数据
             </el-button>
@@ -190,11 +187,8 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { integrateStockData, exportIntegratedData } from '@/api/modules/stockData';
-
-const router = useRouter();
 
 // 数据源配置
 const dataSources = [
@@ -340,22 +334,6 @@ const resetFilters = () => {
     dateRange: [],
     marketType: ''
   };
-};
-
-// 发送给AI分析
-const sendToAI = () => {
-  if (!integratedData.value) {
-    ElMessage.warning('请先整合数据');
-    return;
-  }
-
-  // 将整合的数据传递给策略筛选分析页面
-  router.push({
-    path: '/ai-analysis/strategy-screening',
-    query: {
-      integratedData: JSON.stringify(integratedData.value)
-    }
-  });
 };
 
 // 导出数据

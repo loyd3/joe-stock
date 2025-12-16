@@ -371,7 +371,7 @@
                 <el-form-item label="同步到主表">
                   <el-switch v-model="analysisForm.sync_to_profile" active-text="是" inactive-text="否" />
                 </el-form-item>
-                <el-form-item label="同步字段" v-if="analysisForm.sync_to_profile">
+                <el-form-item v-if="analysisForm.sync_to_profile" label="同步字段">
                   <el-checkbox-group v-model="analysisForm.sync_fields">
                     <el-checkbox label="ai_summary">AI摘要</el-checkbox>
                     <el-checkbox label="key_findings">关键发现</el-checkbox>
@@ -381,7 +381,7 @@
                     <el-checkbox label="last_analysis_date">最近分析日期</el-checkbox>
                   </el-checkbox-group>
                 </el-form-item>
-                <el-form-item label="字段策略" v-if="analysisForm.sync_to_profile">
+                <el-form-item v-if="analysisForm.sync_to_profile" label="字段策略">
                   <el-row :gutter="8" style="width: 100%">
                     <el-col :span="8">
                       <el-form-item label="AI摘要">
@@ -439,7 +439,7 @@
                     </el-col>
                   </el-row>
                 </el-form-item>
-                <el-form-item label="风险等级策略" v-if="analysisForm.sync_to_profile">
+                <el-form-item v-if="analysisForm.sync_to_profile" label="风险等级策略">
                   <el-select v-model="analysisForm.risk_strategy" style="width: 180px">
                     <el-option label="自动" value="auto" />
                     <el-option label="基于状态" value="state" />
