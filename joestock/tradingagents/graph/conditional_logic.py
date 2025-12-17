@@ -55,6 +55,16 @@ class ConditionalLogic:
             return "tools_fundamentals"
         return "Msg Clear Fundamentals"
 
+    def should_continue_quantitative(self, state: AgentState):
+        """Determine if quantitative analysis should continue."""
+        messages = state["messages"]
+        last_message = messages[-1]
+
+        # 只有AIMessage才有tool_calls属性
+        if hasattr(last_message, 'tool_calls') and last_message.tool_calls:
+            return "tools_quantitative"
+        return "Msg Clear Quantitative"
+
     def should_continue_debate(self, state: AgentState) -> str:
         """Determine if debate should continue."""
 

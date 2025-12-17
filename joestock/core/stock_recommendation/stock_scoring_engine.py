@@ -39,16 +39,17 @@ class StockScoringEngine:
     def __init__(self):
         """初始化评分引擎"""
         # 优化后的评分权重配置
-        # 各维度满分：基本面20分，技术面70分，资金面10分，市场20分
-        # 权重调整：增加技术面和市场环境的权重，减少基本面和资金面的权重
-        # 以更侧重技术面、信息面和大市场环境，同时注重中短期收益可能性
+        # 总分限制在100分
+        # 技术面：40分 (强调技术形态和技术指标)
+        # 基本面：25分
+        # 市场面：25分 (结合政策、新闻和市场走势)
+        # 资金面：10分
         self.weights = {
-            'fundamental': 1.0,   # 基本面权重 1.0（20分满分）
-            'technical': 1.0,     # 技术面权重 1.0（70分满分）
-            'capital': 1.0,       # 资金面权重 1.0（10分满分）
-            'market': 1.0,        # 市场环境权重 1.0（20分满分）
+            'technical': 1.0,     # 技术面权重 (40分满分)
+            'fundamental': 1.0,   # 基本面权重 (25分满分)
+            'market': 1.0,        # 市场面权重 (25分满分)
+            'capital': 1.0,       # 资金面权重 (10分满分)
         }
-        # 总分 = 20 + 70 + 10 + 20 = 120分（超过100分，但实际会限制在合理范围）
         
         # 行业PE/PB/ROE标准（用于行业调整）
         self.industry_standards = {
@@ -128,26 +129,24 @@ class StockScoringEngine:
         
         logger.info(f"开始计算股票评分: {code} {name}")
         
-        # 1. 基本面评分
+        # 1. 基本面评分 (25分)
         fundamental_score, fundamental_details = self._calculate_fundamental_score(basic_data)
         
-        # 2. 技术面评分
+        # 2. 技术面评分 (40分)
         technical_score, technical_details = self._calculate_technical_score(
             basic_data, indicators_data, market_data
         )
         
-        # 3. 资金面评分
+        # 3. 资金面评分 (10分)
         capital_score, capital_details = self._calculate_capital_score(basic_data)
         
-        # 4. 市场环境评分（移除新闻评分）
+        # 4. 市场环境评分 (25分，包含政策、新闻和市场走势)
         market_score, market_details = self._calculate_market_score(
-            code, name, basic_data, market_data
+            code, name, basic_data, market_data, news_data
         )
         
-        # 5. 计算总分（移除新闻评分，直接相加）
-        # 各维度分数：基本面(0-30) + 技术面(0-72.5) + 资金面(0-15) + 市场(0-20) = 总分(0-137.5)
-        # 注意：技术面评分包括：K线形态(12分) + 策略匹配(8分) + 买卖信号(5分) + 趋势指标(10分) + 扩展技术指标(12分) + 价格趋势(9.5分) + 成交量(4分) + 相对强度(1分) + 波动率(1.5分) + SAR指标(1.5分) + 60天动量(4分) = 71.5分
-        # 实际总分可能超过100，但这是合理的，因为技术面分析更全面（包含K线形态、趋势强度、多技术指标组合、相对强度、波动率等）
+        # 5. 计算总分
+        # 各维度分数：基本面(0-25) + 技术面(0-40) + 资金面(0-10) + 市场(0-25) = 总分(0-100)
         # 使用 Decimal 进行精确计算，避免浮点数精度问题
         total_score = float(
             Decimal(str(fundamental_score)) +
@@ -155,6 +154,9 @@ class StockScoringEngine:
             Decimal(str(capital_score)) +
             Decimal(str(market_score))
         )
+        
+        # 确保总分不超过100
+        total_score = min(100.0, total_score)
         
         # 格式化所有分数，确保至少保留两位小数
         total_score = self._format_score(total_score, 2)
@@ -196,7 +198,7 @@ class StockScoringEngine:
         return score
     
     def _calculate_fundamental_score(self, basic_data: Dict[str, Any]) -> tuple:
-        """计算基本面评分 (0-30分)"""
+        """计算基本面评分 (0-25分)"""
         score = 0.0
         details = {}
         
@@ -386,8 +388,8 @@ class StockScoringEngine:
         except Exception as e:
             logger.error(f"计算基本面评分失败: {e}", exc_info=True)
         
-        # 确保分数在0-30范围内
-        score = max(0, min(30, score))
+        # 确保分数在0-25范围内
+        score = max(0, min(25, score))
         # 格式化分数，确保至少保留两位小数
         score = self._format_score(score, 2)
         details['total'] = score
@@ -400,8 +402,8 @@ class StockScoringEngine:
         indicators_data: Optional[Dict[str, Any]] = None,
         market_data: Optional[Dict[str, Any]] = None
     ) -> tuple:
-        """计算技术面评分 (0-70分)，重点结合K线形态、策略数据、买入/卖出信号、趋势强度、多技术指标组合、相对强度和波动率分析
-        优化重点：增强中短期技术指标权重，特别注重MACD、KDJ、RSI等，增加60天价格动量重要性"""
+        """计算技术面评分 (0-40分)，重点结合K线形态、策略数据、买入/卖出信号、趋势强度、多技术指标组合、相对强度和波动率分析
+        优化重点：增强技术形态分析权重，使K线形态和策略占比超过50%"""
         score = 0.0
         details = {}
         
@@ -680,8 +682,8 @@ class StockScoringEngine:
                 if consecutive_sell_days > 0:
                     signal_score -= 0.3  # 最近有卖出历史，少量扣分
             
-            # 信号得分限制在-3到7分之间，但最终只加正分（负分会从总分中扣除）
-            signal_score = max(-3.0, min(7.0, signal_score))
+            # 信号得分限制在-2到4分之间，但最终只加正分（负分会从总分中扣除）
+            signal_score = max(-2.0, min(4.0, signal_score))
             
             details['buy_sell_signals'] = {
                 'value': {
@@ -694,10 +696,10 @@ class StockScoringEngine:
                 'raw_score': signal_score
             }
             
-            # 买入/卖出信号评分（最多7分，负分会降低总分）
-            score += min(max(0.0, signal_score), 7.0)
+            # 买入/卖出信号评分（最多4分，负分会降低总分）
+            score += min(max(0.0, signal_score), 4.0)
             
-            # 2. 趋势指标评分（15分）
+            # 2. 趋势指标评分（8分）
             trend_score = 0.0
             
             # MACD (5分)
@@ -802,10 +804,10 @@ class StockScoringEngine:
             trend_score += rsi_score
             details['rsi'] = {'value': rsi, 'score': rsi_score}
             
-            # 趋势指标总分（MACD 5分 + KDJ 5分 + RSI 5分 = 15分）
-            score += min(trend_score, 15.0)
+            # 趋势指标总分（MACD 5分 + KDJ 5分 + RSI 5分 = 15分 -> 限制为8分）
+            score += min(trend_score, 8.0)
             
-            # 2.1 趋势强度分析（新增，3分）- 多周期均线系统分析
+            # 2.1 趋势强度分析（新增，2分）- 多周期均线系统分析
             trend_strength_score = 0.0
             trend_strength_details = {}
             
@@ -1222,11 +1224,11 @@ class StockScoringEngine:
                     extended_indicators_score += vhf_score
                     extended_details['vhf'] = {'value': vhf, 'score': vhf_score}
             
-            # 扩展技术指标总分（最多12分，包含新增的SAR、PSY、AR/BR、EMV、SuperTrend、VHF）
-            score += min(extended_indicators_score, 12.0)
+            # 扩展技术指标总分（最多6分，包含新增的SAR、PSY、AR/BR、EMV、SuperTrend、VHF）
+            score += min(extended_indicators_score, 6.0)
             details['extended_indicators'] = extended_details
             
-            # 3. 价格趋势评分 (8分) - 增加相对强度和波动率分析
+            # 3. 价格趋势评分 (5分) - 增加相对强度和波动率分析
             price_score = 0.0
             
             # 涨跌幅 (3分)
@@ -1509,10 +1511,10 @@ class StockScoringEngine:
                 }
             }
             
-            score += min(price_score, 9.5)  # 价格趋势总分最多9.5分（增加波动率权重后总和调整）
-            details['price_trend'] = min(price_score, 9.5)
+            score += min(price_score, 5.0)  # 价格趋势总分最多5分
+            details['price_trend'] = min(price_score, 5.0)
             
-            # 4. 成交量评分 (4分) - 增强量价配合分析
+            # 4. 成交量评分 (3分) - 增强量价配合分析
             volume_score = 0.0
             volume_details = {}
             
@@ -1573,14 +1575,14 @@ class StockScoringEngine:
             volume_details['price_volume_match'] = {'value': {'change_rate': change_rate, 'volume_ratio': volume_ratio}, 'score': price_volume_score}
             
             details.update(volume_details)
-            score += min(volume_score, 4.0)
+            score += min(volume_score, 3.0)
             
         except Exception as e:
             logger.error(f"计算技术面评分失败: {e}", exc_info=True)
         
-        # 确保分数在0-72.5范围内
-        # 技术形态和策略22分（K线形态14分 + 策略8分）+ 买入/卖出信号7分 + 趋势指标15分 + 趋势强度3分 + 扩展技术指标12分 + 价格趋势9.5分 + 成交量4分 = 72.5分
-        score = max(0, min(72.5, score))
+        # 确保分数在0-40范围内
+        # 技术形态和策略22分 + 买入/卖出信号4分 + 趋势指标8分 + 趋势强度2分 + 扩展技术指标6分 + 价格趋势5分 + 成交量3分 = 50分 -> 限制为40分
+        score = max(0, min(40.0, score))
         # 格式化分数，确保至少保留两位小数
         score = self._format_score(score, 2)
         details['total'] = score
@@ -1588,87 +1590,87 @@ class StockScoringEngine:
         return score, details
     
     def _calculate_capital_score(self, basic_data: Dict[str, Any]) -> tuple:
-        """计算资金面评分 (0-15分) - 增强：增加换手率与成交量的关系分析"""
+        """计算资金面评分 (0-10分) - 增强：增加换手率与成交量的关系分析"""
         score = 0.0
         details = {}
         
         try:
-            # 1. 成交额评分 (7分) - 放宽标准，给基础分
-            amount_score = 2.0  # 基础分
+            # 1. 成交额评分 (4.5分) - 放宽标准，给基础分
+            amount_score = 1.5  # 基础分
             deal_amount = basic_data.get('deal_amount') or basic_data.get('amount')
             if deal_amount:
                 # 成交额越大，流动性越好
                 if deal_amount >= 5_0000_0000:  # 5亿
-                    amount_score = 7.0
-                elif deal_amount >= 1_0000_0000:  # 1亿
-                    amount_score = 6.5
-                elif deal_amount >= 5000_0000:  # 5000万
-                    amount_score = 6.0
-                elif deal_amount >= 2000_0000:  # 2000万
                     amount_score = 4.5
-                elif deal_amount >= 1000_0000:  # 1000万
+                elif deal_amount >= 1_0000_0000:  # 1亿
+                    amount_score = 4.0
+                elif deal_amount >= 5000_0000:  # 5000万
                     amount_score = 3.5
+                elif deal_amount >= 2000_0000:  # 2000万
+                    amount_score = 3.0
+                elif deal_amount >= 1000_0000:  # 1000万
+                    amount_score = 2.5
                 else:
-                    amount_score = 2.0  # 即使成交额很小也给基础分
+                    amount_score = 1.5  # 即使成交额很小也给基础分
             # 没有数据时使用基础分
             details['deal_amount'] = {'value': deal_amount, 'score': amount_score}
             
             score += amount_score
             
-            # 2. 市值评分 (5分) - 放宽标准，给基础分
-            market_cap_score = 2.0  # 基础分
+            # 2. 市值评分 (3.5分) - 放宽标准，给基础分
+            market_cap_score = 1.5  # 基础分
             total_mv = basic_data.get('total_market_cap') or basic_data.get('total_mv')
             if total_mv:
                 # 中等市值（50-500亿）通常更稳定
                 if 50_0000_0000 <= total_mv <= 500_0000_0000:  # 50-500亿
-                    market_cap_score = 5.0
-                elif 20_0000_0000 <= total_mv < 50_0000_0000 or 500_0000_0000 < total_mv <= 1000_0000_0000:
-                    market_cap_score = 4.5
-                elif total_mv > 1000_0000_0000:  # 1000亿以上
-                    market_cap_score = 4.0
-                elif 10_0000_0000 <= total_mv < 20_0000_0000:
                     market_cap_score = 3.5
-                elif 5_0000_0000 <= total_mv < 10_0000_0000:
+                elif 20_0000_0000 <= total_mv < 50_0000_0000 or 500_0000_0000 < total_mv <= 1000_0000_0000:
                     market_cap_score = 3.0
+                elif total_mv > 1000_0000_0000:  # 1000亿以上
+                    market_cap_score = 2.5
+                elif 10_0000_0000 <= total_mv < 20_0000_0000:
+                    market_cap_score = 2.0
+                elif 5_0000_0000 <= total_mv < 10_0000_0000:
+                    market_cap_score = 1.8
                 else:
-                    market_cap_score = 2.0  # 即使市值很小也给基础分
+                    market_cap_score = 1.5  # 即使市值很小也给基础分
             # 没有数据时使用基础分
             details['market_cap'] = {'value': total_mv, 'score': market_cap_score}
             
             score += market_cap_score
             
-            # 3. 资金活跃度评分（新增，3分）- 结合换手率和成交额
-            liquidity_score = 1.0  # 基础分
+            # 3. 资金活跃度评分（新增，2分）- 结合换手率和成交额
+            liquidity_score = 0.5  # 基础分
             turnover = basic_data.get('turnoverrate')
             volume_ratio = basic_data.get('volume_ratio')
             
             if turnover and deal_amount:
                 # 换手率在合理区间（2-12%）且成交额较大，说明资金活跃
                 if 2 <= turnover <= 12 and deal_amount >= 2000_0000:
-                    liquidity_score = 3.0
+                    liquidity_score = 2.0
                 # 换手率较高（12-25%）且成交额大，说明非常活跃
                 elif 12 < turnover <= 25 and deal_amount >= 5000_0000:
-                    liquidity_score = 2.8
+                    liquidity_score = 1.8
                 # 换手率适中（1-2%或12-20%）且成交额中等
                 elif (1 <= turnover < 2 or 12 < turnover <= 20) and deal_amount >= 1000_0000:
-                    liquidity_score = 2.5
+                    liquidity_score = 1.5
                 # 换手率较低但成交额较大（可能是大盘股）
                 elif turnover < 1 and deal_amount >= 1_0000_0000:
-                    liquidity_score = 2.0
+                    liquidity_score = 1.2
                 # 换手率较高但成交额较小（可能是小盘股）
                 elif turnover > 20 and deal_amount < 2000_0000:
-                    liquidity_score = 1.5
-                else:
                     liquidity_score = 1.0
+                else:
+                    liquidity_score = 0.8
             
             # 结合量比分析
             if volume_ratio:
-                if volume_ratio > 1.5 and liquidity_score < 3.0:
-                    liquidity_score += 0.3  # 量比大，资金活跃度提升
+                if volume_ratio > 1.5 and liquidity_score < 2.0:
+                    liquidity_score += 0.2  # 量比大，资金活跃度提升
                 elif volume_ratio < 0.5:
-                    liquidity_score -= 0.2  # 量比小，资金活跃度降低
+                    liquidity_score -= 0.1  # 量比小，资金活跃度降低
             
-            liquidity_score = max(0.5, min(3.0, liquidity_score))
+            liquidity_score = max(0.3, min(2.0, liquidity_score))
             details['liquidity'] = {
                 'value': {
                     'turnover': turnover,
@@ -1682,22 +1684,22 @@ class StockScoringEngine:
             
         except Exception as e:
             logger.error(f"计算资金面评分失败: {e}", exc_info=True)
-        
-        # 确保分数在0-15范围内
-        score = max(0, min(15, score))
+            
+        # 确保分数在0-10范围内
+        score = max(0, min(10.0, score))
         # 格式化分数，确保至少保留两位小数
         score = self._format_score(score, 2)
         details['total'] = score
         
         return score, details
     
-    def _calculate_news_score(
+    def _calculate_policy_news_score(
         self,
         code: str,
         name: str,
         news_data: Optional[List[Dict[str, Any]]]
     ) -> tuple:
-        """计算新闻评分 (0-15分) - 无新闻时评分为0"""
+        """计算政策与新闻评分 (0-10分) - 结合政策导向和新闻情绪"""
         score = 0.0
         details = {}
         
@@ -1708,65 +1710,92 @@ class StockScoringEngine:
                 details['total'] = score
                 return score, details
             
-            # 分析新闻情绪
+            # 政策关键词
+            policy_keywords = ['政策', '国务院', '央行', '证监会', '发改委', '战略', '规划', '改革', '支持', '鼓励', '利好']
+            
+            # 分析新闻情绪和政策相关性
             positive_count = 0
             negative_count = 0
             neutral_count = 0
+            policy_count = 0
             total_relevance = 0.0
             
             for news in news_data:
                 sentiment = news.get('sentiment', 'neutral')
                 relevance = news.get('relevance', 0.5)
+                title = news.get('title', '')
+                content = news.get('content', '')
+                
+                # 检查政策关键词
+                is_policy = False
+                for keyword in policy_keywords:
+                    if keyword in title or keyword in content:
+                        is_policy = True
+                        break
+                
+                if is_policy:
+                    policy_count += 1
                 
                 if sentiment == 'positive':
                     positive_count += 1
+                    if is_policy:
+                        score += 1.0  # 正面政策新闻额外加分
                 elif sentiment == 'negative':
                     negative_count += 1
+                    if is_policy:
+                        score -= 1.0  # 负面政策新闻额外扣分
                 else:
                     neutral_count += 1
+                    if is_policy:
+                        score += 0.2  # 中性政策新闻少量加分
                 
                 total_relevance += relevance
             
             total_news = len(news_data)
             if total_news > 0:
-                # 正面新闻占比 (10分)
+                # 正面新闻占比 (5分)
                 positive_ratio = positive_count / total_news
                 if positive_ratio >= 0.6:
-                    score += 10.0
+                    score += 5.0
                 elif positive_ratio >= 0.4:
-                    score += 8.0
-                elif positive_ratio >= 0.2:
-                    score += 6.0
-                elif positive_ratio >= 0.1:
                     score += 4.0
+                elif positive_ratio >= 0.2:
+                    score += 3.0
+                elif positive_ratio >= 0.1:
+                    score += 2.0
                 else:
-                    score += 2.0  # 即使正面新闻较少也加分
+                    score += 1.0
                 
                 # 负面新闻占比 (扣分)
                 negative_ratio = negative_count / total_news
                 if negative_ratio >= 0.7:
-                    score -= 5.0  # 负面新闻占主导，大幅扣分
-                elif negative_ratio >= 0.5:
                     score -= 3.0
+                elif negative_ratio >= 0.5:
+                    score -= 2.0
                 elif negative_ratio >= 0.3:
-                    score -= 1.5
-                # 负面新闻占比低于30%不扣分
+                    score -= 1.0
                 
-                # 新闻相关性 (5分)
+                # 政策相关性 (3分)
+                if policy_count > 0:
+                    policy_ratio = policy_count / total_news
+                    score += min(3.0, policy_ratio * 5.0)
+                
+                # 新闻相关性 (2分)
                 avg_relevance = total_relevance / total_news
-                score += avg_relevance * 5.0
+                score += avg_relevance * 2.0
                 
                 details['positive_count'] = positive_count
                 details['negative_count'] = negative_count
                 details['neutral_count'] = neutral_count
+                details['policy_count'] = policy_count
                 details['avg_relevance'] = avg_relevance
                 details['total_news'] = total_news
             
         except Exception as e:
-            logger.error(f"计算新闻评分失败: {e}", exc_info=True)
+            logger.error(f"计算政策新闻评分失败: {e}", exc_info=True)
         
-        # 确保分数在0-15范围内
-        score = max(0, min(15, score))
+        # 确保分数在0-10范围内
+        score = max(0, min(10, score))
         # 格式化分数，确保至少保留两位小数
         score = self._format_score(score, 2)
         details['total'] = score
@@ -1778,216 +1807,107 @@ class StockScoringEngine:
         code: str,
         name: str,
         basic_data: Dict[str, Any],
-        market_data: Optional[Dict[str, Any]]
+        market_data: Optional[Dict[str, Any]],
+        news_data: Optional[List[Dict[str, Any]]] = None
     ) -> tuple:
-        """计算市场环境评分 (0-20分) - 增强版：侧重中短期市场表现、行业热点和市场结构"""
-        score = 10.0  # 基础分（中性市场）
+        """计算市场环境评分 (0-25分) - 包含市场走势、政策新闻和行业热点"""
+        score = 0.0
         details = {}
         
         try:
             if market_data:
-                # 1. 市场整体情绪与趋势评分 (7分) - 整合市场情绪、趋势和结构
+                # 1. 市场整体情绪与趋势评分 (10分)
+                # 整合市场情绪、趋势、结构和中短期动量
                 market_sentiment = market_data.get('sentiment', 0)
                 market_trend = market_data.get('trend', 'neutral')
-                market_structure = market_data.get('market_structure', {})
-                
-                # 基于市场情绪计算基础分
-                sentiment_score = 0.0
-                if market_sentiment > 0.5:
-                    sentiment_score = 3.5  # 极度乐观
-                elif market_sentiment > 0.2:
-                    sentiment_score = 3.0  # 乐观
-                elif market_sentiment > -0.2:
-                    sentiment_score = 2.5  # 中性
-                elif market_sentiment > -0.5:
-                    sentiment_score = 2.0  # 悲观
-                else:
-                    sentiment_score = 1.5  # 极度悲观
-                
-                # 基于市场趋势调整
-                trend_score = 0.0
-                if market_trend == 'bull':
-                    trend_score = 3.5  # 牛市
-                elif market_trend == 'bear':
-                    trend_score = 1.5  # 熊市
-                else:
-                    trend_score = 2.5  # 震荡市
-                
-                # 基于市场结构进一步调整
-                structure_adjustment = 0.0
-                up_stocks_ratio = market_structure.get('up_stocks_ratio', 0.5)
-                up_vol_ratio = market_structure.get('up_vol_ratio', 0.5)
-                
-                if up_stocks_ratio > 0.7 and up_vol_ratio > 0.7:
-                    structure_adjustment = 0.5  # 市场上涨趋势明显
-                elif up_stocks_ratio < 0.3 and up_vol_ratio < 0.3:
-                    structure_adjustment = -0.5  # 市场下跌趋势明显
-                
-                # 综合情绪趋势评分
-                sentiment_trend_score = sentiment_score + trend_score + structure_adjustment
-                score += (sentiment_trend_score - 5.0)  # 以5.0为基准调整
-                
-                details['sentiment_trend'] = {
-                    'market_sentiment': market_sentiment,
-                    'market_trend': market_trend,
-                    'market_structure': market_structure,
-                    'sentiment_score': sentiment_score,
-                    'trend_score': trend_score,
-                    'structure_adjustment': structure_adjustment,
-                    'total_score': sentiment_trend_score
-                }
-                
-                # 2. 中短期市场动量评分 (5分) - 重点：中短期市场表现
                 short_term_indicators = market_data.get('short_term_indicators', {})
                 market_momentum_5d = short_term_indicators.get('market_momentum_5d', 0)
-                market_momentum_10d = short_term_indicators.get('market_momentum_10d', 0)
-                volatility_5d = short_term_indicators.get('volatility_5d', 0)
-                trading_volume_ratio = short_term_indicators.get('trading_volume_ratio_5d', 1.0)
                 
-                momentum_score = 2.5  # 基础分
+                # 基础分 5.0
+                trend_score = 5.0
                 
-                # 基于5日和10日动量评分
-                combined_momentum = (market_momentum_5d * 0.6 + market_momentum_10d * 0.4)
-                if combined_momentum > 3:
-                    momentum_score += 2.0  # 强动量
-                elif combined_momentum > 1:
-                    momentum_score += 1.5  # 中等动量
-                elif combined_momentum > 0:
-                    momentum_score += 0.5  # 弱动量
-                elif combined_momentum < -3:
-                    momentum_score -= 1.5  # 强负动量
-                elif combined_momentum < -1:
-                    momentum_score -= 0.5  # 中等负动量
+                # 情绪调整 (+-2.0)
+                if market_sentiment > 0.5:
+                    trend_score += 2.0
+                elif market_sentiment > 0.2:
+                    trend_score += 1.0
+                elif market_sentiment < -0.5:
+                    trend_score -= 2.0
+                elif market_sentiment < -0.2:
+                    trend_score -= 1.0
+                    
+                # 趋势调整 (+-2.0)
+                if market_trend == 'bull':
+                    trend_score += 2.0
+                elif market_trend == 'bear':
+                    trend_score -= 2.0
+                    
+                # 动量调整 (+-1.0)
+                if market_momentum_5d > 3:
+                    trend_score += 1.0
+                elif market_momentum_5d < -3:
+                    trend_score -= 1.0
                 
-                # 基于波动率调整
-                if 1.0 <= volatility_5d <= 2.5:
-                    momentum_score += 0.5  # 适中波动率，适合中短期操作
-                elif volatility_5d < 1.0:
-                    momentum_score -= 0.3  # 低波动率，缺乏机会
-                elif volatility_5d > 4.0:
-                    momentum_score -= 0.5  # 高波动率，风险过大
-                
-                # 基于成交量调整
-                if trading_volume_ratio > 1.3:
-                    momentum_score += 0.3  # 放量上涨，动能充足
-                elif trading_volume_ratio < 0.7:
-                    momentum_score -= 0.3  # 缩量，动能不足
-                
-                score += (momentum_score - 2.5)  # 以2.5为基准调整
-                details['short_term_momentum'] = {
-                    'market_momentum_5d': market_momentum_5d,
-                    'market_momentum_10d': market_momentum_10d,
-                    'volatility_5d': volatility_5d,
-                    'trading_volume_ratio': trading_volume_ratio,
-                    'momentum_score': momentum_score
+                # 确保在0-10分范围内
+                trend_score = max(0, min(10.0, trend_score))
+                score += trend_score
+                details['market_trend'] = {
+                    'score': trend_score,
+                    'sentiment': market_sentiment,
+                    'trend': market_trend,
+                    'momentum': market_momentum_5d
                 }
                 
-                # 3. 行业热点与资金流向评分 (5分) - 重点：行业表现与资金流动
+                # 2. 政策与新闻评分 (10分)
+                policy_score, policy_details = self._calculate_policy_news_score(code, name, news_data)
+                score += policy_score
+                details['policy_news'] = policy_details
+                
+                # 3. 行业热点评分 (5分)
                 stock_industry = basic_data.get('industry', '')
                 hot_industries = market_data.get('hot_industries', [])
-                industry_fund_flow = market_data.get('industry_fund_flow', {})
-                top_inflow_industries = industry_fund_flow.get('top_inflow', [])
                 
-                sector_score = 2.5  # 基础分
-                is_hot_sector = False
-                is_top_fund_flow = False
+                industry_score = 0.0
+                is_hot = False
                 
-                # 检查是否为热门行业
                 if stock_industry and hot_industries:
                     for idx, hot_ind in enumerate(hot_industries):
                         hot_name = hot_ind.get('name', '')
                         if hot_name and (hot_name in stock_industry or stock_industry in hot_name):
-                            is_hot_sector = True
-                            # 根据热门程度和排名给分
-                            avg_change_rate = hot_ind.get('avg_change_rate', 0)
-                            avg_fund_rate = hot_ind.get('avg_fund_rate', 0)
-                            
-                            # 排名加分
-                            if idx == 0:
-                                sector_score += 1.5  # 第一热门
-                            elif idx == 1:
-                                sector_score += 1.2  # 第二热门
-                            elif idx == 2:
-                                sector_score += 1.0  # 第三热门
+                            is_hot = True
+                            # 排名评分
+                            if idx < 3:
+                                industry_score = 5.0  # 前三热门直接满分
                             elif idx < 5:
-                                sector_score += 0.5  # 前5热门
-                            
-                            # 行业表现加分
-                            if avg_change_rate > 3:
-                                sector_score += 0.8  # 行业大涨
-                            elif avg_change_rate > 1:
-                                sector_score += 0.4  # 行业中涨
-                            
-                            # 资金流入加分
-                            if avg_fund_rate > 5:
-                                sector_score += 0.8  # 资金大幅流入
-                            elif avg_fund_rate > 2:
-                                sector_score += 0.4  # 资金中流入
-                            
+                                industry_score = 4.0
+                            elif idx < 10:
+                                industry_score = 3.0
+                            else:
+                                industry_score = 2.0
                             break
                 
-                # 检查是否为资金流入最多的行业
-                if stock_industry and top_inflow_industries:
-                    for inflow_ind in top_inflow_industries[:3]:
-                        if inflow_ind.get('industry', '') in stock_industry:
-                            is_top_fund_flow = True
-                            sector_score += 0.5  # 资金流入最多的行业
-                            break
-                
-                # 如果不是热门行业，根据行业整体表现评分
-                if not is_hot_sector:
-                    industry_performance = market_data.get('industry_performance', {})
-                    avg_top_change = industry_performance.get('avg_top_change', 0)
-                    if avg_top_change > 2:
-                        sector_score += 0.5  # 整体行业表现较好
-                    elif avg_top_change < -1:
-                        sector_score -= 0.5  # 整体行业表现较差
-                
-                score += (sector_score - 2.5)  # 以2.5为基准调整
-                details['sector_performance'] = {
-                    'stock_industry': stock_industry,
-                    'is_hot_sector': is_hot_sector,
-                    'is_top_fund_flow': is_top_fund_flow,
-                    'sector_score': sector_score,
-                    'hot_industries_count': len(hot_industries)
-                }
-                
-                # 4. 市场技术面指标评分 (3分) - 新增：基于市场技术指标的评分
-                technical_market = market_data.get('technical_market', {})
-                market_rsi = technical_market.get('market_rsi_14d', 50)
-                market_macd = technical_market.get('market_macd', 0)
-                
-                technical_score = 1.5  # 基础分
-                
-                # RSI评分
-                if 50 < market_rsi < 70:
-                    technical_score += 0.8  # RSI处于多头区域，未超买
-                elif market_rsi >= 70:
-                    technical_score += 0.4  # RSI超买，注意风险
-                elif market_rsi <= 30:
-                    technical_score -= 0.4  # RSI超卖，市场弱势
-                
-                # MACD评分
-                if market_macd > 0.2:
-                    technical_score += 0.7  # MACD正值，多头市场
-                elif market_macd < -0.2:
-                    technical_score -= 0.7  # MACD负值，空头市场
-                
-                score += (technical_score - 1.5)  # 以1.5为基准调整
-                details['technical_market'] = {
-                    'market_rsi': market_rsi,
-                    'market_macd': market_macd,
-                    'technical_score': technical_score
+                if not is_hot:
+                    # 非热门行业，给个基础分
+                    industry_score = 1.0
+                    
+                score += industry_score
+                details['industry'] = {
+                    'score': industry_score,
+                    'is_hot': is_hot,
+                    'industry': stock_industry
                 }
                 
             else:
-                details['message'] = '无市场环境数据，使用默认中性评分'
+                # 无市场数据，给个默认分
+                score = 10.0
+                details['message'] = '无市场环境数据，使用默认评分'
         
         except Exception as e:
             logger.error(f"计算市场环境评分失败: {e}", exc_info=True)
+            score = 10.0 # 出错给个中间分
         
-        # 确保分数在0-20范围内
-        score = max(0, min(20, score))
+        # 确保分数在0-25范围内
+        score = max(0, min(25.0, score))
         # 格式化分数，确保至少保留两位小数
         score = self._format_score(score, 2)
         details['total'] = score

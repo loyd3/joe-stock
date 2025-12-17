@@ -262,16 +262,6 @@
                 {{ getActionText(aiAnalysisData.decision?.action) }}
               </el-tag>
             </el-descriptions-item>
-            <el-descriptions-item label="置信度">
-              <el-progress
-                :percentage="Math.round((aiAnalysisData.decision?.confidence || 0) * 100)"
-                :color="getConfidenceColor(aiAnalysisData.decision?.confidence)"
-                :stroke-width="20"
-              />
-            </el-descriptions-item>
-            <el-descriptions-item label="风险评分">
-              <span>{{ formatNumber(aiAnalysisData.decision?.risk_score) }}</span>
-            </el-descriptions-item>
             <el-descriptions-item label="分析理由" :span="2">
               <div class="reasoning-text markdown-content" v-html="formatReasoning(aiAnalysisData.decision?.reasoning)"></div>
             </el-descriptions-item>
@@ -1085,14 +1075,6 @@ const getActionText = (action: string | null | undefined): string => {
     'hold': '持有'
   };
   return actionMap[action] || action;
-};
-
-// 获取置信度颜色
-const getConfidenceColor = (confidence: number | null | undefined): string => {
-  if (!confidence) return '#409eff';
-  if (confidence >= 0.7) return '#67c23a';
-  if (confidence >= 0.5) return '#e6a23c';
-  return '#f56c6c';
 };
 
 // 监听股票代码变化，自动重新加载数据

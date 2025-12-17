@@ -169,6 +169,11 @@
               <span>基本面分析师</span>
               <span class="analyst-desc">财务分析</span>
             </el-checkbox>
+            <el-checkbox label="quantitative" class="analyst-checkbox" size="large">
+              <i class="fa fa-calculator"></i>
+              <span>量化分析师</span>
+              <span class="analyst-desc">数据分析</span>
+            </el-checkbox>
           </el-checkbox-group>
         </el-form-item>
         
@@ -317,36 +322,6 @@
           </div>
           
           <el-row :gutter="20" class="metrics-row">
-            <el-col :xs="24" :sm="12" :md="6">
-              <div class="metric-item">
-                <div class="metric-label">
-                  <i class="fa fa-check-circle"></i>
-                  <span>置信度</span>
-                </div>
-                <el-progress
-                  type="dashboard"
-                  :percentage="Math.round(analysisResult.decision.confidence * 100)"
-                  :color="getConfidenceColor(analysisResult.decision.confidence)"
-                  :width="120"
-                />
-                <div class="metric-value">{{ Math.round(analysisResult.decision.confidence * 100) }}%</div>
-              </div>
-            </el-col>
-            <el-col :xs="24" :sm="12" :md="6">
-              <div class="metric-item">
-                <div class="metric-label">
-                  <i class="fa fa-exclamation-triangle"></i>
-                  <span>风险评分</span>
-                </div>
-                <el-progress
-                  type="dashboard"
-                  :percentage="Math.round(analysisResult.decision.risk_score * 100)"
-                  :color="getRiskColor(analysisResult.decision.risk_score)"
-                  :width="120"
-                />
-                <div class="metric-value">{{ Math.round(analysisResult.decision.risk_score * 100) }}%</div>
-              </div>
-            </el-col>
             <el-col v-if="analysisResult.decision.target_price" :xs="24" :sm="12" :md="6">
               <div class="metric-item">
                 <div class="metric-label">
@@ -435,7 +410,7 @@ const query = reactive({
   llmProvider: 'deepseek',
   llmModel: 'deepseek-chat',
   researchDepth: 3,
-  analysts: ['market', 'social', 'news', 'fundamentals'],
+  analysts: ['market', 'social', 'news', 'fundamentals', 'quantitative'],
   enableDebate: false
 });
 
@@ -786,6 +761,9 @@ const analysisReports = computed(() => {
     if (rawState.news_report && !reports.news_report) {
       reports.news_report = rawState.news_report;
     }
+    if (rawState.quantitative_report && !reports.quantitative_report) {
+      reports.quantitative_report = rawState.quantitative_report;
+    }
     if (rawState.risk_assessment && !reports.risk_assessment) {
       reports.risk_assessment = rawState.risk_assessment;
     }
@@ -830,6 +808,7 @@ const getReportTitle = (key: string, report?: any): string => {
   const titles: Record<string, string> = {
     market_report: '📈 市场分析报告',
     fundamentals_report: '💰 基本面分析报告',
+    quantitative_report: '🧮 量化分析报告',
     sentiment_report: '💭 市场情绪分析',
     news_report: '📰 新闻事件分析',
     risk_assessment: '⚠️ 风险评估报告',
@@ -868,17 +847,6 @@ const getMarketClass = (market: string): string => {
   return '';
 };
 
-const getConfidenceColor = (confidence: number) => {
-  if (confidence >= 0.7) return '#67c23a';
-  if (confidence >= 0.5) return '#e6a23c';
-  return '#f56c6c';
-};
-
-const getRiskColor = (risk: number) => {
-  if (risk <= 0.3) return '#67c23a';
-  if (risk <= 0.6) return '#e6a23c';
-  return '#f56c6c';
-};
 
 // 完整的 Markdown 渲染函数
 const formatMarkdownSimple = (text: string | any): string => {

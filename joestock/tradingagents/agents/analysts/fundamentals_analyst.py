@@ -343,37 +343,94 @@ def create_fundamentals_analyst(llm, toolkit):
             logger.debug(f"📊 [DEBUG] 工具调用数量: {tool_call_count}")
             
             if tool_call_count > 0:
-                # 有工具调用，返回状态让工具执行
-                # 注意：此时 result.content 可能包含"我将立即调用工具..."等中间消息
-                # 不应该将其作为最终报告，应该等待工具执行完成后从后续消息中提取
-                tool_calls_info = []
-                for tc in result.tool_calls:
-                    tool_calls_info.append(tc['name'])
-                    logger.debug(f"📊 [DEBUG] 工具调用 {len(tool_calls_info)}: {tc}")
-                
-                logger.info(f"📊 [基本面分析师] 工具调用: {tool_calls_info}")
-                # 不返回 fundamentals_report，等待工具执行完成后从消息中提取最终报告
-                # 如果 result.content 是空或只是中间提示，不保存为报告
-                intermediate_content = result.content if hasattr(result, 'content') else str(result)
-                # 检查是否是中间提示消息（包含"我将"、"立即调用"等关键词）
-                is_intermediate_message = any(keyword in intermediate_content for keyword in [
-                    "我将", "立即调用", "I will", "I'll", "准备调用", "开始调用"
-                ])
-                
-                if is_intermediate_message or len(intermediate_content.strip()) < 50:
-                    # 这是中间消息，不保存为报告，等待工具执行完成
-                    logger.debug(f"📊 [DEBUG] 检测到中间消息，不保存为报告: {intermediate_content[:100]}")
+                # 有工具调用，执行工具并生成完整分析报告
+                logger.info(f"📊 [基本面分析师] 工具调用: {[call.get('name', 'unknown') for call in result.tool_calls]}")
+
+                try:
+                    # 执行工具调用
+                    from langchain_core.messages import ToolMessage, HumanMessage
+
+                    tool_messages = []
+                    for tool_call in result.tool_calls:
+                        tool_name = tool_call.get('name')
+                        tool_args = tool_call.get('args', {})
+                        tool_id = tool_call.get('id')
+
+                        logger.debug(f"📊 [DEBUG] 执行工具: {tool_name}, 参数: {tool_args}")
+
+                        # 找到对应的工具并执行
+                        tool_result = None
+                        for tool in tools:
+                            # 安全地获取工具名称进行比较
+                            current_tool_name = None
+                            if hasattr(tool, 'name'):
+                                current_tool_name = tool.name
+                            elif hasattr(tool, '__name__'):
+                                current_tool_name = tool.__name__
+
+                            if current_tool_name == tool_name:
+                                try:
+                                    # 执行工具
+                                    tool_result = tool.invoke(tool_args)
+                                    logger.debug(f"📊 [DEBUG] 工具执行成功，结果长度: {len(str(tool_result))}")
+                                    break
+                                except Exception as tool_error:
+                                    logger.error(f"❌ [DEBUG] 工具执行失败: {tool_error}")
+                                    tool_result = f"工具执行失败: {str(tool_error)}"
+
+                        if tool_result is None:
+                            tool_result = f"未找到工具: {tool_name}"
+
+                        # 创建工具消息
+                        tool_message = ToolMessage(
+                            content=str(tool_result),
+                            tool_call_id=tool_id
+                        )
+                        tool_messages.append(tool_message)
+
+                    # 基于工具结果生成完整分析报告
+                    analysis_prompt = f"""现在请基于上述工具获取的数据，生成详细的基本面分析报告。
+
+要求：
+1. 报告必须基于工具返回的真实数据进行分析
+2. 包含具体的财务指标数值和专业分析
+3. 提供明确的估值分析和目标价位
+4. 报告长度不少于800字
+5. 使用中文撰写
+
+请分析股票{ticker}的基本面情况，包括：
+- 财务状况评估
+- 盈利能力分析
+- 估值分析（PE/PB/PEG等）
+- 投资建议（买入/持有/卖出）"""
+
+                    # 构建完整的消息序列
+                    messages = state["messages"] + [result] + tool_messages + [HumanMessage(content=analysis_prompt)]
+
+                    # 生成最终分析报告
+                    final_result = fresh_llm.invoke(messages)
+                    report = final_result.content
+
+                    logger.info(f"📊 [基本面分析师] 生成完整分析报告，长度: {len(report)}")
+
+                    # 返回包含工具调用和最终分析的完整消息序列
                     return {
-                        "messages": [result]
-                        # 不设置 fundamentals_report，等待工具执行完成后提取
+                        "messages": [result] + tool_messages + [final_result],
+                        "fundamentals_report": report,
                     }
-                else:
-                    # 如果内容足够长且不是中间消息，可能是最终报告
-                    logger.debug(f"📊 [DEBUG] 保存可能的最终报告，长度: {len(intermediate_content)}")
-                return {
-                    "messages": [result],
-                        "fundamentals_report": intermediate_content
-                }
+
+                except Exception as e:
+                    logger.error(f"❌ [基本面分析师] 工具执行或分析生成失败: {e}")
+                    import traceback
+                    traceback.print_exc()
+
+                    # 降级处理：返回工具调用信息
+                    report = f"基本面分析师调用了工具但分析生成失败: {[call.get('name', 'unknown') for call in result.tool_calls]}"
+
+                    return {
+                        "messages": [result],
+                        "fundamentals_report": report,
+                    }
             else:
                 # 没有工具调用，使用强制工具调用修复
                 logger.debug(f"📊 [DEBUG] 检测到模型未调用工具，启用强制工具调用模式")

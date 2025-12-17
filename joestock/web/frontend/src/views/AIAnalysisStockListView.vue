@@ -138,17 +138,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column prop="latest_confidence" label="信心度" align="center">
-            <template #default="{ row }">
-              <el-progress
-                :percentage="Math.round(row.latest_confidence * 100)"
-                :color="getConfidenceColor(row.latest_confidence)"
-                :stroke-width="8"
-                :show-text="true"
-                :format="(percentage) => `${percentage}%`"
-              />
-            </template>
-          </el-table-column>
+
 
           <el-table-column prop="analysis_count" label="分析次数" align="center">
             <template #default="{ row }">
@@ -691,13 +681,7 @@ const getActionTagType = (action: string) => {
   return actionMap[action] || 'info';
 };
 
-// 获取信心度颜色
-const getConfidenceColor = (confidence: number) => {
-  if (confidence >= 0.8) return '#67c23a';
-  if (confidence >= 0.6) return '#e6a23c';
-  if (confidence >= 0.4) return '#f56c6c';
-  return '#909399';
-};
+
 
 // 删除记录
 const handleDelete = async (stock: AIAnalysisStockItem, deleteAll: boolean = false) => {

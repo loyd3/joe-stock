@@ -62,15 +62,7 @@
           <el-tag v-if="aiAnalysisData.decision_action" :type="getActionTagType(aiAnalysisData.decision_action)" size="large" style="margin-bottom: 12px;">
             {{ getActionText(aiAnalysisData.decision_action) }}
           </el-tag>
-          <div v-if="aiAnalysisData.decision_confidence" class="confidence-info">
-            <span>置信度: </span>
-            <el-progress
-              :percentage="Math.round(aiAnalysisData.decision_confidence * 100)"
-              :color="getConfidenceColor(aiAnalysisData.decision_confidence)"
-              :stroke-width="8"
-              style="width: 200px; display: inline-block; margin-left: 8px;"
-            />
-          </div>
+
           <div v-if="aiAnalysisData.decision_reasoning" class="reasoning-content">
             <h4>分析理由：</h4>
             <div class="reasoning-text" v-html="formatReasoning(aiAnalysisData.decision_reasoning)"></div>

@@ -138,6 +138,14 @@ class GraphSetup:
             delete_nodes["fundamentals"] = create_msg_delete()
             tool_nodes["fundamentals"] = self.tool_nodes["fundamentals"]
 
+        if "quantitative" in selected_analysts:
+            logger.info(f"🧮 [量化分析师] 正在初始化...")
+            analyst_nodes["quantitative"] = create_quantitative_analyst(
+                self.quick_thinking_llm, self.toolkit
+            )
+            delete_nodes["quantitative"] = create_msg_delete()
+            tool_nodes["quantitative"] = self.tool_nodes["quantitative"]
+
         # Create researcher and manager nodes
         bull_researcher_node = create_bull_researcher(
             self.quick_thinking_llm, self.bull_memory

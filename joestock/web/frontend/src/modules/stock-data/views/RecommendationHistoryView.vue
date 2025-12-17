@@ -211,14 +211,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="ai_decision_confidence" label="置信度" width="100">
-          <template #default="{ row }">
-            <span v-if="row.ai_decision_confidence !== null && row.ai_decision_confidence !== undefined">
-              {{ Math.round((row.ai_decision_confidence || 0) * 100) }}%
-            </span>
-            <span v-else style="color:#909399">-</span>
-          </template>
-        </el-table-column>
+
         <el-table-column prop="create_time" label="创建时间" width="180" sortable="custom">
           <template #default="{ row }">
             {{ formatDateTime(row.create_time) }}

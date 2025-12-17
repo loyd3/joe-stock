@@ -85,106 +85,7 @@
       </el-form>
     </el-card>
 
-    <el-card shadow="hover" class="filter-card">
-      <template #header>
-        <div class="card-header">
-          <span><i class="fa fa-sliders"></i> 评分权重</span>
-          <div class="header-actions">
-            <el-select v-model="weightTemplate" size="small" style="width: 160px; margin-right: 8px">
-              <el-option label="平衡" value="balanced" />
-              <el-option label="进取" value="aggressive" />
-              <el-option label="稳健" value="conservative" />
-              <el-option label="自定义" value="custom" />
-            </el-select>
-            <el-button size="small" @click="normalizeWeights">归一化权重到100%</el-button>
-            <el-button size="small" type="text" style="margin-left:8px" @click="weightsHelpVisible = true">
-              <i class="fa fa-question-circle"></i>
-            </el-button>
-          </div>
-        </div>
-      </template>
-      <el-row :gutter="16">
-        <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item label="基本面">
-            <el-slider v-model="weights.fundamental" :min="0" :max="100" :step="1" show-input />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item label="技术面">
-            <el-slider v-model="weights.technical" :min="0" :max="100" :step="1" show-input />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item label="资金面">
-            <el-slider v-model="weights.capital" :min="0" :max="100" :step="1" show-input />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item label="新闻">
-            <el-slider v-model="weights.news" :min="0" :max="100" :step="1" show-input />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item label="市场">
-            <el-slider v-model="weights.market" :min="0" :max="100" :step="1" show-input />
-          </el-form-item>
-        </el-col>
-      </el-row>
-      <el-row :gutter="16" style="margin-top: 8px">
-        <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item label="风险惩罚(中)">
-            <el-input-number v-model="weights.riskPenaltyMedium" :min="0" :max="50" :step="1" />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item label="风险惩罚(高)">
-            <el-input-number v-model="weights.riskPenaltyHigh" :min="0" :max="50" :step="1" />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item label="AI加成(买入)">
-            <el-input-number v-model="weights.aiBoostBuy" :min="-50" :max="50" :step="1" />
-          </el-form-item>
-        </el-col>
-      </el-row>
-      <div style="margin-top:8px;color:#666">权重合计：{{ totalWeight }}%</div>
-    </el-card>
 
-    <el-dialog v-model="weightsHelpVisible" title="评分权重说明" width="720px" :append-to-body="true">
-      <el-descriptions :column="1" border>
-        <el-descriptions-item label="基本面">
-          用于衡量公司长期价值与稳健性；长期策略建议提高该权重。
-        </el-descriptions-item>
-        <el-descriptions-item label="技术面">
-          反映价格趋势与形态强度；短期与中期策略适当提高该权重。
-        </el-descriptions-item>
-        <el-descriptions-item label="资金面">
-          体现成交量与资金活跃度；短期策略提高该权重，结合最低资金阈值过滤。
-        </el-descriptions-item>
-        <el-descriptions-item label="新闻">
-          近期信息影响；作为辅助维度，避免过度依赖。
-        </el-descriptions-item>
-        <el-descriptions-item label="市场">
-          大盘/行业环境评分；在熊市可适当提高以增强稳健性。
-        </el-descriptions-item>
-        <el-descriptions-item label="风险惩罚">
-          中风险/高风险扣分，提升组合稳健性；长期策略建议提高。
-        </el-descriptions-item>
-        <el-descriptions-item label="AI加成">
-          对 AI “买入/卖出”建议按置信度加/减分；建议控制在 5–10。
-        </el-descriptions-item>
-      </el-descriptions>
-      <el-divider />
-      <div style="color:#666; line-height:1.8">
-        使用方法：
-        <br />1）选择预设模板或自定义权重；
-        <br />2）需要自定义时选择“自定义”，调整滑块并点击“归一化权重到100%”；
-        <br />3）结合“最低技术/资金百分比”和“最低综合分”过滤，提升推荐质量。
-      </div>
-      <template #footer>
-        <el-button @click="weightsHelpVisible = false">关闭</el-button>
-      </template>
-    </el-dialog>
 
     <!-- 市场环境信息 -->
     <el-card v-if="marketData" shadow="hover" class="market-card">
@@ -712,9 +613,7 @@ v-model="batchDialogVisible" title="批量AI分析" width="720px" :modal-append-
                 {{ formatAIDecision(selectedStock.ai_analysis.decision?.action) }}
               </el-tag>
             </el-descriptions-item>
-            <el-descriptions-item label="置信度">
-              <span>{{ Math.round((selectedStock.ai_analysis.decision?.confidence || 0) * 100) }}%</span>
-            </el-descriptions-item>
+
             <el-descriptions-item label="分析理由" :span="1">
               <div v-if="selectedStock.ai_analysis.decision?.reasoning" class="reasoning-text" v-html="formatAIReasoning(selectedStock.ai_analysis.decision?.reasoning)"></div>
               <div v-else-if="selectedStock.ai_analysis.summary" class="reasoning-text" v-html="formatAIReasoning(selectedStock.ai_analysis.summary)"></div>
