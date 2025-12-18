@@ -725,6 +725,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             # 提取各种报告
             market_report = get_report_content('market_report')
             fundamentals_report = get_report_content('fundamentals_report')
+            quantitative_report = get_report_content('quantitative_report')
             sentiment_report = get_report_content('sentiment_report')
             news_report = get_report_content('news_report')
             risk_assessment = get_report_content('risk_assessment')
@@ -732,6 +733,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             # 记录提取结果，便于调试
             logging.info(f"📊 [报告提取] market_report: {'✓' if market_report else '✗'}, "
                        f"fundamentals_report: {'✓' if fundamentals_report else '✗'}, "
+                       f"quantitative_report: {'✓' if quantitative_report else '✗'}, "
                        f"sentiment_report: {'✓' if sentiment_report else '✗'}, "
                        f"news_report: {'✓' if news_report else '✗'}, "
                        f"risk_assessment: {'✓' if risk_assessment else '✗'}")
@@ -775,44 +777,101 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             
             if existing:
                 # 更新现有记录
-                update_sql = """UPDATE cn_stock_ai_analysis SET
-                    name = %s, market_type = %s, llm_provider = %s, llm_model = %s,
-                    research_depth = %s, analysts = %s, decision_action = %s,
-                    decision_confidence = %s, decision_risk_score = %s, decision_target_price = %s,
-                    decision_reasoning = %s, market_report = %s, fundamentals_report = %s,
-                    sentiment_report = %s, news_report = %s, risk_assessment = %s,
-                    investment_plan = %s, trader_investment_plan = %s, final_trade_decision = %s,
-                    analysis_result = %s, stock_data = %s, updated_at = NOW()
-                    WHERE code = %s AND date = %s"""
-                db.execute(update_sql, 
-                    name or '', market_type or '', llm_provider or '', llm_model or '',
-                    research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
-                    decision.get('action', ''), decision.get('confidence', 0),
-                    decision.get('risk_score'), target_price,
-                    decision.get('reasoning', ''), market_report, fundamentals_report,
-                    sentiment_report, news_report, risk_assessment,
-                    investment_plan, trader_investment_plan, final_trade_decision,
-                    analysis_result_json, stock_data_json,
-                    code, date)
+                # 检查是否有 quantitative_report 字段
+                try:
+                    check_col_sql = "SHOW COLUMNS FROM cn_stock_ai_analysis LIKE 'quantitative_report'"
+                    has_quantitative_col = db.query(check_col_sql)
+                except Exception:
+                    has_quantitative_col = []
+                
+                if has_quantitative_col:
+                    # 有 quantitative_report 字段，包含在更新中
+                    update_sql = """UPDATE cn_stock_ai_analysis SET
+                        name = %s, market_type = %s, llm_provider = %s, llm_model = %s,
+                        research_depth = %s, analysts = %s, decision_action = %s,
+                        decision_confidence = %s, decision_risk_score = %s, decision_target_price = %s,
+                        decision_reasoning = %s, market_report = %s, fundamentals_report = %s,
+                        quantitative_report = %s, sentiment_report = %s, news_report = %s, risk_assessment = %s,
+                        investment_plan = %s, trader_investment_plan = %s, final_trade_decision = %s,
+                        analysis_result = %s, stock_data = %s, updated_at = NOW()
+                        WHERE code = %s AND date = %s"""
+                    db.execute(update_sql, 
+                        name or '', market_type or '', llm_provider or '', llm_model or '',
+                        research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
+                        decision.get('action', ''), decision.get('confidence', 0),
+                        decision.get('risk_score'), target_price,
+                        decision.get('reasoning', ''), market_report, fundamentals_report,
+                        quantitative_report, sentiment_report, news_report, risk_assessment,
+                        investment_plan, trader_investment_plan, final_trade_decision,
+                        analysis_result_json, stock_data_json,
+                        code, date)
+                else:
+                    # 没有 quantitative_report 字段，使用原有更新语句
+                    update_sql = """UPDATE cn_stock_ai_analysis SET
+                        name = %s, market_type = %s, llm_provider = %s, llm_model = %s,
+                        research_depth = %s, analysts = %s, decision_action = %s,
+                        decision_confidence = %s, decision_risk_score = %s, decision_target_price = %s,
+                        decision_reasoning = %s, market_report = %s, fundamentals_report = %s,
+                        sentiment_report = %s, news_report = %s, risk_assessment = %s,
+                        investment_plan = %s, trader_investment_plan = %s, final_trade_decision = %s,
+                        analysis_result = %s, stock_data = %s, updated_at = NOW()
+                        WHERE code = %s AND date = %s"""
+                    db.execute(update_sql, 
+                        name or '', market_type or '', llm_provider or '', llm_model or '',
+                        research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
+                        decision.get('action', ''), decision.get('confidence', 0),
+                        decision.get('risk_score'), target_price,
+                        decision.get('reasoning', ''), market_report, fundamentals_report,
+                        sentiment_report, news_report, risk_assessment,
+                        investment_plan, trader_investment_plan, final_trade_decision,
+                        analysis_result_json, stock_data_json,
+                        code, date)
                 logging.info(f"更新AI分析结果: code={code}, date={date}")
             else:
                 # 插入新记录
-                insert_sql = """INSERT INTO cn_stock_ai_analysis 
-                    (code, name, date, market_type, llm_provider, llm_model, research_depth,
-                     analysts, decision_action, decision_confidence, decision_risk_score, decision_target_price,
-                     decision_reasoning, market_report, fundamentals_report, sentiment_report,
-                     news_report, risk_assessment, investment_plan, trader_investment_plan,
-                     final_trade_decision, analysis_result, stock_data, created_at, updated_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())"""
-                db.execute(insert_sql,
-                    code, name or '', date, market_type or '', llm_provider or '', llm_model or '',
-                    research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
-                    decision.get('action', ''), decision.get('confidence', 0),
-                    decision.get('risk_score'), target_price,
-                    decision.get('reasoning', ''), market_report, fundamentals_report,
-                    sentiment_report, news_report, risk_assessment,
-                    investment_plan, trader_investment_plan, final_trade_decision,
-                    analysis_result_json, stock_data_json)
+                # 检查是否有 quantitative_report 字段
+                try:
+                    check_col_sql = "SHOW COLUMNS FROM cn_stock_ai_analysis LIKE 'quantitative_report'"
+                    has_quantitative_col = db.query(check_col_sql)
+                except Exception:
+                    has_quantitative_col = []
+                
+                if has_quantitative_col:
+                    # 有 quantitative_report 字段，包含在插入中
+                    insert_sql = """INSERT INTO cn_stock_ai_analysis 
+                        (code, name, date, market_type, llm_provider, llm_model, research_depth,
+                         analysts, decision_action, decision_confidence, decision_risk_score, decision_target_price,
+                         decision_reasoning, market_report, fundamentals_report, quantitative_report,
+                         sentiment_report, news_report, risk_assessment, investment_plan, trader_investment_plan,
+                         final_trade_decision, analysis_result, stock_data, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())"""
+                    db.execute(insert_sql,
+                        code, name or '', date, market_type or '', llm_provider or '', llm_model or '',
+                        research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
+                        decision.get('action', ''), decision.get('confidence', 0),
+                        decision.get('risk_score'), target_price,
+                        decision.get('reasoning', ''), market_report, fundamentals_report,
+                        quantitative_report, sentiment_report, news_report, risk_assessment,
+                        investment_plan, trader_investment_plan, final_trade_decision,
+                        analysis_result_json, stock_data_json)
+                else:
+                    # 没有 quantitative_report 字段，使用原有插入语句
+                    insert_sql = """INSERT INTO cn_stock_ai_analysis 
+                        (code, name, date, market_type, llm_provider, llm_model, research_depth,
+                         analysts, decision_action, decision_confidence, decision_risk_score, decision_target_price,
+                         decision_reasoning, market_report, fundamentals_report, sentiment_report,
+                         news_report, risk_assessment, investment_plan, trader_investment_plan,
+                         final_trade_decision, analysis_result, stock_data, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())"""
+                    db.execute(insert_sql,
+                        code, name or '', date, market_type or '', llm_provider or '', llm_model or '',
+                        research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
+                        decision.get('action', ''), decision.get('confidence', 0),
+                        decision.get('risk_score'), target_price,
+                        decision.get('reasoning', ''), market_report, fundamentals_report,
+                        sentiment_report, news_report, risk_assessment,
+                        investment_plan, trader_investment_plan, final_trade_decision,
+                        analysis_result_json, stock_data_json)
                 logging.info(f"保存AI分析结果: code={code}, date={date}")
         except Exception as e:
             logging.error(f"保存AI分析结果到数据库失败: {e}", exc_info=True)
@@ -1146,6 +1205,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         report_keys = {
             'market_report': '市场分析报告',
             'fundamentals_report': '基本面分析报告',
+            'quantitative_report': '量化分析报告',
             'sentiment_report': '市场情绪分析',
             'news_report': '新闻事件分析',
             'risk_assessment': '风险评估报告'

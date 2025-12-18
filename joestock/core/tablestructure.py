@@ -569,6 +569,7 @@ TABLE_CN_STOCK_AI_ANALYSIS = {'name': 'cn_stock_ai_analysis', 'cn': 'AI股票分
                                   'decision_reasoning': {'type': TEXT, 'cn': '决策理由', 'size': 0},
                                   'market_report': {'type': TEXT, 'cn': '市场分析报告', 'size': 0},
                                   'fundamentals_report': {'type': TEXT, 'cn': '基本面分析报告', 'size': 0},
+                                  'quantitative_report': {'type': TEXT, 'cn': '量化分析报告', 'size': 0},
                                   'sentiment_report': {'type': TEXT, 'cn': '市场情绪分析', 'size': 0},
                                   'news_report': {'type': TEXT, 'cn': '新闻事件分析', 'size': 0},
                                   'risk_assessment': {'type': TEXT, 'cn': '风险评估报告', 'size': 0},

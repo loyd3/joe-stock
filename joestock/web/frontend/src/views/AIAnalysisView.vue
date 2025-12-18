@@ -755,6 +755,19 @@ const analysisReports = computed(() => {
       reports.fundamentals_report = rawState.fundamentals_report;
       }
     }
+    // 特别处理量化分析报告：优先从 raw_state 提取，确保能显示
+    if (rawState.quantitative_report) {
+      // 如果 reports 中已有，检查是否为空或无效
+      const existingReport = reports.quantitative_report;
+      const isEmpty = !existingReport || 
+                      (typeof existingReport === 'string' && existingReport.trim() === '') ||
+                      (typeof existingReport === 'object' && (!existingReport.content || existingReport.content.trim() === ''));
+      
+      // 如果 reports 中没有或为空，使用 raw_state 中的
+      if (!reports.quantitative_report || isEmpty) {
+        reports.quantitative_report = rawState.quantitative_report;
+      }
+    }
     if (rawState.sentiment_report && !reports.sentiment_report) {
       reports.sentiment_report = rawState.sentiment_report;
     }

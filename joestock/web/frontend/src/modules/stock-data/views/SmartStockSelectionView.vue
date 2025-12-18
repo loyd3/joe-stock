@@ -26,9 +26,8 @@
           />
         </el-form-item>
         <el-form-item label="市场类型">
-          <el-select v-model="filters.marketType" placeholder="选择市场">
-            <el-option label="全部" value="" />
-            <el-option label="A股" value="A股" />
+          <el-select v-model="filters.marketType" placeholder="选择市场" clearable>
+            <el-option key="a_stock" label="A股" value="A股" />
           </el-select>
         </el-form-item>
         <el-form-item label="最低评分">
@@ -46,11 +45,11 @@
             multiple
             placeholder="选择推荐类型"
           >
-            <el-option label="强烈买入" value="strong_buy" />
-            <el-option label="买入" value="buy" />
-            <el-option label="持有" value="hold" />
-            <el-option label="卖出" value="sell" />
-            <el-option label="强烈卖出" value="strong_sell" />
+            <el-option key="strong_buy" label="强烈买入" value="strong_buy" />
+            <el-option key="buy" label="买入" value="buy" />
+            <el-option key="hold" label="持有" value="hold" />
+            <el-option key="sell" label="卖出" value="sell" />
+            <el-option key="strong_sell" label="强烈卖出" value="strong_sell" />
           </el-select>
         </el-form-item>
         <el-form-item label="最大数量">
@@ -60,6 +59,35 @@
             :max="200"
             :step="10"
           />
+        </el-form-item>
+        <el-form-item label="投资风格">
+          <el-select v-model="investmentStyle" placeholder="选择投资风格" style="width: 200px" @change="applyInvestmentStyle">
+            <el-option key="short_term" label="短期（1-7天）" value="short_term">
+              <span>短期（1-7天）</span>
+              <el-tag type="warning" size="small" style="margin-left: 8px">技术面优先</el-tag>
+            </el-option>
+            <el-option key="medium_term" label="中期（1-3个月）" value="medium_term">
+              <span>中期（1-3个月）</span>
+              <el-tag type="info" size="small" style="margin-left: 8px">平衡配置</el-tag>
+            </el-option>
+            <el-option key="long_term" label="长期（3个月以上）" value="long_term">
+              <span>长期（3个月以上）</span>
+              <el-tag type="success" size="small" style="margin-left: 8px">基本面优先</el-tag>
+            </el-option>
+            <el-option key="custom" label="自定义" value="custom">
+              <span>自定义</span>
+              <el-tag type="default" size="small" style="margin-left: 8px">手动调整</el-tag>
+            </el-option>
+          </el-select>
+          <el-button 
+            v-if="investmentStyle === 'custom'"
+            type="text" 
+            size="small" 
+            style="margin-left: 8px"
+            @click="openWeightSettingsDialog"
+          >
+            <i class="fa fa-cog"></i> 权重设置
+          </el-button>
         </el-form-item>
         <el-form-item label="启用AI分析">
           <el-space>
@@ -136,7 +164,7 @@
       <div v-if="recommendations.length" class="statistics-section">
         <el-row :gutter="16">
           <el-col :span="6">
-            <el-statistic title="平均评分" :value="averageScore.toFixed(1)">
+            <el-statistic title="平均综合分" :value="averageFinalScore.toFixed(1)">
               <template #suffix>
                 <span style="font-size: 14px">分</span>
               </template>
@@ -184,9 +212,9 @@
           clearable
           style="width: 150px; margin-right: 12px"
         >
-          <el-option label="强烈买入" value="strong_buy" />
-          <el-option label="买入" value="buy" />
-          <el-option label="持有" value="hold" />
+          <el-option key="filter_strong_buy" label="强烈买入" value="strong_buy" />
+          <el-option key="filter_buy" label="买入" value="buy" />
+          <el-option key="filter_hold" label="持有" value="hold" />
         </el-select>
 
         <el-select
@@ -195,9 +223,9 @@
           clearable
           style="width: 150px"
         >
-          <el-option label="低风险" value="low" />
-          <el-option label="中风险" value="medium" />
-          <el-option label="高风险" value="high" />
+          <el-option key="risk_low" label="低风险" value="low" />
+          <el-option key="risk_medium" label="中风险" value="medium" />
+          <el-option key="risk_high" label="高风险" value="high" />
         </el-select>
         <el-switch v-model="filters.onlyAI" active-text="仅显示有AI建议" style="margin-left: 12px" />
         <div class="batch-actions">
@@ -282,25 +310,47 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column prop="recommendation_cn" label="推荐" width="120">
+        <el-table-column prop="final_recommendation_cn" label="推荐等级" width="130" sortable>
           <template #default="{ row }">
-            <el-tag :type="getRecommendationType(row.recommendation)" size="large">
-              {{ row.recommendation_cn }}
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <el-tag 
+                :type="getRecommendationType(row.final_recommendation || row.recommendation)" 
+                size="large"
+                effect="dark"
+              >
+                {{ row.final_recommendation_cn || row.recommendation_cn || '持有' }}
+              </el-tag>
+              <div style="font-size: 11px; color: #909399; text-align: center;">
+                综合分数: {{ (row.final_score || row.total_score || 0).toFixed(1) }}
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="risk_level_cn" label="风险等级" width="110" sortable>
+          <template #default="{ row }">
+            <el-tag 
+              :type="getRiskType(row.risk_level)" 
+              size="default"
+              effect="plain"
+            >
+              {{ row.risk_level_cn || '中风险' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="final_recommendation_cn" label="综合推荐" width="120">
+        <el-table-column prop="recommendation_cn" label="基础推荐" width="120">
           <template #default="{ row }">
-            <el-tag :type="getRecommendationType(row.final_recommendation)" size="large">
-              {{ row.final_recommendation_cn || '-' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="risk_level_cn" label="风险" width="100">
-          <template #default="{ row }">
-            <el-tag :type="getRiskType(row.risk_level)" size="small">
-              {{ row.risk_level_cn }}
-            </el-tag>
+            <el-tooltip 
+              content="基于后端算法计算的推荐等级（未考虑权重调整）" 
+              placement="top"
+            >
+              <el-tag 
+                :type="getRecommendationType(row.recommendation)" 
+                size="small"
+                effect="plain"
+              >
+                {{ row.recommendation_cn || '持有' }}
+              </el-tag>
+            </el-tooltip>
           </template>
         </el-table-column>
         <el-table-column prop="recommendation_reason" label="推荐原因" min-width="200" show-overflow-tooltip>
@@ -352,23 +402,27 @@
     </el-card>
 
     <el-dialog
-v-model="batchDialogVisible" title="批量AI分析" width="720px" :modal-append-to-body="true"
-      :append-to-body="true">
+      v-model="batchDialogVisible"
+      title="批量AI分析"
+      width="720px"
+      :modal-append-to-body="true"
+      :append-to-body="true"
+    >
       <el-form label-width="100px">
         <el-form-item label="市场类型">
           <el-select v-model="batchForm.market_type" style="width: 200px">
-            <el-option label="A股" value="A股" />
-            <el-option label="港股" value="港股" />
-            <el-option label="美股" value="美股" />
+            <el-option key="batch_a_stock" label="A股" value="A股" />
+            <el-option key="batch_hk_stock" label="港股" value="港股" />
+            <el-option key="batch_us_stock" label="美股" value="美股" />
           </el-select>
         </el-form-item>
         <el-form-item label="LLM提供商">
           <el-select v-model="batchForm.llm_provider" style="width: 220px">
-            <el-option label="DeepSeek" value="deepseek" />
-            <el-option label="DashScope" value="dashscope" />
-            <el-option label="OpenAI" value="openai" />
-            <el-option label="Google" value="google" />
-            <el-option label="Anthropic" value="anthropic" />
+            <el-option key="batch_deepseek" label="DeepSeek" value="deepseek" />
+            <el-option key="batch_dashscope" label="DashScope" value="dashscope" />
+            <el-option key="batch_openai" label="OpenAI" value="openai" />
+            <el-option key="batch_google" label="Google" value="google" />
+            <el-option key="batch_anthropic" label="Anthropic" value="anthropic" />
           </el-select>
         </el-form-item>
         <el-form-item label="LLM模型">
@@ -376,9 +430,9 @@ v-model="batchDialogVisible" title="批量AI分析" width="720px" :modal-append-
         </el-form-item>
         <el-form-item label="研究深度">
           <el-select v-model="batchForm.research_depth" style="width: 220px">
-            <el-option :value="1" label="快速 (1级)" />
-            <el-option :value="2" label="标准 (2级)" />
-            <el-option :value="3" label="深度 (3级)" />
+            <el-option key="batch_depth_1" :value="1" label="快速 (1级)" />
+            <el-option key="batch_depth_2" :value="2" label="标准 (2级)" />
+            <el-option key="batch_depth_3" :value="3" label="深度 (3级)" />
           </el-select>
         </el-form-item>
         <el-form-item label="分析师">
@@ -497,11 +551,11 @@ v-model="batchDialogVisible" title="批量AI分析" width="720px" :modal-append-
         </el-form-item>
         <el-form-item label="LLM提供商">
           <el-select v-model="aiAnalysisSettings.llmProvider" style="width: 220px">
-            <el-option label="DeepSeek" value="deepseek" />
-            <el-option label="DashScope" value="dashscope" />
-            <el-option label="OpenAI" value="openai" />
-            <el-option label="Google" value="google" />
-            <el-option label="Anthropic" value="anthropic" />
+            <el-option key="ai_deepseek" label="DeepSeek" value="deepseek" />
+            <el-option key="ai_dashscope" label="DashScope" value="dashscope" />
+            <el-option key="ai_openai" label="OpenAI" value="openai" />
+            <el-option key="ai_google" label="Google" value="google" />
+            <el-option key="ai_anthropic" label="Anthropic" value="anthropic" />
           </el-select>
         </el-form-item>
         <el-form-item label="LLM模型">
@@ -523,6 +577,146 @@ v-model="batchDialogVisible" title="批量AI分析" width="720px" :modal-append-
       <template #footer>
         <el-button @click="aiAnalysisDialogVisible = false">关闭</el-button>
         <el-button type="primary" @click="saveAIAnalysisSettings">保存设置</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 权重设置对话框 -->
+    <el-dialog
+      v-model="weightSettingsDialogVisible"
+      title="权重设置"
+      width="600px"
+      :modal-append-to-body="true"
+      :append-to-body="true"
+    >
+      <el-form label-width="140px">
+        <el-alert
+          type="info"
+          :closable="false"
+          style="margin-bottom: 20px"
+        >
+          <template #title>
+            <div>
+              <p>权重总和应为100%，系统会自动归一化</p>
+              <p style="margin-top: 8px; font-size: 12px;">
+                当前总和：<strong>{{ totalWeight }}%</strong>
+                <el-button 
+                  v-if="Math.abs(totalWeight - 100) > 0.1" 
+                  type="text" 
+                  size="small" 
+                  style="margin-left: 8px"
+                  @click="normalizeWeights"
+                >
+                  自动归一化
+                </el-button>
+              </p>
+            </div>
+          </template>
+        </el-alert>
+        
+        <el-form-item label="基本面权重">
+          <el-slider
+            v-model="weights.fundamental"
+            :min="0"
+            :max="100"
+            :step="1"
+            show-input
+            :show-input-controls="false"
+            style="width: 400px"
+          />
+          <span style="margin-left: 12px; color: #909399; font-size: 12px;">{{ weights.fundamental }}%</span>
+        </el-form-item>
+        
+        <el-form-item label="技术面权重">
+          <el-slider
+            v-model="weights.technical"
+            :min="0"
+            :max="100"
+            :step="1"
+            show-input
+            :show-input-controls="false"
+            style="width: 400px"
+          />
+          <span style="margin-left: 12px; color: #909399; font-size: 12px;">{{ weights.technical }}%</span>
+        </el-form-item>
+        
+        <el-form-item label="资金面权重">
+          <el-slider
+            v-model="weights.capital"
+            :min="0"
+            :max="100"
+            :step="1"
+            show-input
+            :show-input-controls="false"
+            style="width: 400px"
+          />
+          <span style="margin-left: 12px; color: #909399; font-size: 12px;">{{ weights.capital }}%</span>
+        </el-form-item>
+        
+        <el-form-item label="新闻权重">
+          <el-slider
+            v-model="weights.news"
+            :min="0"
+            :max="100"
+            :step="1"
+            show-input
+            :show-input-controls="false"
+            style="width: 400px"
+          />
+          <span style="margin-left: 12px; color: #909399; font-size: 12px;">{{ weights.news }}%</span>
+        </el-form-item>
+        
+        <el-form-item label="市场权重">
+          <el-slider
+            v-model="weights.market"
+            :min="0"
+            :max="100"
+            :step="1"
+            show-input
+            :show-input-controls="false"
+            style="width: 400px"
+          />
+          <span style="margin-left: 12px; color: #909399; font-size: 12px;">{{ weights.market }}%</span>
+        </el-form-item>
+        
+        <el-divider />
+        
+        <el-form-item label="中风险惩罚">
+          <el-input-number
+            v-model="weights.riskPenaltyMedium"
+            :min="0"
+            :max="50"
+            :step="1"
+            style="width: 120px"
+          />
+          <span style="margin-left: 8px; color: #909399; font-size: 12px;">分</span>
+        </el-form-item>
+        
+        <el-form-item label="高风险惩罚">
+          <el-input-number
+            v-model="weights.riskPenaltyHigh"
+            :min="0"
+            :max="50"
+            :step="1"
+            style="width: 120px"
+          />
+          <span style="margin-left: 8px; color: #909399; font-size: 12px;">分</span>
+        </el-form-item>
+        
+        <el-form-item label="AI增强系数">
+          <el-input-number
+            v-model="weights.aiBoostBuy"
+            :min="0"
+            :max="20"
+            :step="1"
+            style="width: 120px"
+          />
+          <span style="margin-left: 8px; color: #909399; font-size: 12px;">分</span>
+        </el-form-item>
+      </el-form>
+      
+      <template #footer>
+        <el-button @click="weightSettingsDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveWeightSettings">保存</el-button>
       </template>
     </el-dialog>
 
@@ -591,15 +785,41 @@ v-model="batchDialogVisible" title="批量AI分析" width="720px" :modal-append-
         <el-divider />
 
         <el-descriptions title="推荐信息" :column="2" border>
-          <el-descriptions-item label="推荐等级">
-            <el-tag :type="getRecommendationType(selectedStock.recommendation)" size="large">
-              {{ selectedStock.recommendation_cn }}
-            </el-tag>
+          <el-descriptions-item label="综合推荐">
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <el-tag 
+                :type="getRecommendationType(selectedStock.final_recommendation || selectedStock.recommendation)" 
+                size="large"
+                effect="dark"
+              >
+                {{ selectedStock.final_recommendation_cn || selectedStock.recommendation_cn || '持有' }}
+              </el-tag>
+              <div style="font-size: 12px; color: #909399;">
+                综合分数: <strong style="color: #409eff;">{{ (selectedStock.final_score || selectedStock.total_score || 0).toFixed(2) }}</strong>
+                <span v-if="selectedStock.final_score !== selectedStock.total_score" style="margin-left: 8px;">
+                  (基础: {{ selectedStock.total_score.toFixed(2) }})
+                </span>
+              </div>
+            </div>
           </el-descriptions-item>
           <el-descriptions-item label="风险等级">
             <el-tag :type="getRiskType(selectedStock.risk_level)" size="large">
-              {{ selectedStock.risk_level_cn }}
+              {{ selectedStock.risk_level_cn || '中风险' }}
             </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="基础推荐" v-if="selectedStock.final_recommendation !== selectedStock.recommendation">
+            <el-tooltip 
+              content="基于后端算法计算的推荐等级（未考虑权重调整）" 
+              placement="top"
+            >
+              <el-tag 
+                :type="getRecommendationType(selectedStock.recommendation)" 
+                size="default"
+                effect="plain"
+              >
+                {{ selectedStock.recommendation_cn || '持有' }}
+              </el-tag>
+            </el-tooltip>
           </el-descriptions-item>
         </el-descriptions>
         
@@ -644,7 +864,7 @@ const CACHE_KEY = 'smart_stock_selection_cache';
 // 筛选条件（默认参数已放松）
 const filters = reactive({
   date: '',
-  marketType: 'A股',
+  marketType: 'A股' as string,
   minScore: 0,
   maxRecommendations: 100,
   recommendationTypes: [] as string[],  // 空数组表示不过滤，包含所有类型
@@ -661,8 +881,7 @@ const filters = reactive({
   enableDebate: false,  // 辩论分析开关
   onlyAI: false,
   minTechnicalPercent: 0,
-  minCapitalPercent: 0,
-
+  minCapitalPercent: 0
 });
 
 // 数据
@@ -682,22 +901,75 @@ const weights = reactive({
   aiBoostBuy: 8
 });
 
-const weightTemplates: Record<string, any> = {
-  balanced: { fundamental: 25, technical: 40, capital: 15, news: 10, market: 10, riskPenaltyMedium: 8, riskPenaltyHigh: 18, aiBoostBuy: 8 },
-  aggressive: { fundamental: 20, technical: 50, capital: 20, news: 5, market: 5, riskPenaltyMedium: 6, riskPenaltyHigh: 14, aiBoostBuy: 10 },
-  conservative: { fundamental: 40, technical: 30, capital: 10, news: 10, market: 10, riskPenaltyMedium: 12, riskPenaltyHigh: 22, aiBoostBuy: 6 }
+// 投资风格权重配置
+const investmentStyleWeights: Record<string, any> = {
+  // 短期（1-7天）：技术面权重高，适合短线交易
+  short_term: { 
+    fundamental: 15,   // 基本面权重降低
+    technical: 50,     // 技术面权重提高（最高）
+    capital: 20,       // 资金面权重提高（关注资金流动）
+    news: 10,          // 新闻权重保持
+    market: 5,         // 市场权重降低
+    riskPenaltyMedium: 6,   // 风险惩罚降低（短线更激进）
+    riskPenaltyHigh: 14,
+    aiBoostBuy: 10     // AI增强提高
+  },
+  // 中期（1-3个月）：平衡配置
+  medium_term: { 
+    fundamental: 25,   // 基本面权重适中
+    technical: 40,     // 技术面权重适中
+    capital: 15,       // 资金面权重适中
+    news: 10,          // 新闻权重保持
+    market: 10,        // 市场权重适中
+    riskPenaltyMedium: 8,
+    riskPenaltyHigh: 18,
+    aiBoostBuy: 8
+  },
+  // 长期（3个月以上）：基本面权重高，适合长线投资
+  long_term: { 
+    fundamental: 45,   // 基本面权重提高（最高）
+    technical: 25,     // 技术面权重降低
+    capital: 10,       // 资金面权重降低
+    news: 10,          // 新闻权重保持
+    market: 10,        // 市场权重保持
+    riskPenaltyMedium: 12,  // 风险惩罚提高（长线更保守）
+    riskPenaltyHigh: 22,
+    aiBoostBuy: 6      // AI增强降低
+  },
+  // 自定义：保持当前权重
+  custom: null
 };
-const weightTemplate = ref<'balanced'|'aggressive'|'conservative'|'custom'>('balanced');
-const weightsHelpVisible = ref(false);
 
-const applyWeightTemplate = (name: 'balanced'|'aggressive'|'conservative'|'custom') => {
-  if (name === 'custom') return;
-  const tpl = weightTemplates[name];
-  Object.assign(weights, tpl);
-  applyEnhancement();
+const investmentStyle = ref<'short_term'|'medium_term'|'long_term'|'custom'>('medium_term');
+
+const weightSettingsDialogVisible = ref(false);
+
+const applyInvestmentStyle = (style: 'short_term'|'medium_term'|'long_term'|'custom') => {
+  if (style === 'custom') {
+    // 自定义模式，不自动应用权重
+    return;
+  }
+  const styleWeights = investmentStyleWeights[style];
+  if (styleWeights) {
+    Object.assign(weights, styleWeights);
+    applyEnhancement();
+  }
 };
 
-watch(weightTemplate, (val) => applyWeightTemplate(val));
+// 打开权重设置对话框
+const openWeightSettingsDialog = () => {
+  weightSettingsDialogVisible.value = true;
+};
+
+// 保存权重设置
+const saveWeightSettings = () => {
+  // 归一化权重
+  normalizeWeights();
+  // 标记为自定义模式
+  investmentStyle.value = 'custom';
+  weightSettingsDialogVisible.value = false;
+  ElMessage.success('权重设置已保存');
+};
 
 
 
@@ -716,13 +988,31 @@ const normalizeWeights = () => {
   applyEnhancement();
 };
 
+/**
+ * 计算最终综合分数
+ * 考虑权重、风险惩罚、AI增强等因素
+ * 
+ * 注意：后端评分满分为：
+ * - 基本面：25分
+ * - 技术面：40分
+ * - 资金面：10分
+ * - 新闻：0分（已移除）
+ * - 市场：25分
+ * 总分：100分
+ * 
+ * 但前端计算时使用的分母是旧版本的满分，需要保持一致
+ */
 const computeFinalScore = (item: any): number => {
-  const f = (item.fundamental_score || 0) / 30 * 100;
-  const t = (item.technical_score || 0) / 55 * 100;
-  const c = (item.capital_score || 0) / 15 * 100;
-  const n = (item.news_score || 0) / 15 * 100;
-  const m = (item.market_score || 0) / 15 * 100;
+  // 将各维度分数归一化到0-100分（使用旧版本满分作为分母，保持兼容）
+  const f = (item.fundamental_score || 0) / 30 * 100;  // 基本面：30分满分
+  const t = (item.technical_score || 0) / 55 * 100;   // 技术面：55分满分（旧版本）
+  const c = (item.capital_score || 0) / 15 * 100;      // 资金面：15分满分
+  const n = (item.news_score || 0) / 15 * 100;         // 新闻：15分满分（已移除，但保留兼容）
+  const m = (item.market_score || 0) / 15 * 100;       // 市场：15分满分（旧版本）
+  
   const W = getEffectiveWeights();
+  
+  // 加权计算基础分数
   let score = (
     f * (W.fundamental / 100) +
     t * (W.technical / 100) +
@@ -730,8 +1020,15 @@ const computeFinalScore = (item: any): number => {
     n * (W.news / 100) +
     m * (W.market / 100)
   );
-  if (item.risk_level === 'high') score -= W.riskPenaltyHigh;
-  else if (item.risk_level === 'medium') score -= W.riskPenaltyMedium;
+  
+  // 风险惩罚
+  if (item.risk_level === 'high') {
+    score -= W.riskPenaltyHigh;
+  } else if (item.risk_level === 'medium') {
+    score -= W.riskPenaltyMedium;
+  }
+  
+  // AI增强/减弱
   const ai = item.ai_analysis?.decision;
   if (ai && ai.action) {
     const conf = typeof ai.confidence === 'number' ? ai.confidence : 0;
@@ -742,8 +1039,11 @@ const computeFinalScore = (item: any): number => {
       score -= W.aiBoostBuy * conf;
     }
   }
+  
+  // 限制分数范围
   if (score < 0) score = 0;
   if (score > 100) score = 100;
+  
   return Math.round(score * 10) / 10;
 };
 
@@ -751,26 +1051,74 @@ const getEffectiveWeights = () => {
   return { ...weights };
 };
 
+/**
+ * 应用权重增强，重新计算综合分数和推荐等级
+ * 确保所有推荐项都有综合推荐信息
+ */
 const applyEnhancement = () => {
   recommendations.value = recommendations.value.map(item => {
+    // 计算最终分数（考虑权重、风险惩罚、AI增强）
     const final = computeFinalScore(item);
-    const rec = getFinalRecommendation(final, item.risk_level);
-    return { ...item, final_score: final, final_recommendation: rec.value, final_recommendation_cn: rec.cn };
+    
+    // 根据最终分数和风险等级确定推荐等级（与后端算法保持一致）
+    const rec = getFinalRecommendation(final, item.risk_level || 'medium');
+    
+    return { 
+      ...item, 
+      final_score: final, 
+      final_recommendation: rec.value, 
+      final_recommendation_cn: rec.cn 
+    };
   });
 };
 
+/**
+ * 根据最终分数和风险等级确定推荐等级
+ * 与后端算法保持一致：根据总分和风险等级综合判定
+ * 
+ * @param score 最终分数（考虑权重、风险惩罚、AI增强后的分数）
+ * @param risk 风险等级 (low, medium, high)
+ * @returns 推荐等级对象 {value, cn}
+ */
 const getFinalRecommendation = (score: number, risk: string) => {
   let value = 'hold';
   let cn = '持有';
-  if (score >= 85) { value = 'strong_buy'; cn = '强烈买入'; }
-  else if (score >= 75) { value = 'buy'; cn = '买入'; }
-  else if (score >= 60) { value = 'hold'; cn = '持有'; }
-  else if (score >= 45) { value = 'sell'; cn = '卖出'; }
-  else { value = 'strong_sell'; cn = '强烈卖出'; }
-  if (risk === 'high' && (value === 'strong_buy' || value === 'buy')) {
+  
+  // 与后端算法保持一致：根据总分和风险等级综合判定
+  // 后端标准：总分 >= 60 且 风险=低风险 → 强烈买入
+  //           总分 >= 50 且 风险∈[低风险,中风险] → 买入
+  //           总分 >= 30 → 持有
+  //           总分 >= 15 → 卖出
+  //           总分 < 15 → 强烈卖出
+  
+  if (score >= 60 && risk === 'low') {
+    value = 'strong_buy';
+    cn = '强烈买入';
+  } else if (score >= 50 && (risk === 'low' || risk === 'medium')) {
+    value = 'buy';
+    cn = '买入';
+  } else if (score >= 30) {
     value = 'hold';
     cn = '持有';
+  } else if (score >= 15) {
+    value = 'sell';
+    cn = '卖出';
+  } else {
+    value = 'strong_sell';
+    cn = '强烈卖出';
   }
+  
+  // 高风险股票降级处理：高风险股票即使分数高也不建议强烈买入
+  if (risk === 'high') {
+    if (value === 'strong_buy') {
+      value = 'buy';
+      cn = '买入';
+    } else if (value === 'buy' && score < 70) {
+      value = 'hold';
+      cn = '持有';
+    }
+  }
+  
   return { value, cn };
 };
 // 缓存管理函数
@@ -853,9 +1201,30 @@ const generateRecommendations = async () => {
 
     // http.ts的响应拦截器已经返回了response.data，所以这里直接访问response
     if (response && response.status === 'success') {
-      recommendations.value = response.data.recommendations || [];
+      let rawRecommendations = response.data.recommendations || [];
+      
+      // 确保所有推荐项都有必要的字段
+      recommendations.value = rawRecommendations.map((item: any) => ({
+        ...item,
+        // 确保风险等级存在，默认为中风险
+        risk_level: item.risk_level || 'medium',
+        risk_level_cn: item.risk_level_cn || (item.risk_level === 'low' ? '低风险' : item.risk_level === 'high' ? '高风险' : '中风险'),
+        // 确保推荐等级存在
+        recommendation: item.recommendation || 'hold',
+        recommendation_cn: item.recommendation_cn || '持有',
+        // 确保各维度分数存在
+        fundamental_score: item.fundamental_score || 0,
+        technical_score: item.technical_score || 0,
+        capital_score: item.capital_score || 0,
+        news_score: item.news_score || 0,
+        market_score: item.market_score || 0,
+        total_score: item.total_score || 0
+      }));
+      
       marketData.value = response.data.market_data;
       analysisDate.value = response.data.analysis_date;
+      
+      // 应用权重增强，计算综合分数和推荐等级
       applyEnhancement();
       
       // 保存到缓存
@@ -1052,11 +1421,11 @@ const selectedStocks = ref<any[]>([]);
 
 // AI分析设置对话框
 const aiAnalysisDialogVisible = ref(false);
-const aiAnalysisSettings = ref({
-  aiAnalysisScope: 'top',
+const aiAnalysisSettings = reactive({
+  aiAnalysisScope: 'top' as 'top' | 'score' | 'all',
   aiAnalysisCount: 10,
   aiMinScore: 65,
-  aiAnalysisSpeed: 'fast',
+  aiAnalysisSpeed: 'fast' as 'fast' | 'normal' | 'deep',
   timeoutSec: 0,
   llmProvider: 'deepseek',
   llmModel: '',
@@ -1066,13 +1435,13 @@ const aiAnalysisSettings = ref({
 
 // 批量分析
 const batchDialogVisible = ref(false);
-const batchForm = ref({
+const batchForm = reactive({
   market_type: 'A股',
   llm_provider: 'deepseek',
   llm_model: '',
   research_depth: 2,
-  analysts: ['market', 'social', 'news', 'fundamentals'] as string[]
-  , enable_debate: false
+  analysts: ['market', 'social', 'news', 'fundamentals'] as string[],
+  enable_debate: false
 });
 const batchAnalysisLoading = ref(false);
 const batchResults = ref<any[]>([]);
@@ -1090,29 +1459,29 @@ const clearSelection = () => {
 
 const openAIAnalysisDialog = () => {
   // 打开对话框前，将当前设置同步到对话框表单
-  aiAnalysisSettings.value.aiAnalysisScope = filters.aiAnalysisScope;
-  aiAnalysisSettings.value.aiAnalysisCount = filters.aiAnalysisCount;
-  aiAnalysisSettings.value.aiMinScore = filters.aiMinScore;
-  aiAnalysisSettings.value.aiAnalysisSpeed = filters.aiAnalysisSpeed;
-  aiAnalysisSettings.value.timeoutSec = filters.timeoutSec;
-  aiAnalysisSettings.value.llmProvider = filters.llmProvider;
-  aiAnalysisSettings.value.llmModel = filters.llmModel;
-  aiAnalysisSettings.value.analysts = [...filters.analysts];
-  aiAnalysisSettings.value.enableDebate = filters.enableDebate;
+  aiAnalysisSettings.aiAnalysisScope = filters.aiAnalysisScope;
+  aiAnalysisSettings.aiAnalysisCount = filters.aiAnalysisCount;
+  aiAnalysisSettings.aiMinScore = filters.aiMinScore;
+  aiAnalysisSettings.aiAnalysisSpeed = filters.aiAnalysisSpeed;
+  aiAnalysisSettings.timeoutSec = filters.timeoutSec;
+  aiAnalysisSettings.llmProvider = filters.llmProvider;
+  aiAnalysisSettings.llmModel = filters.llmModel;
+  aiAnalysisSettings.analysts = [...filters.analysts];
+  aiAnalysisSettings.enableDebate = filters.enableDebate;
   aiAnalysisDialogVisible.value = true;
 };
 
 const saveAIAnalysisSettings = () => {
   // 保存设置到主过滤器
-  filters.aiAnalysisScope = aiAnalysisSettings.value.aiAnalysisScope;
-  filters.aiAnalysisCount = aiAnalysisSettings.value.aiAnalysisCount;
-  filters.aiMinScore = aiAnalysisSettings.value.aiMinScore;
-  filters.aiAnalysisSpeed = aiAnalysisSettings.value.aiAnalysisSpeed;
-  filters.timeoutSec = aiAnalysisSettings.value.timeoutSec;
-  filters.llmProvider = aiAnalysisSettings.value.llmProvider;
-  filters.llmModel = aiAnalysisSettings.value.llmModel;
-  filters.analysts = [...aiAnalysisSettings.value.analysts];
-  filters.enableDebate = aiAnalysisSettings.value.enableDebate;
+  filters.aiAnalysisScope = aiAnalysisSettings.aiAnalysisScope;
+  filters.aiAnalysisCount = aiAnalysisSettings.aiAnalysisCount;
+  filters.aiMinScore = aiAnalysisSettings.aiMinScore;
+  filters.aiAnalysisSpeed = aiAnalysisSettings.aiAnalysisSpeed;
+  filters.timeoutSec = aiAnalysisSettings.timeoutSec;
+  filters.llmProvider = aiAnalysisSettings.llmProvider;
+  filters.llmModel = aiAnalysisSettings.llmModel;
+  filters.analysts = [...aiAnalysisSettings.analysts];
+  filters.enableDebate = aiAnalysisSettings.enableDebate;
   
   // 关闭对话框
   aiAnalysisDialogVisible.value = false;
@@ -1150,12 +1519,12 @@ const startBatchAnalysis = async () => {
       const params: any = {
         code: item.code,
         name: item.name,
-        market_type: batchForm.value.market_type,
-        llm_provider: batchForm.value.llm_provider,
-        llm_model: batchForm.value.llm_model || undefined,
-        research_depth: String(batchForm.value.research_depth),
-        analysts: batchForm.value.analysts.join(',')
-        , enable_debate: batchForm.value.enable_debate
+        market_type: batchForm.market_type,
+        llm_provider: batchForm.llm_provider,
+        llm_model: batchForm.llm_model || undefined,
+        research_depth: String(batchForm.research_depth),
+        analysts: batchForm.analysts.join(','),
+        enable_debate: batchForm.enable_debate
       };
       const res: any = await analyzeSingleStock(params);
       if (res && res.status === 'success') {
@@ -1185,11 +1554,11 @@ const startBatchAnalysis = async () => {
           code: item.code,
           name: item.name,
           date: res?.date || new Date().toISOString().slice(0, 10),
-          market_type: batchForm.value.market_type,
-          llm_provider: batchForm.value.llm_provider,
-          llm_model: batchForm.value.llm_model || undefined,
-          research_depth: batchForm.value.research_depth,
-          analysts: batchForm.value.analysts,
+          market_type: batchForm.market_type,
+          llm_provider: batchForm.llm_provider,
+          llm_model: batchForm.llm_model || undefined,
+          research_depth: batchForm.research_depth,
+          analysts: batchForm.analysts,
           result: res
         };
         saveAIAnalysis(saveBody).catch(() => {});
@@ -1228,6 +1597,13 @@ const averageScore = computed(() => {
   return sum / recommendations.value.length;
 });
 
+// 平均综合分数（考虑权重调整后的分数）
+const averageFinalScore = computed(() => {
+  if (recommendations.value.length === 0) return 0;
+  const sum = recommendations.value.reduce((acc, item) => acc + (item.final_score ?? item.total_score ?? 0), 0);
+  return sum / recommendations.value.length;
+});
+
 const recommendationStats = computed(() => {
   const stats = {
     strong_buy: 0,
@@ -1237,7 +1613,8 @@ const recommendationStats = computed(() => {
     strong_sell: 0
   };
   recommendations.value.forEach(item => {
-    const rec = item.recommendation;
+    // 使用综合推荐（考虑权重调整后的推荐）进行统计
+    const rec = item.final_recommendation || item.recommendation;
     if (rec && stats.hasOwnProperty(rec)) {
       stats[rec as keyof typeof stats]++;
     }
@@ -1371,8 +1748,12 @@ const getTrendType = (trend: string): string => {
   return typeMap[trend] || 'info';
 };
 
-// 组件挂载时从缓存加载数据
+// 组件挂载时初始化
 onMounted(() => {
+  // 应用默认投资风格（中期）
+  applyInvestmentStyle('medium_term');
+  
+  // 从缓存加载数据
   const cachedData = loadFromCache();
   if (cachedData) {
     recommendations.value = cachedData.recommendations;

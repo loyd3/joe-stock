@@ -1056,6 +1056,7 @@ CREATE TABLE IF NOT EXISTS `cn_stock_ai_analysis` (
   `decision_reasoning` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
   `market_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
   `fundamentals_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
+  `quantitative_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '量化分析报告',
   `sentiment_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
   `news_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
   `risk_assessment` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
@@ -1614,7 +1615,10 @@ ALTER TABLE `cn_stock_ai_analysis`
 ADD COLUMN `fundamentals_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '基本面分析报告' AFTER `market_report`;
 
 ALTER TABLE `cn_stock_ai_analysis` 
-ADD COLUMN `sentiment_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '市场情绪分析' AFTER `fundamentals_report`;
+ADD COLUMN `quantitative_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '量化分析报告' AFTER `fundamentals_report`;
+
+ALTER TABLE `cn_stock_ai_analysis` 
+ADD COLUMN `sentiment_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '市场情绪分析' AFTER `quantitative_report`;
 
 ALTER TABLE `cn_stock_ai_analysis` 
 ADD COLUMN `news_report` MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '新闻事件分析' AFTER `sentiment_report`;
