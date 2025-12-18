@@ -48,18 +48,12 @@ class StockRecommendationService:
             analysis_date: 分析日期
             min_score: 最低评分阈值
             max_recommendations: 最大推荐数量
-            recommendation_types: 推荐类型过滤 ['strong_buy', 'buy', 'hold']
+            recommendation_types: 已废弃，不再使用（保留以兼容旧代码）
             
         Returns:
             List[StockScore]: 推荐股票列表（按评分降序）
         """
         logger.info(f"开始生成股票推荐，股票数量: {len(stocks_data)}")
-        logger.info(f"推荐类型过滤: {recommendation_types}")
-        
-        # 如果没有指定推荐类型，默认包含所有类型（不过滤）
-        if recommendation_types is None or len(recommendation_types) == 0:
-            recommendation_types = ['strong_buy', 'buy', 'hold', 'sell', 'strong_sell']
-            logger.info("未指定推荐类型，默认包含所有类型")
         
         recommendations = []
         
@@ -154,22 +148,13 @@ class StockRecommendationService:
                 futures.append((code, future))
             
             # 收集结果
-            recommendation_stats = {}  # 统计推荐类型分布
             for code, future in futures:
                 try:
                     score = future.result(timeout=30)
                     
-                    # 统计推荐类型
-                    rec_type = score.recommendation
-                    recommendation_stats[rec_type] = recommendation_stats.get(rec_type, 0) + 1
-                    
-                    # 过滤条件：最低评分和推荐类型
+                    # 过滤条件：最低评分
                     if min_score > 0 and score.total_score < min_score:
                         logger.debug(f"股票 {code} 评分 {score.total_score:.2f} 低于最低评分 {min_score}，已过滤")
-                        continue
-                    
-                    if score.recommendation not in recommendation_types:
-                        logger.debug(f"股票 {code} 推荐类型 {rec_type} 不在允许的类型 {recommendation_types} 中，已过滤")
                         continue
                     
                     recommendations.append(score)
@@ -178,9 +163,6 @@ class StockRecommendationService:
                     logger.error(f"计算股票 {code} 评分失败: {e}", exc_info=True)
                     continue
             
-            # 记录推荐类型统计
-            logger.info(f"推荐类型统计: {recommendation_stats}")
-            logger.info(f"允许的推荐类型: {recommendation_types}")
             logger.info(f"过滤后剩余: {len(recommendations)} 只股票")
         
         # 按评分降序排序
@@ -705,8 +687,8 @@ class StockRecommendationService:
         formatted = []
         
         for rec in recommendations:
-            # 生成推荐原因
-            recommendation_reason = self._generate_recommendation_reason(rec)
+            # 生成综合推荐（考虑高估风险）
+            comprehensive = self._generate_comprehensive_recommendation(rec)
             
             formatted.append({
                 'code': rec.code,
@@ -719,18 +701,285 @@ class StockRecommendationService:
                 'news_score': rec.news_score,
                 'market_score': rec.market_score,
                 'risk_level': rec.risk_level,
-                'recommendation': rec.recommendation,
-                'recommendation_cn': self._get_recommendation_cn(rec.recommendation),
                 'risk_level_cn': self._get_risk_level_cn(rec.risk_level),
-                'recommendation_reason': recommendation_reason,
+                'recommendation': comprehensive.get('recommendation', 'hold'),
+                'recommendation_cn': comprehensive.get('recommendation_cn', '持有'),
+                'recommendation_reason': comprehensive.get('reason', '暂无推荐原因'),
+                'overvaluation_warning': comprehensive.get('overvaluation_warning'),
+                'overvaluation_risk_score': comprehensive.get('overvaluation_risk_score', 0),
+                'overvaluation_risk_level': comprehensive.get('overvaluation_risk_level', 'low'),
                 'details': rec.details,
             })
         
         return formatted
     
+    def _generate_comprehensive_recommendation(self, rec: StockScore) -> Dict[str, Any]:
+        """
+        生成综合推荐，考虑高估风险
+        
+        Args:
+            rec: 股票评分结果
+            
+        Returns:
+            Dict包含：
+            - recommendation: 综合推荐等级 ('strong_buy', 'buy', 'hold', 'sell', 'strong_sell')
+            - recommendation_cn: 综合推荐中文
+            - reason: 推荐原因
+            - overvaluation_warning: 高估风险警告（如果有）
+        """
+        details = rec.details
+        overvaluation_risk = details.get('overvaluation_risk', {})
+        risk_level = overvaluation_risk.get('risk_level', 'low')
+        risk_score = overvaluation_risk.get('risk_score', 0.0)
+        risk_factors = overvaluation_risk.get('factors', [])
+        
+        # 获取降分信息（如果有）
+        score_adjustment = details.get('score_adjustment', {})
+        penalty = score_adjustment.get('penalty', 0.0)
+        
+        # 根据总分和风险等级确定基础推荐（更保守的策略，秉承"宁愿错过也不要被套"原则）
+        # 提高推荐阈值，对风险更敏感
+        if rec.total_score >= 85 and risk_level == 'low':  # 从80提高到85
+            base_recommendation = 'strong_buy'
+        elif rec.total_score >= 75 and risk_level == 'low':  # 从70提高到75，且必须是低风险
+            base_recommendation = 'buy'
+        elif rec.total_score >= 70 and risk_level == 'low':  # 新增：70-75分且低风险才买入
+            base_recommendation = 'buy'
+        elif rec.total_score >= 65:
+            # 65-70分：只有低风险才买入，其他都是持有
+            base_recommendation = 'buy' if risk_level == 'low' else 'hold'
+        elif rec.total_score >= 60:
+            # 60-65分：只有低风险才买入，其他都是持有
+            base_recommendation = 'buy' if risk_level == 'low' else 'hold'
+        elif rec.total_score >= 55:
+            # 55-60分：低风险持有，其他卖出
+            base_recommendation = 'hold' if risk_level == 'low' else 'sell'
+        elif rec.total_score >= 50:
+            # 50-55分：低风险持有，其他卖出
+            base_recommendation = 'hold' if risk_level == 'low' else 'sell'
+        elif rec.total_score >= 40:
+            # 40-50分：持有或卖出
+            base_recommendation = 'hold' if risk_level == 'low' else 'sell'
+        elif rec.total_score >= 30:
+            # 30-40分：持有或卖出
+            base_recommendation = 'hold' if risk_level == 'low' else 'sell'
+        elif rec.total_score >= 20:
+            # 20-30分：卖出
+            base_recommendation = 'sell'
+        elif rec.total_score >= 10:
+            # 10-20分：强烈卖出
+            base_recommendation = 'strong_sell'
+        else:
+            # 低于10分：强烈卖出
+            base_recommendation = 'strong_sell'
+        
+        # 根据高估风险调整推荐
+        adjustment = overvaluation_risk.get('adjustment', 0)
+        original_recommendation = base_recommendation
+        if adjustment > 0:
+            recommendation_levels = ['strong_sell', 'sell', 'hold', 'buy', 'strong_buy']
+            try:
+                current_index = recommendation_levels.index(base_recommendation)
+                new_index = max(0, current_index - adjustment)
+                base_recommendation = recommendation_levels[new_index]
+            except ValueError:
+                pass
+        
+        # 根据最终推荐等级生成相应的原因
+        reasons = []
+        overvaluation_warning = None
+        
+        # 如果是卖出或强烈卖出，重点说明卖出原因
+        if base_recommendation in ['sell', 'strong_sell']:
+            # 卖出原因：优先说明高估风险（更敏感的风险检测）
+            if risk_level == 'high' and risk_score >= 35:  # 从50降到35
+                # 高风险卖出：详细说明高估风险因素
+                if risk_factors:
+                    # 按重要性排序风险因素（估值相关优先）
+                    priority_factors = []
+                    other_factors = []
+                    for factor in risk_factors:
+                        if 'PE过高' in factor or 'PB过高' in factor or '估值' in factor:
+                            priority_factors.append(factor)
+                        elif '技术面与基本面背离' in factor:
+                            priority_factors.append(factor)
+                        elif '涨幅过大' in factor or '涨幅' in factor:
+                            priority_factors.append(factor)
+                        else:
+                            other_factors.append(factor)
+                    
+                    # 优先显示最重要的风险因素
+                    display_factors = priority_factors[:3] if priority_factors else other_factors[:3]
+                    if display_factors:
+                        risk_desc = f"⚠️ 高估风险高({risk_score:.0f}分)：{'; '.join(display_factors)}"
+                        if penalty > 0:
+                            risk_desc += f"（已降分{penalty:.1f}分）"
+                        reasons.append(risk_desc)
+                    else:
+                        risk_desc = f"⚠️ 高估风险高({risk_score:.0f}分)，建议卖出"
+                        if penalty > 0:
+                            risk_desc += f"（已降分{penalty:.1f}分）"
+                        reasons.append(risk_desc)
+                else:
+                    risk_desc = f"⚠️ 高估风险高({risk_score:.0f}分)，建议卖出"
+                    if penalty > 0:
+                        risk_desc += f"（已降分{penalty:.1f}分）"
+                    reasons.append(risk_desc)
+                
+                overvaluation_warning = f"⚠️ 高估风险较高({risk_score:.0f}分)"
+                if penalty > 0:
+                    overvaluation_warning += f"，已降分{penalty:.1f}分"
+            elif risk_level == 'medium' and risk_score >= 20:  # 从30降到20，更敏感
+                # 中风险卖出
+                if risk_factors:
+                    main_factors = risk_factors[:2]
+                    risk_desc = f"注意高估风险({risk_score:.0f}分)：{'; '.join(main_factors)}"
+                    if penalty > 0:
+                        risk_desc += f"（已降分{penalty:.1f}分）"
+                    reasons.append(risk_desc)
+                else:
+                    risk_desc = f"存在高估风险({risk_score:.0f}分)，建议谨慎"
+                    if penalty > 0:
+                        risk_desc += f"（已降分{penalty:.1f}分）"
+                    reasons.append(risk_desc)
+                overvaluation_warning = f"注意：高估风险({risk_score:.0f}分)"
+                if penalty > 0:
+                    overvaluation_warning += f"，已降分{penalty:.1f}分"
+            
+            # 如果是因为评分低导致的卖出
+            if rec.total_score < 30:
+                reasons.append(f"综合评分偏低({rec.total_score:.1f}分)")
+            
+            # 基本面问题
+            if rec.fundamental_score < 10:
+                reasons.append("基本面评分较低")
+                fundamental_details = details.get('fundamental', {})
+                pe = fundamental_details.get('pe', {}).get('value')
+                if pe and pe > 50:
+                    reasons.append(f"估值偏高(PE={pe:.1f})")
+            
+            # 技术面问题
+            if rec.technical_score < 15:
+                reasons.append("技术面评分较低")
+            
+            # 如果没有具体原因，使用通用说明
+            if not reasons:
+                reasons.append(f"综合评分偏低({rec.total_score:.1f}分)，建议卖出")
+        
+        # 如果是持有，说明持有理由
+        elif base_recommendation == 'hold':
+            # 持有原因：平衡优势和风险
+            if rec.total_score >= 50:
+                reasons.append(f"综合评分中等({rec.total_score:.1f}分)")
+            else:
+                reasons.append(f"综合评分一般({rec.total_score:.1f}分)")
+            
+            # 如果有优势，说明优势
+            if rec.fundamental_score >= 20:
+                reasons.append("基本面良好")
+            if rec.technical_score >= 25:
+                reasons.append("技术面良好")
+            
+            # 如果有高估风险，提示注意
+            if risk_level in ['high', 'medium'] and risk_score >= 20:  # 从30降到20
+                if risk_factors:
+                    main_factor = risk_factors[0] if risk_factors else ""
+                    risk_desc = f"注意：{main_factor}"
+                    if penalty > 0:
+                        risk_desc += f"（已降分{penalty:.1f}分）"
+                    reasons.append(risk_desc)
+                overvaluation_warning = f"注意：高估风险({risk_score:.0f}分)"
+                if penalty > 0:
+                    overvaluation_warning += f"，已降分{penalty:.1f}分"
+        
+        # 如果是买入或强烈买入，说明买入理由
+        else:  # buy, strong_buy
+            # 买入原因：说明优势
+            if rec.fundamental_score >= 25:
+                reasons.append("基本面优秀")
+            elif rec.fundamental_score >= 20:
+                reasons.append("基本面良好")
+            
+            fundamental_details = details.get('fundamental', {})
+            if fundamental_details.get('roe', {}).get('score', 0) >= 8:
+                reasons.append("ROE较高")
+            if fundamental_details.get('pe', {}).get('value') and fundamental_details['pe']['value'] <= 20:
+                reasons.append("估值合理")
+            
+            # 技术面原因
+            if rec.technical_score >= 30:
+                reasons.append("技术面强势")
+            elif rec.technical_score >= 20:
+                reasons.append("技术面良好")
+            
+            technical_details = details.get('technical', {})
+            if technical_details.get('macd', {}).get('score', 0) > 0:
+                reasons.append("MACD看涨")
+            if technical_details.get('kdj', {}).get('score', 0) > 0:
+                reasons.append("KDJ指标良好")
+            if technical_details.get('kline_patterns', {}).get('score', 0) > 0:
+                reasons.append("K线形态看涨")
+            if technical_details.get('strategy_matches', {}).get('value'):
+                strategy_count = len(technical_details['strategy_matches']['value'])
+                if strategy_count > 0:
+                    reasons.append(f"符合{strategy_count}个策略")
+            
+            # 资金面原因
+            if rec.capital_score >= 8:
+                reasons.append("资金面活跃")
+            
+            # 市场原因
+            if rec.market_score >= 20:
+                reasons.append("市场环境有利")
+            elif rec.market_score >= 15:
+                reasons.append("市场环境良好")
+            
+            # 如果没有具体原因，使用通用说明
+            if not reasons:
+                if rec.total_score >= 80:
+                    reasons.append("综合评分优秀")
+                elif rec.total_score >= 70:
+                    reasons.append("综合评分良好")
+                elif rec.total_score >= 60:
+                    reasons.append("综合评分中等")
+            
+            # 如果有高估风险，添加警告（但不影响买入推荐，但会更谨慎）
+            if risk_level == 'high' and risk_score >= 35:  # 从50降到35
+                if risk_factors:
+                    main_factors = risk_factors[:2]
+                    overvaluation_warning = f"⚠️ 高估风险较高({risk_score:.0f}分)：{'; '.join(main_factors)}"
+                else:
+                    overvaluation_warning = f"⚠️ 高估风险较高({risk_score:.0f}分)，建议谨慎"
+            elif risk_level == 'medium' and risk_score >= 20:  # 从30降到20，更敏感
+                if risk_factors:
+                    main_factor = risk_factors[0] if risk_factors else ""
+                    overvaluation_warning = f"注意：{main_factor}"
+        
+        # 如果因为高估风险导致推荐降级，在原因中说明
+        if adjustment > 0 and original_recommendation != base_recommendation:
+            original_cn = self._get_recommendation_cn(original_recommendation)
+            final_cn = self._get_recommendation_cn(base_recommendation)
+            if base_recommendation in ['sell', 'strong_sell']:
+                reasons.insert(0, f"因高估风险，从{original_cn}调整为{final_cn}")
+        
+        recommendation_reason = "；".join(reasons[:6])  # 最多显示6个原因
+        
+        # 如果有高估风险警告且不是卖出推荐，添加到原因末尾
+        if overvaluation_warning and base_recommendation not in ['sell', 'strong_sell']:
+            recommendation_reason = f"{recommendation_reason}；{overvaluation_warning}"
+        
+        return {
+            'recommendation': base_recommendation,
+            'recommendation_cn': self._get_recommendation_cn(base_recommendation),
+            'reason': recommendation_reason,
+            'overvaluation_warning': overvaluation_warning,
+            'overvaluation_risk_score': risk_score,
+            'overvaluation_risk_level': risk_level
+        }
+    
     def _generate_recommendation_reason(self, rec: StockScore) -> str:
         """
-        生成推荐原因说明
+        生成推荐原因说明（兼容旧方法，内部调用综合推荐）
         
         Args:
             rec: 股票评分结果
@@ -738,61 +987,8 @@ class StockRecommendationService:
         Returns:
             str: 推荐原因说明
         """
-        reasons = []
-        details = rec.details
-        
-        # 基本面原因
-        if rec.fundamental_score >= 25:
-            reasons.append("基本面优秀")
-        elif rec.fundamental_score >= 20:
-            reasons.append("基本面良好")
-        
-        fundamental_details = details.get('fundamental', {})
-        if fundamental_details.get('roe', {}).get('score', 0) >= 8:
-            reasons.append("ROE较高")
-        if fundamental_details.get('pe', {}).get('value') and fundamental_details['pe']['value'] <= 20:
-            reasons.append("估值合理")
-        
-        # 技术面原因
-        if rec.technical_score >= 20:
-            reasons.append("技术面强势")
-        elif rec.technical_score >= 15:
-            reasons.append("技术面良好")
-        
-        technical_details = details.get('technical', {})
-        if technical_details.get('macd', {}).get('score', 0) > 0:
-            reasons.append("MACD看涨")
-        if technical_details.get('kdj', {}).get('score', 0) > 0:
-            reasons.append("KDJ指标良好")
-        if technical_details.get('kline_patterns', {}).get('score', 0) > 0:
-            reasons.append("K线形态看涨")
-        if technical_details.get('strategy_matches', {}).get('value'):
-            strategy_count = len(technical_details['strategy_matches']['value'])
-            if strategy_count > 0:
-                reasons.append(f"符合{strategy_count}个策略")
-        
-        # 资金面原因
-        if rec.capital_score >= 12:
-            reasons.append("资金面活跃")
-        
-        # 市场原因（移除新闻原因）
-        if rec.market_score >= 12:
-            reasons.append("市场环境有利")
-        elif rec.market_score >= 10:
-            reasons.append("市场环境良好")
-        
-        # 如果没有具体原因，使用通用说明
-        if not reasons:
-            if rec.total_score >= 80:
-                reasons.append("综合评分优秀")
-            elif rec.total_score >= 70:
-                reasons.append("综合评分良好")
-            elif rec.total_score >= 60:
-                reasons.append("综合评分中等")
-            else:
-                reasons.append("综合评分一般")
-        
-        return "；".join(reasons[:5])  # 最多显示5个原因
+        comprehensive = self._generate_comprehensive_recommendation(rec)
+        return comprehensive.get('reason', '暂无推荐原因')
     
     def _get_recommendation_cn(self, recommendation: str) -> str:
         """获取推荐等级中文"""

@@ -58,10 +58,6 @@ class StockRecommendationHandler(webBase.BaseHandler):
             analysis_date = filters.get('date')
             min_score = data.get('minScore', 60.0)  # 默认最低评分60分
             max_recommendations = data.get('maxRecommendations', 50)
-            # 如果没有指定推荐类型，默认包含所有类型（不过滤）
-            recommendation_types = data.get('recommendationTypes', [])
-            if not recommendation_types or len(recommendation_types) == 0:
-                recommendation_types = ['strong_buy', 'buy', 'hold', 'sell', 'strong_sell']
             
             logging.info(f"筛选条件: filters={filters}, min_score={min_score}, max_recommendations={max_recommendations}")
             
@@ -121,8 +117,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 market_data=market_data,
                 analysis_date=analysis_date,
                 min_score=min_score,
-                max_recommendations=max_recommendations,
-                recommendation_types=recommendation_types
+                max_recommendations=max_recommendations
             )
             logging.info(f"生成推荐完成，共 {len(recommendations) if recommendations else 0} 条推荐")
             
@@ -1050,7 +1045,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
                                     rec_news_score = rec.get('news_score')
                                     rec_market_score = rec.get('market_score')
                                     rec_risk_level = rec.get('risk_level')
-                                    rec_recommendation = rec.get('recommendation')
+                                    rec_recommendation = None  # 不再使用推荐等级
                                     rec_details = rec.get('details', {})
                                     rec_date = rec.get('date') or date_key
                                 else:
@@ -1063,7 +1058,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
                                     rec_news_score = getattr(rec, 'news_score', None)
                                     rec_market_score = getattr(rec, 'market_score', None)
                                     rec_risk_level = getattr(rec, 'risk_level', None)
-                                    rec_recommendation = getattr(rec, 'recommendation', None)
+                                    rec_recommendation = None  # 不再使用推荐等级
                                     rec_details = getattr(rec, 'details', {})
                                     rec_date = getattr(rec, 'date', None) or date_key
                                 if not rec_code:
@@ -1141,7 +1136,6 @@ class StockRecommendationHandler(webBase.BaseHandler):
         try:
             date_param = self.get_argument('date', None)
             limit = int(self.get_argument('limit', 50))
-            recommendation_param = self.get_argument('recommendation', None)
             risk_level_param = self.get_argument('riskLevel', None)
             code_param = self.get_argument('code', None)
             min_score = self.get_argument('minScore', None)
@@ -1153,10 +1147,6 @@ class StockRecommendationHandler(webBase.BaseHandler):
             if date_param:
                 where_parts.append('date = %s')
                 params.append(date_param)
-            
-            if recommendation_param:
-                where_parts.append('recommendation = %s')
-                params.append(recommendation_param)
             
             if risk_level_param:
                 where_parts.append('risk_level = %s')
@@ -1228,7 +1218,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         row.get('technical_score', 0),
                         row.get('capital_score', 0),
                         row.get('market_score', 0),
-                        row.get('recommendation', 'hold'),
+                        None,  # 不再使用推荐等级
                         details
                     )
                     
@@ -1279,6 +1269,25 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         if not ai_decision_action or ai_decision_action != ai_decision_action_param:
                             continue
                     
+                    # 从历史记录中恢复 StockScore 对象以生成综合推荐
+                    from joestock.core.stock_recommendation.stock_scoring_engine import StockScore
+                    historical_rec = StockScore(
+                        code=row.get('code', ''),
+                        name=row.get('name', ''),
+                        date=str(row.get('date', '')),
+                        total_score=float(row.get('total_score') or 0),
+                        fundamental_score=float(row.get('fundamental_score') or 0),
+                        technical_score=float(row.get('technical_score') or 0),
+                        capital_score=float(row.get('capital_score') or 0),
+                        news_score=float(row.get('news_score') or 0),
+                        market_score=float(row.get('market_score') or 0),
+                        risk_level=row.get('risk_level', 'medium'),
+                        details=details
+                    )
+                    
+                    # 生成综合推荐
+                    comprehensive = self.recommendation_service._generate_comprehensive_recommendation(historical_rec)
+                    
                     formatted_recommendations.append({
                         'date': str(row.get('date', '')),
                         'code': row.get('code', ''),
@@ -1290,14 +1299,15 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         'news_score': float(row.get('news_score') or 0),
                         'market_score': float(row.get('market_score') or 0),
                         'risk_level': row.get('risk_level', 'medium'),
-                        'recommendation': row.get('recommendation', 'hold'),
-                        'recommendation_cn': self.recommendation_service._get_recommendation_cn(
-                            row.get('recommendation', 'hold')
-                        ),
                         'risk_level_cn': self.recommendation_service._get_risk_level_cn(
                             row.get('risk_level', 'medium')
                         ),
-                        'recommendation_reason': recommendation_reason,
+                        'recommendation': comprehensive.get('recommendation', 'hold'),
+                        'recommendation_cn': comprehensive.get('recommendation_cn', '持有'),
+                        'recommendation_reason': comprehensive.get('reason', recommendation_reason),
+                        'overvaluation_warning': comprehensive.get('overvaluation_warning'),
+                        'overvaluation_risk_score': comprehensive.get('overvaluation_risk_score', 0),
+                        'overvaluation_risk_level': comprehensive.get('overvaluation_risk_level', 'low'),
                         'details': details,
                         'ai_analysis': ai_analysis,  # 添加AI分析结果
                         'ai_decision_action': ai_decision_action,
@@ -1400,13 +1410,13 @@ class StockRecommendationHandler(webBase.BaseHandler):
             }, ensure_ascii=False))
     
     def _generate_recommendation_reason_from_details(
-        self, 
+        self,
         total_score: float,
         fundamental_score: float,
         technical_score: float,
         capital_score: float,
         market_score: float,
-        recommendation: str,
+        recommendation: Optional[str],  # 已废弃，保留以兼容旧代码
         details: dict
     ) -> str:
         """
@@ -1418,7 +1428,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
             technical_score: 技术面评分
             capital_score: 资金面评分
             market_score: 市场评分
-            recommendation: 推荐等级
+            recommendation: 推荐等级（已废弃，不再使用）
             details: 详细评分信息
             
         Returns:
@@ -1464,17 +1474,16 @@ class StockRecommendationHandler(webBase.BaseHandler):
         if market_score >= 12:
             reasons.append("市场环境有利")
         
-        # 如果没有具体原因，根据总分和推荐等级生成通用原因
+        # 如果没有具体原因，根据总分生成通用原因
         if not reasons:
-            if recommendation in ['strong_buy', 'buy']:
-                if total_score >= 80:
-                    reasons.append("综合评分优秀")
-                elif total_score >= 60:
-                    reasons.append("综合评分良好")
-            elif recommendation == 'hold':
+            if total_score >= 80:
+                reasons.append("综合评分优秀")
+            elif total_score >= 60:
+                reasons.append("综合评分良好")
+            elif total_score >= 40:
                 reasons.append("综合评分中等")
-            elif recommendation in ['sell', 'strong_sell']:
-                reasons.append("综合评分偏低")
+            else:
+                reasons.append("综合评分一般")
         
         return "；".join(reasons) if reasons else "暂无推荐理由"
 

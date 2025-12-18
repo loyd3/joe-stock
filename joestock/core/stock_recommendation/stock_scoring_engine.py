@@ -29,7 +29,6 @@ class StockScore:
     news_score: float  # 新闻评分 (0-15)
     market_score: float  # 市场环境评分 (0-15)
     risk_level: str  # 风险等级: low, medium, high
-    recommendation: str  # 推荐等级: strong_buy, buy, hold, sell, strong_sell
     details: Dict[str, Any]  # 详细评分信息
 
 
@@ -158,24 +157,72 @@ class StockScoringEngine:
         # 确保总分不超过100
         total_score = min(100.0, total_score)
         
-        # 格式化所有分数，确保至少保留两位小数
-        total_score = self._format_score(total_score, 2)
+        # 格式化所有分数，确保至少保留两位小数（先格式化，用于高估风险评估）
         fundamental_score = self._format_score(fundamental_score, 2)
         technical_score = self._format_score(technical_score, 2)
         capital_score = self._format_score(capital_score, 2)
         market_score = self._format_score(market_score, 2)
+        total_score = self._format_score(total_score, 2)
         
-        # 7. 确定风险等级和推荐等级
+        # 6. 评估高估风险（使用格式化后的分数）
+        overvaluation_risk = self._assess_overvaluation_risk(
+            total_score=total_score,
+            basic_data=basic_data,
+            indicators_data=indicators_data,
+            market_data=market_data,
+            fundamental_score=fundamental_score,
+            technical_score=technical_score,
+            market_score=market_score
+        )
+        
+        # 7. 根据高估风险调整总分（高风险降低评分，秉承"宁愿错过也不要被套"原则）
+        risk_level_ov = overvaluation_risk.get('risk_level', 'low')
+        risk_score_ov = overvaluation_risk.get('risk_score', 0.0)
+        original_total_score = total_score
+        
+        if risk_level_ov == 'high' and risk_score_ov >= 35:
+            # 高风险：大幅降低总分
+            # 风险分数越高，降分越多，最高可降30分
+            # 公式：降分 = min(30, risk_score * 0.6)
+            penalty = min(30.0, risk_score_ov * 0.6)
+            total_score = max(0.0, total_score - penalty)
+            logger.info(f"高风险降分: {code} {name}, 原分: {original_total_score:.2f}, 风险分: {risk_score_ov:.2f}, 降分: {penalty:.2f}, 最终分: {total_score:.2f}")
+        elif risk_level_ov == 'medium' and risk_score_ov >= 20:
+            # 中风险：中等降低总分
+            # 风险分数越高，降分越多，最高可降15分
+            # 公式：降分 = min(15, (risk_score - 20) * 0.5)
+            penalty = min(15.0, (risk_score_ov - 20) * 0.5)
+            total_score = max(0.0, total_score - penalty)
+            logger.info(f"中风险降分: {code} {name}, 原分: {original_total_score:.2f}, 风险分: {risk_score_ov:.2f}, 降分: {penalty:.2f}, 最终分: {total_score:.2f}")
+        elif risk_level_ov == 'low_medium' and risk_score_ov >= 10:
+            # 低中风险：轻微降低总分
+            # 风险分数越高，降分越多，最高可降8分
+            # 公式：降分 = min(8, (risk_score - 10) * 0.4)
+            penalty = min(8.0, (risk_score_ov - 10) * 0.4)
+            total_score = max(0.0, total_score - penalty)
+            logger.info(f"低中风险降分: {code} {name}, 原分: {original_total_score:.2f}, 风险分: {risk_score_ov:.2f}, 降分: {penalty:.2f}, 最终分: {total_score:.2f}")
+        
+        # 格式化调整后的总分
+        total_score = self._format_score(total_score, 2)
+        
+        # 8. 确定风险等级（使用调整后的总分）
         risk_level = self._determine_risk_level(total_score, basic_data, indicators_data)
-        recommendation = self._determine_recommendation(total_score, risk_level)
         
-        # 6. 构建详细评分信息（移除新闻评分）
+        # 9. 构建详细评分信息（包含高估风险评估和降分信息）
         details = {
             'fundamental': fundamental_details,
             'technical': technical_details,
             'capital': capital_details,
             'market': market_details,
             'weights': self.weights,
+            'overvaluation_risk': overvaluation_risk,  # 添加高估风险评估信息
+            'score_adjustment': {  # 添加降分信息
+                'original_score': original_total_score,
+                'penalty': original_total_score - total_score,
+                'final_score': total_score,
+                'risk_level': risk_level_ov,
+                'risk_score': risk_score_ov
+            }
         }
         
         score = StockScore(
@@ -189,11 +236,13 @@ class StockScoringEngine:
             news_score=0.0,  # 新闻评分设为0
             market_score=market_score,
             risk_level=risk_level,
-            recommendation=recommendation,
             details=details
         )
         
-        logger.info(f"股票评分完成: {code} {name}, 总分: {total_score:.2f}, 推荐: {recommendation}")
+        if original_total_score != total_score:
+            logger.info(f"股票评分完成: {code} {name}, 原分: {original_total_score:.2f}, 降分: {original_total_score - total_score:.2f}, 最终分: {total_score:.2f}, 风险等级: {risk_level}, 高估风险: {risk_level_ov}({risk_score_ov:.2f}分)")
+        else:
+            logger.info(f"股票评分完成: {code} {name}, 总分: {total_score:.2f}, 风险等级: {risk_level}")
         
         return score
     
@@ -1914,6 +1963,240 @@ class StockScoringEngine:
         
         return score, details
     
+    def _assess_overvaluation_risk(
+        self,
+        total_score: float,
+        basic_data: Dict[str, Any],
+        indicators_data: Optional[Dict[str, Any]] = None,
+        market_data: Optional[Dict[str, Any]] = None,
+        fundamental_score: float = 0.0,
+        technical_score: float = 0.0,
+        market_score: float = 0.0
+    ) -> Dict[str, Any]:
+        """
+        评估高估风险
+        
+        高估风险因素包括：
+        1. 估值过高（PE/PB过高，但基本面评分不高）
+        2. 技术指标超买（RSI、KDJ等）
+        3. 市场情绪过热但基本面不支持
+        4. 价格涨幅过大但基本面不支持
+        5. 成交量异常放大但价格涨幅有限（可能是炒作）
+        6. 技术面评分高但基本面评分低（技术面与基本面背离）
+        
+        Returns:
+            Dict包含：
+            - risk_level: 'low', 'medium', 'high' 高估风险等级
+            - risk_score: 0-100 高估风险分数（越高越危险）
+            - factors: 导致高估风险的因素列表
+            - adjustment: 推荐降级调整（0表示不降级，1表示降一级，2表示降两级）
+        """
+        risk_score = 0.0
+        factors = []
+        adjustment = 0
+        
+        try:
+            # 1. 估值过高风险（PE/PB过高，但基本面评分不高）- 更敏感的风险检测
+            pe = basic_data.get('pe9') or basic_data.get('pe')
+            pb = basic_data.get('pb') or basic_data.get('pbnewmrq')
+            roe = basic_data.get('roe_weight') or basic_data.get('roe')
+            
+            # 检查PE是否过高（降低阈值，更敏感）
+            if pe and pe > 0:
+                # 根据行业标准判断
+                industry = basic_data.get('industry', '')
+                pe_threshold = 50  # 默认阈值
+                for industry_key, standards in self.industry_standards.items():
+                    if industry_key in industry:
+                        pe_threshold = standards['pe_max'] * 1.2  # 从1.5倍降到1.2倍，更敏感
+                        break
+                
+                if pe > pe_threshold:
+                    # PE过高，但基本面评分不高（说明估值与基本面不匹配）
+                    if fundamental_score < 18:  # 从15提高到18，更严格
+                        risk_score += 25  # 从20提高到25
+                        factors.append(f'PE过高({pe:.1f})但基本面评分低({fundamental_score:.1f})')
+                    elif pe > pe_threshold * 1.3:  # 从1.5倍降到1.3倍
+                        risk_score += 20  # 从15提高到20
+                        factors.append(f'PE极端过高({pe:.1f})')
+                    elif pe > pe_threshold:  # 即使只是略高，也增加风险
+                        risk_score += 10
+                        factors.append(f'PE偏高({pe:.1f})')
+            
+            # 检查PB是否过高（更敏感）
+            if pb and pb > 0:
+                pb_threshold = 10  # 默认阈值
+                for industry_key, standards in self.industry_standards.items():
+                    if industry_key in industry:
+                        pb_threshold = standards['pb_max'] * 1.2  # 从1.5倍降到1.2倍
+                        break
+                
+                if pb > pb_threshold:
+                    if fundamental_score < 18:  # 从15提高到18
+                        risk_score += 20  # 从15提高到20
+                        factors.append(f'PB过高({pb:.1f})但基本面评分低({fundamental_score:.1f})')
+                    elif pb > pb_threshold * 1.3:  # 从1.5倍降到1.3倍
+                        risk_score += 15  # 从10提高到15
+                        factors.append(f'PB极端过高({pb:.1f})')
+                    elif pb > pb_threshold:  # 即使只是略高，也增加风险
+                        risk_score += 8
+                        factors.append(f'PB偏高({pb:.1f})')
+            
+            # 2. 技术指标超买风险
+            if indicators_data:
+                rsi = indicators_data.get('rsi')
+                kdj_k = indicators_data.get('kdj_k')
+                kdj_d = indicators_data.get('kdj_d')
+                kdj_j = indicators_data.get('kdj_j')
+                
+                # RSI超买（更敏感）
+                if rsi is not None:
+                    if rsi > 75:  # 从80降到75
+                        risk_score += 20  # 从15提高到20
+                        factors.append(f'RSI超买({rsi:.1f})')
+                    elif rsi > 70:  # 从75降到70
+                        risk_score += 12  # 从8提高到12
+                        factors.append(f'RSI接近超买({rsi:.1f})')
+                    elif rsi > 65:  # 新增：65-70也增加风险
+                        risk_score += 5
+                        factors.append(f'RSI偏高({rsi:.1f})')
+                
+                # KDJ超买（更敏感）
+                if kdj_k is not None and kdj_d is not None:
+                    if kdj_k > 75 and kdj_k > kdj_d:  # 从80降到75
+                        risk_score += 18  # 从12提高到18
+                        factors.append(f'KDJ超买(K={kdj_k:.1f})')
+                    elif kdj_k > 70:  # 从75降到70
+                        risk_score += 10  # 从6提高到10
+                        factors.append(f'KDJ接近超买(K={kdj_k:.1f})')
+                    elif kdj_k > 65:  # 新增：65-70也增加风险
+                        risk_score += 5
+                        factors.append(f'KDJ偏高(K={kdj_k:.1f})')
+                
+                # 多个技术指标同时超买（更敏感）
+                overbought_count = 0
+                if rsi and rsi > 70:  # 从75降到70
+                    overbought_count += 1
+                if kdj_k and kdj_k > 70:  # 从75降到70
+                    overbought_count += 1
+                if overbought_count >= 2:
+                    risk_score += 15  # 从10提高到15
+                    factors.append('多个技术指标同时超买')
+                elif overbought_count >= 1:
+                    risk_score += 5  # 新增：单个指标超买也增加风险
+                    factors.append('技术指标超买')
+            
+            # 3. 技术面与基本面背离风险（技术面评分高但基本面评分低）- 更敏感
+            if technical_score > 25 and fundamental_score < 15:  # 从30/12调整为25/15，更敏感
+                score_gap = technical_score - fundamental_score
+                if score_gap > 15:  # 从20降到15
+                    risk_score += 25  # 从18提高到25
+                    factors.append(f'技术面与基本面严重背离(技术面{technical_score:.1f}分，基本面{fundamental_score:.1f}分)')
+                elif score_gap > 10:  # 从15降到10
+                    risk_score += 18  # 从12提高到18
+                    factors.append(f'技术面与基本面背离(技术面{technical_score:.1f}分，基本面{fundamental_score:.1f}分)')
+                elif score_gap > 5:  # 新增：差距5-10也增加风险
+                    risk_score += 8
+                    factors.append(f'技术面与基本面存在差距(技术面{technical_score:.1f}分，基本面{fundamental_score:.1f}分)')
+            
+            # 4. 价格涨幅过大但基本面不支持（更敏感）
+            change_rate = basic_data.get('change_rate', 0)
+            speed_60d = basic_data.get('speed_increase_60', 0)
+            
+            if change_rate > 3 and fundamental_score < 18:  # 从5降到3，从15提高到18
+                risk_score += 18  # 从12提高到18
+                factors.append(f'当日涨幅过大({change_rate:.1f}%)但基本面评分低({fundamental_score:.1f})')
+            elif change_rate > 2 and fundamental_score < 18:  # 新增：2-3%也增加风险
+                risk_score += 8
+                factors.append(f'当日涨幅偏高({change_rate:.1f}%)但基本面评分低({fundamental_score:.1f})')
+            
+            if speed_60d > 25 and fundamental_score < 18:  # 从30降到25，从15提高到18
+                risk_score += 20  # 从15提高到20
+                factors.append(f'60日涨幅过大({speed_60d:.1f}%)但基本面评分低({fundamental_score:.1f})')
+            elif speed_60d > 20 and fundamental_score < 18:  # 新增：20-25%也增加风险
+                risk_score += 10
+                factors.append(f'60日涨幅偏高({speed_60d:.1f}%)但基本面评分低({fundamental_score:.1f})')
+            
+            # 5. 成交量异常放大但价格涨幅有限（可能是炒作）- 更敏感
+            volume_ratio = basic_data.get('volume_ratio')
+            if volume_ratio and change_rate is not None:
+                if volume_ratio > 2.5 and abs(change_rate) < 2.5:  # 从3降到2.5，从2提高到2.5
+                    risk_score += 15  # 从10提高到15
+                    factors.append(f'成交量异常放大(量比{volume_ratio:.1f})但涨幅有限({change_rate:.1f}%)')
+                elif volume_ratio > 4 and change_rate < 4:  # 从5降到4，从3提高到4
+                    risk_score += 20  # 从15提高到20
+                    factors.append(f'成交量极度放大(量比{volume_ratio:.1f})但涨幅不足({change_rate:.1f}%)')
+                elif volume_ratio > 2 and abs(change_rate) < 3:  # 新增：2-2.5也增加风险
+                    risk_score += 8
+                    factors.append(f'成交量放大(量比{volume_ratio:.1f})但涨幅不足({change_rate:.1f}%)')
+            
+            # 6. 市场情绪过热但基本面不支持
+            if market_data:
+                market_sentiment = market_data.get('sentiment', 0)
+                market_trend = market_data.get('trend', 'neutral')
+                
+                if market_sentiment > 0.6 and market_trend == 'bull':
+                    # 市场情绪过热
+                    if fundamental_score < 15:
+                        risk_score += 12
+                        factors.append(f'市场情绪过热但基本面评分低({fundamental_score:.1f})')
+                    elif market_score > 20 and fundamental_score < 18:
+                        risk_score += 8
+                        factors.append('市场环境评分高但基本面评分偏低')
+            
+            # 7. 高换手率但基本面不支持（可能过度炒作）- 更敏感
+            turnover = basic_data.get('turnoverrate', 0)
+            if turnover > 15 and fundamental_score < 18:  # 从20降到15，从15提高到18
+                risk_score += 15  # 从10提高到15
+                factors.append(f'换手率过高({turnover:.1f}%)但基本面评分低({fundamental_score:.1f})')
+            elif turnover > 12 and fundamental_score < 18:  # 新增：12-15%也增加风险
+                risk_score += 8
+                factors.append(f'换手率偏高({turnover:.1f}%)但基本面评分低({fundamental_score:.1f})')
+            
+            # 8. 综合评分过高但存在多个风险因素（更敏感）
+            if total_score > 65:  # 从70降到65
+                risk_factor_count = len(factors)
+                if risk_factor_count >= 2:  # 从3降到2
+                    risk_score += 20  # 从15提高到20
+                    factors.append(f'综合评分高({total_score:.1f})但存在多个风险因素({risk_factor_count}个)')
+                elif risk_factor_count >= 1:  # 从2降到1
+                    risk_score += 12  # 从8提高到12
+                    factors.append(f'综合评分高({total_score:.1f})但存在风险因素({risk_factor_count}个)')
+            
+            # 限制风险分数在0-100之间
+            risk_score = min(100.0, max(0.0, risk_score))
+            
+            # 根据风险分数确定风险等级（更敏感的风险判断，秉承"宁愿错过也不要被套"原则）
+            # 降低阈值，提高风险敏感度
+            if risk_score >= 35:  # 从50降到35，更容易触发高风险
+                risk_level = 'high'
+                # 高风险：降级3级（strong_buy -> sell, buy -> strong_sell），更激进的降级
+                adjustment = 3
+            elif risk_score >= 20:  # 从30降到20，更容易触发中风险
+                risk_level = 'medium'
+                # 中风险：降级2级（strong_buy -> hold, buy -> sell），更保守
+                adjustment = 2
+            elif risk_score >= 10:  # 新增低中风险级别，轻微风险也降级
+                risk_level = 'low_medium'
+                # 低中风险：降级1级，宁可错过也不被套
+                adjustment = 1
+            else:
+                risk_level = 'low'
+                adjustment = 0
+            
+        except Exception as e:
+            logger.error(f"评估高估风险失败: {e}", exc_info=True)
+            risk_level = 'low'
+            risk_score = 0.0
+            adjustment = 0
+        
+        return {
+            'risk_level': risk_level,
+            'risk_score': self._format_score(risk_score, 2),
+            'factors': factors,
+            'adjustment': adjustment
+        }
+    
     def _determine_risk_level(
         self,
         total_score: float,
@@ -1956,17 +2239,46 @@ class StockScoringEngine:
         else:
             return 'low'
     
-    def _determine_recommendation(self, total_score: float, risk_level: str) -> str:
-        """确定推荐等级（大幅放宽标准，让更多股票能进入推荐）"""
-        # 根据总分和风险等级确定推荐（大幅降低阈值）
+    def _determine_recommendation(
+        self, 
+        total_score: float, 
+        risk_level: str,
+        overvaluation_risk: Optional[Dict[str, Any]] = None
+    ) -> str:
+        """
+        确定推荐等级，考虑高估风险
+        
+        Args:
+            total_score: 总分
+            risk_level: 风险等级
+            overvaluation_risk: 高估风险评估结果，包含adjustment字段（降级级别）
+        """
+        # 根据总分和风险等级确定综合推荐（已废弃，保留注释）
         if total_score >= 60 and risk_level == 'low':
-            return 'strong_buy'
+            base_recommendation = 'strong_buy'
         elif total_score >= 50 and risk_level in ['low', 'medium']:
-            return 'buy'
+            base_recommendation = 'buy'
         elif total_score >= 30:
-            return 'hold'
+            base_recommendation = 'hold'
         elif total_score >= 15:
-            return 'sell'
+            base_recommendation = 'sell'
         else:
-            return 'strong_sell'
+            base_recommendation = 'strong_sell'
+        
+        # 考虑高估风险进行降级调整
+        if overvaluation_risk:
+            adjustment = overvaluation_risk.get('adjustment', 0)
+            if adjustment > 0:
+                # 推荐等级降级映射
+                recommendation_levels = ['strong_sell', 'sell', 'hold', 'buy', 'strong_buy']
+                try:
+                    current_index = recommendation_levels.index(base_recommendation)
+                    # 降级adjustment级，但不能低于strong_sell
+                    new_index = max(0, current_index - adjustment)
+                    base_recommendation = recommendation_levels[new_index]
+                    logger.info(f"因高估风险降级: {recommendation_levels[current_index]} -> {base_recommendation} (降级{adjustment}级)")
+                except ValueError:
+                    logger.warning(f"未知的推荐等级: {base_recommendation}")
+        
+        return base_recommendation
 

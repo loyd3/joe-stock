@@ -310,7 +310,7 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column prop="final_recommendation_cn" label="推荐等级" width="130" sortable>
+        <!-- <el-table-column prop="final_recommendation_cn" label="推荐等级" width="130" sortable>
           <template #default="{ row }">
             <div style="display: flex; flex-direction: column; gap: 4px;">
               <el-tag 
@@ -325,8 +325,8 @@
               </div>
             </div>
           </template>
-        </el-table-column>
-        <el-table-column prop="risk_level_cn" label="风险等级" width="110" sortable>
+        </el-table-column> -->
+        <!-- <el-table-column prop="risk_level_cn" label="风险等级" width="110" sortable>
           <template #default="{ row }">
             <el-tag 
               :type="getRiskType(row.risk_level)" 
@@ -336,21 +336,32 @@
               {{ row.risk_level_cn || '中风险' }}
             </el-tag>
           </template>
-        </el-table-column>
-        <el-table-column prop="recommendation_cn" label="基础推荐" width="120">
+        </el-table-column> -->
+        <el-table-column prop="recommendation_cn" label="综合推荐" width="140">
           <template #default="{ row }">
-            <el-tooltip 
-              content="基于后端算法计算的推荐等级（未考虑权重调整）" 
-              placement="top"
-            >
-              <el-tag 
-                :type="getRecommendationType(row.recommendation)" 
-                size="small"
-                effect="plain"
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <el-tooltip 
+                :content="row.overvaluation_warning || '综合考虑评分和高估风险的推荐等级'" 
+                placement="top"
               >
-                {{ row.recommendation_cn || '持有' }}
+                <el-tag 
+                  :type="getRecommendationType(row.recommendation)" 
+                  size="small"
+                  effect="plain"
+                >
+                  {{ row.recommendation_cn || '持有' }}
+                </el-tag>
+              </el-tooltip>
+              <el-tag 
+                v-if="row.overvaluation_warning" 
+                type="warning" 
+                size="small" 
+                effect="plain"
+                style="font-size: 11px;"
+              >
+                ⚠️ 高估风险
               </el-tag>
-            </el-tooltip>
+            </div>
           </template>
         </el-table-column>
         <el-table-column prop="recommendation_reason" label="推荐原因" min-width="200" show-overflow-tooltip>
@@ -785,7 +796,7 @@
         <el-divider />
 
         <el-descriptions title="推荐信息" :column="2" border>
-          <el-descriptions-item label="综合推荐">
+          <!-- <el-descriptions-item label="综合推荐">
             <div style="display: flex; flex-direction: column; gap: 8px;">
               <el-tag 
                 :type="getRecommendationType(selectedStock.final_recommendation || selectedStock.recommendation)" 
@@ -806,20 +817,35 @@
             <el-tag :type="getRiskType(selectedStock.risk_level)" size="large">
               {{ selectedStock.risk_level_cn || '中风险' }}
             </el-tag>
-          </el-descriptions-item>
-          <el-descriptions-item label="基础推荐" v-if="selectedStock.final_recommendation !== selectedStock.recommendation">
-            <el-tooltip 
-              content="基于后端算法计算的推荐等级（未考虑权重调整）" 
-              placement="top"
-            >
-              <el-tag 
-                :type="getRecommendationType(selectedStock.recommendation)" 
-                size="default"
-                effect="plain"
+          </el-descriptions-item> -->
+          <el-descriptions-item label="综合推荐">
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <el-tooltip 
+                :content="selectedStock.overvaluation_warning || '综合考虑评分和高估风险的推荐等级'" 
+                placement="top"
               >
-                {{ selectedStock.recommendation_cn || '持有' }}
-              </el-tag>
-            </el-tooltip>
+                <el-tag 
+                  :type="getRecommendationType(selectedStock.recommendation)" 
+                  size="default"
+                  effect="plain"
+                >
+                  {{ selectedStock.recommendation_cn || '持有' }}
+                </el-tag>
+              </el-tooltip>
+              <div v-if="selectedStock.overvaluation_warning" style="color: #E6A23C; font-size: 12px;">
+                {{ selectedStock.overvaluation_warning }}
+              </div>
+              <div v-if="selectedStock.overvaluation_risk_score > 0" style="font-size: 12px; color: #909399;">
+                高估风险评分: {{ selectedStock.overvaluation_risk_score }}分
+                <el-tag 
+                  :type="selectedStock.overvaluation_risk_level === 'high' ? 'danger' : selectedStock.overvaluation_risk_level === 'medium' ? 'warning' : 'success'" 
+                  size="small" 
+                  style="margin-left: 8px;"
+                >
+                  {{ selectedStock.overvaluation_risk_level === 'high' ? '高风险' : selectedStock.overvaluation_risk_level === 'medium' ? '中风险' : '低风险' }}
+                </el-tag>
+              </div>
+            </div>
           </el-descriptions-item>
         </el-descriptions>
         
