@@ -12,6 +12,7 @@ __date__ = '2023/3/10 '
 # 1.最近15日有涨幅大于9.5%，且必须是放量上涨
 # 2.紧接的下个交易日必须高开，收盘价必须上涨，且与开盘价不能大于等于相差3%
 # 3.接下2、3个交易日必须高开，收盘价必须上涨，且与开盘价不能大于等于相差3%，且每天涨跌幅在5%间
+# 4.排除当日涨停股票（买入点应该在涨停后第4天，而不是当日涨停时）
 def check(code_name, data, date=None, threshold=15):
     origin_data = data
     if date is None:
@@ -23,6 +24,16 @@ def check(code_name, data, date=None, threshold=15):
         data = data.loc[mask]
     if len(data.index) < threshold:
         return False
+
+    # 排除当日涨停股票（买入点应该在涨停后，而不是当日涨停时）
+    if len(data.index) > 0:
+        last_p_change = data.iloc[-1]['p_change']
+        if last_p_change >= 9.5:
+            # 当日涨停，买入点错误，排除
+            return False
+        if last_p_change >= 7.0:
+            # 接近涨停，风险很高，排除
+            return False
 
     data = data.tail(n=threshold)
 

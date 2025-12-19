@@ -14,6 +14,10 @@ __date__ = '2023/3/10 '
 # 2.前段由年线(250日)以下向上突破
 # 3.后段必须在年线以上运行，且后段最低价日与最高价日相差必须在10-50日间
 # 4.回踩伴随缩量：最高价日交易量/后段最低价日交易量>2,后段最低价/最高价<0.8
+# 5.排除当日涨停股票（涨幅>=9.5%），风险极高
+# 6.排除接近涨停股票（涨幅>=7%），风险很高
+# 7.当日收盘价应该在年线附近或略上方（回踩年线买入点）
+# 8.当日成交量应该合理（不能异常放量）
 def check(code_name, data, date=None, threshold=60):
     if date is None:
         end_date = code_name[0]
@@ -25,6 +29,14 @@ def check(code_name, data, date=None, threshold=60):
         data = data.loc[mask].copy()
     if len(data.index) < 250:
         return False
+
+    # 排除当日涨停和接近涨停的股票，风险极高
+    if len(data.index) > 0:
+        last_p_change = data.iloc[-1]['p_change']
+        if last_p_change >= 9.5:
+            return False  # 当日涨停，风险极高
+        if last_p_change >= 7.0:
+            return False  # 接近涨停，风险很高
 
     data.loc[:, 'ma250'] = tl.MA(data['close'].values, timeperiod=250)
     data['ma250'].values[np.isnan(data['ma250'].values)] = 0.0
@@ -83,5 +95,27 @@ def check(code_name, data, date=None, threshold=60):
 
     if not (vol_ratio > 2 and back_ratio < 0.8):
         return False
+
+    # 检查当日收盘价与年线的关系（回踩年线买入点）
+    last_close = data.iloc[-1]['close']
+    last_ma250 = data.iloc[-1]['ma250']
+    if last_ma250 > 0:
+        # 收盘价应该在年线的0.98-1.08倍之间（回踩年线，不能偏离太远）
+        price_ma_ratio = last_close / last_ma250
+        if price_ma_ratio < 0.98 or price_ma_ratio > 1.08:
+            return False  # 价格偏离年线太远，不是回踩买入点
+
+    # 检查当日成交量（回踩时应该缩量）
+    if len(data.index) >= 5:
+        import talib as tl
+        data.loc[:, 'vol_ma5'] = tl.MA(data['volume'].values, timeperiod=5)
+        data['vol_ma5'].values[np.isnan(data['vol_ma5'].values)] = 0.0
+        last_vol = data.iloc[-1]['volume']
+        last_vol_ma5 = data.iloc[-1]['vol_ma5']
+        if last_vol_ma5 > 0:
+            vol_ratio = last_vol / last_vol_ma5
+            # 回踩时成交量应该在0.3-1.5倍之间（应该缩量，不能异常放量）
+            if vol_ratio < 0.3 or vol_ratio > 1.5:
+                return False  # 成交量异常，不是回踩特征
 
     return True

@@ -638,54 +638,224 @@ class StockScoringEngine:
                 'pattern_count': len(found_bullish) + len(found_bearish)
             }
             
-            # 1.2 策略匹配评分（8分，略微提升）
+            # 1.2 策略匹配评分（8分，提升）- 根据新优化的策略逻辑进行质量评估
             strategy_score = 0.0
             strategy_matches = basic_data.get('strategy_matches', [])
+            change_rate = basic_data.get('change_rate', 0)
+            code = basic_data.get('code', '')
+            name = basic_data.get('name', '')
             
             if strategy_matches:
-                # 策略重要性分级
+                # 检查当日是否涨停（涨幅>=9.5%）
+                # 策略的买入点应该在涨停之后，而不是当日涨停时，当日涨停风险极高
+                is_limit_up_today = change_rate >= 9.5
+                is_near_limit_up_today = change_rate >= 7.0
+                
+                # 策略重要性分级（根据新优化的策略逻辑）
                 high_value_strategies = [
-                    'cn_stock_strategy_keep_increasing',      # 均线多头策略（高价值）
-                    'cn_stock_strategy_breakthrough_platform', # 突破平台策略（高价值）
-                    'cn_stock_strategy_turtle_trade',          # 海龟交易法则（高价值）
-                    'cn_stock_strategy_low_backtrace_increase', # 无大幅回撤策略（高价值）
+                    'cn_stock_strategy_keep_increasing',      # 均线多头策略（高价值，已优化：检查价格位置、成交量）
+                    'cn_stock_strategy_breakthrough_platform', # 突破平台策略（高价值，已优化：检查突破时效性）
+                    'cn_stock_strategy_turtle_trade',          # 海龟交易法则（高价值，已优化：检查突破有效性、成交量）
+                    'cn_stock_strategy_low_backtrace_increase', # 无大幅回撤策略（高价值，已优化：检查趋势强度、成交量）
                 ]
                 
                 medium_value_strategies = [
-                    'cn_stock_strategy_enter',                # 放量上涨策略
-                    'cn_stock_strategy_backtrace_ma250',      # 回踩年线策略
-                    'cn_stock_strategy_high_tight_flag',      # 高而窄的旗形策略
-                    'cn_stock_strategy_low_atr',              # 低ATR成长策略
+                    'cn_stock_strategy_enter',                # 放量上涨策略（已优化：排除涨停）
+                    'cn_stock_strategy_backtrace_ma250',      # 回踩年线策略（已优化：检查价格位置、成交量）
+                    'cn_stock_strategy_high_tight_flag',      # 高而窄的旗形策略（已优化：检查成交量）
+                    'cn_stock_strategy_low_atr',              # 低ATR成长策略（已优化：检查趋势强度、成交量）
                 ]
                 
-                # 计算策略得分
+                # 需要历史涨停作为条件的策略（买入点不在当日涨停时）
+                limitup_based_strategies = [
+                    'cn_stock_strategy_parking_apron',         # 停机坪策略（买入点在涨停后第4天）
+                    'cn_stock_strategy_n_shape_low_buy',       # N型低吸模式（买入点在涨停后第4天）
+                    'cn_stock_strategy_high_tight_flag',       # 高而窄的旗形（需要历史涨停）
+                ]
+                
+                # 计算基础策略得分
                 high_count = sum(1 for s in strategy_matches if s in high_value_strategies)
                 medium_count = sum(1 for s in strategy_matches if s in medium_value_strategies)
                 other_count = len(strategy_matches) - high_count - medium_count
+                base_score = (high_count * 2.0) + (medium_count * 1.0) + (other_count * 0.5)
                 
-                # 高价值策略：每个2.0分
-                # 中等价值策略：每个1.0分
-                # 其他策略：每个0.5分
-                strategy_score = (high_count * 2.0) + (medium_count * 1.0) + (other_count * 0.5)
+                # 检查是否匹配了需要历史涨停的策略
+                has_limitup_based_strategy = any(s in strategy_matches for s in limitup_based_strategies)
                 
-                # 策略数量奖励（多个策略叠加有额外奖励）
-                if len(strategy_matches) >= 3:
-                    strategy_score += 1.0  # 3个或以上策略额外奖励
-                elif len(strategy_matches) >= 2:
-                    strategy_score += 0.5  # 2个策略额外奖励
+                # 如果当日涨停，且匹配了需要历史涨停的策略，说明买入点不对，应该排除或大幅降分
+                if is_limit_up_today and has_limitup_based_strategy:
+                    # 当日涨停且匹配了需要历史涨停的策略：买入点错误，给0分
+                    strategy_score = 0.0
+                    logger.warning(f"策略匹配警告: {code} {name} 当日涨停({change_rate:.2f}%)但匹配了需要历史涨停的策略，买入点错误，策略分: 0")
+                elif is_limit_up_today:
+                    # 当日涨停但匹配了其他策略：风险极高，大幅降分（只给基础分的20%）
+                    strategy_score = base_score * 0.2  # 只给20%的分数
+                    logger.warning(f"策略匹配警告: {code} {name} 当日涨停({change_rate:.2f}%)，策略分降为20%: {strategy_score:.2f}")
+                elif is_near_limit_up_today:
+                    # 接近涨停：降分50%
+                    strategy_score = base_score * 0.5  # 只给50%的分数
+                else:
+                    # 正常情况：按原逻辑给分，然后根据策略质量调整
+                    strategy_score = base_score
+                    
+                    # 策略质量评估（根据新优化的策略逻辑）
+                    quality_factor = 1.0  # 质量因子，初始为1.0
+                    quality_reasons = []  # 质量评估原因列表
+                    
+                    # 1. 成交量合理性检查（根据策略类型）
+                    volume_ratio = basic_data.get('volume_ratio')
+                    if volume_ratio is not None:
+                        # 回踩类策略（回踩年线）：应该缩量（0.3-1.5倍）
+                        if 'cn_stock_strategy_backtrace_ma250' in strategy_matches:
+                            if 0.3 <= volume_ratio <= 1.5:
+                                quality_factor *= 1.1  # 成交量合理，加分10%
+                                quality_reasons.append("回踩年线成交量合理")
+                            elif volume_ratio < 0.3 or volume_ratio > 1.5:
+                                quality_factor *= 0.8  # 成交量不合理，降分20%
+                                quality_reasons.append("回踩年线成交量异常")
+                        
+                        # 突破类策略（突破平台、海龟交易）：应该放量（1.2-3倍）
+                        if 'cn_stock_strategy_breakthrough_platform' in strategy_matches or \
+                           'cn_stock_strategy_turtle_trade' in strategy_matches:
+                            if 1.2 <= volume_ratio <= 3.0:
+                                quality_factor *= 1.1  # 成交量合理，加分10%
+                                quality_reasons.append("突破成交量合理")
+                            elif volume_ratio < 1.2:
+                                quality_factor *= 0.7  # 突破时没有放量，可能是假突破，降分30%
+                                quality_reasons.append("突破时未放量，可能是假突破")
+                            elif volume_ratio > 3.0:
+                                quality_factor *= 0.8  # 异常放量，降分20%
+                                quality_reasons.append("突破时异常放量")
+                        
+                        # 整理类策略（高而窄的旗形）：应该缩量（0.3-1.5倍）
+                        if 'cn_stock_strategy_high_tight_flag' in strategy_matches:
+                            if 0.3 <= volume_ratio <= 1.5:
+                                quality_factor *= 1.1  # 成交量合理，加分10%
+                                quality_reasons.append("整理阶段成交量合理")
+                            elif volume_ratio < 0.3 or volume_ratio > 1.5:
+                                quality_factor *= 0.8  # 成交量不合理，降分20%
+                                quality_reasons.append("整理阶段成交量异常")
+                        
+                        # 其他策略：成交量应该在0.5-3倍之间
+                        other_strategies = [s for s in strategy_matches if s not in [
+                            'cn_stock_strategy_backtrace_ma250',
+                            'cn_stock_strategy_breakthrough_platform',
+                            'cn_stock_strategy_turtle_trade',
+                            'cn_stock_strategy_high_tight_flag'
+                        ]]
+                        if other_strategies:
+                            if 0.5 <= volume_ratio <= 3.0:
+                                quality_factor *= 1.05  # 成交量合理，加分5%
+                            elif volume_ratio < 0.5 or volume_ratio > 3.0:
+                                quality_factor *= 0.9  # 成交量异常，降分10%
+                    
+                    # 2. 价格位置检查（避免追高）
+                    close_price = basic_data.get('close', 0)
+                    # 回踩年线策略：价格应该在年线附近（0.98-1.08倍）
+                    if 'cn_stock_strategy_backtrace_ma250' in strategy_matches:
+                        # 尝试从技术指标获取年线数据
+                        if indicators_data:
+                            ma250 = indicators_data.get('ma250')
+                            if ma250 and ma250 > 0:
+                                price_ma_ratio = close_price / ma250
+                                if 0.98 <= price_ma_ratio <= 1.08:
+                                    quality_factor *= 1.15  # 价格位置合理，加分15%
+                                    quality_reasons.append("回踩年线价格位置合理")
+                                elif price_ma_ratio < 0.98:
+                                    quality_factor *= 0.9  # 价格低于年线，可能不是回踩，降分10%
+                                elif price_ma_ratio > 1.08:
+                                    quality_factor *= 0.85  # 价格偏离年线太远，可能追高，降分15%
+                    
+                    # 均线多头策略：价格应该在30日均线附近（0.95-1.15倍）
+                    if 'cn_stock_strategy_keep_increasing' in strategy_matches:
+                        if indicators_data:
+                            ma30 = indicators_data.get('ma30')
+                            if ma30 and ma30 > 0:
+                                price_ma_ratio = close_price / ma30
+                                if 0.95 <= price_ma_ratio <= 1.15:
+                                    quality_factor *= 1.1  # 价格位置合理，加分10%
+                                    quality_reasons.append("均线多头价格位置合理")
+                                elif price_ma_ratio < 0.95:
+                                    quality_factor *= 0.95  # 价格低于均线，降分5%
+                                elif price_ma_ratio > 1.15:
+                                    quality_factor *= 0.8  # 价格偏离均线太远，可能追高，降分20%
+                    
+                    # 3. 趋势强度检查（无大幅回撤策略、低ATR成长策略）
+                    if 'cn_stock_strategy_low_backtrace_increase' in strategy_matches or \
+                       'cn_stock_strategy_low_atr' in strategy_matches:
+                        # 检查最近10日趋势（如果有数据）
+                        # 这里简化处理，通过技术指标判断趋势
+                        if indicators_data:
+                            # 使用MACD或RSI判断趋势强度
+                            macd = indicators_data.get('macd')
+                            rsi = indicators_data.get('rsi')
+                            if macd and macd > 0:
+                                quality_factor *= 1.05  # MACD为正，趋势向上，加分5%
+                                quality_reasons.append("趋势向上")
+                            if rsi and 30 <= rsi <= 70:
+                                quality_factor *= 1.05  # RSI在合理区间，加分5%
+                            elif rsi and rsi > 70:
+                                quality_factor *= 0.9  # RSI过高，可能超买，降分10%
+                    
+                    # 应用质量因子
+                    strategy_score = strategy_score * quality_factor
+                    
+                    # 策略数量奖励（多个策略叠加有额外奖励）
+                    if len(strategy_matches) >= 3:
+                        strategy_score += 1.0  # 3个或以上策略额外奖励
+                    elif len(strategy_matches) >= 2:
+                        strategy_score += 0.5  # 2个策略额外奖励
                 
                 # 限制在8分以内
-                strategy_score = min(8.0, strategy_score)
+                strategy_score = min(8.0, max(0.0, strategy_score))
+                
+                # 记录策略质量评估信息
+                if quality_reasons:
+                    logger.info(f"策略质量评估: {code} {name}, 质量因子: {quality_factor:.2f}, 原因: {', '.join(quality_reasons)}")
             else:
                 strategy_score = 0.0
+                quality_factor = 1.0
+                quality_reasons = []
             
             pattern_strategy_score += strategy_score
             
-            details['strategy_matches'] = {
+            # 记录策略匹配和质量评估信息
+            strategy_details = {
                 'value': strategy_matches,
                 'score': strategy_score,
                 'count': len(strategy_matches) if strategy_matches else 0
             }
+            
+            # 如果有质量评估信息，添加到details中
+            if strategy_matches and quality_factor != 1.0:
+                quality_info = {
+                    'quality_factor': quality_factor,
+                    'quality_reasons': quality_reasons
+                }
+                
+                # 记录成交量合理性
+                volume_ratio = basic_data.get('volume_ratio')
+                if volume_ratio is not None:
+                    quality_info['volume_ratio'] = volume_ratio
+                    quality_info['volume_ratio_reasonable'] = 0.5 <= volume_ratio <= 3.0
+                
+                # 记录价格位置信息
+                close_price = basic_data.get('close', 0)
+                if indicators_data:
+                    if 'cn_stock_strategy_backtrace_ma250' in strategy_matches:
+                        ma250 = indicators_data.get('ma250')
+                        if ma250 and ma250 > 0:
+                            quality_info['price_ma250_ratio'] = close_price / ma250
+                            quality_info['price_position_reasonable'] = 0.98 <= (close_price / ma250) <= 1.08
+                    if 'cn_stock_strategy_keep_increasing' in strategy_matches:
+                        ma30 = indicators_data.get('ma30')
+                        if ma30 and ma30 > 0:
+                            quality_info['price_ma30_ratio'] = close_price / ma30
+                            quality_info['price_position_reasonable'] = 0.95 <= (close_price / ma30) <= 1.15
+                
+                strategy_details['quality_assessment'] = quality_info
+            
+            details['strategy_matches'] = strategy_details
             
             # 技术形态和策略总分（22分：K线形态14分 + 策略8分）
             score += min(pattern_strategy_score, 22.0)
@@ -1280,9 +1450,40 @@ class StockScoringEngine:
             # 3. 价格趋势评分 (5分) - 增加相对强度和波动率分析
             price_score = 0.0
             
-            # 涨跌幅 (3分)
+            # 涨跌幅 (3分) - 对涨停股票大幅降分，秉承"宁愿错过也不要被套"原则
             change_rate = basic_data.get('change_rate', 0)
-            if change_rate > 0:
+            code = basic_data.get('code', '')
+            name = basic_data.get('name', '')
+            
+            # 涨停股票（涨幅>=9.5%）风险极高，大幅降分或直接给0分
+            if change_rate >= 9.5:
+                # 涨停股票：给0分，并记录风险
+                price_score += 0.0
+                details['change_rate'] = {
+                    'value': change_rate, 
+                    'score': 0.0,
+                    'is_limit_up': True,
+                    'warning': '当日涨停，风险极高，不建议买入'
+                }
+                logger.warning(f"涨停股票: {code} {name}, 涨幅: {change_rate:.2f}%, 价格趋势分: 0")
+            elif change_rate >= 7.0:
+                # 接近涨停（7-9.5%）：给极低分
+                price_score += 0.5
+                details['change_rate'] = {
+                    'value': change_rate, 
+                    'score': 0.5,
+                    'warning': '接近涨停，风险很高'
+                }
+            elif change_rate >= 5.0:
+                # 大幅上涨（5-7%）：给低分
+                price_score += 1.0
+                details['change_rate'] = {
+                    'value': change_rate, 
+                    'score': 1.0,
+                    'warning': '涨幅较大，需谨慎'
+                }
+            elif change_rate > 0:
+                # 正常上涨：根据涨幅给分
                 if change_rate >= 3:
                     price_score += 3.0
                 elif change_rate >= 1:
@@ -1296,7 +1497,9 @@ class StockScoringEngine:
             elif change_rate >= -5:
                 price_score += 0.5  # 中等下跌给少量分
             # 大幅下跌（<-5%）不给分
-            details['change_rate'] = {'value': change_rate, 'score': price_score}
+            
+            if 'change_rate' not in details:
+                details['change_rate'] = {'value': change_rate, 'score': price_score}
             
             # 60日涨跌幅 (4分) - 增强中短期动量权重，细化评分逻辑
             speed_60d = basic_data.get('speed_increase_60')
@@ -2099,11 +2302,29 @@ class StockScoringEngine:
                     risk_score += 8
                     factors.append(f'技术面与基本面存在差距(技术面{technical_score:.1f}分，基本面{fundamental_score:.1f}分)')
             
-            # 4. 价格涨幅过大但基本面不支持（更敏感）
+            # 4. 价格涨幅过大但基本面不支持（更敏感）- 特别关注涨停股票
             change_rate = basic_data.get('change_rate', 0)
             speed_60d = basic_data.get('speed_increase_60', 0)
             
-            if change_rate > 3 and fundamental_score < 18:  # 从5降到3，从15提高到18
+            # 涨停股票（涨幅>=9.5%）风险极高，大幅增加风险分数
+            if change_rate >= 9.5:
+                risk_score += 40  # 涨停股票风险极高
+                factors.append(f'⚠️ 当日涨停({change_rate:.1f}%)，风险极高，不建议买入')
+                if fundamental_score < 20:  # 涨停但基本面不支持，风险更高
+                    risk_score += 20
+                    factors.append(f'涨停但基本面评分低({fundamental_score:.1f})，极度危险')
+            elif change_rate >= 7.0:
+                # 接近涨停（7-9.5%）：高风险
+                risk_score += 25
+                factors.append(f'接近涨停({change_rate:.1f}%)，风险很高')
+                if fundamental_score < 18:
+                    risk_score += 15
+                    factors.append(f'接近涨停但基本面评分低({fundamental_score:.1f})')
+            elif change_rate > 5.0 and fundamental_score < 18:
+                # 大幅上涨（5-7%）：中高风险
+                risk_score += 20
+                factors.append(f'当日涨幅过大({change_rate:.1f}%)但基本面评分低({fundamental_score:.1f})')
+            elif change_rate > 3 and fundamental_score < 18:  # 从5降到3，从15提高到18
                 risk_score += 18  # 从12提高到18
                 factors.append(f'当日涨幅过大({change_rate:.1f}%)但基本面评分低({fundamental_score:.1f})')
             elif change_rate > 2 and fundamental_score < 18:  # 新增：2-3%也增加风险

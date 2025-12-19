@@ -125,6 +125,12 @@ def check(code_name, data, date=None, threshold=10):
     day4_vol_ma5 = day4_data['vol_ma5']
     day4_high = day4_data['high']
     
+    # 排除第四天涨停的情况（买入点不应该在涨停时，风险极高）
+    if day4_p_change >= 9.5:
+        return False  # 第四天涨停，风险极高，排除
+    if day4_p_change >= 7.0:
+        return False  # 第四天接近涨停，风险很高，排除
+    
     # 第四天必须低开
     if day4_open >= day3_close * 0.98:
         return False
@@ -139,9 +145,11 @@ def check(code_name, data, date=None, threshold=10):
     if day4_close <= day4_open:
         return False
     
-    # 第四天涨幅应该较大（至少3%），表明资金强势介入
+    # 第四天涨幅应该较大（至少3%），但不超过7%（避免接近涨停）
     if day4_p_change < 3:
         return False
+    if day4_p_change >= 7.0:
+        return False  # 涨幅过大，接近涨停，风险很高
     
     # 成交额不低于1亿（确保有足够的流动性）
     amount = day4_close * day4_volume

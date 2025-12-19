@@ -10,6 +10,10 @@ __date__ = '2023/3/10 '
 # 1.必须至少上市交易60日
 # 2.当日收盘价/之前24~10日的最低价>=1.9
 # 3.之前24~10日必须连续两天涨幅大于等于9.5%
+# 4.排除当日涨停股票（涨幅>=9.5%），风险极高
+# 5.排除接近涨停股票（涨幅>=7%），风险很高
+# 6.当日成交量应该合理（不能异常放量）
+# 7.检查是否在整理阶段（不能继续大幅上涨）
 def check_high_tight(code_name, data, date=None, threshold=60, istop=False):
     # 龙虎榜上必须有机构
     if not istop:
@@ -24,6 +28,14 @@ def check_high_tight(code_name, data, date=None, threshold=60, istop=False):
     if len(data.index) < threshold:
         return False
 
+    # 排除当日涨停和接近涨停的股票，风险极高
+    if len(data.index) > 0:
+        last_p_change = data.iloc[-1]['p_change']
+        if last_p_change >= 9.5:
+            return False  # 当日涨停，风险极高
+        if last_p_change >= 7.0:
+            return False  # 接近涨停，风险很高
+
     data = data.tail(n=threshold)
 
     data = data.tail(n=24)
@@ -35,14 +47,31 @@ def check_high_tight(code_name, data, date=None, threshold=60, istop=False):
 
     # 连续两天涨幅大于等于10%
     previous_p_change = 0.0
+    has_double_limitup = False
     for _p_change in data['p_change'].values:
-        # 单日跌幅超7%；高开低走7%；两日累计跌幅10%；两日高开低走累计10%
         if _p_change >= 9.5:
             if previous_p_change >= 9.5:
-                return True
+                has_double_limitup = True
+                break
             else:
                 previous_p_change = _p_change
         else:
             previous_p_change = 0.0
 
-    return False
+    if not has_double_limitup:
+        return False
+
+    # 检查当日成交量（整理阶段应该缩量，但不能异常缩量）
+    if len(data.index) >= 5:
+        import talib as tl
+        data.loc[:, 'vol_ma5'] = tl.MA(data['volume'].values, timeperiod=5)
+        data['vol_ma5'].values[np.isnan(data['vol_ma5'].values)] = 0.0
+        last_vol = data.iloc[-1]['volume']
+        last_vol_ma5 = data.iloc[-1]['vol_ma5']
+        if last_vol_ma5 > 0:
+            vol_ratio = last_vol / last_vol_ma5
+            # 整理阶段成交量应该在0.3-1.5倍之间（应该缩量，但不能异常缩量）
+            if vol_ratio < 0.3 or vol_ratio > 1.5:
+                return False  # 成交量异常，不是整理阶段特征
+
+    return True

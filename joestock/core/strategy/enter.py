@@ -13,6 +13,7 @@ __date__ = '2023/3/10 '
 # 1.当日比前一天上涨小于2%或收盘价小于开盘价
 # 2.当日成交额不低于2亿
 # 3.当日成交量/5日平均成交量>=2
+# 4.排除当日涨停股票（涨幅>=9.5%），秉承"宁愿错过也不要被套"原则
 def check_volume(code_name, data, date=None, threshold=60):
     if date is None:
         end_date = code_name[0]
@@ -25,6 +26,12 @@ def check_volume(code_name, data, date=None, threshold=60):
         return False
 
     p_change = data.iloc[-1]['p_change']
+    # 排除当日涨停股票（涨幅>=9.5%），风险极高
+    if p_change >= 9.5:
+        return False
+    # 排除接近涨停的股票（涨幅>=7%），风险很高
+    if p_change >= 7.0:
+        return False
     if p_change < 2 or data.iloc[-1]['close'] < data.iloc[-1]['open']:
         return False
 

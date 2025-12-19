@@ -277,6 +277,22 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 where_parts.append('code = %s')
                 params.append(filters['code'])
             
+            # 默认过滤掉当日涨停的股票（涨幅>=9.5%），降低风险
+            # 用户可以通过filters中的includeLimitUp参数来控制是否包含涨停股票
+            include_limit_up = filters.get('includeLimitUp', False)
+            if not include_limit_up:
+                where_parts.append('change_rate < 9.5')  # 过滤掉涨停股票
+                logging.info("筛股策略：默认过滤掉当日涨停股票（涨幅>=9.5%），降低买入风险")
+            
+            where_clause = ' AND '.join(where_parts) if where_parts else '1=1'
+            
+            # 默认过滤掉当日涨停的股票（涨幅>=9.5%），降低风险
+            # 用户可以通过filters中的includeLimitUp参数来控制是否包含涨停股票
+            include_limit_up = filters.get('includeLimitUp', False)
+            if not include_limit_up:
+                where_parts.append('change_rate < 9.5')  # 过滤掉涨停股票
+                logging.info("筛股策略：默认过滤掉当日涨停股票（涨幅>=9.5%），降低买入风险")
+            
             where_clause = ' AND '.join(where_parts) if where_parts else '1=1'
             
             sql = """
