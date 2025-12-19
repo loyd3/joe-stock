@@ -737,31 +737,31 @@ class StockRecommendationService:
         score_adjustment = details.get('score_adjustment', {})
         penalty = score_adjustment.get('penalty', 0.0)
         
-        # 根据总分和风险等级确定基础推荐（更保守的策略，秉承"宁愿错过也不要被套"原则）
-        # 提高推荐阈值，对风险更敏感
-        if rec.total_score >= 85 and risk_level == 'low':  # 从80提高到85
+        # 根据总分和风险等级确定基础推荐（平衡风险控制与选股能力）
+        # 适当降低推荐阈值，确保能选出正常能买的股票
+        if rec.total_score >= 80 and risk_level == 'low':  # 从85降低到80
             base_recommendation = 'strong_buy'
-        elif rec.total_score >= 75 and risk_level == 'low':  # 从70提高到75，且必须是低风险
+        elif rec.total_score >= 70 and risk_level == 'low':  # 从75降低到70
             base_recommendation = 'buy'
-        elif rec.total_score >= 70 and risk_level == 'low':  # 新增：70-75分且低风险才买入
+        elif rec.total_score >= 75 and risk_level in ['low', 'medium']:  # 新增：75分以上且中风险也可以买入
             base_recommendation = 'buy'
         elif rec.total_score >= 65:
-            # 65-70分：只有低风险才买入，其他都是持有
+            # 65-70分：低风险买入，中风险持有（从只允许低风险改为允许中风险持有）
             base_recommendation = 'buy' if risk_level == 'low' else 'hold'
         elif rec.total_score >= 60:
-            # 60-65分：只有低风险才买入，其他都是持有
+            # 60-65分：低风险买入，中风险持有
             base_recommendation = 'buy' if risk_level == 'low' else 'hold'
         elif rec.total_score >= 55:
-            # 55-60分：低风险持有，其他卖出
-            base_recommendation = 'hold' if risk_level == 'low' else 'sell'
+            # 55-60分：低风险持有，中风险持有（从卖出改为持有）
+            base_recommendation = 'hold' if risk_level in ['low', 'medium'] else 'sell'
         elif rec.total_score >= 50:
-            # 50-55分：低风险持有，其他卖出
-            base_recommendation = 'hold' if risk_level == 'low' else 'sell'
+            # 50-55分：低风险持有，中风险持有（从卖出改为持有）
+            base_recommendation = 'hold' if risk_level in ['low', 'medium'] else 'sell'
         elif rec.total_score >= 40:
-            # 40-50分：持有或卖出
-            base_recommendation = 'hold' if risk_level == 'low' else 'sell'
+            # 40-50分：低风险持有，中风险持有，高风险卖出
+            base_recommendation = 'hold' if risk_level in ['low', 'medium'] else 'sell'
         elif rec.total_score >= 30:
-            # 30-40分：持有或卖出
+            # 30-40分：低风险持有，其他卖出
             base_recommendation = 'hold' if risk_level == 'low' else 'sell'
         elif rec.total_score >= 20:
             # 20-30分：卖出

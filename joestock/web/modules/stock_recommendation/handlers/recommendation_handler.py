@@ -55,21 +55,31 @@ class StockRecommendationHandler(webBase.BaseHandler):
             
             # 获取参数
             filters = data.get('filters', {})
+            # 注意：analysis_date 会在 _get_stocks_data 后更新为实际使用的交易日
             analysis_date = filters.get('date')
             min_score = data.get('minScore', 60.0)  # 默认最低评分60分
             max_recommendations = data.get('maxRecommendations', 50)
             
             logging.info(f"筛选条件: filters={filters}, min_score={min_score}, max_recommendations={max_recommendations}")
             
-            # 获取股票数据
+            # 获取股票数据（会自动跳过非交易日）
             stocks_data = yield self._get_stocks_data(filters)
             logging.info(f"获取到 {len(stocks_data) if stocks_data else 0} 条股票数据")
             
+            # 更新analysis_date为实际使用的交易日
+            actual_date = filters.get('_actual_date')
+            if actual_date:
+                analysis_date = actual_date
+                logging.info(f"使用实际交易日: {analysis_date} (原始请求日期: {filters.get('date', '未指定')})")
+            
             if not stocks_data:
+                # 如果仍然没有数据，提供更详细的错误信息
+                original_date = filters.get('date', '未指定')
+                actual_date_used = filters.get('_actual_date', '无')
                 self.set_header('Content-Type', 'application/json; charset=utf-8')
                 self.write(json.dumps({
                     'status': 'error',
-                    'message': '未找到股票数据，请检查日期和市场类型设置'
+                    'message': f'未找到股票数据。原始日期: {original_date}, 尝试使用的交易日: {actual_date_used}。请检查市场类型设置或联系管理员。'
                 }, ensure_ascii=False))
                 return
             
@@ -247,6 +257,61 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 'message': str(e)
             }, ensure_ascii=False))
     
+    def _find_nearest_trading_date(self, target_date: Optional[str] = None, max_days_back: int = 10) -> Optional[str]:
+        """
+        查找最近的交易日
+        
+        Args:
+            target_date: 目标日期（格式：YYYY-MM-DD），如果为None则使用最新日期
+            max_days_back: 最多向前查找的天数，默认10天
+            
+        Returns:
+            最近的交易日（格式：YYYY-MM-DD），如果找不到则返回None
+        """
+        try:
+            if target_date:
+                # 从指定日期开始向前查找
+                date_obj = datetime.datetime.strptime(target_date, '%Y-%m-%d').date()
+            else:
+                # 使用当前日期
+                date_obj = datetime.date.today()
+            
+            # 向前查找最多max_days_back天
+            for i in range(max_days_back):
+                check_date = date_obj - datetime.timedelta(days=i)
+                date_str = check_date.strftime('%Y-%m-%d')
+                
+                # 检查该日期是否有数据
+                check_sql = "SELECT COUNT(*) as cnt FROM cn_stock_spot WHERE date = %s LIMIT 1"
+                result = self.db.query(check_sql, date_str)
+                
+                if result and result[0].get('cnt', 0) > 0:
+                    logging.info(f"找到交易日: {date_str} (目标日期: {target_date or '最新'}, 向前查找了 {i} 天)")
+                    return date_str
+            
+            # 如果向前查找没找到，尝试使用数据库中的最新日期
+            latest_date_sql = "SELECT MAX(date) as max_date FROM cn_stock_spot"
+            latest_result = self.db.query(latest_date_sql)
+            if latest_result and latest_result[0].get('max_date'):
+                latest_date = str(latest_result[0]['max_date'])
+                logging.info(f"使用数据库最新交易日: {latest_date}")
+                return latest_date
+            
+            logging.warning(f"未找到交易日（目标日期: {target_date or '最新'}, 向前查找了 {max_days_back} 天）")
+            return None
+            
+        except Exception as e:
+            logging.error(f"查找交易日失败: {e}", exc_info=True)
+            # 降级方案：使用数据库最新日期
+            try:
+                latest_date_sql = "SELECT MAX(date) as max_date FROM cn_stock_spot"
+                latest_result = self.db.query(latest_date_sql)
+                if latest_result and latest_result[0].get('max_date'):
+                    return str(latest_result[0]['max_date'])
+            except:
+                pass
+            return None
+    
     @gen.coroutine
     def _get_stocks_data(self, filters: dict):
         """获取股票基本数据"""
@@ -254,17 +319,40 @@ class StockRecommendationHandler(webBase.BaseHandler):
             where_parts = []
             params = []
             
-            # 日期条件
-            if filters.get('date'):
-                where_parts.append('date = %s')
-                params.append(filters['date'])
+            # 日期条件 - 自动跳过非交易日
+            target_date = filters.get('date')
+            actual_date = None
+            
+            if target_date:
+                # 查找最近的交易日
+                actual_date = self._find_nearest_trading_date(target_date)
+                if actual_date:
+                    where_parts.append('date = %s')
+                    params.append(actual_date)
+                    # 如果实际使用的日期与目标日期不同，记录日志
+                    if actual_date != target_date:
+                        logging.info(f"日期调整: 目标日期 {target_date} 无数据，使用最近交易日 {actual_date}")
+                else:
+                    # 如果找不到交易日，使用数据库最新日期
+                    latest_date_sql = "SELECT MAX(date) as max_date FROM cn_stock_spot"
+                    latest_result = self.db.query(latest_date_sql)
+                    if latest_result and latest_result[0].get('max_date'):
+                        actual_date = str(latest_result[0]['max_date'])
+                        where_parts.append('date = %s')
+                        params.append(actual_date)
+                        logging.info(f"使用数据库最新交易日: {actual_date}")
             else:
                 # 使用最新日期
                 latest_date_sql = "SELECT MAX(date) as max_date FROM cn_stock_spot"
                 latest_result = self.db.query(latest_date_sql)
                 if latest_result and latest_result[0].get('max_date'):
+                    actual_date = str(latest_result[0]['max_date'])
                     where_parts.append('date = %s')
-                    params.append(str(latest_result[0]['max_date']))
+                    params.append(actual_date)
+            
+            # 保存实际使用的日期到filters中，供其他方法使用
+            if actual_date:
+                filters['_actual_date'] = actual_date
             
             # 市场类型过滤
             if filters.get('marketType'):
@@ -276,15 +364,6 @@ class StockRecommendationHandler(webBase.BaseHandler):
             if filters.get('code'):
                 where_parts.append('code = %s')
                 params.append(filters['code'])
-            
-            # 默认过滤掉当日涨停的股票（涨幅>=9.5%），降低风险
-            # 用户可以通过filters中的includeLimitUp参数来控制是否包含涨停股票
-            include_limit_up = filters.get('includeLimitUp', False)
-            if not include_limit_up:
-                where_parts.append('change_rate < 9.5')  # 过滤掉涨停股票
-                logging.info("筛股策略：默认过滤掉当日涨停股票（涨幅>=9.5%），降低买入风险")
-            
-            where_clause = ' AND '.join(where_parts) if where_parts else '1=1'
             
             # 默认过滤掉当日涨停的股票（涨幅>=9.5%），降低风险
             # 用户可以通过filters中的includeLimitUp参数来控制是否包含涨停股票
@@ -331,10 +410,11 @@ class StockRecommendationHandler(webBase.BaseHandler):
             where_parts = []
             params = []
             
-            # 日期条件
-            if filters.get('date'):
+            # 日期条件 - 使用实际交易日（如果已调整）
+            actual_date = filters.get('_actual_date') or filters.get('date')
+            if actual_date:
                 where_parts.append('date = %s')
-                params.append(filters['date'])
+                params.append(actual_date)
             
             where_clause = ' AND '.join(where_parts) if where_parts else '1=1'
             
@@ -370,10 +450,11 @@ class StockRecommendationHandler(webBase.BaseHandler):
             where_parts = []
             params = []
             
-            # 日期条件
-            if filters.get('date'):
+            # 日期条件 - 使用实际交易日（如果已调整）
+            actual_date = filters.get('_actual_date') or filters.get('date')
+            if actual_date:
                 where_parts.append('date = %s')
-                params.append(filters['date'])
+                params.append(actual_date)
             
             where_clause = ' AND '.join(where_parts) if where_parts else '1=1'
             
@@ -433,10 +514,11 @@ class StockRecommendationHandler(webBase.BaseHandler):
             where_parts = []
             params = []
             
-            # 日期条件
-            if filters.get('date'):
+            # 日期条件 - 使用实际交易日（如果已调整）
+            actual_date = filters.get('_actual_date') or filters.get('date')
+            if actual_date:
                 where_parts.append('date = %s')
-                params.append(filters['date'])
+                params.append(actual_date)
             
             where_clause = ' AND '.join(where_parts) if where_parts else '1=1'
             
@@ -489,11 +571,10 @@ class StockRecommendationHandler(webBase.BaseHandler):
             where_parts = []
             params = []
             
-            # 日期条件
-            target_date = filters.get('date')
+            # 日期条件 - 使用实际交易日（如果已调整）
+            target_date = filters.get('_actual_date') or filters.get('date')
             if not target_date:
                 # 如果没有指定日期，使用当前日期
-                import datetime
                 target_date = datetime.date.today().strftime('%Y-%m-%d')
             
             where_parts.append('date = %s')

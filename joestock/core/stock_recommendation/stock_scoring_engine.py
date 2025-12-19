@@ -180,25 +180,41 @@ class StockScoringEngine:
         risk_score_ov = overvaluation_risk.get('risk_score', 0.0)
         original_total_score = total_score
         
+        # 优化扣分机制：降低扣分力度，避免过度惩罚正常股票
+        # 同时考虑总分高低，高分股票扣分比例适当降低
         if risk_level_ov == 'high' and risk_score_ov >= 35:
-            # 高风险：大幅降低总分
-            # 风险分数越高，降分越多，最高可降30分
-            # 公式：降分 = min(30, risk_score * 0.6)
-            penalty = min(30.0, risk_score_ov * 0.6)
+            # 高风险：降低总分，但扣分力度降低
+            # 风险分数越高，降分越多，最高可降20分（从30分降低）
+            # 公式：降分 = min(20, risk_score * 0.4)（从0.6降低到0.4）
+            # 如果原分较高（>=70），扣分比例再降低20%
+            base_penalty = min(20.0, risk_score_ov * 0.4)
+            if original_total_score >= 70:
+                penalty = base_penalty * 0.8  # 高分股票扣分减少20%
+            else:
+                penalty = base_penalty
             total_score = max(0.0, total_score - penalty)
             logger.info(f"高风险降分: {code} {name}, 原分: {original_total_score:.2f}, 风险分: {risk_score_ov:.2f}, 降分: {penalty:.2f}, 最终分: {total_score:.2f}")
         elif risk_level_ov == 'medium' and risk_score_ov >= 20:
-            # 中风险：中等降低总分
-            # 风险分数越高，降分越多，最高可降15分
-            # 公式：降分 = min(15, (risk_score - 20) * 0.5)
-            penalty = min(15.0, (risk_score_ov - 20) * 0.5)
+            # 中风险：中等降低总分，扣分力度降低
+            # 风险分数越高，降分越多，最高可降10分（从15分降低）
+            # 公式：降分 = min(10, (risk_score - 20) * 0.4)（从0.5降低到0.4）
+            # 如果原分较高（>=70），扣分比例再降低20%
+            base_penalty = min(10.0, (risk_score_ov - 20) * 0.4)
+            if original_total_score >= 70:
+                penalty = base_penalty * 0.8  # 高分股票扣分减少20%
+            else:
+                penalty = base_penalty
             total_score = max(0.0, total_score - penalty)
             logger.info(f"中风险降分: {code} {name}, 原分: {original_total_score:.2f}, 风险分: {risk_score_ov:.2f}, 降分: {penalty:.2f}, 最终分: {total_score:.2f}")
         elif risk_level_ov == 'low_medium' and risk_score_ov >= 10:
-            # 低中风险：轻微降低总分
-            # 风险分数越高，降分越多，最高可降8分
-            # 公式：降分 = min(8, (risk_score - 10) * 0.4)
-            penalty = min(8.0, (risk_score_ov - 10) * 0.4)
+            # 低中风险：轻微降低总分，扣分力度降低
+            # 风险分数越高，降分越多，最高可降5分（从8分降低）
+            # 公式：降分 = min(5, (risk_score - 10) * 0.3)（从0.4降低到0.3）
+            base_penalty = min(5.0, (risk_score_ov - 10) * 0.3)
+            if original_total_score >= 70:
+                penalty = base_penalty * 0.8  # 高分股票扣分减少20%
+            else:
+                penalty = base_penalty
             total_score = max(0.0, total_score - penalty)
             logger.info(f"低中风险降分: {code} {name}, 原分: {original_total_score:.2f}, 风险分: {risk_score_ov:.2f}, 降分: {penalty:.2f}, 最终分: {total_score:.2f}")
         
@@ -2204,45 +2220,45 @@ class StockScoringEngine:
             pb = basic_data.get('pb') or basic_data.get('pbnewmrq')
             roe = basic_data.get('roe_weight') or basic_data.get('roe')
             
-            # 检查PE是否过高（降低阈值，更敏感）
+                # 检查PE是否过高（适当放宽阈值，避免过度敏感）
             if pe and pe > 0:
                 # 根据行业标准判断
                 industry = basic_data.get('industry', '')
                 pe_threshold = 50  # 默认阈值
                 for industry_key, standards in self.industry_standards.items():
                     if industry_key in industry:
-                        pe_threshold = standards['pe_max'] * 1.2  # 从1.5倍降到1.2倍，更敏感
+                        pe_threshold = standards['pe_max'] * 1.3  # 从1.2倍提高到1.3倍，适当放宽
                         break
                 
                 if pe > pe_threshold:
                     # PE过高，但基本面评分不高（说明估值与基本面不匹配）
-                    if fundamental_score < 18:  # 从15提高到18，更严格
-                        risk_score += 25  # 从20提高到25
+                    if fundamental_score < 15:  # 从18降低到15，适当放宽
+                        risk_score += 20  # 从25降低到20，减少风险分数
                         factors.append(f'PE过高({pe:.1f})但基本面评分低({fundamental_score:.1f})')
-                    elif pe > pe_threshold * 1.3:  # 从1.5倍降到1.3倍
-                        risk_score += 20  # 从15提高到20
+                    elif pe > pe_threshold * 1.5:  # 从1.3倍提高到1.5倍，只对极端情况扣分
+                        risk_score += 15  # 从20降低到15
                         factors.append(f'PE极端过高({pe:.1f})')
-                    elif pe > pe_threshold:  # 即使只是略高，也增加风险
-                        risk_score += 10
+                    elif pe > pe_threshold * 1.4:  # 新增：1.4-1.5倍才增加风险
+                        risk_score += 8  # 从10降低到8
                         factors.append(f'PE偏高({pe:.1f})')
             
-            # 检查PB是否过高（更敏感）
+            # 检查PB是否过高（适当放宽阈值）
             if pb and pb > 0:
                 pb_threshold = 10  # 默认阈值
                 for industry_key, standards in self.industry_standards.items():
                     if industry_key in industry:
-                        pb_threshold = standards['pb_max'] * 1.2  # 从1.5倍降到1.2倍
+                        pb_threshold = standards['pb_max'] * 1.3  # 从1.2倍提高到1.3倍
                         break
                 
                 if pb > pb_threshold:
-                    if fundamental_score < 18:  # 从15提高到18
-                        risk_score += 20  # 从15提高到20
+                    if fundamental_score < 15:  # 从18降低到15
+                        risk_score += 15  # 从20降低到15
                         factors.append(f'PB过高({pb:.1f})但基本面评分低({fundamental_score:.1f})')
-                    elif pb > pb_threshold * 1.3:  # 从1.5倍降到1.3倍
-                        risk_score += 15  # 从10提高到15
+                    elif pb > pb_threshold * 1.5:  # 从1.3倍提高到1.5倍
+                        risk_score += 12  # 从15降低到12
                         factors.append(f'PB极端过高({pb:.1f})')
-                    elif pb > pb_threshold:  # 即使只是略高，也增加风险
-                        risk_score += 8
+                    elif pb > pb_threshold * 1.4:  # 新增：1.4-1.5倍才增加风险
+                        risk_score += 6  # 从8降低到6
                         factors.append(f'PB偏高({pb:.1f})')
             
             # 2. 技术指标超买风险
@@ -2252,54 +2268,54 @@ class StockScoringEngine:
                 kdj_d = indicators_data.get('kdj_d')
                 kdj_j = indicators_data.get('kdj_j')
                 
-                # RSI超买（更敏感）
+                # RSI超买（适当放宽阈值）
                 if rsi is not None:
-                    if rsi > 75:  # 从80降到75
-                        risk_score += 20  # 从15提高到20
+                    if rsi > 78:  # 从75提高到78，避免正常上涨被误判
+                        risk_score += 15  # 从20降低到15
                         factors.append(f'RSI超买({rsi:.1f})')
-                    elif rsi > 70:  # 从75降到70
-                        risk_score += 12  # 从8提高到12
+                    elif rsi > 75:  # 从70提高到75
+                        risk_score += 8  # 从12降低到8
                         factors.append(f'RSI接近超买({rsi:.1f})')
-                    elif rsi > 65:  # 新增：65-70也增加风险
-                        risk_score += 5
+                    elif rsi > 72:  # 新增：72-75才增加少量风险
+                        risk_score += 3  # 从5降低到3
                         factors.append(f'RSI偏高({rsi:.1f})')
                 
-                # KDJ超买（更敏感）
+                # KDJ超买（适当放宽阈值）
                 if kdj_k is not None and kdj_d is not None:
-                    if kdj_k > 75 and kdj_k > kdj_d:  # 从80降到75
-                        risk_score += 18  # 从12提高到18
+                    if kdj_k > 78 and kdj_k > kdj_d:  # 从75提高到78
+                        risk_score += 12  # 从18降低到12
                         factors.append(f'KDJ超买(K={kdj_k:.1f})')
-                    elif kdj_k > 70:  # 从75降到70
-                        risk_score += 10  # 从6提高到10
+                    elif kdj_k > 75:  # 从70提高到75
+                        risk_score += 6  # 从10降低到6
                         factors.append(f'KDJ接近超买(K={kdj_k:.1f})')
-                    elif kdj_k > 65:  # 新增：65-70也增加风险
-                        risk_score += 5
+                    elif kdj_k > 72:  # 新增：72-75才增加少量风险
+                        risk_score += 3  # 从5降低到3
                         factors.append(f'KDJ偏高(K={kdj_k:.1f})')
                 
                 # 多个技术指标同时超买（更敏感）
                 overbought_count = 0
-                if rsi and rsi > 70:  # 从75降到70
+                if rsi and rsi > 75:  # 从70提高到75
                     overbought_count += 1
-                if kdj_k and kdj_k > 70:  # 从75降到70
+                if kdj_k and kdj_k > 75:  # 从70提高到75
                     overbought_count += 1
                 if overbought_count >= 2:
-                    risk_score += 15  # 从10提高到15
+                    risk_score += 10  # 从15降低到10
                     factors.append('多个技术指标同时超买')
                 elif overbought_count >= 1:
-                    risk_score += 5  # 新增：单个指标超买也增加风险
+                    risk_score += 3  # 从5降低到3
                     factors.append('技术指标超买')
             
-            # 3. 技术面与基本面背离风险（技术面评分高但基本面评分低）- 更敏感
-            if technical_score > 25 and fundamental_score < 15:  # 从30/12调整为25/15，更敏感
+            # 3. 技术面与基本面背离风险（适当放宽阈值）
+            if technical_score > 30 and fundamental_score < 12:  # 从25/15调整为30/12，放宽要求
                 score_gap = technical_score - fundamental_score
-                if score_gap > 15:  # 从20降到15
-                    risk_score += 25  # 从18提高到25
+                if score_gap > 20:  # 从15提高到20，只对严重背离扣分
+                    risk_score += 20  # 从25降低到20
                     factors.append(f'技术面与基本面严重背离(技术面{technical_score:.1f}分，基本面{fundamental_score:.1f}分)')
-                elif score_gap > 10:  # 从15降到10
-                    risk_score += 18  # 从12提高到18
+                elif score_gap > 15:  # 从10提高到15
+                    risk_score += 12  # 从18降低到12
                     factors.append(f'技术面与基本面背离(技术面{technical_score:.1f}分，基本面{fundamental_score:.1f}分)')
-                elif score_gap > 5:  # 新增：差距5-10也增加风险
-                    risk_score += 8
+                elif score_gap > 10:  # 从5提高到10，只对明显差距扣分
+                    risk_score += 5  # 从8降低到5
                     factors.append(f'技术面与基本面存在差距(技术面{technical_score:.1f}分，基本面{fundamental_score:.1f}分)')
             
             # 4. 价格涨幅过大但基本面不支持（更敏感）- 特别关注涨停股票
@@ -2324,31 +2340,31 @@ class StockScoringEngine:
                 # 大幅上涨（5-7%）：中高风险
                 risk_score += 20
                 factors.append(f'当日涨幅过大({change_rate:.1f}%)但基本面评分低({fundamental_score:.1f})')
-            elif change_rate > 3 and fundamental_score < 18:  # 从5降到3，从15提高到18
-                risk_score += 18  # 从12提高到18
+            elif change_rate > 4 and fundamental_score < 15:  # 从3提高到4，从18降低到15
+                risk_score += 12  # 从18降低到12
                 factors.append(f'当日涨幅过大({change_rate:.1f}%)但基本面评分低({fundamental_score:.1f})')
-            elif change_rate > 2 and fundamental_score < 18:  # 新增：2-3%也增加风险
-                risk_score += 8
+            elif change_rate > 3 and fundamental_score < 12:  # 新增：3-4%且基本面很低才增加风险
+                risk_score += 5  # 从8降低到5
                 factors.append(f'当日涨幅偏高({change_rate:.1f}%)但基本面评分低({fundamental_score:.1f})')
             
-            if speed_60d > 25 and fundamental_score < 18:  # 从30降到25，从15提高到18
-                risk_score += 20  # 从15提高到20
+            if speed_60d > 30 and fundamental_score < 15:  # 从25提高到30，从18降低到15
+                risk_score += 15  # 从20降低到15
                 factors.append(f'60日涨幅过大({speed_60d:.1f}%)但基本面评分低({fundamental_score:.1f})')
-            elif speed_60d > 20 and fundamental_score < 18:  # 新增：20-25%也增加风险
-                risk_score += 10
+            elif speed_60d > 25 and fundamental_score < 12:  # 新增：25-30%且基本面很低才增加风险
+                risk_score += 8  # 从10降低到8
                 factors.append(f'60日涨幅偏高({speed_60d:.1f}%)但基本面评分低({fundamental_score:.1f})')
             
-            # 5. 成交量异常放大但价格涨幅有限（可能是炒作）- 更敏感
+            # 5. 成交量异常放大但价格涨幅有限（可能是炒作）- 适当放宽阈值
             volume_ratio = basic_data.get('volume_ratio')
             if volume_ratio and change_rate is not None:
-                if volume_ratio > 2.5 and abs(change_rate) < 2.5:  # 从3降到2.5，从2提高到2.5
-                    risk_score += 15  # 从10提高到15
+                if volume_ratio > 3.0 and abs(change_rate) < 2.0:  # 从2.5提高到3.0，从2.5降低到2.0
+                    risk_score += 12  # 从15降低到12
                     factors.append(f'成交量异常放大(量比{volume_ratio:.1f})但涨幅有限({change_rate:.1f}%)')
-                elif volume_ratio > 4 and change_rate < 4:  # 从5降到4，从3提高到4
-                    risk_score += 20  # 从15提高到20
+                elif volume_ratio > 5 and change_rate < 3:  # 从4提高到5，从4降低到3
+                    risk_score += 15  # 从20降低到15
                     factors.append(f'成交量极度放大(量比{volume_ratio:.1f})但涨幅不足({change_rate:.1f}%)')
-                elif volume_ratio > 2 and abs(change_rate) < 3:  # 新增：2-2.5也增加风险
-                    risk_score += 8
+                elif volume_ratio > 2.5 and abs(change_rate) < 2.5:  # 新增：2.5-3.0才增加风险
+                    risk_score += 5  # 从8降低到5
                     factors.append(f'成交量放大(量比{volume_ratio:.1f})但涨幅不足({change_rate:.1f}%)')
             
             # 6. 市场情绪过热但基本面不支持
@@ -2365,41 +2381,41 @@ class StockScoringEngine:
                         risk_score += 8
                         factors.append('市场环境评分高但基本面评分偏低')
             
-            # 7. 高换手率但基本面不支持（可能过度炒作）- 更敏感
+            # 7. 高换手率但基本面不支持（适当放宽阈值）
             turnover = basic_data.get('turnoverrate', 0)
-            if turnover > 15 and fundamental_score < 18:  # 从20降到15，从15提高到18
-                risk_score += 15  # 从10提高到15
+            if turnover > 20 and fundamental_score < 15:  # 从15提高到20，从18降低到15
+                risk_score += 12  # 从15降低到12
                 factors.append(f'换手率过高({turnover:.1f}%)但基本面评分低({fundamental_score:.1f})')
-            elif turnover > 12 and fundamental_score < 18:  # 新增：12-15%也增加风险
-                risk_score += 8
+            elif turnover > 15 and fundamental_score < 12:  # 新增：15-20%且基本面很低才增加风险
+                risk_score += 5  # 从8降低到5
                 factors.append(f'换手率偏高({turnover:.1f}%)但基本面评分低({fundamental_score:.1f})')
             
-            # 8. 综合评分过高但存在多个风险因素（更敏感）
-            if total_score > 65:  # 从70降到65
+            # 8. 综合评分过高但存在多个风险因素（适当放宽阈值）
+            if total_score > 70:  # 从65提高到70
                 risk_factor_count = len(factors)
-                if risk_factor_count >= 2:  # 从3降到2
-                    risk_score += 20  # 从15提高到20
+                if risk_factor_count >= 3:  # 从2提高到3，需要更多风险因素
+                    risk_score += 15  # 从20降低到15
                     factors.append(f'综合评分高({total_score:.1f})但存在多个风险因素({risk_factor_count}个)')
-                elif risk_factor_count >= 1:  # 从2降到1
-                    risk_score += 12  # 从8提高到12
+                elif risk_factor_count >= 2:  # 从1提高到2
+                    risk_score += 8  # 从12降低到8
                     factors.append(f'综合评分高({total_score:.1f})但存在风险因素({risk_factor_count}个)')
             
             # 限制风险分数在0-100之间
             risk_score = min(100.0, max(0.0, risk_score))
             
-            # 根据风险分数确定风险等级（更敏感的风险判断，秉承"宁愿错过也不要被套"原则）
-            # 降低阈值，提高风险敏感度
-            if risk_score >= 35:  # 从50降到35，更容易触发高风险
+            # 根据风险分数确定风险等级（平衡风险控制与选股能力）
+            # 适当提高阈值，避免过度敏感，确保能选出正常能买的股票
+            if risk_score >= 45:  # 从35提高到45，避免正常股票被误判为高风险
                 risk_level = 'high'
-                # 高风险：降级3级（strong_buy -> sell, buy -> strong_sell），更激进的降级
+                # 高风险：降级3级（strong_buy -> sell, buy -> strong_sell）
                 adjustment = 3
-            elif risk_score >= 20:  # 从30降到20，更容易触发中风险
+            elif risk_score >= 30:  # 从20提高到30，避免正常股票被误判为中风险
                 risk_level = 'medium'
-                # 中风险：降级2级（strong_buy -> hold, buy -> sell），更保守
+                # 中风险：降级2级（strong_buy -> hold, buy -> sell）
                 adjustment = 2
-            elif risk_score >= 10:  # 新增低中风险级别，轻微风险也降级
+            elif risk_score >= 15:  # 从10提高到15，轻微风险也降级，但阈值提高
                 risk_level = 'low_medium'
-                # 低中风险：降级1级，宁可错过也不被套
+                # 低中风险：降级1级
                 adjustment = 1
             else:
                 risk_level = 'low'
