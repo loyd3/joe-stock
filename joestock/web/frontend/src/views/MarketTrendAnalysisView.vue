@@ -109,15 +109,6 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :xs="24" :sm="12" :md="8">
-            <el-form-item label="辩论分析">
-              <el-switch 
-                v-model="query.enableDebate" 
-                active-text="开启" 
-                inactive-text="关闭"
-              />
-            </el-form-item>
-          </el-col>
         </el-row>
         
         <el-form-item class="action-buttons-wrapper">
@@ -433,13 +424,13 @@
             
             <!-- 辩论分析Tab - 简化版 -->
             <el-tab-pane 
-              v-if="query.enableDebate && analysisResult.analysis.debate && Object.keys(analysisResult.analysis.debate).length > 0"
+              v-if="analysisResult.analysis.debate && Object.keys(analysisResult.analysis.debate).length > 0"
               label="辩论分析" 
               name="debate"
             >
               <div class="tab-content debate-tab-content">
                 <!-- 投资辩论 - 简化显示 -->
-                <div v-if="query.enableDebate && analysisResult.analysis.debate.investment" class="debate-content">
+                <div v-if="analysisResult.analysis.debate.investment" class="debate-content">
                   <div class="debate-summary-card">
                     <div class="debate-summary-header">
                       <i class="fa fa-balance-scale"></i>
@@ -489,7 +480,7 @@
                 </div>
                 
                 <!-- 风险辩论 - 简化显示 -->
-                <div v-if="query.enableDebate && analysisResult.analysis.debate.risk" class="debate-content">
+                <div v-if="analysisResult.analysis.debate.risk" class="debate-content">
                   <div class="debate-summary-card">
                     <div class="debate-summary-header">
                       <i class="fa fa-shield"></i>
@@ -573,8 +564,7 @@ const query = reactive({
   date: '',
   llmProvider: 'deepseek',
   llmModel: 'deepseek-chat',
-  researchDepth: 3,
-  enableDebate: false
+  researchDepth: 3
 });
 
 // 监听提供商变化，自动更新模型
@@ -658,8 +648,7 @@ const startAnalysis = async () => {
       market_type: query.marketType,
       llm_provider: query.llmProvider,
       llm_model: query.llmModel,
-      research_depth: query.researchDepth,
-      enable_debate: query.enableDebate
+      research_depth: query.researchDepth
     };
     
     if (query.date) params.date = query.date;

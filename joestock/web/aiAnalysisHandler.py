@@ -281,10 +281,6 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         llm_provider = self.get_argument("llm_provider", default="deepseek", strip=False)
         llm_model = self.get_argument("llm_model", default=None, strip=False)
         use_cache = self.get_argument("use_cache", default="true", strip=False).lower() == "true"
-        enable_debate_arg = self.get_argument("enable_debate", default=None, strip=False)
-        if enable_debate_arg is None:
-            enable_debate_arg = self.get_argument("enableDebate", default="true", strip=False)
-        enable_debate = str(enable_debate_arg).lower() == "true"
         
         # 根据提供商自动设置默认模型（如果未指定或模型不匹配）
         provider_default_models = {
@@ -468,7 +464,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 future = IOLoop.current().run_in_executor(
                     executor,
                     self._run_analysis,
-                    code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys, enable_debate
+                    code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys
                 )
                 if timeout_sec and timeout_sec > 0:
                     result = yield gen.with_timeout(IOLoop.current().time() + timeout_sec, future)
@@ -907,7 +903,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             self.write(tornado.escape.json_encode(error_response))
             self.finish()
     
-    def _run_analysis(self, code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys=None, enable_debate=True):
+    def _run_analysis(self, code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys=None):
         """执行股票分析（在线程中运行）"""
         try:
             start_time = time.time()
@@ -988,29 +984,29 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 
                 # 根据研究深度调整配置（只支持1-3级）
                 if research_depth == 1:  # 快速分析 - 降低外部调用与内存开销
-                    config["max_debate_rounds"] = 1
-                    config["max_risk_discuss_rounds"] = 1
+                    config["max_debate_rounds"] = 0
+                    config["max_risk_discuss_rounds"] = 0
                     config["memory_enabled"] = False
                     config["online_tools"] = False  # 禁用在线工具以节省时间
                     config["enable_parallel_analysts"] = True  # 启用并行分析师
                     config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
                 elif research_depth == 2:  # 标准分析
-                    config["max_debate_rounds"] = 1
-                    config["max_risk_discuss_rounds"] = 1
+                    config["max_debate_rounds"] = 0
+                    config["max_risk_discuss_rounds"] = 0
                     config["memory_enabled"] = True
                     config["online_tools"] = True
                     config["enable_parallel_analysts"] = True  # 启用并行分析师
                     config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
                 else:  # 深度分析（3级）
-                    config["max_debate_rounds"] = 2
-                    config["max_risk_discuss_rounds"] = 2
+                    config["max_debate_rounds"] = 0
+                    config["max_risk_discuss_rounds"] = 0
                     config["memory_enabled"] = True
                     config["online_tools"] = True
                     config["enable_parallel_analysts"] = True  # 启用并行分析师
                     config["enable_parallel_data_fetch"] = True  # 启用并行数据获取
                 
-                # 辩论开关（统一管理）
-                config["enable_debates"] = bool(enable_debate)
+                # 辩论功能始终开启
+                config["enable_debates"] = True
                 
                 # 根据 LLM 提供商设置后端 URL
                 if llm_provider == "dashscope":
@@ -1211,6 +1207,13 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             'risk_assessment': '风险评估报告'
         }
         
+        # 提取数据质量信息（用于前端权重调整）
+        data_quality_info = {}
+        if 'sentiment_data_quality' in state:
+            data_quality_info['social'] = state['sentiment_data_quality']
+        if 'news_data_quality' in state:
+            data_quality_info['news'] = state['news_data_quality']
+        
         for key, title in report_keys.items():
             content = None
             
@@ -1365,6 +1368,10 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         
         # 保留原始 state 供前端使用
         formatted["raw_state"] = state
+        
+        # 添加数据质量信息到formatted中（如果存在）
+        if data_quality_info:
+            formatted["data_quality"] = data_quality_info
         
         return formatted
     

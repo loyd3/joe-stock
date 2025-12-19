@@ -67,7 +67,6 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
         llm_model = self.get_argument("llm_model", default=None, strip=False)
         research_depth = int(self.get_argument("research_depth", default="3", strip=False))
         use_cache = self.get_argument("use_cache", default="true", strip=False).lower() == "true"
-        enable_debate = self.get_argument("enable_debate", default="true", strip=False).lower() == "true"
         
         # 如果没有指定日期，使用今天
         if not date:
@@ -92,7 +91,7 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             result = yield IOLoop.current().run_in_executor(
                 executor,
                 self._run_market_analysis,
-                market_type, date, llm_provider, llm_model, research_depth, enable_debate
+                market_type, date, llm_provider, llm_model, research_depth
             )
             
             # 确保返回格式统一
@@ -338,7 +337,7 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             logging.error(f"保存市场概览数据失败: {e}", exc_info=True)
             raise
     
-    def _run_market_analysis(self, market_type, date, llm_provider, llm_model, research_depth, enable_debate=True):
+    def _run_market_analysis(self, market_type, date, llm_provider, llm_model, research_depth):
         """执行市场趋势分析（使用tradingagents框架）"""
         try:
             # 检查tradingagents是否可用
@@ -395,21 +394,21 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             # 根据研究深度调整配置
             # 根据研究深度调整配置（只支持1-3级）
             if research_depth == 1:  # 快速分析
-                config["max_debate_rounds"] = 1
-                config["max_risk_discuss_rounds"] = 1
+                config["max_debate_rounds"] = 0
+                config["max_risk_discuss_rounds"] = 0
             elif research_depth == 2:  # 标准分析
-                config["max_debate_rounds"] = 1
-                config["max_risk_discuss_rounds"] = 1
+                config["max_debate_rounds"] = 0
+                config["max_risk_discuss_rounds"] = 0
             else:  # 深度分析（3级）
-                config["max_debate_rounds"] = 2
-                config["max_risk_discuss_rounds"] = 2
+                config["max_debate_rounds"] = 0
+                config["max_risk_discuss_rounds"] = 0
             
             config["memory_enabled"] = True
             config["online_tools"] = True
             config["enable_parallel_analysts"] = True
             config["enable_parallel_data_fetch"] = True
-            # 辩论开关（统一管理）
-            config["enable_debates"] = bool(enable_debate)
+            # 辩论功能始终开启
+            config["enable_debates"] = True
             
             # 设置后端URL
             if llm_provider == "dashscope":

@@ -77,6 +77,105 @@ def _get_company_name_for_social_media(ticker: str, market_info: dict) -> str:
         return f"股票{ticker}"
 
 
+def _assess_social_media_data_quality(report: str, raw_data: str = None) -> dict:
+    """
+    评估社交媒体数据质量
+    
+    Args:
+        report: 分析报告内容
+        raw_data: 原始数据（如果可用）
+    
+    Returns:
+        dict: 包含质量等级和分数的字典
+        {
+            'quality': 'high' | 'medium' | 'low' | 'none',
+            'score': 0.0-1.0,  # 数据质量分数
+            'has_valuable_info': bool,  # 是否有有价值的信息
+            'reasons': []  # 质量评估原因
+        }
+    """
+    if not report or len(report.strip()) < 50:
+        return {
+            'quality': 'none',
+            'score': 0.0,
+            'has_valuable_info': False,
+            'reasons': ['报告内容过短或为空']
+        }
+    
+    report_lower = report.lower()
+    reasons = []
+    score = 1.0
+    
+    # 检查是否包含错误信息
+    error_keywords = [
+        '工具不可用', '无法获取', '没有可用的', '获取失败', '分析失败',
+        '技术错误', '配置问题', '网络连接问题', 'api配置问题',
+        '无法评估', '需要更多数据', '数据获取受限', '抱歉'
+    ]
+    has_error = any(keyword in report for keyword in error_keywords)
+    if has_error:
+        score -= 0.5
+        reasons.append('包含错误或无法获取数据的提示')
+    
+    # 检查是否包含占位文本
+    placeholder_keywords = [
+        '我将为您分析', '让我首先获取', '正在获取', '准备分析',
+        '由于中国社交媒体api限制', '如果数据获取受限'
+    ]
+    has_placeholder = any(keyword in report for keyword in placeholder_keywords)
+    if has_placeholder and len(report) < 300:
+        score -= 0.3
+        reasons.append('可能包含占位文本')
+    
+    # 检查是否包含有价值的信息
+    valuable_keywords = [
+        '情绪指数', '情绪评分', '乐观', '悲观', '讨论热度',
+        '投资者情绪', '市场情绪', '价格预期', '波动幅度',
+        '支撑位', '阻力位', '交易时机', '买入', '卖出', '持有',
+        '雪球', '股吧', '微博', '讨论', '观点', '影响'
+    ]
+    has_valuable = any(keyword in report for keyword in valuable_keywords)
+    
+    # 检查是否包含量化指标（数字）
+    import re
+    has_numbers = bool(re.search(r'\d+[%分]|\d+\.\d+', report))
+    
+    # 检查报告长度（太短可能没有价值）
+    if len(report) < 200:
+        score -= 0.2
+        reasons.append('报告内容过短')
+    elif len(report) < 500:
+        score -= 0.1
+        reasons.append('报告内容较短')
+    
+    # 综合评估
+    if has_valuable and has_numbers and not has_error and len(report) >= 300:
+        quality = 'high'
+        has_valuable_info = True
+    elif has_valuable and not has_error and len(report) >= 200:
+        quality = 'medium'
+        has_valuable_info = True
+    elif has_error or (not has_valuable and len(report) < 200):
+        quality = 'low'
+        has_valuable_info = False
+    else:
+        quality = 'none'
+        has_valuable_info = False
+    
+    # 确保分数在0-1之间
+    score = max(0.0, min(1.0, score))
+    
+    if not reasons:
+        reasons.append('数据质量正常')
+    
+    return {
+        'quality': quality,
+        'score': round(score, 2),
+        'has_valuable_info': has_valuable_info,
+        'reasons': reasons
+    }
+
+
 def create_social_media_analyst(llm, toolkit):
     @log_analyst_module("social_media")
     def social_media_analyst_node(state):
@@ -617,11 +716,25 @@ def create_social_media_analyst(llm, toolkit):
         # 🔧 修复死循环问题：返回清洁的AIMessage，不包含tool_calls
         clean_message = AIMessage(content=report if report else (result.content if hasattr(result, 'content') else ""))
         
-        logger.info(f"[社交媒体分析师] ✅ 返回清洁消息，报告长度: {len(report)} 字符")
+        # 检测数据质量：判断是否获取到有价值的信息
+        # 尝试获取原始数据（如果存在）
+        raw_data = None
+        if 'forced_data' in locals() and forced_data:
+            raw_data = forced_data
+        elif 'tool_messages' in locals() and tool_messages:
+            # 尝试从工具消息中提取原始数据
+            for msg in tool_messages:
+                if hasattr(msg, 'content') and msg.content:
+                    raw_data = str(msg.content)
+                    break
+        
+        data_quality = _assess_social_media_data_quality(report, raw_data)
+        logger.info(f"[社交媒体分析师] ✅ 返回清洁消息，报告长度: {len(report)} 字符，数据质量: {data_quality['quality']} (分数: {data_quality['score']})")
 
         return {
             "messages": [clean_message],
             "sentiment_report": report,
+            "sentiment_data_quality": data_quality,  # 添加数据质量标记
         }
 
     return social_media_analyst_node

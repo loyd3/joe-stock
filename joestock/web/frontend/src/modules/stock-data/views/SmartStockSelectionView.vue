@@ -461,9 +461,6 @@
             <el-checkbox label="fundamentals">基本面</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
-        <el-form-item label="辩论分析">
-          <el-switch v-model="batchForm.enable_debate" active-text="开启" inactive-text="关闭" />
-        </el-form-item>
       </el-form>
 
       <div v-if="batchAnalysisLoading || batchResults.length > 0" class="batch-progress">
@@ -586,9 +583,6 @@
             <el-checkbox label="news">新闻</el-checkbox>
             <el-checkbox label="fundamentals">基本面</el-checkbox>
           </el-checkbox-group>
-        </el-form-item>
-        <el-form-item label="辩论分析">
-          <el-switch v-model="aiAnalysisSettings.enableDebate" active-text="开启" inactive-text="关闭" />
         </el-form-item>
       </el-form>
 
@@ -933,7 +927,6 @@ const filters = reactive({
   llmProvider: 'deepseek',  // LLM提供商
   llmModel: '',  // LLM模型
   analysts: ['market', 'social', 'news', 'fundamentals'] as string[],  // 分析师类型
-  enableDebate: false,  // 辩论分析开关
   onlyAI: false,
   minTechnicalPercent: 0,
   minCapitalPercent: 0
@@ -1067,13 +1060,38 @@ const computeFinalScore = (item: any): number => {
   
   const W = getEffectiveWeights();
   
-  // 加权计算基础分数
+  // 根据AI分析的数据质量动态调整新闻和社交媒体权重
+  let newsWeight = W.news;
+  let marketWeight = W.market;
+  
+  // 检查AI分析结果中的数据质量
+  if (item.ai_analysis && item.ai_analysis.state) {
+    const dataQuality = item.ai_analysis.state.data_quality || {};
+    
+    // 如果社交媒体分析师开启但没有获取到有价值的信息，降低其权重
+    if (dataQuality.social && !dataQuality.social.has_valuable_info) {
+      // 降低市场权重（社交媒体情绪影响市场评分）
+      const qualityScore = dataQuality.social.score || 0;
+      marketWeight = W.market * Math.max(0.3, qualityScore);  // 最低保留30%权重
+      console.debug(`[权重调整] 社交媒体数据质量低，市场权重从 ${W.market}% 调整为 ${marketWeight.toFixed(1)}%`);
+    }
+    
+    // 如果新闻分析师开启但没有获取到有价值的信息，降低其权重
+    if (dataQuality.news && !dataQuality.news.has_valuable_info) {
+      // 降低新闻权重
+      const qualityScore = dataQuality.news.score || 0;
+      newsWeight = W.news * Math.max(0.3, qualityScore);  // 最低保留30%权重
+      console.debug(`[权重调整] 新闻数据质量低，新闻权重从 ${W.news}% 调整为 ${newsWeight.toFixed(1)}%`);
+    }
+  }
+  
+  // 加权计算基础分数（使用调整后的权重）
   let score = (
     f * (W.fundamental / 100) +
     t * (W.technical / 100) +
     c * (W.capital / 100) +
-    n * (W.news / 100) +
-    m * (W.market / 100)
+    n * (newsWeight / 100) +
+    m * (marketWeight / 100)
   );
   
   // 风险惩罚
@@ -1230,7 +1248,6 @@ const generateRecommendations = async () => {
       llmProvider: filters.llmProvider,
       llmModel: filters.llmModel,
       analysts: filters.analysts,
-      enableDebate: filters.enableDebate,
       researchDepth: filters.aiAnalysisSpeed === 'fast' ? 1 : (filters.aiAnalysisSpeed === 'normal' ? 2 : 3),
       aiAnalysisScope: filters.aiAnalysisScope,
       aiAnalysisCount: filters.aiAnalysisCount,
@@ -1507,8 +1524,7 @@ const aiAnalysisSettings = reactive({
   timeoutSec: 0,
   llmProvider: 'deepseek',
   llmModel: '',
-  analysts: ['market', 'social', 'news', 'fundamentals'] as string[],
-  enableDebate: false
+  analysts: ['market', 'social', 'news', 'fundamentals'] as string[]
 });
 
 const handleSelectionChange = (rows: any[]) => {
@@ -1522,8 +1538,7 @@ const batchForm = reactive({
   llm_provider: 'deepseek',
   llm_model: '',
   research_depth: 2,
-  analysts: ['market', 'social', 'news', 'fundamentals'] as string[],
-  enable_debate: false
+  analysts: ['market', 'social', 'news', 'fundamentals'] as string[]
 });
 const batchAnalysisLoading = ref(false);
 const batchResults = ref<any[]>([]);
@@ -1570,8 +1585,7 @@ const startBatchAnalysis = async () => {
         llm_provider: batchForm.llm_provider,
         llm_model: batchForm.llm_model || undefined,
         research_depth: String(batchForm.research_depth),
-        analysts: batchForm.analysts.join(','),
-        enable_debate: batchForm.enable_debate
+        analysts: batchForm.analysts.join(',')
       };
       
       const res: any = await analyzeSingleStock(params);
@@ -1670,7 +1684,6 @@ const openAIAnalysisDialog = () => {
   aiAnalysisSettings.llmProvider = filters.llmProvider;
   aiAnalysisSettings.llmModel = filters.llmModel;
   aiAnalysisSettings.analysts = [...filters.analysts];
-  aiAnalysisSettings.enableDebate = filters.enableDebate;
   aiAnalysisDialogVisible.value = true;
 };
 
@@ -1684,7 +1697,6 @@ const saveAIAnalysisSettings = () => {
   filters.llmProvider = aiAnalysisSettings.llmProvider;
   filters.llmModel = aiAnalysisSettings.llmModel;
   filters.analysts = [...aiAnalysisSettings.analysts];
-  filters.enableDebate = aiAnalysisSettings.enableDebate;
   
   // 关闭对话框
   aiAnalysisDialogVisible.value = false;

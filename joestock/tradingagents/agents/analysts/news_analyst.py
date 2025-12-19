@@ -18,6 +18,109 @@ from joestock.tradingagents.dataflows.trendradar_data_service import TrendRadarD
 logger = get_logger("analysts.news")
 
 
+def _assess_news_data_quality(report: str, raw_data: str = None) -> dict:
+    """
+    评估新闻数据质量
+    
+    Args:
+        report: 分析报告内容
+        raw_data: 原始新闻数据（如果可用）
+    
+    Returns:
+        dict: 包含质量等级和分数的字典
+        {
+            'quality': 'high' | 'medium' | 'low' | 'none',
+            'score': 0.0-1.0,  # 数据质量分数
+            'has_valuable_info': bool,  # 是否有有价值的信息
+            'reasons': []  # 质量评估原因
+        }
+    """
+    if not report or len(report.strip()) < 50:
+        return {
+            'quality': 'none',
+            'score': 0.0,
+            'has_valuable_info': False,
+            'reasons': ['报告内容过短或为空']
+        }
+    
+    report_lower = report.lower()
+    reasons = []
+    score = 1.0
+    
+    # 检查是否包含错误信息
+    error_keywords = [
+        '工具不可用', '无法获取', '没有可用的', '获取失败', '分析失败',
+        '技术错误', '配置问题', '网络连接问题', 'api配置问题',
+        '无法评估', '需要更多信息', '数据获取受限', '抱歉',
+        '暂无新闻', '未找到新闻', '没有相关新闻'
+    ]
+    has_error = any(keyword in report for keyword in error_keywords)
+    if has_error:
+        score -= 0.5
+        reasons.append('包含错误或无法获取数据的提示')
+    
+    # 检查是否包含占位文本
+    placeholder_keywords = [
+        '我将为您分析', '让我首先获取', '正在获取', '准备分析',
+        '由于新闻api限制', '如果新闻数据存在滞后'
+    ]
+    has_placeholder = any(keyword in report for keyword in placeholder_keywords)
+    if has_placeholder and len(report) < 300:
+        score -= 0.3
+        reasons.append('可能包含占位文本')
+    
+    # 检查是否包含有价值的信息
+    valuable_keywords = [
+        '财报', '业绩', '并购', '合作', '政策', '监管', '公告',
+        '价格影响', '波动幅度', '预期', '支撑位', '阻力位',
+        '买入', '卖出', '持有', '交易建议', '投资建议',
+        '新闻事件', '重大事件', '影响评估', '时效性'
+    ]
+    has_valuable = any(keyword in report for keyword in valuable_keywords)
+    
+    # 检查是否包含量化指标（数字、百分比、日期）
+    import re
+    has_numbers = bool(re.search(r'\d+[%]|\d+\.\d+%|\d{4}-\d{2}-\d{2}', report))
+    
+    # 检查是否包含具体新闻内容（而不是泛泛而谈）
+    has_specific_news = bool(re.search(r'发布|公告|披露|宣布|表示|称', report))
+    
+    # 检查报告长度（太短可能没有价值）
+    if len(report) < 200:
+        score -= 0.2
+        reasons.append('报告内容过短')
+    elif len(report) < 500:
+        score -= 0.1
+        reasons.append('报告内容较短')
+    
+    # 综合评估
+    if has_valuable and has_numbers and has_specific_news and not has_error and len(report) >= 500:
+        quality = 'high'
+        has_valuable_info = True
+    elif has_valuable and (has_numbers or has_specific_news) and not has_error and len(report) >= 300:
+        quality = 'medium'
+        has_valuable_info = True
+    elif has_error or (not has_valuable and len(report) < 200):
+        quality = 'low'
+        has_valuable_info = False
+    else:
+        quality = 'none'
+        has_valuable_info = False
+    
+    # 确保分数在0-1之间
+    score = max(0.0, min(1.0, score))
+    
+    if not reasons:
+        reasons.append('数据质量正常')
+    
+    return {
+        'quality': quality,
+        'score': round(score, 2),
+        'has_valuable_info': has_valuable_info,
+        'reasons': reasons
+    }
+
+
 def create_news_analyst(llm, toolkit):
     @log_analyst_module("news")
     def news_analyst_node(state):
@@ -619,11 +722,27 @@ def create_news_analyst(llm, toolkit):
         from langchain_core.messages import AIMessage
         clean_message = AIMessage(content=report)
         
-        logger.info(f"[新闻分析师] ✅ 返回清洁消息，报告长度: {len(report)} 字符")
+        # 检测数据质量：判断是否获取到有价值的信息
+        # 尝试获取原始数据（如果存在）
+        raw_data = None
+        if 'pre_fetched_news' in locals() and pre_fetched_news:
+            raw_data = pre_fetched_news
+        elif 'forced_news' in locals() and forced_news:
+            raw_data = forced_news
+        elif 'tool_messages' in locals() and tool_messages:
+            # 尝试从工具消息中提取原始数据
+            for msg in tool_messages:
+                if hasattr(msg, 'content') and msg.content:
+                    raw_data = str(msg.content)
+                    break
+        
+        data_quality = _assess_news_data_quality(report, raw_data)
+        logger.info(f"[新闻分析师] ✅ 返回清洁消息，报告长度: {len(report)} 字符，数据质量: {data_quality['quality']} (分数: {data_quality['score']})")
 
         return {
             "messages": [clean_message],
             "news_report": report,
+            "news_data_quality": data_quality,  # 添加数据质量标记
         }
 
     return news_analyst_node

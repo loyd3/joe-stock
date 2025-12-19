@@ -39,15 +39,6 @@
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="12" :md="8">
-            <el-form-item label="辩论分析">
-              <el-switch 
-                v-model="query.enableDebate" 
-                active-text="开启" 
-                inactive-text="关闭"
-              />
-            </el-form-item>
-          </el-col>
-          <el-col :xs="24" :sm="12" :md="8">
             <el-form-item label="股票名称">
               <el-input v-model="query.name" placeholder="可选" clearable>
                 <template #prefix>
@@ -410,8 +401,7 @@ const query = reactive({
   llmProvider: 'deepseek',
   llmModel: 'deepseek-chat',
   researchDepth: 3,
-  analysts: ['market', 'social', 'news', 'fundamentals', 'quantitative'],
-  enableDebate: false
+  analysts: ['market', 'social', 'news', 'fundamentals', 'quantitative']
 });
 
 // 监听提供商变化，自动更新模型
@@ -1209,8 +1199,7 @@ const startAnalysis = async () => {
       llm_provider: query.llmProvider,
       llm_model: query.llmModel,
       research_depth: query.researchDepth,
-      analysts: analystsList.join(','),
-      enable_debate: query.enableDebate
+      analysts: analystsList.join(',')
     };
     
     if (query.name) params.name = query.name;

@@ -379,9 +379,6 @@
             <el-checkbox label="fundamentals">基本面</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
-        <el-form-item label="辩论分析">
-          <el-switch v-model="batchForm.enable_debate" active-text="开启" inactive-text="关闭" />
-        </el-form-item>
       </el-form>
 
       <div v-if="batchAnalysisLoading || batchResults.length > 0" class="batch-progress">
@@ -741,8 +738,7 @@ const batchForm = reactive({
   llm_provider: 'deepseek',
   llm_model: '',
   research_depth: 2,
-  analysts: ['market', 'social', 'news', 'fundamentals'] as string[],
-  enable_debate: false
+  analysts: ['market', 'social', 'news', 'fundamentals'] as string[]
 });
 const batchAnalysisLoading = ref(false);
 const batchResults = ref<any[]>([]);
@@ -801,8 +797,7 @@ const startBatchAnalysis = async () => {
         llm_provider: batchForm.llm_provider,
         llm_model: batchForm.llm_model || undefined,
         research_depth: String(batchForm.research_depth),
-        analysts: batchForm.analysts.join(','),
-        enable_debate: batchForm.enable_debate
+        analysts: batchForm.analysts.join(',')
       };
       
       // 如果有日期，使用推荐记录的日期

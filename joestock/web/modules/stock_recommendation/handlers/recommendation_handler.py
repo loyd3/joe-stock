@@ -189,9 +189,8 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     
                     # 获取新的分析配置参数
                     analysts = data.get('analysts', ['market', 'fundamentals'])  # 默认使用市场和基本面分析师
-                    enable_debate = data.get('enableDebate', False)  # 默认不启用辩论分析
                     
-                    logging.info(f"开始AI分析 {len(stocks_to_analyze)} 只股票（深度={research_depth}，模型={llm_model}，辩论分析={enable_debate}，分析师={analysts}）")
+                    logging.info(f"开始AI分析 {len(stocks_to_analyze)} 只股票（深度={research_depth}，模型={llm_model}，分析师={analysts}）")
                     ai_analysis_results = yield self._run_ai_analysis_for_recommendations(
                         stocks_to_analyze,
                         market_type,
@@ -199,8 +198,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         llm_model,
                         research_depth,
                         timeout_sec,
-                        analysts,
-                        enable_debate
+                        analysts
                     )
                     logging.info(f"AI分析完成，共分析 {len(ai_analysis_results)} 只股票")
                 else:
@@ -782,8 +780,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
         llm_model: Optional[str],
         research_depth: int,
         timeout_sec: Optional[int] = 0,
-        analysts: Optional[list] = None,
-        enable_debate: bool = False
+        analysts: Optional[list] = None
     ):
         """对推荐股票进行AI分析"""
         ai_results = {}
@@ -919,11 +916,12 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     config["enable_parallel_analysts"] = False
                     config["enable_parallel_data_fetch"] = False
                     
-                    # 使用用户配置的分析师和辩论设置
-                    config["max_debate_rounds"] = 2 if enable_debate else 0  # 根据用户设置决定是否进行辩论
-                    config["max_risk_discuss_rounds"] = 1 if enable_debate else 0  # 根据用户设置决定是否进行风险讨论
+                    # 禁用辩论功能
+                    # 辩论功能始终开启（但为了批量分析速度，减少轮数）
+                    config["max_debate_rounds"] = 1
+                    config["max_risk_discuss_rounds"] = 1
                     config["memory_enabled"] = False  # 禁用内存功能，加快速度
-                    config["enable_debates"] = enable_debate
+                    config["enable_debates"] = True
                     # 使用用户指定的分析师
                     analysts_to_use = analysts or ['market', 'fundamentals']
                     
