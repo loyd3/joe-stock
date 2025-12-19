@@ -17,13 +17,19 @@
       <el-form :model="filters" label-width="120px" inline>
         <el-form-item label="分析日期">
           <el-date-picker
-            v-model="filters.date"
-            type="date"
-            placeholder="选择日期（默认最新）"
+            v-model="filters.dateRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
             format="YYYY-MM-DD"
             value-format="YYYY-MM-DD"
-            style="width: 200px"
+            style="width: 300px"
+            @change="onDateRangeChange"
           />
+          <span style="margin-left: 8px; color: #999; font-size: 12px;">
+            （默认最近一周，系统使用结束日期；建议选择交易日，或留空使用最新交易日）
+          </span>
         </el-form-item>
         <el-form-item label="市场类型">
           <el-select v-model="filters.marketType" placeholder="选择市场" clearable>
@@ -231,13 +237,6 @@
         <div class="batch-actions">
           <el-tag type="info">已选 {{ selectedStocks.length }} 项</el-tag>
           <el-button
-            type="primary"
-            :disabled="selectedStocks.length === 0"
-            @click="openBatchDialog"
-          >
-            <i class="fa fa-rocket"></i> 批量AI分析
-          </el-button>
-          <el-button
             :disabled="selectedStocks.length === 0"
             @click="clearSelection"
           >
@@ -411,101 +410,6 @@
         </el-table-column>
       </el-table>
     </el-card>
-
-    <el-dialog
-      v-model="batchDialogVisible"
-      title="批量AI分析"
-      width="720px"
-      :modal-append-to-body="true"
-      :append-to-body="true"
-    >
-      <el-form label-width="100px">
-        <el-form-item label="市场类型">
-          <el-select v-model="batchForm.market_type" style="width: 200px">
-            <el-option key="batch_a_stock" label="A股" value="A股" />
-            <el-option key="batch_hk_stock" label="港股" value="港股" />
-            <el-option key="batch_us_stock" label="美股" value="美股" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="LLM提供商">
-          <el-select v-model="batchForm.llm_provider" style="width: 220px">
-            <el-option key="batch_deepseek" label="DeepSeek" value="deepseek" />
-            <el-option key="batch_dashscope" label="DashScope" value="dashscope" />
-            <el-option key="batch_openai" label="OpenAI" value="openai" />
-            <el-option key="batch_google" label="Google" value="google" />
-            <el-option key="batch_anthropic" label="Anthropic" value="anthropic" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="LLM模型">
-          <el-input v-model="batchForm.llm_model" placeholder="留空使用默认模型" style="width: 300px" />
-        </el-form-item>
-        <el-form-item label="研究深度">
-          <el-select v-model="batchForm.research_depth" style="width: 220px">
-            <el-option key="batch_depth_1" :value="1" label="快速 (1级)" />
-            <el-option key="batch_depth_2" :value="2" label="标准 (2级)" />
-            <el-option key="batch_depth_3" :value="3" label="深度 (3级)" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="分析师">
-          <el-checkbox-group v-model="batchForm.analysts">
-            <el-checkbox label="market">市场</el-checkbox>
-            <el-checkbox label="social">社交</el-checkbox>
-            <el-checkbox label="news">新闻</el-checkbox>
-            <el-checkbox label="fundamentals">基本面</el-checkbox>
-          </el-checkbox-group>
-        </el-form-item>
-        <el-form-item label="辩论分析">
-          <el-switch v-model="batchForm.enable_debate" active-text="开启" inactive-text="关闭" />
-        </el-form-item>
-      </el-form>
-
-      <div v-if="batchAnalysisLoading || batchResults.length > 0" class="batch-progress">
-        <div class="progress-header">
-          <el-tag type="info">进度 {{ batchProgress.current }}/{{ batchProgress.total }}</el-tag>
-          <el-tag :type="batchErrorCount > 0 ? 'danger' : 'success'">
-            成功 {{ batchSuccessCount }} | 失败 {{ batchErrorCount }}
-          </el-tag>
-        </div>
-        <el-table :data="batchResults" size="small" style="width: 100%">
-          <el-table-column prop="code" label="代码" width="90" />
-          <el-table-column prop="name" label="名称" width="120" />
-          <el-table-column label="建议" width="120">
-            <template #default="{ row }">
-              <el-tag v-if="row.decision?.action" :type="getAIDecisionType(row.decision.action) as any" size="small">
-                {{ formatAIDecision(row.decision.action) }}
-              </el-tag>
-              <span v-else>-</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="信心度" width="120">
-            <template #default="{ row }">
-              <el-progress
-                v-if="row.decision?.confidence !== undefined"
-                :percentage="Math.round(row.decision.confidence * 100)"
-                :color="getScoreColor(row.decision.confidence * 100)"
-                :stroke-width="8"
-              />
-              <span v-else>-</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="status" label="状态" width="100">
-            <template #default="{ row }">
-              <el-tag :type="row.status === 'success' ? 'success' : 'danger'" size="small">
-                {{ row.status === 'success' ? '成功' : '失败' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="message" label="说明" />
-        </el-table>
-      </div>
-
-      <template #footer>
-        <el-button :disabled="batchAnalysisLoading" @click="batchDialogVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="batchAnalysisLoading" :disabled="selectedStocks.length === 0" @click="startBatchAnalysis">
-          开始分析
-        </el-button>
-      </template>
-    </el-dialog>
 
     <!-- AI分析设置对话框 -->
     <el-dialog
@@ -880,16 +784,37 @@ import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { getStockRecommendations } from '@/api/modules/stockData';
 import http from '@/api/http';
-import { analyzeSingleStock, saveAIAnalysis } from '@/api/modules/aiAnalysis';
 
 const router = useRouter();
 
-// 缓存键名
-const CACHE_KEY = 'smart_stock_selection_cache';
+/**
+ * 获取最近一周的日期范围
+ * @returns [startDate, endDate] 格式的日期数组，格式为 YYYY-MM-DD
+ */
+const getLastWeekDateRange = (): [string, string] => {
+  const today = new Date();
+  const endDate = new Date(today);
+  const startDate = new Date(today);
+  
+  // 计算最近一周（7天前）
+  startDate.setDate(today.getDate() - 7);
+  
+  // 格式化日期为 YYYY-MM-DD
+  const formatDate = (date: Date): string => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+  
+  return [formatDate(startDate), formatDate(endDate)];
+};
 
 // 筛选条件（默认参数已放松）
+// 注意：dateRange 的初始值在 onMounted 中设置，因为 getLastWeekDateRange 函数定义在后面
 const filters = reactive({
-  date: '',
+  date: '',  // 保留单个日期字段用于向后兼容
+  dateRange: null as [string, string] | null,  // 日期范围，默认最近一周（在 onMounted 中初始化）
   marketType: 'A股' as string,
   minScore: 0,
   maxRecommendations: 100,
@@ -922,8 +847,8 @@ const weights = reactive({
   capital: 15,
   news: 10,
   market: 10,
-  riskPenaltyMedium: 8,
-  riskPenaltyHigh: 18,
+  riskPenaltyMedium: 6,    // 中风险惩罚：从8降低到6，适当放宽
+  riskPenaltyHigh: 12,      // 高风险惩罚：从18降低到12，大幅放宽（降低33%）
   aiBoostBuy: 8
 });
 
@@ -936,8 +861,8 @@ const investmentStyleWeights: Record<string, any> = {
     capital: 20,       // 资金面权重提高（关注资金流动）
     news: 10,          // 新闻权重保持
     market: 5,         // 市场权重降低
-    riskPenaltyMedium: 6,   // 风险惩罚降低（短线更激进）
-    riskPenaltyHigh: 14,
+    riskPenaltyMedium: 4,   // 风险惩罚降低（短线更激进）：从6降到4
+    riskPenaltyHigh: 8,     // 高风险惩罚：从14降到8，大幅放宽（降低43%）
     aiBoostBuy: 10     // AI增强提高
   },
   // 中期（1-3个月）：平衡配置
@@ -947,8 +872,8 @@ const investmentStyleWeights: Record<string, any> = {
     capital: 15,       // 资金面权重适中
     news: 10,          // 新闻权重保持
     market: 10,        // 市场权重适中
-    riskPenaltyMedium: 8,
-    riskPenaltyHigh: 18,
+    riskPenaltyMedium: 6,  // 中风险惩罚：从8降到6
+    riskPenaltyHigh: 12,    // 高风险惩罚：从18降到12，大幅放宽（降低33%）
     aiBoostBuy: 8
   },
   // 长期（3个月以上）：基本面权重高，适合长线投资
@@ -958,8 +883,8 @@ const investmentStyleWeights: Record<string, any> = {
     capital: 10,       // 资金面权重降低
     news: 10,          // 新闻权重保持
     market: 10,        // 市场权重保持
-    riskPenaltyMedium: 12,  // 风险惩罚提高（长线更保守）
-    riskPenaltyHigh: 22,
+    riskPenaltyMedium: 8,   // 风险惩罚：从12降到8，适当放宽
+    riskPenaltyHigh: 16,   // 高风险惩罚：从22降到16，适当放宽（降低27%）
     aiBoostBuy: 6      // AI增强降低
   },
   // 自定义：保持当前权重
@@ -1134,55 +1059,27 @@ const getFinalRecommendation = (score: number, risk: string) => {
     cn = '强烈卖出';
   }
   
-  // 高风险股票降级处理：高风险股票即使分数高也不建议强烈买入
+  // 高风险股票降级处理：适当放宽，不再过于严厉
+  // 高风险股票如果分数足够高（>=75），仍可以买入；只有分数较低时才降级
   if (risk === 'high') {
     if (value === 'strong_buy') {
-      value = 'buy';
-      cn = '买入';
-    } else if (value === 'buy' && score < 70) {
+      // 如果分数很高（>=80），高风险股票仍可以强烈买入
+      if (score >= 80) {
+        value = 'strong_buy';
+        cn = '强烈买入';
+      } else {
+        value = 'buy';
+        cn = '买入';
+      }
+    } else if (value === 'buy' && score < 65) {
+      // 只有分数较低（<65）时才降级为持有
       value = 'hold';
       cn = '持有';
     }
+    // 如果分数 >= 65，高风险股票仍可以买入，不再强制降级
   }
   
   return { value, cn };
-};
-// 缓存管理函数
-const saveToCache = (data: {
-  recommendations: any[];
-  marketData: any;
-  analysisDate: string;
-}) => {
-  try {
-    const cacheData = {
-      ...data,
-      timestamp: Date.now() // 保存时间戳，可用于判断缓存是否过期
-    };
-    localStorage.setItem(CACHE_KEY, JSON.stringify(cacheData));
-  } catch (error) {
-    console.error('保存缓存失败:', error);
-  }
-};
-
-const loadFromCache = (): {
-  recommendations: any[];
-  marketData: any;
-  analysisDate: string;
-} | null => {
-  try {
-    const cached = localStorage.getItem(CACHE_KEY);
-    if (cached) {
-      const cacheData = JSON.parse(cached);
-      return {
-        recommendations: cacheData.recommendations || [],
-        marketData: cacheData.marketData || null,
-        analysisDate: cacheData.analysisDate || ''
-      };
-    }
-  } catch (error) {
-    console.error('读取缓存失败:', error);
-  }
-  return null;
 };
 
 // 详情对话框
@@ -1203,10 +1100,22 @@ const historyLoading = ref(false);
 const generateRecommendations = async () => {
   loading.value = true;
   try {
+    // 确定使用的日期：优先使用日期范围的结束日期，否则使用单个日期
+    // 注意：后端只支持单个日期，不支持日期范围查询
+    // 如果指定的日期是周末或节假日（非交易日），数据库可能没有数据
+    // 因此，如果用户选择了日期范围，我们使用结束日期，但建议用户选择交易日
+    let analysisDate = filters.date;
+    if (filters.dateRange && filters.dateRange.length === 2) {
+      analysisDate = filters.dateRange[1];  // 使用结束日期
+    }
+    
+    // 如果没有指定日期，不传递date参数，让后端自动使用最新日期
     const response = await getStockRecommendations({
       filters: {
-        date: filters.date || undefined,
+        date: analysisDate || undefined,  // 如果为空，后端会自动使用最新日期
         marketType: filters.marketType || undefined
+        // 注意：后端目前不支持日期范围查询（dateStart/dateEnd）
+        // 如果需要支持日期范围，需要修改后端 _get_stocks_data 方法
       },
       minScore: filters.minScore,
       maxRecommendations: filters.maxRecommendations,
@@ -1253,18 +1162,28 @@ const generateRecommendations = async () => {
       // 应用权重增强，计算综合分数和推荐等级
       applyEnhancement();
       
-      // 保存到缓存
-      saveToCache({
-        recommendations: recommendations.value,
-        marketData: marketData.value,
-        analysisDate: analysisDate.value
-      });
-      
       ElMessage.success(`成功生成 ${recommendations.value.length} 条推荐`);
     } else {
       const errorMsg = response?.message || '生成推荐失败';
       console.error('推荐生成失败:', response);
-      ElMessage.error(errorMsg);
+      
+      // 如果是"未找到股票数据"错误，提供更详细的提示
+      if (errorMsg.includes('未找到股票数据')) {
+        const dateInfo = filters.dateRange && filters.dateRange.length === 2 
+          ? `选择的日期范围：${filters.dateRange[0]} 至 ${filters.dateRange[1]}（系统使用结束日期 ${filters.dateRange[1]}）`
+          : filters.date 
+            ? `选择的日期：${filters.date}`
+            : '未指定日期';
+        
+        ElMessage({
+          message: `未找到股票数据。${dateInfo}。可能原因：1) 选择的日期是周末或节假日（非交易日）；2) 数据库中没有该日期的数据。建议：清空日期选择，让系统自动使用最新交易日。`,
+          type: 'error',
+          duration: 8000,
+          showClose: true
+        });
+      } else {
+        ElMessage.error(errorMsg);
+      }
     }
   } catch (error: any) {
     console.error('生成推荐异常:', error);
@@ -1275,9 +1194,23 @@ const generateRecommendations = async () => {
   }
 };
 
+/**
+ * 日期范围变化处理
+ * 当用户选择日期范围时，使用结束日期作为分析日期（向后兼容）
+ */
+const onDateRangeChange = (value: [string, string] | null) => {
+  if (value && value.length === 2) {
+    // 使用结束日期作为分析日期（向后兼容后端API）
+    filters.date = value[1];
+  } else {
+    filters.date = '';
+  }
+};
+
 // 重置筛选条件
 const resetFilters = () => {
   filters.date = '';
+  filters.dateRange = getLastWeekDateRange();  // 重置为最近一周
   filters.marketType = 'A股';
   filters.minScore = 0; 
   filters.maxRecommendations = 100;
@@ -1459,22 +1392,6 @@ const aiAnalysisSettings = reactive({
   enableDebate: false
 });
 
-// 批量分析
-const batchDialogVisible = ref(false);
-const batchForm = reactive({
-  market_type: 'A股',
-  llm_provider: 'deepseek',
-  llm_model: '',
-  research_depth: 2,
-  analysts: ['market', 'social', 'news', 'fundamentals'] as string[],
-  enable_debate: false
-});
-const batchAnalysisLoading = ref(false);
-const batchResults = ref<any[]>([]);
-const batchProgress = ref({ current: 0, total: 0 });
-const batchSuccessCount = ref(0);
-const batchErrorCount = ref(0);
-
 const handleSelectionChange = (rows: any[]) => {
   selectedStocks.value = rows;
 };
@@ -1511,109 +1428,6 @@ const saveAIAnalysisSettings = () => {
   
   // 关闭对话框
   aiAnalysisDialogVisible.value = false;
-};
-
-const openBatchDialog = () => {
-  batchDialogVisible.value = true;
-  batchResults.value = [];
-  batchProgress.value = { current: 0, total: selectedStocks.value.length };
-  batchSuccessCount.value = 0;
-  batchErrorCount.value = 0;
-};
-
-const startBatchAnalysis = async () => {
-  if (selectedStocks.value.length === 0) {
-    ElMessage.warning('请先选择股票');
-    return;
-  }
-  batchAnalysisLoading.value = true;
-  batchResults.value = [];
-  batchProgress.value = { current: 0, total: selectedStocks.value.length };
-  batchSuccessCount.value = 0;
-  batchErrorCount.value = 0;
-  for (const item of selectedStocks.value) {
-    // 先标记为分析中，列表显示“分析中...”
-    try {
-      item.ai_analysis = {}; 
-      const baseIdx = recommendations.value.findIndex(r => r.code === item.code);
-      if (baseIdx !== -1) {
-        recommendations.value[baseIdx].ai_analysis = item.ai_analysis;
-      }
-    } catch {}
-    batchProgress.value.current += 1;
-    try {
-      const params: any = {
-        code: item.code,
-        name: item.name,
-        market_type: batchForm.market_type,
-        llm_provider: batchForm.llm_provider,
-        llm_model: batchForm.llm_model || undefined,
-        research_depth: String(batchForm.research_depth),
-        analysts: batchForm.analysts.join(','),
-        enable_debate: batchForm.enable_debate
-      };
-      const res: any = await analyzeSingleStock(params);
-      if (res && res.status === 'success') {
-        batchSuccessCount.value += 1;
-        const decision = res.decision || {};
-        batchResults.value.push({
-          code: item.code,
-          name: item.name,
-          decision,
-          status: 'success',
-          message: ''
-        });
-        // 将分析结果写入列表与详情使用的数据源
-        try {
-          item.ai_analysis = res;
-          const baseIdx2 = recommendations.value.findIndex(r => r.code === item.code);
-          if (baseIdx2 !== -1) {
-            recommendations.value[baseIdx2].ai_analysis = res;
-          }
-          saveToCache({
-            recommendations: recommendations.value,
-            marketData: marketData.value,
-            analysisDate: analysisDate.value
-          });
-        } catch {}
-        const saveBody: any = {
-          code: item.code,
-          name: item.name,
-          date: res?.date || new Date().toISOString().slice(0, 10),
-          market_type: batchForm.market_type,
-          llm_provider: batchForm.llm_provider,
-          llm_model: batchForm.llm_model || undefined,
-          research_depth: batchForm.research_depth,
-          analysts: batchForm.analysts,
-          result: res
-        };
-        saveAIAnalysis(saveBody).catch(() => {});
-      } else {
-        batchErrorCount.value += 1;
-        batchResults.value.push({
-          code: item.code,
-          name: item.name,
-          status: 'error',
-          message: res?.message || '分析失败'
-        });
-      }
-    } catch (e: any) {
-      batchErrorCount.value += 1;
-      batchResults.value.push({
-        code: item.code,
-        name: item.name,
-        status: 'error',
-        message: e?.message || '分析异常'
-      });
-    }
-  }
-  batchAnalysisLoading.value = false;
-  ElMessage.success('批量分析已完成');
-  saveToCache({
-    recommendations: recommendations.value,
-    marketData: marketData.value,
-    analysisDate: analysisDate.value
-  });
 };
 
 // 统计信息
@@ -1776,18 +1590,17 @@ const getTrendType = (trend: string): string => {
 
 // 组件挂载时初始化
 onMounted(() => {
+  // 初始化日期范围（默认最近一周）
+  if (!filters.dateRange) {
+    filters.dateRange = getLastWeekDateRange();
+  }
+  // 设置分析日期为结束日期
+  if (filters.dateRange && filters.dateRange.length === 2) {
+    filters.date = filters.dateRange[1];
+  }
+  
   // 应用默认投资风格（中期）
   applyInvestmentStyle('medium_term');
-  
-  // 从缓存加载数据
-  const cachedData = loadFromCache();
-  if (cachedData) {
-    recommendations.value = cachedData.recommendations;
-    marketData.value = cachedData.marketData;
-    analysisDate.value = cachedData.analysisDate;
-    console.log('已从缓存加载推荐结果');
-    applyEnhancement();
-  }
 });
 
 watch(() => [weights.fundamental, weights.technical, weights.capital, weights.news, weights.market, weights.riskPenaltyMedium, weights.riskPenaltyHigh, weights.aiBoostBuy], () => {
