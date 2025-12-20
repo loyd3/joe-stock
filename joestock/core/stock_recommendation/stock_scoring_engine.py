@@ -698,18 +698,18 @@ class StockScoringEngine:
                 # 检查是否匹配了需要历史涨停的策略
                 has_limitup_based_strategy = any(s in strategy_matches for s in limitup_based_strategies)
                 
-                # 如果当日涨停，且匹配了需要历史涨停的策略，说明买入点不对，应该排除或大幅降分
+                # 如果当日涨停，且匹配了需要历史涨停的策略，说明买入点可能不对，适当降分
                 if is_limit_up_today and has_limitup_based_strategy:
-                    # 当日涨停且匹配了需要历史涨停的策略：买入点错误，给0分
-                    strategy_score = 0.0
-                    logger.warning(f"策略匹配警告: {code} {name} 当日涨停({change_rate:.2f}%)但匹配了需要历史涨停的策略，买入点错误，策略分: 0")
+                    # 当日涨停且匹配了需要历史涨停的策略：买入点可能不对，适当降分（从0分提高到50%）
+                    strategy_score = base_score * 0.5  # 从0分提高到50%
+                    logger.info(f"策略匹配: {code} {name} 当日涨停({change_rate:.2f}%)但匹配了需要历史涨停的策略，策略分: {strategy_score:.2f}")
                 elif is_limit_up_today:
-                    # 当日涨停但匹配了其他策略：风险极高，大幅降分（只给基础分的20%）
-                    strategy_score = base_score * 0.2  # 只给20%的分数
-                    logger.warning(f"策略匹配警告: {code} {name} 当日涨停({change_rate:.2f}%)，策略分降为20%: {strategy_score:.2f}")
+                    # 当日涨停但匹配了其他策略：给予正常评分（从20%提高到80%）
+                    strategy_score = base_score * 0.8  # 从20%提高到80%
+                    logger.info(f"策略匹配: {code} {name} 当日涨停({change_rate:.2f}%)，策略分: {strategy_score:.2f}")
                 elif is_near_limit_up_today:
-                    # 接近涨停：降分50%
-                    strategy_score = base_score * 0.5  # 只给50%的分数
+                    # 接近涨停：给予较高评分（从50%提高到90%）
+                    strategy_score = base_score * 0.9  # 从50%提高到90%
                 else:
                     # 正常情况：按原逻辑给分，然后根据策略质量调整
                     strategy_score = base_score
@@ -1466,37 +1466,38 @@ class StockScoringEngine:
             # 3. 价格趋势评分 (5分) - 增加相对强度和波动率分析
             price_score = 0.0
             
-            # 涨跌幅 (3分) - 对涨停股票大幅降分，秉承"宁愿错过也不要被套"原则
+            # 涨跌幅 (3分) - 将涨停股票也纳入评分范畴，不再过度排斥
             change_rate = basic_data.get('change_rate', 0)
             code = basic_data.get('code', '')
             name = basic_data.get('name', '')
             
-            # 涨停股票（涨幅>=9.5%）风险极高，大幅降分或直接给0分
+            # 涨停股票（涨幅>=9.5%）：给予合理评分，不再直接给0分
             if change_rate >= 9.5:
-                # 涨停股票：给0分，并记录风险
-                price_score += 0.0
+                # 涨停股票：给予基础分1.5分（从0分提高到1.5分），表示强势但需注意风险
+                price_score += 1.5
                 details['change_rate'] = {
                     'value': change_rate, 
-                    'score': 0.0,
+                    'score': 1.5,
                     'is_limit_up': True,
-                    'warning': '当日涨停，风险极高，不建议买入'
+                    'note': '当日涨停，强势表现，需注意追高风险'
                 }
-                logger.warning(f"涨停股票: {code} {name}, 涨幅: {change_rate:.2f}%, 价格趋势分: 0")
+                logger.info(f"涨停股票: {code} {name}, 涨幅: {change_rate:.2f}%, 价格趋势分: 1.5")
             elif change_rate >= 7.0:
-                # 接近涨停（7-9.5%）：给极低分
-                price_score += 0.5
+                # 接近涨停（7-9.5%）：给予较高分
+                price_score += 2.0  # 从0.5提高到2.0
                 details['change_rate'] = {
                     'value': change_rate, 
-                    'score': 0.5,
-                    'warning': '接近涨停，风险很高'
+                    'score': 2.0,
+                    'is_near_limit_up': True,
+                    'note': '接近涨停，强势表现'
                 }
             elif change_rate >= 5.0:
-                # 大幅上涨（5-7%）：给低分
-                price_score += 1.0
+                # 大幅上涨（5-7%）：给予正常分
+                price_score += 2.5  # 从1.0提高到2.5
                 details['change_rate'] = {
                     'value': change_rate, 
-                    'score': 1.0,
-                    'warning': '涨幅较大，需谨慎'
+                    'score': 2.5,
+                    'note': '涨幅较大，表现强势'
                 }
             elif change_rate > 0:
                 # 正常上涨：根据涨幅给分
@@ -2318,24 +2319,33 @@ class StockScoringEngine:
                     risk_score += 5  # 从8降低到5
                     factors.append(f'技术面与基本面存在差距(技术面{technical_score:.1f}分，基本面{fundamental_score:.1f}分)')
             
-            # 4. 价格涨幅过大但基本面不支持（更敏感）- 特别关注涨停股票
+            # 4. 价格涨幅过大但基本面不支持 - 将涨停股票也纳入评分范畴，不再过度排斥
             change_rate = basic_data.get('change_rate', 0)
             speed_60d = basic_data.get('speed_increase_60', 0)
             
-            # 涨停股票（涨幅>=9.5%）风险极高，大幅增加风险分数
+            # 涨停股票（涨幅>=9.5%）：适当增加风险分数，但不再过度排斥
             if change_rate >= 9.5:
-                risk_score += 40  # 涨停股票风险极高
-                factors.append(f'⚠️ 当日涨停({change_rate:.1f}%)，风险极高，不建议买入')
-                if fundamental_score < 20:  # 涨停但基本面不支持，风险更高
-                    risk_score += 20
-                    factors.append(f'涨停但基本面评分低({fundamental_score:.1f})，极度危险')
+                # 涨停股票：如果基本面不支持，才增加风险分数（从40降低到15）
+                if fundamental_score < 15:  # 从20降低到15
+                    risk_score += 15  # 从40降低到15，大幅减少风险分数
+                    factors.append(f'当日涨停({change_rate:.1f}%)但基本面评分低({fundamental_score:.1f})，需注意风险')
+                elif fundamental_score < 20:
+                    risk_score += 8  # 新增：基本面一般时，只增加少量风险
+                    factors.append(f'当日涨停({change_rate:.1f}%)，基本面评分一般({fundamental_score:.1f})')
+                else:
+                    # 基本面评分较高时，涨停是强势表现，不增加风险分数
+                    factors.append(f'当日涨停({change_rate:.1f}%)，基本面评分良好({fundamental_score:.1f})，强势表现')
             elif change_rate >= 7.0:
-                # 接近涨停（7-9.5%）：高风险
-                risk_score += 25
-                factors.append(f'接近涨停({change_rate:.1f}%)，风险很高')
-                if fundamental_score < 18:
-                    risk_score += 15
-                    factors.append(f'接近涨停但基本面评分低({fundamental_score:.1f})')
+                # 接近涨停（7-9.5%）：如果基本面不支持，才增加风险分数
+                if fundamental_score < 15:  # 从18降低到15
+                    risk_score += 10  # 从25降低到10
+                    factors.append(f'接近涨停({change_rate:.1f}%)但基本面评分低({fundamental_score:.1f})')
+                elif fundamental_score < 20:
+                    risk_score += 5  # 新增：基本面一般时，只增加少量风险
+                    factors.append(f'接近涨停({change_rate:.1f}%)，基本面评分一般({fundamental_score:.1f})')
+                else:
+                    # 基本面评分较高时，接近涨停是强势表现
+                    factors.append(f'接近涨停({change_rate:.1f}%)，基本面评分良好({fundamental_score:.1f})，强势表现')
             elif change_rate > 5.0 and fundamental_score < 18:
                 # 大幅上涨（5-7%）：中高风险
                 risk_score += 20
