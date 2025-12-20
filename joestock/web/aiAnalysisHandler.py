@@ -1674,16 +1674,19 @@ class GetAIAnalysisStockListHandler(webBase.BaseHandler, ABC):
                                   FROM cn_stock_ai_analysis 
                                   WHERE code LIKE %s"""
                     list_sql = """SELECT 
-                                  code,
-                                  name,
-                                  MAX(date) as latest_date,
-                                  MAX(updated_at) as latest_updated_at,
+                                  a.code,
+                                  a.name,
+                                  MAX(a.date) as latest_date,
+                                  MAX(a.updated_at) as latest_updated_at,
                                   COUNT(*) as analysis_count,
-                                  MAX(decision_action) as latest_action,
-                                  MAX(decision_confidence) as latest_confidence
-                                FROM cn_stock_ai_analysis 
-                                WHERE code LIKE %s
-                                GROUP BY code, name
+                                  MAX(a.decision_action) as latest_action,
+                                  MAX(a.decision_confidence) as latest_confidence,
+                                  (SELECT b.decision_reasoning FROM cn_stock_ai_analysis b
+                                   WHERE b.code = a.code 
+                                   ORDER BY b.updated_at DESC LIMIT 1) as latest_reasoning
+                                FROM cn_stock_ai_analysis a
+                                WHERE a.code LIKE %s
+                                GROUP BY a.code, a.name
                                 ORDER BY latest_updated_at DESC
                                 LIMIT %s OFFSET %s"""
                     search_pattern = f"%{search_code}%"
@@ -1694,15 +1697,18 @@ class GetAIAnalysisStockListHandler(webBase.BaseHandler, ABC):
                     count_sql = """SELECT COUNT(DISTINCT code) as total
                                   FROM cn_stock_ai_analysis"""
                     list_sql = """SELECT 
-                                  code,
-                                  name,
-                                  MAX(date) as latest_date,
-                                  MAX(updated_at) as latest_updated_at,
+                                  a.code,
+                                  a.name,
+                                  MAX(a.date) as latest_date,
+                                  MAX(a.updated_at) as latest_updated_at,
                                   COUNT(*) as analysis_count,
-                                  MAX(decision_action) as latest_action,
-                                  MAX(decision_confidence) as latest_confidence
-                                FROM cn_stock_ai_analysis 
-                                GROUP BY code, name
+                                  MAX(a.decision_action) as latest_action,
+                                  MAX(a.decision_confidence) as latest_confidence,
+                                  (SELECT b.decision_reasoning FROM cn_stock_ai_analysis b
+                                   WHERE b.code = a.code 
+                                   ORDER BY b.updated_at DESC LIMIT 1) as latest_reasoning
+                                FROM cn_stock_ai_analysis a
+                                GROUP BY a.code, a.name
                                 ORDER BY latest_updated_at DESC
                                 LIMIT %s OFFSET %s"""
                     count_result = self.db.query(count_sql)
@@ -1723,7 +1729,8 @@ class GetAIAnalysisStockListHandler(webBase.BaseHandler, ABC):
                             'latest_updated_at': row.get('latest_updated_at', '').strftime('%Y-%m-%d %H:%M:%S') if row.get('latest_updated_at') else '',
                             'analysis_count': row.get('analysis_count', 0),
                             'latest_action': row.get('latest_action', ''),
-                            'latest_confidence': float(row.get('latest_confidence', 0)) if row.get('latest_confidence') else 0
+                            'latest_confidence': float(row.get('latest_confidence', 0)) if row.get('latest_confidence') else 0,
+                            'latest_reasoning': row.get('latest_reasoning', '') or ''
                         }
                         stock_list.append(stock_item)
                 

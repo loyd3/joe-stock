@@ -127,7 +127,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column prop="latest_action" label="最新决策" align="center">
+          <el-table-column prop="latest_action" label="最新决策" align="center" width="100">
             <template #default="{ row }">
               <el-tag
                 :type="getActionTagType(row.latest_action) as any"
@@ -138,9 +138,22 @@
             </template>
           </el-table-column>
 
+          <el-table-column prop="latest_reasoning" label="AI建议" min-width="300" show-overflow-tooltip>
+            <template #default="{ row }">
+              <div v-if="row.latest_reasoning" class="ai-reasoning-cell">
+                <el-tooltip
+                  :content="row.latest_reasoning"
+                  placement="top"
+                  :disabled="row.latest_reasoning.length <= 50"
+                >
+                  <span class="reasoning-text">{{ row.latest_reasoning }}</span>
+                </el-tooltip>
+              </div>
+              <span v-else class="no-reasoning">-</span>
+            </template>
+          </el-table-column>
 
-
-          <el-table-column prop="analysis_count" label="分析次数" align="center">
+          <el-table-column prop="analysis_count" label="分析次数" align="center" width="100">
             <template #default="{ row }">
               <el-tag type="info" size="small">
                 {{ row.analysis_count }}
@@ -1267,6 +1280,23 @@ const formatMarkdown = (text: string): string => {
 
           :deep(.el-table__cell) {
             padding: 8px 0;
+            
+            .ai-reasoning-cell {
+              .reasoning-text {
+                color: #606266;
+                line-height: 1.5;
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                word-break: break-word;
+              }
+            }
+            
+            .no-reasoning {
+              color: #c0c4cc;
+            }
           }
         }
       }

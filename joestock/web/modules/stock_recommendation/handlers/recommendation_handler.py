@@ -1262,13 +1262,28 @@ class StockRecommendationHandler(webBase.BaseHandler):
             where_clause = ' AND '.join(where_parts) if where_parts else '1=1'
             
             sql = f"""
-                SELECT date, code, name, total_score, fundamental_score, 
-                       technical_score, capital_score, news_score, market_score,
-                       risk_level, recommendation, details, ai_analysis,
-                       ai_confidence, ai_risk_score, create_time, id
-                FROM cn_stock_recommendation
+                SELECT r.date, r.code, r.name, r.total_score, r.fundamental_score, 
+                       r.technical_score, r.capital_score, r.news_score, r.market_score,
+                       r.risk_level, r.recommendation, r.details, r.ai_analysis,
+                       r.ai_confidence, r.ai_risk_score, r.create_time, r.id,
+                       (SELECT a.decision_action 
+                        FROM cn_stock_ai_analysis a 
+                        WHERE a.code = r.code 
+                        ORDER BY a.updated_at DESC 
+                        LIMIT 1) as ai_decision_action,
+                       (SELECT a.decision_reasoning 
+                        FROM cn_stock_ai_analysis a 
+                        WHERE a.code = r.code 
+                        ORDER BY a.updated_at DESC 
+                        LIMIT 1) as ai_reasoning,
+                       (SELECT a.analysis_result 
+                        FROM cn_stock_ai_analysis a 
+                        WHERE a.code = r.code 
+                        ORDER BY a.updated_at DESC 
+                        LIMIT 1) as ai_analysis_result
+                FROM cn_stock_recommendation r
                 WHERE {where_clause}
-                ORDER BY date DESC, create_time DESC, total_score DESC, id DESC
+                ORDER BY r.date DESC, r.create_time DESC, r.total_score DESC, r.id DESC
                 LIMIT %s
             """
             
@@ -1383,6 +1398,34 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     # 生成综合推荐
                     comprehensive = self.recommendation_service._generate_comprehensive_recommendation(historical_rec)
                     
+                    # 获取AI建议和决策（优先从连表查询的结果获取，如果没有则从ai_analysis中提取）
+                    ai_reasoning = row.get('ai_reasoning')
+                    ai_decision_action_from_db = row.get('ai_decision_action')
+                    ai_analysis_result_str = row.get('ai_analysis_result')
+                    
+                    # 如果连表查询没有结果，尝试从ai_analysis JSON中提取
+                    if not ai_reasoning and ai_analysis and isinstance(ai_analysis, dict):
+                        decision_obj = ai_analysis.get('decision')
+                        if isinstance(decision_obj, dict):
+                            ai_reasoning = decision_obj.get('reasoning')
+                            if not ai_decision_action_from_db:
+                                ai_decision_action_from_db = decision_obj.get('action')
+                    
+                    # 解析AI分析结果（如果从数据库获取到）
+                    ai_analysis_from_db = None
+                    if ai_analysis_result_str:
+                        try:
+                            if isinstance(ai_analysis_result_str, str):
+                                ai_analysis_from_db = json.loads(ai_analysis_result_str)
+                            else:
+                                ai_analysis_from_db = ai_analysis_result_str
+                        except:
+                            ai_analysis_from_db = None
+                    
+                    # 优先使用数据库中的AI分析结果，如果没有则使用推荐记录中的
+                    final_ai_analysis = ai_analysis_from_db if ai_analysis_from_db else ai_analysis
+                    final_ai_decision_action = ai_decision_action_from_db if ai_decision_action_from_db else ai_decision_action
+                    
                     formatted_recommendations.append({
                         'date': str(row.get('date', '')),
                         'code': row.get('code', ''),
@@ -1404,10 +1447,11 @@ class StockRecommendationHandler(webBase.BaseHandler):
                         'overvaluation_risk_score': comprehensive.get('overvaluation_risk_score', 0),
                         'overvaluation_risk_level': comprehensive.get('overvaluation_risk_level', 'low'),
                         'details': details,
-                        'ai_analysis': ai_analysis,  # 添加AI分析结果
-                        'ai_decision_action': ai_decision_action,
+                        'ai_analysis': final_ai_analysis,  # 添加AI分析结果（优先使用数据库中的）
+                        'ai_decision_action': final_ai_decision_action,  # 添加AI决策（优先使用数据库中的）
                         'ai_decision_confidence': ai_decision_confidence,
                         'ai_decision_risk_score': ai_decision_risk_score,
+                        'ai_reasoning': ai_reasoning or '',  # 添加AI建议
                         'create_time': str(row.get('create_time', ''))
                     })
                 except Exception as row_error:

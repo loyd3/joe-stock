@@ -44,6 +44,7 @@ export interface AIAnalysisStockItem {
   analysis_count: number;
   latest_action: string;
   latest_confidence: number;
+  latest_reasoning?: string;
 }
 
 export interface AIAnalysisStockListResponse {

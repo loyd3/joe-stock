@@ -225,11 +225,26 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="ai_decision_action" label="AI建议" width="100">
+        <el-table-column prop="ai_reasoning" label="AI建议" min-width="300" show-overflow-tooltip>
           <template #default="{ row }">
-            <el-tag :type="getAIDecisionType(row.ai_decision_action)" size="small">
-              {{ formatAIDecision(row.ai_decision_action) }}
-            </el-tag>
+            <div v-if="row.ai_decision_action || row.ai_reasoning" class="ai-reasoning-cell">
+              <div v-if="row.ai_decision_action" class="ai-decision-tag-wrapper">
+                <el-tag :type="getAIDecisionType(row.ai_decision_action) as any" size="small" class="ai-decision-tag">
+                  {{ formatAIDecision(row.ai_decision_action) }}
+                </el-tag>
+              </div>
+              <div v-if="row.ai_reasoning" class="ai-reasoning-text-wrapper">
+                <el-tooltip
+                  :content="row.ai_reasoning"
+                  placement="top"
+                  :disabled="row.ai_reasoning.length <= 50"
+                >
+                  <span class="reasoning-text">{{ getAIReasoningSummary(row.ai_reasoning) }}</span>
+                </el-tooltip>
+              </div>
+              <span v-if="!row.ai_decision_action && !row.ai_reasoning" class="no-reasoning">-</span>
+            </div>
+            <span v-else class="no-reasoning">-</span>
           </template>
         </el-table-column>
 
@@ -330,6 +345,25 @@
           <el-descriptions-item label="推荐理由" :span="2">
             <div class="recommendation-reason">
               {{ selectedStock.recommendation_reason || '暂无推荐理由' }}
+            </div>
+          </el-descriptions-item>
+          
+          <!-- AI决策和分析 -->
+          <el-descriptions-item v-if="selectedStock.ai_decision_action || selectedStock.ai_reasoning || selectedStock.ai_analysis" label="AI决策" :span="2">
+            <div v-if="selectedStock.ai_decision_action" class="ai-decision-section">
+              <el-tag :type="getAIDecisionType(selectedStock.ai_decision_action) as any" size="large">
+                {{ formatAIDecision(selectedStock.ai_decision_action) }}
+              </el-tag>
+              <span v-if="selectedStock.ai_decision_confidence" class="ai-confidence">
+                置信度: {{ (selectedStock.ai_decision_confidence * 100).toFixed(1) }}%
+              </span>
+            </div>
+            <span v-else class="no-ai-data">-</span>
+          </el-descriptions-item>
+          
+          <el-descriptions-item v-if="selectedStock.ai_reasoning" label="AI建议" :span="2">
+            <div class="ai-reasoning-section">
+              {{ selectedStock.ai_reasoning }}
             </div>
           </el-descriptions-item>
         </el-descriptions>
@@ -721,6 +755,20 @@ const getAIDecisionType = (action?: string): string => {
 const formatAIDecision = (action?: string): string => {
   return action || '无';
 };
+
+// 获取AI建议摘要（截断到50个字符）
+const getAIReasoningSummary = (reasoning: string): string => {
+  if (!reasoning) {
+    return '-';
+  }
+  // 如果长度超过50，截断并添加省略号
+  if (reasoning.length > 50) {
+    return reasoning.substring(0, 50) + '...';
+  }
+  return reasoning;
+};
+
+
 // 获取风险类型标签
 const getRiskType = (riskLevel: string): string => {
   const typeMap: Record<string, string> = {
@@ -975,6 +1023,58 @@ onMounted(() => {
       word-break: break-word;
       white-space: pre-wrap;
     }
+  }
+  
+  .ai-reasoning-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    
+    .ai-decision-tag-wrapper {
+      flex-shrink: 0;
+    }
+    
+    .ai-reasoning-text-wrapper {
+      flex: 1;
+      min-width: 0;
+      
+      .reasoning-text {
+        color: #606266;
+        line-height: 1.5;
+        word-break: break-word;
+      }
+    }
+  }
+  
+  .no-reasoning {
+    color: #c0c4cc;
+  }
+  
+  .ai-decision-section {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    
+    .ai-confidence {
+      color: #909399;
+      font-size: 12px;
+    }
+  }
+  
+  .ai-reasoning-section {
+    padding: 12px;
+    background-color: #f5f7fa;
+    border-radius: 4px;
+    line-height: 1.6;
+    color: #606266;
+    font-size: 14px;
+    word-break: break-word;
+    white-space: pre-wrap;
+  }
+  
+  .no-ai-data {
+    color: #c0c4cc;
   }
   
   .batch-actions {
