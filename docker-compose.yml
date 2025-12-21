@@ -1,0 +1,121 @@
+version: '3.8'
+
+services:
+  # MySQL 数据库服务
+  mysql:
+    image: mysql:8.0
+    container_name: joestock-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-Lord2013}
+      MYSQL_DATABASE: ${DB_DATABASE:-stock}
+      MYSQL_USER: ${DB_USER:-root}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-Lord2013}
+      TZ: Asia/Shanghai
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/init_all.sql:/docker-entrypoint-initdb.d/init_all.sql:ro
+    command: 
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_PASSWORD:-Lord2013}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - joestock-network
+
+  # Web 应用服务
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: joestock-web
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      # 数据库配置
+      DB_HOST: mysql
+      DB_USER: ${DB_USER:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-Lord2013}
+      DB_DATABASE: ${DB_DATABASE:-stock}
+      DB_PORT: 3306
+      DB_CHARSET: utf8mb4
+      
+      # Web服务配置
+      WEB_HOST: 0.0.0.0
+      WEB_PORT: 9988
+      WEB_DEBUG: ${WEB_DEBUG:-False}
+      
+      # 日志配置
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_DIR: joestock/log
+      
+      # 导出配置
+      EXPORT_DIR: joestock/export
+      EXPORT_DAYS_BACK: ${EXPORT_DAYS_BACK:-30}
+      
+      # 数据抓取配置
+      CRAWL_WORKERS: ${CRAWL_WORKERS:-16}
+      STRATEGY_WORKERS: ${STRATEGY_WORKERS:-40}
+      
+      # 交易配置
+      TRADE_ENABLED: ${TRADE_ENABLED:-False}
+      TRADE_BROKER: ${TRADE_BROKER:-gf_client}
+      
+      # AI API Keys (可选，从环境变量或数据库读取)
+      # DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      # DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      # OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # TUSHARE_TOKEN: ${TUSHARE_TOKEN:-}
+      
+      # MongoDB (可选)
+      MONGODB_ENABLED: ${MONGODB_ENABLED:-False}
+      MONGODB_HOST: ${MONGODB_HOST:-localhost}
+      MONGODB_PORT: ${MONGODB_PORT:-27017}
+      
+      # Redis (可选)
+      REDIS_ENABLED: ${REDIS_ENABLED:-False}
+      REDIS_HOST: ${REDIS_HOST:-localhost}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      
+      TZ: Asia/Shanghai
+    ports:
+      - "${WEB_PORT:-9988}:9988"
+    volumes:
+      # 持久化日志
+      - ./logs:/app/logs
+      - ./joestock/log:/app/joestock/log
+      # 持久化导出数据
+      - ./joestock/export:/app/joestock/export
+      # 持久化缓存
+      - ./cache:/app/cache
+      - ./joestock/cache:/app/joestock/cache
+      # 持久化结果
+      - ./results:/app/results
+      - ./eval_results:/app/eval_results
+      # 如果需要挂载.env文件
+      # - ./.env:/app/.env:ro
+    networks:
+      - joestock-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9988/joestock/')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  mysql_data:
+    driver: local
+
+networks:
+  joestock-network:
+    driver: bridge
+
