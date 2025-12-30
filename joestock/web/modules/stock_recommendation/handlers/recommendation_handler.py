@@ -312,10 +312,9 @@ class StockRecommendationHandler(webBase.BaseHandler):
     
     @gen.coroutine
     def _get_stocks_data(self, filters: dict):
-        """获取股票基本数据"""
+        """获取股票基本数据（优化版：优先从数据库获取，没有再从网络获取）"""
         try:
-            where_parts = []
-            params = []
+            from joestock.core.data_fetcher import get_data_fetcher
             
             # 日期条件 - 自动跳过非交易日
             target_date = filters.get('date')
@@ -325,8 +324,6 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 # 查找最近的交易日
                 actual_date = self._find_nearest_trading_date(target_date)
                 if actual_date:
-                    where_parts.append('date = %s')
-                    params.append(actual_date)
                     # 如果实际使用的日期与目标日期不同，记录日志
                     if actual_date != target_date:
                         logging.info(f"日期调整: 目标日期 {target_date} 无数据，使用最近交易日 {actual_date}")
@@ -336,8 +333,6 @@ class StockRecommendationHandler(webBase.BaseHandler):
                     latest_result = self.db.query(latest_date_sql)
                     if latest_result and latest_result[0].get('max_date'):
                         actual_date = str(latest_result[0]['max_date'])
-                        where_parts.append('date = %s')
-                        params.append(actual_date)
                         logging.info(f"使用数据库最新交易日: {actual_date}")
             else:
                 # 使用最新日期
@@ -345,57 +340,50 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 latest_result = self.db.query(latest_date_sql)
                 if latest_result and latest_result[0].get('max_date'):
                     actual_date = str(latest_result[0]['max_date'])
-                    where_parts.append('date = %s')
-                    params.append(actual_date)
             
             # 保存实际使用的日期到filters中，供其他方法使用
             if actual_date:
                 filters['_actual_date'] = actual_date
+            else:
+                # 如果还是没有日期，使用今天
+                actual_date = datetime.date.today().strftime('%Y-%m-%d')
+                filters['_actual_date'] = actual_date
             
-            # 市场类型过滤
+            # 使用数据获取服务（优先从数据库获取，没有再从网络获取）
+            fetcher = get_data_fetcher()
+            date_obj = datetime.datetime.strptime(actual_date, '%Y-%m-%d').date()
+            
+            # 获取股票代码过滤
+            code_filter = filters.get('code')
+            
+            # 从数据获取服务获取数据（会自动优先从数据库获取）
+            df = fetcher.get_stock_data(code=code_filter, date=date_obj, use_cache=True, save_to_db=True)
+            
+            if df is None or df.empty:
+                logging.warning(f"数据获取服务返回空数据")
+                return []
+            
+            # 转换为字典列表格式（兼容原有代码）
+            rows = df.to_dict('records')
+            
+            # 应用市场类型过滤
             if filters.get('marketType'):
                 market_type = filters['marketType']
                 if market_type == 'A股':
-                    where_parts.append('(code LIKE "6%%" OR code LIKE "0%%" OR code LIKE "3%%")')
-            
-            # 代码过滤
-            if filters.get('code'):
-                where_parts.append('code = %s')
-                params.append(filters['code'])
+                    rows = [row for row in rows if row.get('code', '').startswith(('6', '0', '3'))]
             
             # 不再默认过滤涨停股票，将涨停股票也纳入评分范畴
             # 用户可以通过filters中的includeLimitUp参数来控制是否排除涨停股票（默认包含）
             include_limit_up = filters.get('includeLimitUp', True)  # 默认包含涨停股票
             if not include_limit_up:
-                where_parts.append('change_rate < 9.5')  # 如果用户明确要求排除，则过滤掉涨停股票
+                rows = [row for row in rows if row.get('change_rate', 0) < 9.5]
                 logging.info("筛股策略：用户要求排除当日涨停股票（涨幅>=9.5%）")
             
-            where_clause = ' AND '.join(where_parts) if where_parts else '1=1'
+            # 限制返回数量
+            rows = rows[:1000]
             
-            sql = """
-                SELECT code, name, date,
-                       open_price, new_price,
-                       high_price, low_price,
-                       pre_close_price,
-                       volume, deal_amount as amount,
-                       volume_ratio, turnoverrate,
-                       change_rate, ups_downs, amplitude,
-                       speed_increase_60, speed_increase_all,
-                       pe, pe9, pbnewmrq as pb,
-                       basic_eps, bvps,
-                       roe_weight as roe, sale_gpr, debt_asset_ratio,
-                       total_operate_income, toi_yoy_ratio,
-                       parent_netprofit, netprofit_yoy_ratio,
-                       total_market_cap as total_mv, free_cap as free_mv,
-                       industry, listing_date
-                FROM cn_stock_spot
-                WHERE """ + where_clause + """
-                ORDER BY code
-                LIMIT 1000
-            """
-            
-            rows = self.db.query(sql, *params)
-            return rows if rows else []
+            logging.info(f"✅ 获取到 {len(rows)} 条股票数据（来源：数据获取服务）")
+            return rows
             
         except Exception as e:
             logging.error(f"获取股票数据失败：{e}", exc_info=True)

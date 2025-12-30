@@ -476,6 +476,68 @@ class DataSourceManager:
         
         return f"❌ 未能获取指数{clean_symbol}的数据"
     
+    def _format_stock_data_from_dataframe(self, data: pd.DataFrame, symbol: str, start_date: str, end_date: str) -> str:
+        """格式化从DataFrame获取的股票数据（用于数据库数据）"""
+        try:
+            # 确保数据按日期排序
+            if 'date' in data.columns:
+                data = data.sort_values('date')
+            
+            result = f"股票代码: {symbol}\n"
+            result += f"数据期间: {start_date} 至 {end_date}\n"
+            result += f"数据条数: {len(data)}条\n\n"
+            
+            # 显示最新5天数据
+            display_rows = min(5, len(data))
+            result += f"最新{display_rows}天数据:\n"
+            
+            # 选择要显示的列
+            display_cols = []
+            if 'date' in data.columns:
+                display_cols.append('date')
+            if 'open_price' in data.columns:
+                display_cols.append('open_price')
+            elif 'open' in data.columns:
+                display_cols.append('open')
+            if 'new_price' in data.columns:
+                display_cols.append('new_price')
+            elif 'close' in data.columns:
+                display_cols.append('close')
+            if 'high_price' in data.columns:
+                display_cols.append('high_price')
+            elif 'high' in data.columns:
+                display_cols.append('high')
+            if 'low_price' in data.columns:
+                display_cols.append('low_price')
+            elif 'low' in data.columns:
+                display_cols.append('low')
+            if 'change_rate' in data.columns:
+                display_cols.append('change_rate')
+            elif 'p_change' in data.columns:
+                display_cols.append('p_change')
+            if 'volume' in data.columns:
+                display_cols.append('volume')
+            if 'deal_amount' in data.columns:
+                display_cols.append('deal_amount')
+            elif 'amount' in data.columns:
+                display_cols.append('amount')
+            
+            if display_cols:
+                display_data = data[display_cols].tail(display_rows)
+            else:
+                display_data = data.tail(display_rows)
+            
+            with pd.option_context('display.max_rows', None,
+                                 'display.max_columns', None,
+                                 'display.width', None,
+                                 'display.max_colwidth', None):
+                result += display_data.to_string(index=False)
+            
+            return result
+        except Exception as e:
+            logger.error(f"❌ [股票数据] 格式化失败: {e}", exc_info=True)
+            return f"❌ 股票数据格式化失败: {str(e)}"
+    
     def _format_index_data(self, data: pd.DataFrame, symbol: str, start_date: str, end_date: str) -> str:
         """格式化指数数据"""
         try:
@@ -565,6 +627,7 @@ class DataSourceManager:
     def get_stock_data(self, symbol: str, start_date: str = None, end_date: str = None) -> str:
         """
         获取股票数据的统一接口（支持指数代码）
+        优化版：优先从数据库获取数据，没有再从网络获取
 
         Args:
             symbol: 股票代码或指数代码
@@ -589,6 +652,26 @@ class DataSourceManager:
         logger.info(f"🔍 [股票代码追踪] 代码长度: {len(str(symbol))}")
         logger.info(f"🔍 [股票代码追踪] 代码字符: {list(str(symbol))}")
         logger.info(f"🔍 [股票代码追踪] 当前数据源: {self.current_source.value}")
+
+        # 优化：优先从数据库获取数据（仅对A股有效）
+        if symbol and len(str(symbol)) == 6 and str(symbol).isdigit():
+            try:
+                from joestock.core.data_fetcher import get_data_fetcher
+                fetcher = get_data_fetcher()
+                
+                # 尝试从数据库获取历史数据
+                if start_date and end_date:
+                    logger.info(f"📊 [数据获取] 尝试从数据库获取历史数据: {symbol} ({start_date} 到 {end_date})")
+                    db_data = fetcher.get_stock_history(symbol, start_date, end_date, use_cache=True, save_to_db=False)
+                    
+                    if db_data is not None and not db_data.empty:
+                        # 转换为格式化字符串
+                        formatted_data = self._format_stock_data_from_dataframe(db_data, symbol, start_date, end_date)
+                        if formatted_data and "❌" not in formatted_data:
+                            logger.info(f"✅ [数据获取] 从数据库获取成功: {symbol}")
+                            return formatted_data
+            except Exception as e:
+                logger.debug(f"从数据库获取数据失败（将使用网络数据源）: {e}")
 
         # 检查是否为指数代码
         if self._is_index_code(symbol):
