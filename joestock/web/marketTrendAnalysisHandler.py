@@ -447,10 +447,46 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             }
             
         except Exception as e:
+            error_msg = str(e)
             logging.error(f"市场趋势分析执行失败: {e}", exc_info=True)
+            
+            # 检查是否是认证错误，如果是则清除缓存并重试
+            is_auth_error = False
+            error_str_lower = error_msg.lower()
+            auth_indicators = ['authentication', '401', 'invalid api key', 'unauthorized', 'authentication fails']
+            
+            for indicator in auth_indicators:
+                if indicator in error_str_lower:
+                    is_auth_error = True
+                    break
+            
+            if is_auth_error:
+                logging.warning(f"🔐 检测到认证错误，尝试清除缓存并重新获取 API key...")
+                try:
+                    from joestock.web.user_utils import get_user_id_from_session
+                    from joestock.tradingagents.utils.api_key_manager import clear_api_key_cache, handle_auth_error
+                    
+                    user_id = get_user_id_from_session(self)
+                    # 清除缓存
+                    clear_api_key_cache(provider=llm_provider.lower(), user_id=user_id)
+                    # 处理认证错误（会从数据库重新获取）
+                    new_key = handle_auth_error(e, llm_provider.lower(), user_id, None)
+                    
+                    if new_key:
+                        logging.info(f"🔄 已获取新的 API key，请重试请求")
+                        return {
+                            "status": "error",
+                            "message": f"API key 认证失败，已自动刷新。请重试请求。原始错误: {error_msg}",
+                            "market_type": market_type,
+                            "date": date,
+                            "retry": True
+                        }
+                except Exception as retry_error:
+                    logging.error(f"处理认证错误失败: {retry_error}", exc_info=True)
+            
             return {
                 "status": "error",
-                "message": f"分析执行失败: {str(e)}",
+                "message": f"分析执行失败: {error_msg}",
                 "market_type": market_type,
                 "date": date
             }
@@ -1024,42 +1060,36 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             from joestock.web.user_utils import get_user_id_from_session
             user_id = get_user_id_from_session(self)
             
-            if user_id:
-                sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND user_id = %s AND is_active = 1"
-                result = self.db.query(sql, api_key_config_key, user_id)
-            else:
-                sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND user_id IS NULL AND is_active = 1"
-                result = self.db.query(sql, api_key_config_key)
+            # 使用统一的API key管理器（支持缓存和错误重试）
+            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
             
-            if result and len(result) > 0 and result[0].get('config_value'):
-                api_key = result[0]['config_value'].strip()
-                if api_key:
-                    if llm_provider.lower() in ['dashscope', 'alibaba']:
-                        if env_key:
-                            os.environ[env_key] = api_key
-                        return {'dashscope_api_key': api_key}
-                    elif llm_provider.lower() == 'openai':
-                        if env_key:
-                            os.environ[env_key] = api_key
-                        return {'openai_api_key': api_key}
-                    elif llm_provider.lower() == 'anthropic':
-                        if env_key:
-                            os.environ[env_key] = api_key
-                        return {'anthropic_api_key': api_key}
-                    elif llm_provider.lower() == 'google':
-                        if env_key:
-                            os.environ[env_key] = api_key
-                        return {'google_api_key': api_key}
-                    elif llm_provider.lower() == 'deepseek':
-                        if env_key:
-                            os.environ[env_key] = api_key
-                        return {'deepseek_api_key': api_key}
-                    else:
-                        return {f"{llm_provider.lower()}_api_key": api_key}
+            api_key = get_api_key_from_db(
+                provider=llm_provider.lower(),
+                user_id=user_id,
+                fallback_to_env=True,
+                use_cache=True
+            )
+            
+            if not api_key:
+                logging.warning(f"未找到 {llm_provider} API密钥")
+                return None
+            
+            # 根据提供商返回对应格式的配置
+            provider_key_map = {
+                'dashscope': 'dashscope_api_key',
+                'alibaba': 'dashscope_api_key',
+                'openai': 'openai_api_key',
+                'anthropic': 'anthropic_api_key',
+                'google': 'google_api_key',
+                'deepseek': 'deepseek_api_key',
+            }
+            
+            config_key = provider_key_map.get(llm_provider.lower(), f"{llm_provider.lower()}_api_key")
+            return {config_key: api_key}
+            
         except Exception as e:
-            logging.warning(f"获取API密钥失败: {e}")
-        
-        return None
+            logging.error(f"获取API密钥失败: {e}", exc_info=True)
+            return None
     
     
 

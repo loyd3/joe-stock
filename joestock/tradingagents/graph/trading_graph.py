@@ -69,24 +69,12 @@ class TradingAgentsGraph:
         # 导入API key管理器
         from joestock.tradingagents.utils.api_key_manager import get_api_key
         
+        # OpenAI 功能已移除
         if self.config["llm_provider"].lower() == "openai":
-            # 优先从配置中读取 API 密钥，如果没有则从数据库获取，最后从环境变量读取
-            openai_api_key = self.config.get("openai_api_key") or get_api_key('openai', fallback_to_config=self.config, fallback_to_env=True)
-            if openai_api_key:
-                self.deep_thinking_llm = ChatOpenAI(
-                    model=self.config["deep_think_llm"], 
-                    base_url=self.config["backend_url"],
-                    api_key=openai_api_key
-                )
-                self.quick_thinking_llm = ChatOpenAI(
-                    model=self.config["quick_think_llm"], 
-                    base_url=self.config["backend_url"],
-                    api_key=openai_api_key
-                )
-            else:
-                # 如果没有提供，使用默认方式（从环境变量读取）
-                self.deep_thinking_llm = ChatOpenAI(model=self.config["deep_think_llm"], base_url=self.config["backend_url"])
-                self.quick_thinking_llm = ChatOpenAI(model=self.config["quick_think_llm"], base_url=self.config["backend_url"])
+            raise ValueError(
+                "OpenAI 功能已移除。请使用其他 LLM 提供商，如：dashscope、deepseek、anthropic、google 等。"
+                "请在配置中设置 'llm_provider' 为其他提供商。"
+            )
         elif self.config["llm_provider"] == "siliconflow":
             # SiliconFlow支持：使用OpenAI兼容API
             siliconflow_api_key = get_api_key('siliconflow', fallback_to_config=self.config, fallback_to_env=True)
@@ -206,7 +194,7 @@ class TradingAgentsGraph:
             # DeepSeek V3配置 - 使用支持token统计的适配器
             from joestock.tradingagents.llm_adapters.deepseek_adapter import ChatDeepSeek
 
-            # 优先从配置中读取 API 密钥，如果没有则从数据库获取，最后从环境变量读取
+            # 优先从配置中读取 API 密钥，如果没有则从数据库获取（使用缓存），最后从环境变量读取
             deepseek_api_key = self.config.get("deepseek_api_key") or get_api_key('deepseek', fallback_to_config=self.config, fallback_to_env=True)
             if not deepseek_api_key:
                 raise ValueError("使用DeepSeek需要设置API密钥。请在配置页面（右上角设置按钮）设置 'api_key_deepseek' 配置项，或设置 DEEPSEEK_API_KEY 环境变量")
@@ -357,7 +345,7 @@ class TradingAgentsGraph:
             "news": ToolNode(
                 [
                     # online tools
-                    self.toolkit.get_global_news_openai,
+                    # OpenAI 功能已移除，不再使用 get_global_news_openai
                     self.toolkit.get_google_news,
                     # offline tools
                     self.toolkit.get_finnhub_news,

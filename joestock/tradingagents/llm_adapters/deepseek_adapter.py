@@ -56,10 +56,10 @@ class ChatDeepSeek(ChatOpenAI):
             **kwargs: 其他参数
         """
         
-        # 获取API密钥（优先级：参数传入 > 数据库 > 环境变量）
+        # 获取API密钥（优先级：参数传入 > 数据库 > 环境变量，使用缓存）
         if api_key is None:
             from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
-            api_key = get_api_key_from_db('deepseek', fallback_to_env=True)
+            api_key = get_api_key_from_db('deepseek', fallback_to_env=True, use_cache=True)
             if not api_key:
                 raise ValueError("DeepSeek API密钥未找到。请设置DEEPSEEK_API_KEY环境变量或传入api_key参数。也可以在配置页面（右上角设置按钮）设置 'api_key_deepseek' 配置项。")
         
