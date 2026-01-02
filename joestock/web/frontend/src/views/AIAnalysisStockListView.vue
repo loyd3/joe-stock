@@ -240,9 +240,9 @@
           <el-select v-model="batchForm.llm_provider" style="width: 220px">
             <el-option label="DeepSeek" value="deepseek" />
             <el-option label="DashScope" value="dashscope" />
-            <el-option label="OpenAI" value="openai" />
             <el-option label="Google" value="google" />
             <el-option label="Anthropic" value="anthropic" />
+            <el-option label="OpenAI" value="openai" />
           </el-select>
         </el-form-item>
         <el-form-item label="LLM模型">

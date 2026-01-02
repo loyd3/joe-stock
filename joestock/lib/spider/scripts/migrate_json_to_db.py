@@ -4,7 +4,6 @@
 将 JSON 配置文件迁移到数据库的脚本
 """
 
-import json
 import logging
 import os
 import sys
@@ -12,7 +11,7 @@ import sys
 # 添加项目根目录到路径
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))))
 
-from joestock.core.spider.config_manager import get_config_manager
+from joestock.lib.spider.config_manager import get_config_manager
 from joestock.lib.storage.file_store import FileStore
 from joestock.lib.utils.os_main import get_abs_file_path
 

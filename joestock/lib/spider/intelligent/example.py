@@ -5,8 +5,7 @@
 演示如何使用 AI 智能解析网页和 API 内容
 """
 
-from joestock.core.spider.intelligent import (
-    IntelligentContentExtractor,
+from joestock.lib.spider.intelligent import (
     extract_from_html,
     extract_from_api,
     extract_from_url,
@@ -106,11 +105,11 @@ def example_intelligent_middleware():
     print("示例4: 使用智能中间件")
     print("=" * 60)
     
-    from joestock.core.spider.intelligent.intelligent_middle import IntelligentMiddle
+    from joestock.lib.spider.intelligent.intelligent_middle import IntelligentMiddle
     
     # 需要从数据库加载配置
     try:
-        from joestock.core.spider.config_manager import get_config_manager
+        from joestock.lib.spider.config_manager import get_config_manager
         
         config_manager = get_config_manager()
         config = config_manager.get_config('stock')  # 假设有 stock 配置

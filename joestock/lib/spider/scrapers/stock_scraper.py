@@ -3,8 +3,8 @@ from datetime import datetime, timedelta
 from typing import Optional
 import tushare as ts
 import os
-from joestock.core.spider.middleware.data_middle import DataMiddle
-from joestock.core.spider.config_manager import get_config_manager
+from joestock.lib.spider.middleware.data_middle import DataMiddle
+from joestock.lib.spider.config_manager import get_config_manager
 from joestock.lib.utils.os_main import create_directory, get_abs_file_path
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')

@@ -110,7 +110,7 @@ class ChromaDBManager:
 class FinancialSituationMemory:
     def __init__(self, name, config):
         self.config = config
-        self.llm_provider = config.get("llm_provider", "openai").lower()
+        self.llm_provider = config.get("llm_provider", "dashscope").lower()
 
         # 配置向量缓存的长度限制（向量缓存默认启用长度检查）
         self.max_embedding_length = int(os.getenv('MAX_EMBEDDING_CONTENT_LENGTH', '50000'))  # 默认50K字符

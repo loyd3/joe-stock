@@ -6,7 +6,6 @@
 """
 
 import logging
-import json
 from typing import Dict, Any, Optional, List
 from urllib.parse import urlparse
 
@@ -33,7 +32,7 @@ class IntelligentContentExtractor:
         
         if use_ai:
             try:
-                from joestock.core.spider.intelligent.ai_parser import AIContentParser
+                from joestock.lib.spider.intelligent.ai_parser import AIContentParser
                 self.ai_parser = AIContentParser(provider=ai_provider)
             except Exception as e:
                 logger.warning(f"AI 解析器初始化失败，将使用规则解析: {e}")

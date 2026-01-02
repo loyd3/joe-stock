@@ -1,6 +1,6 @@
 import os
 import importlib
-from joestock.core.spider.config_manager import get_config_manager
+from joestock.lib.spider.config_manager import get_config_manager
 
 # 获取项目根目录
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))

@@ -68,7 +68,7 @@ mysql -u root -p stock < database/migrate_spider_config_from_json.sql
 使用 `SpiderConfigManager` API：
 
 ```python
-from joestock.core.spider.config_manager import get_config_manager
+from joestock.lib.spider import get_config_manager
 from joestock.lib.storage.file_store import FileStore
 
 # 读取 JSON 配置
@@ -85,7 +85,7 @@ config_manager.save_config(config)
 ### 1. 在爬虫中使用数据库配置
 
 ```python
-from joestock.core.spider.scrapers.stock_scraper import StockScraper
+from joestock.lib.spider.scrapers.stock_scraper import StockScraper
 
 # 从数据库加载配置（推荐）
 scraper = StockScraper(script_name='stock')
@@ -103,7 +103,7 @@ scraper = StockScraper(
 ### 2. 管理配置
 
 ```python
-from joestock.core.spider.config_manager import get_config_manager
+from joestock.lib.spider import get_config_manager
 
 config_manager = get_config_manager()
 
@@ -241,8 +241,8 @@ print(keys)
 完整的使用示例：
 
 ```python
-from joestock.core.spider.config_manager import get_config_manager
-from joestock.core.spider.scrapers.stock_scraper import StockScraper
+from joestock.lib.spider import get_config_manager
+from joestock.lib.spider.scrapers.stock_scraper import StockScraper
 
 # 1. 获取配置管理器
 config_manager = get_config_manager()

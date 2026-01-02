@@ -16,7 +16,7 @@
 ### 示例1：提取 HTML 内容
 
 ```python
-from joestock.core.spider.intelligent import extract_from_html
+from joestock.lib.spider import extract_from_html
 
 html = """
 <html>
@@ -52,7 +52,7 @@ if 'key_points' in result:
 ### 示例2：提取 API 响应
 
 ```python
-from joestock.core.spider.intelligent import extract_from_api
+from joestock.lib.spider import extract_from_api
 
 # JSON API 响应
 api_response = {
@@ -82,7 +82,7 @@ if 'ai_analysis' in result:
 ### 示例3：从 URL 提取
 
 ```python
-from joestock.core.spider.intelligent import extract_from_url
+from joestock.lib.spider import extract_from_url
 
 # 自动请求并提取
 result = extract_from_url("https://example.com/article", use_ai=True)
@@ -100,51 +100,53 @@ else:
 ### 方式1：使用 IntelligentMiddle（推荐）
 
 ```python
-from joestock.core.spider.intelligent import IntelligentMiddle
-from joestock.core.spider.config_manager import get_config_manager
+from joestock.lib.spider import IntelligentMiddle
+from joestock.lib.spider import get_config_manager
+
 
 class MyIntelligentScraper(IntelligentMiddle):
     def __init__(self, script_name='my_scraper', user_id=None):
         # 从数据库加载配置
         config_manager = get_config_manager()
         config = config_manager.get_config(script_name, user_id)
-        
+
         if not config:
             raise ValueError(f"未找到配置: {script_name}")
-        
+
         # 初始化智能中间件（自动启用 AI）
         super().__init__(
             params=config,
             use_ai=True,
             ai_provider="deepseek"
         )
-    
+
     def scrape_data(self, search_condition):
         # 你的爬取逻辑
         # get_page_detail 会自动使用智能解析
         url = "https://example.com/page"
         html = self._fetch_html(url)
         result = self.get_page_detail(html)  # 自动智能解析
-        
+
         # result 包含：
         # - title, content, description
         # - links, images, metadata
         # - ai_analysis, key_points (如果启用 AI)
-        
+
         return result
 ```
 
 ### 方式2：在现有爬虫中使用
 
 ```python
-from joestock.core.spider.middleware.data_middle import DataMiddle
-from joestock.core.spider.intelligent import extract_from_html
+from joestock.lib.spider import DataMiddle
+from joestock.lib.spider import extract_from_html
+
 
 class MyScraper(DataMiddle):
     def get_page_detail(self, html):
         # 使用智能提取
         extracted = extract_from_html(html, use_ai=True)
-        
+
         # 转换为原有格式（保持兼容）
         return {
             "title": extracted.get("title", ""),
@@ -156,8 +158,9 @@ class MyScraper(DataMiddle):
 ### 方式3：仅对特定页面使用智能解析
 
 ```python
-from joestock.core.spider.middleware.data_middle import DataMiddle
-from joestock.core.spider.intelligent import extract_from_html
+from joestock.lib.spider import DataMiddle
+from joestock.lib.spider import extract_from_html
+
 
 class MyScraper(DataMiddle):
     def get_page_detail(self, html):
@@ -169,7 +172,7 @@ class MyScraper(DataMiddle):
         else:
             # 使用传统解析
             return super().get_page_detail(html)
-    
+
     def _need_intelligent_parse(self, html):
         # 判断逻辑：例如内容复杂、结构不清晰等
         return len(html) > 10000  # 示例：长内容使用智能解析
@@ -180,28 +183,30 @@ class MyScraper(DataMiddle):
 ### 爬取 API 并智能解析
 
 ```python
-from joestock.core.spider.intelligent import IntelligentMiddle
+from joestock.lib.spider import IntelligentMiddle
+
 
 class APIScraper(IntelligentMiddle):
     def scrape_api(self, url):
         # 使用智能中间件的 API 爬取方法
         result = self.scrape_api_data(url, method="get")
-        
+
         # result 包含：
         # - type, content_type
         # - data, keys
         # - ai_analysis (如果启用 AI)
-        
+
         return result
 ```
 
 ### 直接解析 API 响应
 
 ```python
-from joestock.core.spider.intelligent import extract_from_api
+from joestock.lib.spider import extract_from_api
 
 # 从 HTTP 响应获取数据
 import requests
+
 response = requests.get("https://api.example.com/data")
 data = response.json()
 
@@ -214,7 +219,7 @@ result = extract_from_api(data, content_type="json", use_ai=True)
 ### AI 提供商选择
 
 ```python
-from joestock.core.spider.intelligent import IntelligentContentExtractor
+from joestock.lib.spider import IntelligentContentExtractor
 
 # 使用 DeepSeek（默认，推荐）
 extractor = IntelligentContentExtractor(ai_provider="deepseek")
@@ -322,7 +327,7 @@ result = extract_from_html(html, use_ai=False)
 ### 结合 RAG
 
 ```python
-from joestock.core.spider.intelligent import extract_from_html
+from joestock.lib.spider import extract_from_html
 from joestock.lib.ai import create_rag_store
 
 # 提取内容
@@ -336,7 +341,7 @@ rag_store.add_documents([result.get('content', '')])
 ### 结合网络搜索
 
 ```python
-from joestock.core.spider.intelligent import extract_from_url
+from joestock.lib.spider import extract_from_url
 from joestock.lib.ai import search_web
 
 # 搜索相关页面
@@ -377,38 +382,40 @@ result = extract_from_html(html, use_ai=True)
 
 ```python
 #!/usr/bin/env python3
-from joestock.core.spider.intelligent import IntelligentMiddle
-from joestock.core.spider.config_manager import get_config_manager
+from joestock.lib.spider import IntelligentMiddle
+from joestock.lib.spider import get_config_manager
+
 
 class NewsScraper(IntelligentMiddle):
     """新闻爬虫示例"""
-    
+
     def __init__(self, script_name='news'):
         config_manager = get_config_manager()
         config = config_manager.get_config(script_name)
-        
+
         super().__init__(
             params=config,
             use_ai=True,
             ai_provider="deepseek"
         )
-    
+
     def scrape_news(self, url):
         """爬取新闻"""
         from joestock.lib.http.http_client import request_main as req
-        
+
         response = req.request('get', url)
         if response and response.status_code == 200:
             # 使用智能解析
             result = self.get_page_detail(response.text)
-            
+
             # 结果包含：
             # - title, content, description
             # - ai_analysis, key_points
             # - links, images, metadata
-            
+
             return result
         return None
+
 
 # 使用
 scraper = NewsScraper('news')

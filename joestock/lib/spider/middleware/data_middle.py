@@ -1,9 +1,9 @@
 import logging
 import threading
-from joestock.core.spider.base.base_scraper import BaseScraper
-from joestock.core.spider.opera.scrapy_data_saver import ScrapyDataSaver
-from joestock.core.spider.opera.scrapy_process import ScrapyProcess
-from joestock.core.spider.opera.scrapy_result import ScrapyResult
+from joestock.lib.spider.base.base_scraper import BaseScraper
+from joestock.lib.spider.opera.scrapy_data_saver import ScrapyDataSaver
+from joestock.lib.spider.opera.scrapy_process import ScrapyProcess
+from joestock.lib.spider.opera.scrapy_result import ScrapyResult
 from joestock.lib.utils.common import get_timestamp
 from joestock.lib.utils.format import convert_dict_keys
 

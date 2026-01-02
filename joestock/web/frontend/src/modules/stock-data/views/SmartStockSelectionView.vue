@@ -438,9 +438,9 @@
           <el-select v-model="batchForm.llm_provider" style="width: 220px">
             <el-option key="batch_deepseek" label="DeepSeek" value="deepseek" />
             <el-option key="batch_dashscope" label="DashScope" value="dashscope" />
-            <el-option key="batch_openai" label="OpenAI" value="openai" />
             <el-option key="batch_google" label="Google" value="google" />
             <el-option key="batch_anthropic" label="Anthropic" value="anthropic" />
+            <el-option key="batch_openai" label="OpenAI" value="openai" />
           </el-select>
         </el-form-item>
         <el-form-item label="LLM模型">
@@ -568,9 +568,9 @@
           <el-select v-model="aiAnalysisSettings.llmProvider" style="width: 220px">
             <el-option key="ai_deepseek" label="DeepSeek" value="deepseek" />
             <el-option key="ai_dashscope" label="DashScope" value="dashscope" />
-            <el-option key="ai_openai" label="OpenAI" value="openai" />
             <el-option key="ai_google" label="Google" value="google" />
             <el-option key="ai_anthropic" label="Anthropic" value="anthropic" />
+            <el-option key="ai_openai" label="OpenAI" value="openai" />
           </el-select>
         </el-form-item>
         <el-form-item label="LLM模型">

@@ -3,7 +3,7 @@ import time
 
 from joestock.lib.parser.html_parser import ParseHtml
 from joestock.lib.http.http_client import request_main as req
-from joestock.core.spider.base.base_scraper import BaseScraper
+from joestock.lib.spider.base.base_scraper import BaseScraper
 from joestock.lib.utils.format import format_url_by_template
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')

@@ -51,13 +51,13 @@ joestock/core/spider/
 ### 快速使用
 
 ```python
-from joestock.core.spider.intelligent import extract_from_html, extract_from_api
+from joestock.lib.spider import extract_from_html, extract_from_api
 
 # 从 HTML 提取内容（自动使用 AI）
 result = extract_from_html(html_content, use_ai=True)
-print(result['title'])      # 标题
-print(result['content'])      # 主要内容
-print(result['key_points'])   # AI 提取的关键点
+print(result['title'])  # 标题
+print(result['content'])  # 主要内容
+print(result['key_points'])  # AI 提取的关键点
 
 # 从 API 响应提取内容
 api_data = {"code": 200, "data": {...}}
@@ -68,7 +68,7 @@ print(result['ai_analysis'])  # AI 分析结果
 ### 使用智能中间件
 
 ```python
-from joestock.core.spider.intelligent import IntelligentMiddle
+from joestock.lib.spider import IntelligentMiddle
 
 # 创建智能爬虫（自动使用 AI 解析）
 scraper = IntelligentMiddle(
@@ -88,7 +88,7 @@ result = scraper.get_page_detail(html)
 ### 1. 使用股票爬虫
 
 ```python
-from joestock.core.spider.scrapers.stock_scraper import StockScraper
+from joestock.lib.spider.scrapers.stock_scraper import StockScraper
 
 # 从数据库加载配置（推荐）
 scraper = StockScraper(script_name='stock')
@@ -110,7 +110,7 @@ print(result)
 ### 2. 使用调度器
 
 ```python
-from joestock.core.spider.schedule.schedule_main import ScheduleMain
+from joestock.lib.spider import ScheduleMain
 
 # 创建调度器
 scheduler = ScheduleMain('stock')
@@ -123,7 +123,8 @@ print(result)
 ### 3. 自定义爬虫
 
 ```python
-from joestock.core.spider.middleware.data_middle import DataMiddle
+from joestock.lib.spider import DataMiddle
+
 
 class MyScraper(DataMiddle):
     def scrape_data(self, search_condition):

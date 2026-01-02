@@ -289,10 +289,10 @@ token_tracker.track_usage(
 **默认配置** (`default_config.py`):
 ```python
 DEFAULT_CONFIG = {
-    "llm_provider": "openai",
-    "deep_think_llm": "o4-mini",
-    "quick_think_llm": "gpt-4o-mini",
-    "backend_url": "https://api.openai.com/v1",
+    "llm_provider": "dashscope",  # 默认使用 dashscope，OpenAI 作为低优先级选项
+    "deep_think_llm": "qwen-max",
+    "quick_think_llm": "qwen-plus",
+    "backend_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
     "max_debate_rounds": 1,
     "max_risk_discuss_rounds": 1,
     "enable_parallel_analysts": False,

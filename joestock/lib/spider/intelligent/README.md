@@ -15,7 +15,7 @@
 ### 1. 从 HTML 提取内容
 
 ```python
-from joestock.core.spider.intelligent import extract_from_html
+from joestock.lib.spider import extract_from_html
 
 html = """
 <html>
@@ -32,17 +32,17 @@ html = """
 # 使用 AI 智能提取
 result = extract_from_html(html, use_ai=True)
 
-print(result['title'])      # 标题
-print(result['content'])      # 主要内容
+print(result['title'])  # 标题
+print(result['content'])  # 主要内容
 print(result['description'])  # 描述
-print(result['links'])        # 链接列表
-print(result['images'])       # 图片列表
+print(result['links'])  # 链接列表
+print(result['images'])  # 图片列表
 ```
 
 ### 2. 从 API 响应提取内容
 
 ```python
-from joestock.core.spider.intelligent import extract_from_api
+from joestock.lib.spider import extract_from_api
 
 api_response = {
     "code": 200,
@@ -55,15 +55,15 @@ api_response = {
 # 使用 AI 智能提取
 result = extract_from_api(api_response, content_type="json", use_ai=True)
 
-print(result['type'])        # 数据类型
-print(result['keys'])        # 关键字段
+print(result['type'])  # 数据类型
+print(result['keys'])  # 关键字段
 print(result.get('ai_analysis'))  # AI 分析结果
 ```
 
 ### 3. 从 URL 提取内容
 
 ```python
-from joestock.core.spider.intelligent import extract_from_url
+from joestock.lib.spider import extract_from_url
 
 # 自动请求并提取
 result = extract_from_url("https://example.com/article", use_ai=True)
@@ -76,8 +76,8 @@ print(result['domain'])
 ### 4. 使用智能中间件
 
 ```python
-from joestock.core.spider.intelligent import IntelligentMiddle
-from joestock.core.spider.config_manager import get_config_manager
+from joestock.lib.spider import IntelligentMiddle
+from joestock.lib.spider import get_config_manager
 
 # 从数据库加载配置
 config_manager = get_config_manager()
@@ -103,7 +103,7 @@ api_result = middleware.scrape_api_data("https://api.example.com/data")
 ### 自定义 AI 解析器
 
 ```python
-from joestock.core.spider.intelligent import AIContentParser
+from joestock.lib.spider import AIContentParser
 
 # 使用不同的 AI 提供商
 parser = AIContentParser(provider="qwen")
@@ -118,7 +118,7 @@ result = parser.extract_from_api(api_data, "json")
 ### 结构化内容
 
 ```python
-from joestock.core.spider.intelligent import structure_content
+from joestock.lib.spider import structure_content
 
 # 提取内容
 extracted = extract_from_html(html)
@@ -185,18 +185,19 @@ result = extract_from_html(html, use_ai=False)
 ### 方式1：继承 IntelligentMiddle
 
 ```python
-from joestock.core.spider.intelligent import IntelligentMiddle
+from joestock.lib.spider import IntelligentMiddle
+
 
 class MyIntelligentScraper(IntelligentMiddle):
     def __init__(self, script_name='my_scraper', user_id=None):
         # 从数据库加载配置
-        from joestock.core.spider.config_manager import get_config_manager
+        from joestock.lib.spider import get_config_manager
         config_manager = get_config_manager()
         config = config_manager.get_config(script_name, user_id)
-        
+
         # 初始化智能中间件
         super().__init__(params=config, use_ai=True)
-    
+
     def scrape_data(self, search_condition):
         # 你的爬取逻辑
         # get_page_detail 会自动使用智能解析
@@ -206,14 +207,15 @@ class MyIntelligentScraper(IntelligentMiddle):
 ### 方式2：在现有爬虫中使用
 
 ```python
-from joestock.core.spider.middleware.data_middle import DataMiddle
-from joestock.core.spider.intelligent import extract_from_html
+from joestock.lib.spider import DataMiddle
+from joestock.lib.spider import extract_from_html
+
 
 class MyScraper(DataMiddle):
     def get_page_detail(self, html):
         # 使用智能提取
         extracted = extract_from_html(html, use_ai=True)
-        
+
         # 转换为原有格式
         return {
             "title": extracted.get("title", ""),

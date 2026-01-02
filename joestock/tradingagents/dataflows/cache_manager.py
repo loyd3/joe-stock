@@ -117,13 +117,6 @@ class StockDataCache:
         if dashscope_key and dashscope_key.strip():
             available_providers.append('dashscope')
         
-        # 检查OpenAI（从数据库获取）
-        openai_key = get_api_key_from_db('openai', fallback_to_env=True)
-        if openai_key and openai_key.strip():
-            # 简单的格式检查
-            if openai_key.startswith('sk-') and len(openai_key) >= 40:
-                available_providers.append('openai')
-        
         # 检查Google AI（从数据库获取）
         google_key = get_api_key_from_db('google', fallback_to_env=True)
         if google_key and google_key.strip():
@@ -133,6 +126,13 @@ class StockDataCache:
         anthropic_key = get_api_key_from_db('anthropic', fallback_to_env=True)
         if anthropic_key and anthropic_key.strip():
             available_providers.append('anthropic')
+        
+        # 检查OpenAI（从数据库获取，低优先级，放在最后）
+        openai_key = get_api_key_from_db('openai', fallback_to_env=True)
+        if openai_key and openai_key.strip():
+            # 简单的格式检查
+            if openai_key.startswith('sk-') and len(openai_key) >= 40:
+                available_providers.append('openai')
         
         return available_providers
 

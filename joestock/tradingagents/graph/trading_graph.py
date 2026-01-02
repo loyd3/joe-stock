@@ -69,13 +69,7 @@ class TradingAgentsGraph:
         # 导入API key管理器
         from joestock.tradingagents.utils.api_key_manager import get_api_key
         
-        # OpenAI 功能已移除
-        if self.config["llm_provider"].lower() == "openai":
-            raise ValueError(
-                "OpenAI 功能已移除。请使用其他 LLM 提供商，如：dashscope、deepseek、anthropic、google 等。"
-                "请在配置中设置 'llm_provider' 为其他提供商。"
-            )
-        elif self.config["llm_provider"] == "siliconflow":
+        if self.config["llm_provider"] == "siliconflow":
             # SiliconFlow支持：使用OpenAI兼容API
             siliconflow_api_key = get_api_key('siliconflow', fallback_to_config=self.config, fallback_to_env=True)
             if not siliconflow_api_key:
@@ -265,6 +259,29 @@ class TradingAgentsGraph:
                 max_tokens=2000
             )
             logger.info("✅ [千帆] 文心一言适配器已配置成功")
+        elif self.config["llm_provider"].lower() == "openai":
+            # OpenAI 支持（低优先级，放在最后）
+            logger.info(f"🔧 使用 OpenAI（低优先级）")
+            openai_api_key = get_api_key('openai', fallback_to_config=self.config, fallback_to_env=True)
+            if not openai_api_key:
+                raise ValueError("使用OpenAI需要设置API密钥。请在配置页面（右上角设置按钮）设置 'api_key_openai' 配置项，或设置 OPENAI_API_KEY 环境变量")
+            
+            logger.info(f"✅ [OpenAI] 使用API密钥: {openai_api_key[:10]}...{openai_api_key[-4:] if len(openai_api_key) > 14 else '****'}")
+            
+            self.deep_thinking_llm = ChatOpenAI(
+                model=self.config["deep_think_llm"],
+                api_key=openai_api_key,
+                base_url=self.config.get("backend_url", "https://api.openai.com/v1"),
+                temperature=0.1,
+                max_tokens=2000
+            )
+            self.quick_thinking_llm = ChatOpenAI(
+                model=self.config["quick_think_llm"],
+                api_key=openai_api_key,
+                base_url=self.config.get("backend_url", "https://api.openai.com/v1"),
+                temperature=0.1,
+                max_tokens=2000
+            )
         else:
             raise ValueError(f"Unsupported LLM provider: {self.config['llm_provider']}")
         

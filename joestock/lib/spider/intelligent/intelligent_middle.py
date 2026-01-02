@@ -8,8 +8,8 @@
 import logging
 from typing import Dict, Any, Optional
 
-from joestock.core.spider.middleware.data_middle import DataMiddle
-from joestock.core.spider.intelligent.content_extractor import IntelligentContentExtractor
+from joestock.lib.spider.middleware.data_middle import DataMiddle
+from joestock.lib.spider.intelligent.content_extractor import IntelligentContentExtractor
 
 logger = logging.getLogger(__name__)
 
