@@ -1,0 +1,24 @@
+{
+  "functions": {
+    "stock_lhb_detail_daily_sina": {
+      "url": "http://vip.stock.finance.sina.com.cn/q/go.php/vInvestConsult/kind/lhb/index.phtml",
+      "columns": ["序号", "股票代码", "股票名称", "收盘价", "对应值", "成交量", "成交额"]
+    },
+    "stock_lhb_ggtj_sina": {
+      "url": "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/ggtj/index.phtml",
+      "columns": ["股票代码", "股票名称", "上榜次数", "累积购买额", "累积卖出额", "净额", "买入席位数", "卖出席位数"]
+    },
+    "stock_lhb_yytj_sina": {
+      "url": "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/yytj/index.phtml",
+      "columns": ["营业部名称", "上榜次数", "累积购买额", "买入席位数", "累积卖出额", "卖出席位数", "买入前三股票"]
+    },
+    "stock_lhb_jgzz_sina": {
+      "url": "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/jgzz/index.phtml",
+      "columns": ["股票代码", "股票名称", "累积买入额", "买入次数", "累积卖出额", "卖出次数", "净额"]
+    },
+    "stock_lhb_jgmx_sina": {
+      "url": "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/jgmx/index.phtml"
+    }
+  }
+}
+

@@ -1,0 +1,215 @@
+{
+  "functions": {
+    "fund_etf_spot_em": {
+      "url": "http://88.push2.eastmoney.com/api/qt/clist/get",
+      "params": {
+        "pn": "1",
+        "pz": "2000",
+        "po": "1",
+        "np": "1",
+        "ut": "bd1d9ddb04089700cf9c27f6f7426281",
+        "fltt": "2",
+        "invt": "2",
+        "wbp2u": "|0|0|0|web",
+        "fid": "f3",
+        "fs": "b:MK0021,b:MK0022,b:MK0023,b:MK0024",
+        "fields": "f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f12,f13,f14,f15,f16,f17,f18,f20,f21,f23,f24,f25,f22,f11,f62,f128,f136,f115,f152",
+        "_": "1672806290972"
+      },
+      "column_rename": {
+        "f12": "代码",
+        "f14": "名称",
+        "f2": "最新价",
+        "f4": "涨跌额",
+        "f3": "涨跌幅",
+        "f5": "成交量",
+        "f6": "成交额",
+        "f17": "开盘价",
+        "f15": "最高价",
+        "f16": "最低价",
+        "f18": "昨收",
+        "f8": "换手率",
+        "f21": "流通市值",
+        "f20": "总市值"
+      },
+      "selected_columns": [
+        "代码",
+        "名称",
+        "最新价",
+        "涨跌额",
+        "涨跌幅",
+        "成交量",
+        "成交额",
+        "开盘价",
+        "最高价",
+        "最低价",
+        "昨收",
+        "换手率",
+        "流通市值",
+        "总市值"
+      ],
+      "numeric_columns": [
+        "最新价",
+        "涨跌额",
+        "涨跌幅",
+        "成交量",
+        "成交额",
+        "开盘价",
+        "最高价",
+        "最低价",
+        "昨收",
+        "换手率",
+        "流通市值",
+        "总市值"
+      ]
+    },
+    "_fund_etf_code_id_map_em": {
+      "url": "http://88.push2.eastmoney.com/api/qt/clist/get",
+      "params": {
+        "pn": "1",
+        "pz": "5000",
+        "po": "1",
+        "np": "1",
+        "ut": "bd1d9ddb04089700cf9c27f6f7426281",
+        "fltt": "2",
+        "invt": "2",
+        "wbp2u": "|0|0|0|web",
+        "fid": "f3",
+        "fs": "b:MK0021,b:MK0022,b:MK0023,b:MK0024",
+        "fields": "f12,f13",
+        "_": "1672806290972"
+      }
+    },
+    "fund_etf_hist_em": {
+      "url": "http://push2his.eastmoney.com/api/qt/stock/kline/get",
+      "params": {
+        "fields1": "f1,f2,f3,f4,f5,f6",
+        "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f116",
+        "ut": "7eea3edcaed734bea9cbfc24409ed989",
+        "_": "1623766962675"
+      },
+      "adjust_dict": {
+        "qfq": "1",
+        "hfq": "2",
+        "": "0"
+      },
+      "period_dict": {
+        "daily": "101",
+        "weekly": "102",
+        "monthly": "103"
+      },
+      "columns": [
+        "日期",
+        "开盘",
+        "收盘",
+        "最高",
+        "最低",
+        "成交量",
+        "成交额",
+        "振幅",
+        "涨跌幅",
+        "涨跌额",
+        "换手率"
+      ],
+      "numeric_columns": [
+        "开盘",
+        "收盘",
+        "最高",
+        "最低",
+        "成交量",
+        "成交额",
+        "振幅",
+        "涨跌幅",
+        "涨跌额",
+        "换手率"
+      ]
+    },
+    "fund_etf_hist_min_em": {
+      "adjust_map": {
+        "": "0",
+        "qfq": "1",
+        "hfq": "2"
+      },
+      "period_1": {
+        "url": "https://push2his.eastmoney.com/api/qt/stock/trends2/get",
+        "params": {
+          "fields1": "f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13",
+          "fields2": "f51,f52,f53,f54,f55,f56,f57,f58",
+          "ut": "7eea3edcaed734bea9cbfc24409ed989",
+          "ndays": "5",
+          "iscr": "0",
+          "_": "1623766962675"
+        },
+        "columns": [
+          "时间",
+          "开盘",
+          "收盘",
+          "最高",
+          "最低",
+          "成交量",
+          "成交额",
+          "最新价"
+        ],
+        "numeric_columns": [
+          "开盘",
+          "收盘",
+          "最高",
+          "最低",
+          "成交量",
+          "成交额",
+          "最新价"
+        ]
+      },
+      "period_other": {
+        "url": "http://push2his.eastmoney.com/api/qt/stock/kline/get",
+        "params": {
+          "fields1": "f1,f2,f3,f4,f5,f6",
+          "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61",
+          "ut": "7eea3edcaed734bea9cbfc24409ed989",
+          "beg": "0",
+          "end": "20500000",
+          "_": "1630930917857"
+        },
+        "columns": [
+          "时间",
+          "开盘",
+          "收盘",
+          "最高",
+          "最低",
+          "成交量",
+          "成交额",
+          "振幅",
+          "涨跌幅",
+          "涨跌额",
+          "换手率"
+        ],
+        "selected_columns": [
+          "时间",
+          "开盘",
+          "收盘",
+          "最高",
+          "最低",
+          "涨跌幅",
+          "涨跌额",
+          "成交量",
+          "成交额",
+          "振幅",
+          "换手率"
+        ],
+        "numeric_columns": [
+          "开盘",
+          "收盘",
+          "最高",
+          "最低",
+          "成交量",
+          "成交额",
+          "振幅",
+          "涨跌幅",
+          "涨跌额",
+          "换手率"
+        ]
+      }
+    }
+  }
+}
+

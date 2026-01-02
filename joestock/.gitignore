@@ -161,6 +161,8 @@ cache/
 log/
 test/
 config/
+# 例外：保留 crawling 模块的配置文件
+!core/crawling/config/
 /tradingagents/dataflows/data_cache/
 /tradingagents/dataflows/data_cache/metadata/
 /config/

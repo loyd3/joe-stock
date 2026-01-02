@@ -1,0 +1,13 @@
+{
+  "headers": {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Referer": "http://vip.stock.finance.sina.com.cn/",
+    "Accept": "application/json, text/plain, */*"
+  },
+  "proxy": null,
+  "timeout": 10,
+  "max_retries": 2,
+  "retry_delay": 2,
+  "api_base_url": "http://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php"
+}
+

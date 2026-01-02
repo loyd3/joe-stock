@@ -1,0 +1,59 @@
+{
+  "data_sources": {
+    "priority": ["eastmoney", "akshare", "tushare", "database"],
+    "eastmoney": {
+      "enabled": true,
+      "config_file": "eastmoney.json"
+    },
+    "akshare": {
+      "enabled": true,
+      "config_file": null
+    },
+    "tushare": {
+      "enabled": true,
+      "token_env": "TUSHARE_TOKEN",
+      "config_file": null
+    },
+    "database": {
+      "enabled": true,
+      "config_file": null
+    }
+  },
+  "field_mapping": {
+    "eastmoney": {
+      "代码": "code",
+      "名称": "name",
+      "最新价": "new_price",
+      "涨跌幅": "change_rate",
+      "涨跌额": "ups_downs",
+      "成交量": "volume",
+      "成交额": "deal_amount",
+      "振幅": "amplitude",
+      "换手率": "turnoverrate",
+      "量比": "volume_ratio",
+      "今开": "open_price",
+      "最高": "high_price",
+      "最低": "low_price",
+      "昨收": "pre_close_price"
+    },
+    "akshare": {
+      "代码": "code",
+      "名称": "name",
+      "最新价": "new_price",
+      "涨跌幅": "change_rate",
+      "涨跌额": "ups_downs",
+      "成交量": "volume",
+      "成交额": "deal_amount"
+    },
+    "tushare": {
+      "ts_code": "code",
+      "name": "name",
+      "close": "new_price",
+      "pct_chg": "change_rate",
+      "change": "ups_downs",
+      "vol": "volume",
+      "amount": "deal_amount"
+    }
+  }
+}
+

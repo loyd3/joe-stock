@@ -1,0 +1,10 @@
+{
+  "functions": {
+    "tool_trade_date_hist_sina": {
+      "url": "https://finance.sina.com.cn/realstock/company/klc_td_sh.txt",
+      "columns": ["trade_date"],
+      "special_dates": ["1992-05-04"]
+    }
+  }
+}
+
