@@ -13,6 +13,8 @@ from datetime import datetime, date
 from enum import Enum
 import time
 
+from joestock.core.crawling.crawling_utils import CrawlingConfig
+
 logger = logging.getLogger(__name__)
 
 
@@ -27,50 +29,22 @@ class StockSpotDataSource(Enum):
 class UnifiedStockSpotData:
     """统一的股票实时行情数据结构"""
     
-    # 标准字段映射（内部字段名 -> 标准字段名）
-    STANDARD_COLUMNS = {
-        'code': 'code',                    # 股票代码
-        'name': 'name',                    # 股票名称
-        'date': 'date',                    # 日期
-        'new_price': 'close',              # 最新价/收盘价
-        'open_price': 'open',              # 今开
-        'high_price': 'high',               # 最高
-        'low_price': 'low',                 # 最低
-        'pre_close_price': 'pre_close',    # 昨收
-        'change_rate': 'pct_change',        # 涨跌幅
-        'ups_downs': 'change',              # 涨跌额
-        'volume': 'volume',                 # 成交量
-        'deal_amount': 'amount',           # 成交额
-        'amplitude': 'amplitude',           # 振幅
-        'turnoverrate': 'turnover',         # 换手率
-        'volume_ratio': 'volume_ratio',     # 量比
-        'speed_increase': 'speed',          # 涨速
-        'speed_increase_5': 'speed_5m',     # 5分钟涨跌
-        'speed_increase_60': 'speed_60d',   # 60日涨跌幅
-        'speed_increase_all': 'speed_ytd',  # 年初至今涨跌幅
-        'pe': 'pe_dynamic',                 # 市盈率动
-        'pe9': 'pe_ttm',                    # 市盈率TTM
-        'dtsyl': 'pe_static',               # 市盈率静
-        'pbnewmrq': 'pb',                   # 市净率
-        'basic_eps': 'eps',                 # 每股收益
-        'bvps': 'bps',                      # 每股净资产
-        'per_capital_reserve': 'reserve_per_share',  # 每股公积金
-        'per_unassign_profit': 'unassign_profit_per_share',  # 每股未分配利润
-        'roe_weight': 'roe',                # 加权净资产收益率
-        'sale_gpr': 'gross_margin',         # 毛利率
-        'debt_asset_ratio': 'debt_ratio',   # 资产负债率
-        'total_operate_income': 'revenue',  # 营业收入
-        'toi_yoy_ratio': 'revenue_yoy',     # 营业收入同比增长
-        'parent_netprofit': 'net_profit',   # 归属净利润
-        'netprofit_yoy_ratio': 'profit_yoy', # 归属净利润同比增长
-        'report_date': 'report_date',       # 报告期
-        'total_shares': 'total_shares',     # 总股本
-        'free_shares': 'free_shares',       # 已流通股份
-        'total_market_cap': 'total_mv',     # 总市值
-        'free_cap': 'free_mv',              # 流通市值
-        'industry': 'industry',             # 所处行业
-        'listing_date': 'list_date',       # 上市时间
-    }
+    _config = None
+    _standard_columns = None
+    
+    @classmethod
+    def _load_config(cls):
+        """延迟加载配置"""
+        if cls._config is None:
+            cls._config = CrawlingConfig('stock_spot_multi_source.json')
+            cls._standard_columns = cls._config.get('standard_columns', {})
+        return cls._config, cls._standard_columns
+    
+    @classmethod
+    def get_standard_columns(cls) -> Dict[str, str]:
+        """获取标准字段映射"""
+        _, standard_columns = cls._load_config()
+        return standard_columns
     
     @staticmethod
     def normalize_dataframe(df: pd.DataFrame, source: str, date_str: str = None) -> pd.DataFrame:
@@ -121,123 +95,64 @@ class UnifiedStockSpotData:
     @staticmethod
     def _normalize_eastmoney(df: pd.DataFrame, date_str: str = None) -> pd.DataFrame:
         """标准化东方财富数据"""
-        # 东方财富数据已经是标准格式，只需要确保字段名正确
-        column_mapping = {
-            '代码': 'code',
-            '名称': 'name',
-            '最新价': 'new_price',
-            '涨跌幅': 'change_rate',
-            '涨跌额': 'ups_downs',
-            '成交量': 'volume',
-            '成交额': 'deal_amount',
-            '振幅': 'amplitude',
-            '换手率': 'turnoverrate',
-            '量比': 'volume_ratio',
-            '今开': 'open_price',
-            '最高': 'high_price',
-            '最低': 'low_price',
-            '昨收': 'pre_close_price',
-            '涨速': 'speed_increase',
-            '5分钟涨跌': 'speed_increase_5',
-            '60日涨跌幅': 'speed_increase_60',
-            '年初至今涨跌幅': 'speed_increase_all',
-            '市盈率动': 'pe',
-            '市盈率TTM': 'pe9',
-            '市盈率静': 'dtsyl',
-            '市净率': 'pbnewmrq',
-            '每股收益': 'basic_eps',
-            '每股净资产': 'bvps',
-            '每股公积金': 'per_capital_reserve',
-            '每股未分配利润': 'per_unassign_profit',
-            '加权净资产收益率': 'roe_weight',
-            '毛利率': 'sale_gpr',
-            '资产负债率': 'debt_asset_ratio',
-            '营业收入': 'total_operate_income',
-            '营业收入同比增长': 'toi_yoy_ratio',
-            '归属净利润': 'parent_netprofit',
-            '归属净利润同比增长': 'netprofit_yoy_ratio',
-            '报告期': 'report_date',
-            '总股本': 'total_shares',
-            '已流通股份': 'free_shares',
-            '总市值': 'total_market_cap',
-            '流通市值': 'free_cap',
-            '所处行业': 'industry',
-            '上市时间': 'listing_date',
-        }
+        config, _ = UnifiedStockSpotData._load_config()
+        column_mapping = config.get('column_mappings', {}).get('eastmoney', {})
+        date_format = config.get('date_format', '%Y-%m-%d')
         
         # 重命名列
+        if column_mapping:
         df = df.rename(columns=column_mapping)
         
         # 确保日期字段
         if date_str:
             df['date'] = date_str
         elif 'date' not in df.columns:
-            df['date'] = datetime.now().strftime('%Y-%m-%d')
+            df['date'] = datetime.now().strftime(date_format)
         
         return df
     
     @staticmethod
     def _normalize_akshare(df: pd.DataFrame, date_str: str = None) -> pd.DataFrame:
         """标准化AKShare数据"""
-        # AKShare字段映射
-        column_mapping = {
-            '代码': 'code',
-            '名称': 'name',
-            '最新价': 'new_price',
-            '涨跌幅': 'change_rate',
-            '涨跌额': 'ups_downs',
-            '成交量': 'volume',
-            '成交额': 'deal_amount',
-            '振幅': 'amplitude',
-            '换手率': 'turnoverrate',
-            '量比': 'volume_ratio',
-            '今开': 'open_price',
-            '最高': 'high_price',
-            '最低': 'low_price',
-            '昨收': 'pre_close_price',
-        }
+        config, _ = UnifiedStockSpotData._load_config()
+        column_mapping = config.get('column_mappings', {}).get('akshare', {})
+        date_format = config.get('date_format', '%Y-%m-%d')
         
+        if column_mapping:
         df = df.rename(columns=column_mapping)
         
         if date_str:
             df['date'] = date_str
         elif 'date' not in df.columns:
-            df['date'] = datetime.now().strftime('%Y-%m-%d')
+            df['date'] = datetime.now().strftime(date_format)
         
         return df
     
     @staticmethod
     def _normalize_tushare(df: pd.DataFrame, date_str: str = None) -> pd.DataFrame:
         """标准化Tushare数据"""
-        # Tushare字段映射
-        column_mapping = {
-            'ts_code': 'code',
-            'name': 'name',
-            'close': 'new_price',
-            'pct_chg': 'change_rate',
-            'change': 'ups_downs',
-            'vol': 'volume',
-            'amount': 'deal_amount',
-            'open': 'open_price',
-            'high': 'high_price',
-            'low': 'low_price',
-            'pre_close': 'pre_close_price',
-            'turnover_rate': 'turnoverrate',
-        }
+        config, _ = UnifiedStockSpotData._load_config()
+        column_mapping = config.get('column_mappings', {}).get('tushare', {})
+        tushare_config = config.get('tushare', {})
+        date_format = config.get('date_format', '%Y-%m-%d')
+        code_replacements = tushare_config.get('code_replacements', ['.SZ', '.SH', '.SS'])
+        date_field = tushare_config.get('date_field', 'trade_date')
         
+        if column_mapping:
         df = df.rename(columns=column_mapping)
         
         # 处理代码格式（Tushare使用 000001.SZ 格式）
-        if 'code' in df.columns:
-            df['code'] = df['code'].str.replace('.SZ', '').str.replace('.SH', '').str.replace('.SS', '')
+        if 'code' in df.columns and code_replacements:
+            for replacement in code_replacements:
+                df['code'] = df['code'].str.replace(replacement, '')
         
         if date_str:
             df['date'] = date_str
-        elif 'trade_date' in df.columns:
+        elif date_field in df.columns:
             # Tushare使用 trade_date 字段
-            df['date'] = pd.to_datetime(df['trade_date']).dt.strftime('%Y-%m-%d')
+            df['date'] = pd.to_datetime(df[date_field]).dt.strftime(date_format)
         elif 'date' not in df.columns:
-            df['date'] = datetime.now().strftime('%Y-%m-%d')
+            df['date'] = datetime.now().strftime(date_format)
         
         return df
     
@@ -260,13 +175,14 @@ class MultiSourceStockSpotFetcher:
         Args:
             source_priority: 数据源优先级列表，如果为None则使用默认优先级
         """
+        self.config = CrawlingConfig('stock_spot_multi_source.json')
+        
         if source_priority is None:
-            # 默认优先级：东方财富 -> AKShare -> Tushare -> 数据库
+            # 从配置文件读取默认优先级
+            priority_list = self.config.get('source_priority', ['eastmoney', 'akshare', 'tushare', 'database'])
             self.source_priority = [
-                StockSpotDataSource.EASTMONEY,
-                StockSpotDataSource.AKSHARE,
-                StockSpotDataSource.TUSHARE,
-                StockSpotDataSource.DATABASE,
+                StockSpotDataSource(source) for source in priority_list
+                if source in [ds.value for ds in StockSpotDataSource]
             ]
         else:
             self.source_priority = source_priority
@@ -313,25 +229,35 @@ class MultiSourceStockSpotFetcher:
         
         return available
     
-    def fetch_stock_spot_data(self, date: date = None, max_retries: int = 1, 
+    def fetch_stock_spot_data(self, date: date = None, max_retries: int = None, 
                               skip_blocked_sources: bool = True,
-                              fast_fail: bool = True) -> Optional[pd.DataFrame]:
+                              fast_fail: bool = None) -> Optional[pd.DataFrame]:
         """
         从多个数据源获取股票实时行情数据，自动降级（优化版：快速失败，避免阻塞）
         
         Args:
             date: 日期对象，如果为None则使用今天
-            max_retries: 每个数据源的最大重试次数（默认1次，快速失败）
+            max_retries: 每个数据源的最大重试次数（如果为None则从配置读取）
             skip_blocked_sources: 如果检测到IP封禁，是否跳过该数据源
-            fast_fail: 是否快速失败（检测到封禁立即切换数据源，不重试）
+            fast_fail: 是否快速失败（如果为None则从配置读取）
             
         Returns:
             标准化的DataFrame，如果所有数据源都失败则返回None
         """
+        # 从配置读取重试和快速失败设置
+        retry_config = self.config.get('retry', {})
+        if max_retries is None:
+            max_retries = retry_config.get('max_retries', 1)
+        if fast_fail is None:
+            fast_fail = retry_config.get('fast_fail', True)
+        
+        blocked_error_keywords = self.config.get('blocked_error_keywords', ['RemoteDisconnected', 'Connection aborted'])
+        date_format = self.config.get('date_format', '%Y-%m-%d')
+        
         if date is None:
             date = datetime.now().date()
         
-        date_str = date.strftime('%Y-%m-%d')
+        date_str = date.strftime(date_format)
         logger.info(f"📊 开始获取股票实时行情数据（日期: {date_str}）")
         
         blocked_sources = set()  # 记录被封禁的数据源
@@ -366,7 +292,9 @@ class MultiSourceStockSpotFetcher:
                         
                 except Exception as e:
                     error_msg = str(e)
-                    if ("RemoteDisconnected" in error_msg or "Connection aborted" in error_msg) and skip_blocked_sources:
+                    # 检查是否是封禁错误
+                    is_blocked = any(keyword in error_msg for keyword in blocked_error_keywords)
+                    if is_blocked and skip_blocked_sources:
                         # IP被封禁，立即跳过这个数据源，不重试
                         logger.error(f"❌ {source.value} IP可能被封禁，立即跳过该数据源（避免阻塞）")
                         blocked_sources.add(source)
@@ -380,7 +308,8 @@ class MultiSourceStockSpotFetcher:
                 
                 # 只在非快速失败模式下，且不是封禁错误时，才等待重试
                 if attempt < max_retries - 1 and not fast_fail:
-                    time.sleep(1)  # 固定短延迟，不递增
+                    retry_delay = retry_config.get('retry_delay', 1)
+                    time.sleep(retry_delay)  # 从配置读取延迟时间
         
         logger.warning(f"⚠️ 所有数据源都失败，返回None（避免阻塞）")
         return None
@@ -445,7 +374,16 @@ class MultiSourceStockSpotFetcher:
             if df is not None and not df.empty:
                 # 获取股票基本信息以补充名称
                 try:
-                    stock_basic = pro.stock_basic(exchange='', list_status='L', fields='ts_code,symbol,name')
+                    tushare_config = self.config.get('tushare', {})
+                    stock_basic_fields = tushare_config.get('stock_basic_fields', 'ts_code,symbol,name')
+                    stock_basic_exchange = tushare_config.get('stock_basic_exchange', '')
+                    stock_basic_list_status = tushare_config.get('stock_basic_list_status', 'L')
+                    
+                    stock_basic = pro.stock_basic(
+                        exchange=stock_basic_exchange,
+                        list_status=stock_basic_list_status,
+                        fields=stock_basic_fields
+                    )
                     if stock_basic is not None and not stock_basic.empty:
                         df = df.merge(stock_basic, on='ts_code', how='left')
                 except:

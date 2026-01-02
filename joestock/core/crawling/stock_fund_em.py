@@ -10,7 +10,8 @@ import time
 from functools import lru_cache
 
 import pandas as pd
-import requests
+
+from joestock.core.crawling.crawling_utils import EastMoneyAPI, CrawlingConfig
 
 __author__ = 'joe '
 __date__ = '2023/6/12 '
@@ -25,196 +26,33 @@ def stock_individual_fund_flow_rank(indicator: str = "5日") -> pd.DataFrame:
     :return: 指定 indicator 资金流向排行
     :rtype: pandas.DataFrame
     """
-    indicator_map = {
-        "今日": [
-            "f62",
-            "f12,f14,f2,f3,f62,f184,f66,f69,f72,f75,f78,f81,f84,f87,f204,f205,f124",
-        ],
-        "3日": [
-            "f267",
-            "f12,f14,f2,f127,f267,f268,f269,f270,f271,f272,f273,f274,f275,f276,f257,f258,f124",
-        ],
-        "5日": [
-            "f164",
-            "f12,f14,f2,f109,f164,f165,f166,f167,f168,f169,f170,f171,f172,f173,f257,f258,f124",
-        ],
-        "10日": [
-            "f174",
-            "f12,f14,f2,f160,f174,f175,f176,f177,f178,f179,f180,f181,f182,f183,f260,f261,f124",
-        ],
-    }
-    url = "http://push2.eastmoney.com/api/qt/clist/get"
-    params = {
-        "fid": indicator_map[indicator][0],
-        "po": "1",
-        "pz": "10000",
-        "pn": "1",
-        "np": "1",
-        "fltt": "2",
-        "invt": "2",
-        "ut": "b2884a393a59ad64002292a3e90d46a5",
-        "fs": "m:0+t:6+f:!2,m:0+t:13+f:!2,m:0+t:80+f:!2,m:1+t:2+f:!2,m:1+t:23+f:!2,m:0+t:7+f:!2,m:1+t:3+f:!2",
-        "fields": indicator_map[indicator][1],
-    }
-    r = requests.get(url, params=params)
-    data_json = r.json()
+    config = CrawlingConfig('stock_fund_em.json')
+    func_config = config.get_function_config('stock_individual_fund_flow_rank')
+    indicator_map = func_config.get('indicator_map', {})
+    url = func_config.get('url', "http://push2.eastmoney.com/api/qt/clist/get")
+    params = func_config.get('params', {}).copy()
+    
+    if indicator not in indicator_map:
+        return pd.DataFrame()
+    
+    indicator_config = indicator_map[indicator]
+    params["fid"] = indicator_config["fid"]
+    params["fields"] = indicator_config["fields"]
+    columns = indicator_config.get("columns", [])
+    selected_columns = indicator_config.get("selected_columns", [])
+    api = EastMoneyAPI('eastmoney.json')
+    data_json = api.get_json(url, params)
+    if not data_json or not data_json.get("data") or not data_json["data"].get("diff"):
+        return pd.DataFrame()
     temp_df = pd.DataFrame(data_json["data"]["diff"])
-    if indicator == "今日":
-        temp_df.columns = [
-            "最新价",
-            "今日涨跌幅",
-            "代码",
-            "名称",
-            "今日主力净流入-净额",
-            "今日超大单净流入-净额",
-            "今日超大单净流入-净占比",
-            "今日大单净流入-净额",
-            "今日大单净流入-净占比",
-            "今日中单净流入-净额",
-            "今日中单净流入-净占比",
-            "今日小单净流入-净额",
-            "今日小单净流入-净占比",
-            "_",
-            "今日主力净流入-净占比",
-            "_",
-            "_",
-            "_",
-        ]
-        temp_df = temp_df[
-            [
-                "代码",
-                "名称",
-                "最新价",
-                "今日涨跌幅",
-                "今日主力净流入-净额",
-                "今日主力净流入-净占比",
-                "今日超大单净流入-净额",
-                "今日超大单净流入-净占比",
-                "今日大单净流入-净额",
-                "今日大单净流入-净占比",
-                "今日中单净流入-净额",
-                "今日中单净流入-净占比",
-                "今日小单净流入-净额",
-                "今日小单净流入-净占比",
-            ]
-        ]
-    elif indicator == "3日":
-        temp_df.columns = [
-            "最新价",
-            "代码",
-            "名称",
-            "_",
-            "3日涨跌幅",
-            "_",
-            "_",
-            "_",
-            "3日主力净流入-净额",
-            "3日主力净流入-净占比",
-            "3日超大单净流入-净额",
-            "3日超大单净流入-净占比",
-            "3日大单净流入-净额",
-            "3日大单净流入-净占比",
-            "3日中单净流入-净额",
-            "3日中单净流入-净占比",
-            "3日小单净流入-净额",
-            "3日小单净流入-净占比",
-        ]
-        temp_df = temp_df[
-            [
-                "代码",
-                "名称",
-                "最新价",
-                "3日涨跌幅",
-                "3日主力净流入-净额",
-                "3日主力净流入-净占比",
-                "3日超大单净流入-净额",
-                "3日超大单净流入-净占比",
-                "3日大单净流入-净额",
-                "3日大单净流入-净占比",
-                "3日中单净流入-净额",
-                "3日中单净流入-净占比",
-                "3日小单净流入-净额",
-                "3日小单净流入-净占比",
-            ]
-        ]
-    elif indicator == "5日":
-        temp_df.columns = [
-            "最新价",
-            "代码",
-            "名称",
-            "5日涨跌幅",
-            "_",
-            "5日主力净流入-净额",
-            "5日主力净流入-净占比",
-            "5日超大单净流入-净额",
-            "5日超大单净流入-净占比",
-            "5日大单净流入-净额",
-            "5日大单净流入-净占比",
-            "5日中单净流入-净额",
-            "5日中单净流入-净占比",
-            "5日小单净流入-净额",
-            "5日小单净流入-净占比",
-            "_",
-            "_",
-            "_",
-        ]
-        temp_df = temp_df[
-            [
-                "代码",
-                "名称",
-                "最新价",
-                "5日涨跌幅",
-                "5日主力净流入-净额",
-                "5日主力净流入-净占比",
-                "5日超大单净流入-净额",
-                "5日超大单净流入-净占比",
-                "5日大单净流入-净额",
-                "5日大单净流入-净占比",
-                "5日中单净流入-净额",
-                "5日中单净流入-净占比",
-                "5日小单净流入-净额",
-                "5日小单净流入-净占比",
-            ]
-        ]
-    elif indicator == "10日":
-        temp_df.columns = [
-            "最新价",
-            "代码",
-            "名称",
-            "_",
-            "10日涨跌幅",
-            "10日主力净流入-净额",
-            "10日主力净流入-净占比",
-            "10日超大单净流入-净额",
-            "10日超大单净流入-净占比",
-            "10日大单净流入-净额",
-            "10日大单净流入-净占比",
-            "10日中单净流入-净额",
-            "10日中单净流入-净占比",
-            "10日小单净流入-净额",
-            "10日小单净流入-净占比",
-            "_",
-            "_",
-            "_",
-        ]
-        temp_df = temp_df[
-            [
-                "代码",
-                "名称",
-                "最新价",
-                "10日涨跌幅",
-                "10日主力净流入-净额",
-                "10日主力净流入-净占比",
-                "10日超大单净流入-净额",
-                "10日超大单净流入-净占比",
-                "10日大单净流入-净额",
-                "10日大单净流入-净占比",
-                "10日中单净流入-净额",
-                "10日中单净流入-净占比",
-                "10日小单净流入-净额",
-                "10日小单净流入-净占比",
-            ]
-        ]
+    
+    if columns:
+        temp_df.columns = columns
+    
+    if selected_columns:
+        available_columns = [col for col in selected_columns if col in temp_df.columns]
+        temp_df = temp_df[available_columns]
+    
     return temp_df
 
 
@@ -231,165 +69,42 @@ def stock_sector_fund_flow_rank(
     :return: 指定参数的资金流排名数据
     :rtype: pandas.DataFrame
     """
-    sector_type_map = {"行业资金流": "2", "概念资金流": "3", "地域资金流": "1"}
-    indicator_map = {
-        "今日": [
-            "f62",
-            "1",
-            "f12,f14,f2,f3,f62,f184,f66,f69,f72,f75,f78,f81,f84,f87,f204,f205,f124",
-        ],
-        "5日": [
-            "f164",
-            "5",
-            "f12,f14,f2,f109,f164,f165,f166,f167,f168,f169,f170,f171,f172,f173,f257,f258,f124",
-        ],
-        "10日": [
-            "f174",
-            "10",
-            "f12,f14,f2,f160,f174,f175,f176,f177,f178,f179,f180,f181,f182,f183,f260,f261,f124",
-        ],
-    }
-    url = "http://push2.eastmoney.com/api/qt/clist/get"
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/81.0.4044.138 Safari/537.36",
-    }
-    params = {
-        "pn": "1",
-        "pz": "5000",
-        "po": "1",
-        "np": "1",
-        "ut": "b2884a393a59ad64002292a3e90d46a5",
-        "fltt": "2",
-        "invt": "2",
-        "fid0": indicator_map[indicator][0],
-        "fs": f"m:90 t:{sector_type_map[sector_type]}",
-        "stat": indicator_map[indicator][1],
-        "fields": indicator_map[indicator][2],
-        "rt": "52975239",
-        "cb": "jQuery18308357908311220152_1589256588824",
-        "_": int(time.time() * 1000),
-    }
-    r = requests.get(url, params=params, headers=headers)
-    text_data = r.text
+    config = CrawlingConfig('stock_fund_em.json')
+    func_config = config.get_function_config('stock_sector_fund_flow_rank')
+    sector_type_map = func_config.get('sector_type_map', {})
+    indicator_map = func_config.get('indicator_map', {})
+    url = func_config.get('url', "http://push2.eastmoney.com/api/qt/clist/get")
+    params = func_config.get('params', {}).copy()
+    
+    if indicator not in indicator_map or sector_type not in sector_type_map:
+        return pd.DataFrame()
+    
+    indicator_config = indicator_map[indicator]
+    params["fid0"] = indicator_config["fid0"]
+    params["stat"] = indicator_config["stat"]
+    params["fields"] = indicator_config["fields"]
+    params["fs"] = f"m:90 t:{sector_type_map[sector_type]}"
+    params["_"] = int(time.time() * 1000)
+    
+    columns = indicator_config.get("columns", [])
+    selected_columns = indicator_config.get("selected_columns", [])
+    api = EastMoneyAPI('eastmoney.json')
+    response = api.request(url, params)
+    if not response:
+        return pd.DataFrame()
+    text_data = response.text
     json_data = json.loads(text_data[text_data.find("{") : -2])
+    if not json_data.get("data") or not json_data["data"].get("diff"):
+        return pd.DataFrame()
     temp_df = pd.DataFrame(json_data["data"]["diff"])
-    if indicator == "今日":
-        temp_df.columns = [
-            "-",
-            "今日涨跌幅",
-            "_",
-            "名称",
-            "今日主力净流入-净额",
-            "今日超大单净流入-净额",
-            "今日超大单净流入-净占比",
-            "今日大单净流入-净额",
-            "今日大单净流入-净占比",
-            "今日中单净流入-净额",
-            "今日中单净流入-净占比",
-            "今日小单净流入-净额",
-            "今日小单净流入-净占比",
-            "-",
-            "今日主力净流入-净占比",
-            "今日主力净流入最大股",
-            "今日主力净流入最大股代码",
-            "是否净流入",
-        ]
-
-        temp_df = temp_df[
-            [
-                "名称",
-                "今日涨跌幅",
-                "今日主力净流入-净额",
-                "今日主力净流入-净占比",
-                "今日超大单净流入-净额",
-                "今日超大单净流入-净占比",
-                "今日大单净流入-净额",
-                "今日大单净流入-净占比",
-                "今日中单净流入-净额",
-                "今日中单净流入-净占比",
-                "今日小单净流入-净额",
-                "今日小单净流入-净占比",
-                "今日主力净流入最大股",
-            ]
-        ]
-    elif indicator == "5日":
-        temp_df.columns = [
-            "-",
-            "_",
-            "名称",
-            "5日涨跌幅",
-            "_",
-            "5日主力净流入-净额",
-            "5日主力净流入-净占比",
-            "5日超大单净流入-净额",
-            "5日超大单净流入-净占比",
-            "5日大单净流入-净额",
-            "5日大单净流入-净占比",
-            "5日中单净流入-净额",
-            "5日中单净流入-净占比",
-            "5日小单净流入-净额",
-            "5日小单净流入-净占比",
-            "5日主力净流入最大股",
-            "_",
-            "_",
-        ]
-
-        temp_df = temp_df[
-            [
-                "名称",
-                "5日涨跌幅",
-                "5日主力净流入-净额",
-                "5日主力净流入-净占比",
-                "5日超大单净流入-净额",
-                "5日超大单净流入-净占比",
-                "5日大单净流入-净额",
-                "5日大单净流入-净占比",
-                "5日中单净流入-净额",
-                "5日中单净流入-净占比",
-                "5日小单净流入-净额",
-                "5日小单净流入-净占比",
-                "5日主力净流入最大股",
-            ]
-        ]
-    elif indicator == "10日":
-        temp_df.columns = [
-            "-",
-            "_",
-            "名称",
-            "_",
-            "10日涨跌幅",
-            "10日主力净流入-净额",
-            "10日主力净流入-净占比",
-            "10日超大单净流入-净额",
-            "10日超大单净流入-净占比",
-            "10日大单净流入-净额",
-            "10日大单净流入-净占比",
-            "10日中单净流入-净额",
-            "10日中单净流入-净占比",
-            "10日小单净流入-净额",
-            "10日小单净流入-净占比",
-            "10日主力净流入最大股",
-            "_",
-            "_",
-        ]
-
-        temp_df = temp_df[
-            [
-                "名称",
-                "10日涨跌幅",
-                "10日主力净流入-净额",
-                "10日主力净流入-净占比",
-                "10日超大单净流入-净额",
-                "10日超大单净流入-净占比",
-                "10日大单净流入-净额",
-                "10日大单净流入-净占比",
-                "10日中单净流入-净额",
-                "10日中单净流入-净占比",
-                "10日小单净流入-净额",
-                "10日小单净流入-净占比",
-                "10日主力净流入最大股",
-            ]
-        ]
+    
+    if columns:
+        temp_df.columns = columns
+    
+    if selected_columns:
+        available_columns = [col for col in selected_columns if col in temp_df.columns]
+        temp_df = temp_df[available_columns]
+    
     return temp_df
 
 

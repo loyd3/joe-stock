@@ -6,9 +6,13 @@ Desc: 新浪财经-龙虎榜
 https://vip.stock.finance.sina.com.cn/q/go.php/vInvestConsult/kind/lhb/index.phtml
 """
 import pandas as pd
-import requests
+import logging
 from bs4 import BeautifulSoup
 from tqdm import tqdm
+
+from joestock.core.crawling.crawling_utils import SinaAPI, CrawlingConfig
+
+logger = logging.getLogger(__name__)
 
 __author__ = 'joe '
 __date__ = '2023/5/22 '
@@ -26,11 +30,18 @@ def stock_lhb_detail_daily_sina(
     :return: 龙虎榜-每日详情
     :rtype: pandas.DataFrame
     """
+    config = CrawlingConfig('stock_lhb_sina.json')
+    func_config = config.get_function_config('stock_lhb_detail_daily_sina')
+    url = func_config.get('url', "http://vip.stock.finance.sina.com.cn/q/go.php/vInvestConsult/kind/lhb/index.phtml")
+    columns = func_config.get('columns', [])
+    
+    api = SinaAPI('sina.json')
     trade_date = "-".join([trade_date[:4], trade_date[4:6], trade_date[6:]])
-    url = "http://vip.stock.finance.sina.com.cn/q/go.php/vInvestConsult/kind/lhb/index.phtml"
     params = {"tradedate": trade_date}
-    r = requests.get(url, params=params)
-    soup = BeautifulSoup(r.text, "lxml")
+    text = api.get_text(url, params)
+    if not text:
+        return pd.DataFrame() if symbol != "返回当前交易日所有可查询的指标" else []
+    soup = BeautifulSoup(text, "lxml")
     table_name_list = [
         item.get_text().strip()
         for item in soup.find_all(
@@ -41,28 +52,101 @@ def stock_lhb_detail_daily_sina(
     if symbol == "返回当前交易日所有可查询的指标":
         return table_name_list
     else:
+        try:
         position_num = table_name_list.index(symbol)
+        except ValueError:
+            logger.error(f"未找到指标: {symbol}，可用指标: {table_name_list}")
+            return pd.DataFrame()
+        
+        try:
+            # 先清理HTML，移除可能导致解析错误的元素
+            soup_clean = BeautifulSoup(text, "html.parser")
+            # 移除script和style标签
+            for script in soup_clean(["script", "style"]):
+                script.decompose()
+            # 清理后的HTML
+            cleaned_html = str(soup_clean)
+            
+            # 尝试使用不同的解析器
+            tables = None
+            for flavor in ['lxml', 'html5lib', 'bs4']:
+                try:
+                    tables = pd.read_html(cleaned_html, flavor=flavor, header=1)
+                    logger.debug(f"成功使用 {flavor} 解析器解析HTML")
+                    break
+                except Exception as e:
+                    logger.debug(f"使用 {flavor} 解析器失败: {e}")
+                    continue
+            
+            if tables is None:
+                logger.error("所有HTML解析器都失败了")
+                return pd.DataFrame()
+            
+            if not tables or len(tables) <= position_num:
+                logger.warning(f"无法解析表格，找到 {len(tables) if tables else 0} 个表格，需要索引 {position_num}")
+                return pd.DataFrame()
+            
         if len(table_name_list) == position_num + 1:
-            temp_df_1 = pd.read_html(r.text, flavor='bs4', header=1)[position_num].iloc[0:, :]
-            temp_df_2 = pd.read_html(r.text, flavor='bs4', header=1)[position_num + 1].iloc[0:, :]
-            temp_df_3 = pd.read_html(r.text, flavor='bs4', header=1)[position_num + 2].iloc[0:, :]
+                # 最后一个表格，需要合并多个表格
+                if len(tables) >= position_num + 3:
+                    temp_df_1 = tables[position_num].iloc[0:, :]
+                    temp_df_2 = tables[position_num + 1].iloc[0:, :]
+                    temp_df_3 = tables[position_num + 2].iloc[0:, :]
             temp_df = pd.concat([temp_df_1, temp_df_2, temp_df_3], ignore_index=True)
         else:
-            temp_df = pd.read_html(r.text, flavor='bs4', header=1)[position_num].iloc[0:, :]
+                    logger.warning(f"表格数量不足，无法合并多个表格")
+                    return pd.DataFrame()
+            else:
+                temp_df = tables[position_num].iloc[0:, :]
+            
+            # 检查必要的列是否存在
+            if temp_df.empty:
+                logger.warning("解析的表格为空")
+                return pd.DataFrame()
+            
+            # 处理股票代码列
+            if "股票代码" in temp_df.columns:
+                temp_df["股票代码"] = temp_df["股票代码"].astype(str).str.zfill(6)
+            elif len(temp_df.columns) > 1:
+                # 如果列名不对，尝试根据位置判断
+                if len(temp_df) > 0:
+                    # 检查第一行是否是列名
+                    first_row = temp_df.iloc[0]
+                    if isinstance(first_row.iloc[0], str) and "股票代码" in str(first_row.iloc[0]):
+                        temp_df.columns = temp_df.iloc[0]
+                        temp_df = temp_df.iloc[1:].reset_index(drop=True)
+                if "股票代码" in temp_df.columns:
     temp_df["股票代码"] = temp_df["股票代码"].astype(str).str.zfill(6)
+            
+            # 删除"查看详情"列（如果存在）
+            if "查看详情" in temp_df.columns:
     del temp_df["查看详情"]
+            
+            # 设置列名
+            if columns and len(temp_df.columns) >= len(columns):
+                temp_df.columns = columns
+            elif len(temp_df.columns) >= 7:
     temp_df.columns = ["序号", "股票代码", "股票名称", "收盘价", "对应值", "成交量", "成交额"]
+            else:
+                logger.warning(f"表格列数不符合预期: {len(temp_df.columns)}，列名: {list(temp_df.columns)}")
+            
     return temp_df
+        except Exception as e:
+            logger.error(f"解析HTML表格失败: {e}", exc_info=True)
+            return pd.DataFrame()
 
 
 def _find_last_page(url: str = None, recent_day: str = "60"):
+    api = SinaAPI('sina.json')
     url = "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/ggtj/index.phtml"
     params = {
         "last": recent_day,
         "p": "1",
     }
-    r = requests.get(url, params=params)
-    soup = BeautifulSoup(r.text, "lxml")
+    text = api.get_text(url, params)
+    if not text:
+        return 1
+    soup = BeautifulSoup(text, "lxml")
     try:
         previous_page = int(soup.find_all(attrs={"class": "page"})[-2].text)
     except:
@@ -73,8 +157,10 @@ def _find_last_page(url: str = None, recent_day: str = "60"):
                 "last": recent_day,
                 "p": previous_page,
             }
-            r = requests.get(url, params=params)
-            soup = BeautifulSoup(r.text, "lxml")
+            text = api.get_text(url, params)
+            if not text:
+                break
+            soup = BeautifulSoup(text, "lxml")
             last_page = int(soup.find_all(attrs={"class": "page"})[-2].text)
             if last_page != previous_page:
                 previous_page = last_page
@@ -93,7 +179,12 @@ def stock_lhb_ggtj_sina(recent_day: str = "30") -> pd.DataFrame:
     :return: 龙虎榜-每日详情
     :rtype: pandas.DataFrame
     """
-    url = "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/ggtj/index.phtml"
+    config = CrawlingConfig('stock_lhb_sina.json')
+    func_config = config.get_function_config('stock_lhb_ggtj_sina')
+    url = func_config.get('url', "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/ggtj/index.phtml")
+    columns = func_config.get('columns', [])
+    
+    api = SinaAPI('sina.json')
     last_page_num = _find_last_page(url, recent_day)
     big_df = pd.DataFrame()
     for page in tqdm(range(1, last_page_num + 1), leave=False):
@@ -101,11 +192,13 @@ def stock_lhb_ggtj_sina(recent_day: str = "30") -> pd.DataFrame:
             "last": recent_day,
             "p": page,
         }
-        r = requests.get(url, params=params)
-        temp_df = pd.read_html(r.text)[0].iloc[0:, :]
+        text = api.get_text(url, params)
+        if text:
+            temp_df = pd.read_html(text)[0].iloc[0:, :]
         big_df = pd.concat([big_df, temp_df], ignore_index=True)
     big_df["股票代码"] = big_df["股票代码"].astype(str).str.zfill(6)
-    big_df.columns = ["股票代码", "股票名称", "上榜次数", "累积购买额", "累积卖出额", "净额", "买入席位数", "卖出席位数"]
+    if columns:
+        big_df.columns = columns
     return big_df
 
 
@@ -118,7 +211,12 @@ def stock_lhb_yytj_sina(recent_day: str = "5") -> pd.DataFrame:
     :return: 龙虎榜-营业部上榜统计
     :rtype: pandas.DataFrame
     """
-    url = "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/yytj/index.phtml"
+    config = CrawlingConfig('stock_lhb_sina.json')
+    func_config = config.get_function_config('stock_lhb_yytj_sina')
+    url = func_config.get('url', "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/yytj/index.phtml")
+    columns = func_config.get('columns', [])
+    
+    api = SinaAPI('sina.json')
     last_page_num = _find_last_page(url, recent_day)
     big_df = pd.DataFrame()
     for page in tqdm(range(1, last_page_num + 1), leave=False):
@@ -126,10 +224,12 @@ def stock_lhb_yytj_sina(recent_day: str = "5") -> pd.DataFrame:
             "last": "5",
             "p": page,
         }
-        r = requests.get(url, params=params)
-        temp_df = pd.read_html(r.text)[0].iloc[0:, :]
+        text = api.get_text(url, params)
+        if text:
+            temp_df = pd.read_html(text)[0].iloc[0:, :]
         big_df = pd.concat([big_df, temp_df], ignore_index=True)
-    big_df.columns = ["营业部名称", "上榜次数", "累积购买额", "买入席位数", "累积卖出额", "卖出席位数", "买入前三股票"]
+    if columns:
+        big_df.columns = columns
     big_df['上榜次数'] = pd.to_numeric(big_df['上榜次数'], errors="coerce")
     big_df['买入席位数'] = pd.to_numeric(big_df['买入席位数'], errors="coerce")
     big_df['卖出席位数'] = pd.to_numeric(big_df['卖出席位数'], errors="coerce")
@@ -145,7 +245,12 @@ def stock_lhb_jgzz_sina(recent_day: str = "5") -> pd.DataFrame:
     :return: 龙虎榜-机构席位追踪
     :rtype: pandas.DataFrame
     """
-    url = "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/jgzz/index.phtml"
+    config = CrawlingConfig('stock_lhb_sina.json')
+    func_config = config.get_function_config('stock_lhb_jgzz_sina')
+    url = func_config.get('url', "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/jgzz/index.phtml")
+    columns = func_config.get('columns', [])
+    
+    api = SinaAPI('sina.json')
     last_page_num = _find_last_page(url, recent_day)
     big_df = pd.DataFrame()
     for page in tqdm(range(1, last_page_num + 1), leave=False):
@@ -153,13 +258,17 @@ def stock_lhb_jgzz_sina(recent_day: str = "5") -> pd.DataFrame:
             "last": recent_day,
             "p": page,
         }
-        r = requests.get(url, params=params)
-        temp_df = pd.read_html(r.text)[0].iloc[0:, :]
+        text = api.get_text(url, params)
+        if text:
+            temp_df = pd.read_html(text)[0].iloc[0:, :]
         big_df = pd.concat([big_df, temp_df], ignore_index=True)
     big_df["股票代码"] = big_df["股票代码"].astype(str).str.zfill(6)
+    if "当前价" in big_df.columns:
     del big_df["当前价"]
+    if "涨跌幅" in big_df.columns:
     del big_df["涨跌幅"]
-    big_df.columns = ["股票代码", "股票名称", "累积买入额", "买入次数", "累积卖出额", "卖出次数", "净额"]
+    if columns:
+        big_df.columns = columns
     big_df['买入次数'] = pd.to_numeric(big_df['买入次数'], errors="coerce")
     big_df['卖出次数'] = pd.to_numeric(big_df['卖出次数'], errors="coerce")
     return big_df
@@ -172,12 +281,18 @@ def stock_lhb_jgmx_sina() -> pd.DataFrame:
     :return: 龙虎榜-机构席位成交明细
     :rtype: pandas.DataFrame
     """
-    url = "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/jgmx/index.phtml"
+    config = CrawlingConfig('stock_lhb_sina.json')
+    func_config = config.get_function_config('stock_lhb_jgmx_sina')
+    url = func_config.get('url', "http://vip.stock.finance.sina.com.cn/q/go.php/vLHBData/kind/jgmx/index.phtml")
+    
+    api = SinaAPI('sina.json')
     params = {
         "p": "1",
     }
-    r = requests.get(url, params=params)
-    soup = BeautifulSoup(r.text, "lxml")
+    text = api.get_text(url, params)
+    if not text:
+        return pd.DataFrame()
+    soup = BeautifulSoup(text, "lxml")
     try:
         last_page_num = int(soup.find_all(attrs={"class": "page"})[-2].text)
     except:
@@ -187,8 +302,9 @@ def stock_lhb_jgmx_sina() -> pd.DataFrame:
         params = {
             "p": page,
         }
-        r = requests.get(url, params=params)
-        temp_df = pd.read_html(r.text)[0].iloc[0:, :]
+        text = api.get_text(url, params)
+        if text:
+            temp_df = pd.read_html(text)[0].iloc[0:, :]
         big_df = pd.concat([big_df, temp_df], ignore_index=True)
     big_df["股票代码"] = big_df["股票代码"].astype(str).str.zfill(6)
     return big_df
