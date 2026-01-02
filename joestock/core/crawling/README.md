@@ -339,3 +339,4 @@ data = stock_individual_fund_flow_rank(indicator="5日")
 3. **异步请求**：
    - 对于批量数据获取，可以考虑使用异步请求提高效率
 
+

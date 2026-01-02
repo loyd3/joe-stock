@@ -101,7 +101,7 @@ class UnifiedStockSpotData:
         
         # 重命名列
         if column_mapping:
-        df = df.rename(columns=column_mapping)
+            df = df.rename(columns=column_mapping)
         
         # 确保日期字段
         if date_str:
@@ -119,7 +119,7 @@ class UnifiedStockSpotData:
         date_format = config.get('date_format', '%Y-%m-%d')
         
         if column_mapping:
-        df = df.rename(columns=column_mapping)
+            df = df.rename(columns=column_mapping)
         
         if date_str:
             df['date'] = date_str
@@ -139,7 +139,7 @@ class UnifiedStockSpotData:
         date_field = tushare_config.get('date_field', 'trade_date')
         
         if column_mapping:
-        df = df.rename(columns=column_mapping)
+            df = df.rename(columns=column_mapping)
         
         # 处理代码格式（Tushare使用 000001.SZ 格式）
         if 'code' in df.columns and code_replacements:

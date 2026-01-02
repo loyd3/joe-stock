@@ -51,8 +51,8 @@ def stock_lhb_detail_em(
         params.update({"pageNumber": page})
         data_json = api.get_json(url, params)
         if data_json and data_json.get("result") and data_json["result"].get("data"):
-        temp_df = pd.DataFrame(data_json["result"]["data"])
-        big_df = pd.concat([big_df, temp_df], ignore_index=True)
+            temp_df = pd.DataFrame(data_json["result"]["data"])
+            big_df = pd.concat([big_df, temp_df], ignore_index=True)
     big_df.reset_index(inplace=True)
     big_df["index"] = big_df.index + 1
     
@@ -196,8 +196,8 @@ def stock_lhb_jgstatistic_em(symbol: str = "近一月") -> pd.DataFrame:
         params.update({"pageNumber": page})
         data_json = api.get_json(url, params)
         if data_json and data_json.get("result") and data_json["result"].get("data"):
-        temp_df = pd.DataFrame(data_json["result"]["data"])
-        big_df = pd.concat([big_df, temp_df], ignore_index=True)
+            temp_df = pd.DataFrame(data_json["result"]["data"])
+            big_df = pd.concat([big_df, temp_df], ignore_index=True)
     big_df.reset_index(inplace=True)
     big_df["index"] = big_df.index + 1
     
@@ -252,8 +252,8 @@ def stock_lhb_hyyyb_em(
         params.update({"pageNumber": page})
         data_json = api.get_json(url, params)
         if data_json and data_json.get("result") and data_json["result"].get("data"):
-        temp_df = pd.DataFrame(data_json["result"]["data"])
-        big_df = pd.concat([big_df, temp_df], ignore_index=True)
+            temp_df = pd.DataFrame(data_json["result"]["data"])
+            big_df = pd.concat([big_df, temp_df], ignore_index=True)
     big_df.reset_index(inplace=True)
     big_df["index"] = big_df.index + 1
     
@@ -305,8 +305,8 @@ def stock_lhb_yybph_em(symbol: str = "近一月") -> pd.DataFrame:
         params.update({"pageNumber": page})
         data_json = api.get_json(url, params)
         if data_json and data_json.get("result") and data_json["result"].get("data"):
-        temp_df = pd.DataFrame(data_json["result"]["data"])
-        big_df = pd.concat([big_df, temp_df], ignore_index=True)
+            temp_df = pd.DataFrame(data_json["result"]["data"])
+            big_df = pd.concat([big_df, temp_df], ignore_index=True)
     big_df.reset_index(inplace=True)
     big_df["index"] = big_df.index + 1
     
@@ -354,8 +354,8 @@ def stock_lhb_traderstatistic_em(symbol: str = "近一月") -> pd.DataFrame:
         params.update({"pageNumber": page})
         data_json = api.get_json(url, params)
         if data_json and data_json.get("result") and data_json["result"].get("data"):
-        temp_df = pd.DataFrame(data_json["result"]["data"])
-        big_df = pd.concat([big_df, temp_df], ignore_index=True)
+            temp_df = pd.DataFrame(data_json["result"]["data"])
+            big_df = pd.concat([big_df, temp_df], ignore_index=True)
     big_df.reset_index(inplace=True)
     big_df["index"] = big_df.index + 1
     

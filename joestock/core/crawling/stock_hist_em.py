@@ -58,11 +58,11 @@ def stock_zh_a_spot_em() -> pd.DataFrame:
     
     data_json = api.get_json(url, params)
     if not data_json or not data_json.get("data") or not data_json["data"].get("diff"):
-                logger.warning("东方财富API返回数据为空")
-                return pd.DataFrame()
-            
-            temp_df = pd.DataFrame(data_json["data"]["diff"])
-            logger.info(f"✅ 成功获取东方财富数据，共 {len(temp_df)} 条记录")
+        logger.warning("东方财富API返回数据为空")
+        return pd.DataFrame()
+
+    temp_df = pd.DataFrame(data_json["data"]["diff"])
+    logger.info(f"✅ 成功获取东方财富数据，共 {len(temp_df)} 条记录")
     
     if columns:
         temp_df.columns = columns
@@ -227,7 +227,7 @@ def stock_zh_a_hist(
     try:
         data_json = api.get_json(url, params)
         if not data_json or not data_json.get("data") or not data_json["data"].get("klines"):
-        return pd.DataFrame()
+            return pd.DataFrame()
     except Exception as e:
         logger.error(f"获取历史数据失败: {e}")
         return pd.DataFrame()
@@ -296,7 +296,7 @@ def stock_zh_a_hist_min_em(
         try:
             data_json = api.get_json(url, params)
             if not data_json or not data_json.get("data") or not data_json["data"].get("trends"):
-            return pd.DataFrame()
+                return pd.DataFrame()
         except Exception as e:
             logger.error(f"获取分时数据失败: {e}")
             return pd.DataFrame()
@@ -331,7 +331,7 @@ def stock_zh_a_hist_min_em(
         try:
             data_json = api.get_json(url, params)
             if not data_json or not data_json.get("data") or not data_json["data"].get("klines"):
-            return pd.DataFrame()
+                return pd.DataFrame()
         except Exception as e:
             logger.error(f"获取分时K线数据失败: {e}")
             return pd.DataFrame()
@@ -399,7 +399,7 @@ def stock_zh_a_hist_pre_min_em(
     try:
         data_json = api.get_json(url, params)
         if not data_json or not data_json.get("data") or not data_json["data"].get("trends"):
-        return pd.DataFrame()
+            return pd.DataFrame()
     except Exception as e:
         logger.error(f"获取盘前分时数据失败: {e}")
         return pd.DataFrame()

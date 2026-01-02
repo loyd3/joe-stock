@@ -7,10 +7,36 @@ https://finance.sina.com.cn/realstock/company/klc_td_sh.txt
 此处可以用来更新 calendar.json 文件，注意末尾没有 "," 号
 """
 import datetime
+import logging
+import sys
 import pandas as pd
-from py_mini_racer import py_mini_racer
+import requests
 
-from joestock.core.crawling.crawling_utils import SinaAPI, CrawlingConfig
+# 尝试导入 py_mini_racer，如果失败则使用备用方案
+try:
+    from py_mini_racer import py_mini_racer
+    PY_MINI_RACER_AVAILABLE = True
+except (ImportError, OSError) as e:
+    PY_MINI_RACER_AVAILABLE = False
+    logger = logging.getLogger(__name__)
+    logger.warning(f"py_mini_racer 导入失败: {e}，将使用备用方案")
+
+# 抑制 py_mini_racer 清理时的 AttributeError 异常
+# 这是一个已知问题：当 MiniRacer 初始化失败时，__del__ 方法会尝试访问 None 对象
+_original_excepthook = sys.excepthook
+
+def _suppress_miniracer_cleanup_error(exc_type, exc_value, exc_traceback):
+    """抑制 py_mini_racer 清理时的 AttributeError"""
+    if exc_type is AttributeError:
+        error_msg = str(exc_value)
+        if "'NoneType' object has no attribute 'mr_free_context'" in error_msg:
+            # 这是 py_mini_racer 清理时的已知问题，可以安全忽略
+            return
+    # 其他异常正常处理
+    _original_excepthook(exc_type, exc_value, exc_traceback)
+
+# 设置自定义异常处理
+sys.excepthook = _suppress_miniracer_cleanup_error
 
 hk_js_decode = """
 function d(t) {
@@ -312,41 +338,79 @@ def tool_trade_date_hist_sina() -> pd.DataFrame:
     """
     import logging
     logger = logging.getLogger(__name__)
-    
-    config = CrawlingConfig('trade_date_hist.json')
-    func_config = config.get_function_config('tool_trade_date_hist_sina')
-    url = func_config.get('url', "https://finance.sina.com.cn/realstock/company/klc_td_sh.txt")
-    columns = func_config.get('columns', ["trade_date"])
-    special_dates = func_config.get('special_dates', [])
-    
-    api = SinaAPI('sina.json')
+
+    url = "https://finance.sina.com.cn/realstock/company/klc_td_sh.txt"
     js_code = None
-    
+    js_code_initialized = False
+
     try:
-        # 获取数据
-        response = api.request(url, timeout=10)
-        if not response:
-            logger.error("无法获取交易日历数据")
+        # 检查 py_mini_racer 是否可用
+        if not PY_MINI_RACER_AVAILABLE:
+            logger.warning("py_mini_racer 不可用，返回默认值（包含今天）")
             today = datetime.date.today()
             temp_df = pd.DataFrame([today], columns=["trade_date"])
             return temp_df
-        text = response.text
         
+        # 获取数据
+        r = requests.get(url, timeout=10)
+        r.raise_for_status()
+
         # 尝试初始化 MiniRacer，添加错误处理
         try:
             js_code = py_mini_racer.MiniRacer()
+            # 验证对象是否真正可用：尝试执行一个简单的测试
+            try:
+                js_code.eval("1+1")
+                js_code_initialized = True
+            except Exception as test_error:
+                logger.warning(f"py_mini_racer 对象创建成功但无法执行代码: {test_error}")
+                # 立即清理无效对象，避免 __del__ 时出错
+                js_code = None
+                js_code_initialized = False
         except Exception as init_error:
+            error_msg = str(init_error)
             logger.error(f"py_mini_racer.MiniRacer() 初始化失败: {init_error}")
+            
+            # 提供详细的错误诊断和解决方案
+            if "symbol not found" in error_msg or "dlsym" in error_msg:
+                logger.error("=" * 60)
+                logger.error("py_mini_racer 底层库链接失败")
+                logger.error("这通常是因为 V8 引擎库没有正确安装或链接")
+                logger.error("")
+                logger.error("解决方案（macOS Apple Silicon）:")
+                logger.error("1. 安装 V8 库:")
+                logger.error("   brew install v8")
+                logger.error("")
+                logger.error("2. 重新安装 py_mini_racer:")
+                logger.error("   pip uninstall py_mini_racer")
+                logger.error("   pip install py_mini_racer")
+                logger.error("")
+                logger.error("3. 或者使用 conda:")
+                logger.error("   conda install -c conda-forge py_mini_racer")
+                logger.error("=" * 60)
+            else:
+                logger.error("修复建议: pip uninstall py_mini_racer && pip install py_mini_racer")
+            
+            # 确保 js_code 为 None，避免清理时出错
+            js_code = None
+            js_code_initialized = False
             # 返回一个基本的交易日 DataFrame（包含今天）
             today = datetime.date.today()
             temp_df = pd.DataFrame([today], columns=["trade_date"])
             return temp_df
         
+        # 如果初始化失败，返回默认值
+        if not js_code_initialized or js_code is None:
+            logger.warning("py_mini_racer 初始化失败，返回默认值（包含今天）")
+            today = datetime.date.today()
+            temp_df = pd.DataFrame([today], columns=["trade_date"])
+            return temp_df
+
         # 执行 JavaScript 解密
         try:
             js_code.eval(hk_js_decode)
             dict_list = js_code.call(
-                "d", text.split("=")[1].split(";")[0].replace('"', "")
+                "d", r.text.split("=")[1].split(";")[0].replace('"', "")
             )  # 执行js解密代码
         except Exception as eval_error:
             logger.error(f"JavaScript 执行失败: {eval_error}")
@@ -354,27 +418,18 @@ def tool_trade_date_hist_sina() -> pd.DataFrame:
             today = datetime.date.today()
             temp_df = pd.DataFrame([today], columns=["trade_date"])
             return temp_df
-        
+
         # 处理数据
         temp_df = pd.DataFrame(dict_list)
-        if columns:
-            temp_df.columns = columns
-        
+        temp_df.columns = ["trade_date"]
         temp_df["trade_date"] = pd.to_datetime(temp_df["trade_date"]).dt.date
         temp_list = temp_df["trade_date"].to_list()
-        
-        # 添加特殊日期
-        for date_str in special_dates:
-            special_date = datetime.datetime.strptime(date_str, "%Y-%m-%d").date()
-            if special_date not in temp_list:
-                temp_list.append(special_date)
-        
+        temp_list.append(datetime.date(1992, 5, 4))  # 是交易日但是交易日历缺失该日期
         temp_list.sort()
-        temp_df = pd.DataFrame(temp_list, columns=columns)
+        temp_df = pd.DataFrame(temp_list, columns=["trade_date"])
         return temp_df
-        
-    except Exception as e:
-        if "RequestException" in str(type(e).__name__) or "Connection" in str(e):
+
+    except requests.RequestException as e:
         logger.error(f"获取交易日历数据失败: {e}")
         # 返回一个基本的交易日 DataFrame（包含今天）
         today = datetime.date.today()
@@ -387,14 +442,29 @@ def tool_trade_date_hist_sina() -> pd.DataFrame:
         temp_df = pd.DataFrame([today], columns=["trade_date"])
         return temp_df
     finally:
-        # 确保资源清理
-        if js_code is not None:
+        # 安全清理资源：只有在成功初始化时才尝试清理
+        # 注意：即使初始化失败，MiniRacer 对象可能仍然被创建，但 ext 为 None
+        # 当对象被垃圾回收时，__del__ 方法会被调用，如果 ext 是 None，会出错
+        # 我们通过确保只有成功初始化的对象才被引用，来避免这个问题
+        if 'js_code' in locals() and js_code_initialized and js_code is not None:
             try:
-                # 尝试清理，但忽略清理时的错误
+                # 只有在成功初始化时才尝试清理
+                # 尝试显式清理（如果对象支持）
+                if hasattr(js_code, 'close'):
+                    try:
+                        js_code.close()
+                    except:
+                        pass
+                # 删除引用，让垃圾回收器处理
                 del js_code
-            except Exception:
-                # 忽略清理时的错误，避免二次异常
+            except (AttributeError, Exception) as cleanup_error:
+                # 忽略所有清理错误，避免二次异常
+                logger.debug(f"清理 py_mini_racer 资源时出错（可忽略）: {cleanup_error}")
                 pass
+        # 确保局部变量也被清理
+        if 'js_code' in locals() and not js_code_initialized:
+            # 如果初始化失败，确保不保留引用
+            js_code = None
 
 
 if __name__ == "__main__":

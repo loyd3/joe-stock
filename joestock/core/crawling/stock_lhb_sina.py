@@ -53,7 +53,7 @@ def stock_lhb_detail_daily_sina(
         return table_name_list
     else:
         try:
-        position_num = table_name_list.index(symbol)
+            position_num = table_name_list.index(symbol)
         except ValueError:
             logger.error(f"未找到指标: {symbol}，可用指标: {table_name_list}")
             return pd.DataFrame()
@@ -86,14 +86,14 @@ def stock_lhb_detail_daily_sina(
                 logger.warning(f"无法解析表格，找到 {len(tables) if tables else 0} 个表格，需要索引 {position_num}")
                 return pd.DataFrame()
             
-        if len(table_name_list) == position_num + 1:
+            if len(table_name_list) == position_num + 1:
                 # 最后一个表格，需要合并多个表格
                 if len(tables) >= position_num + 3:
                     temp_df_1 = tables[position_num].iloc[0:, :]
                     temp_df_2 = tables[position_num + 1].iloc[0:, :]
                     temp_df_3 = tables[position_num + 2].iloc[0:, :]
-            temp_df = pd.concat([temp_df_1, temp_df_2, temp_df_3], ignore_index=True)
-        else:
+                    temp_df = pd.concat([temp_df_1, temp_df_2, temp_df_3], ignore_index=True)
+                else:
                     logger.warning(f"表格数量不足，无法合并多个表格")
                     return pd.DataFrame()
             else:
@@ -116,21 +116,21 @@ def stock_lhb_detail_daily_sina(
                         temp_df.columns = temp_df.iloc[0]
                         temp_df = temp_df.iloc[1:].reset_index(drop=True)
                 if "股票代码" in temp_df.columns:
-    temp_df["股票代码"] = temp_df["股票代码"].astype(str).str.zfill(6)
+                    temp_df["股票代码"] = temp_df["股票代码"].astype(str).str.zfill(6)
             
             # 删除"查看详情"列（如果存在）
             if "查看详情" in temp_df.columns:
-    del temp_df["查看详情"]
+                del temp_df["查看详情"]
             
             # 设置列名
             if columns and len(temp_df.columns) >= len(columns):
                 temp_df.columns = columns
             elif len(temp_df.columns) >= 7:
-    temp_df.columns = ["序号", "股票代码", "股票名称", "收盘价", "对应值", "成交量", "成交额"]
+                temp_df.columns = ["序号", "股票代码", "股票名称", "收盘价", "对应值", "成交量", "成交额"]
             else:
                 logger.warning(f"表格列数不符合预期: {len(temp_df.columns)}，列名: {list(temp_df.columns)}")
             
-    return temp_df
+            return temp_df
         except Exception as e:
             logger.error(f"解析HTML表格失败: {e}", exc_info=True)
             return pd.DataFrame()
@@ -195,10 +195,16 @@ def stock_lhb_ggtj_sina(recent_day: str = "30") -> pd.DataFrame:
         text = api.get_text(url, params)
         if text:
             temp_df = pd.read_html(text)[0].iloc[0:, :]
-        big_df = pd.concat([big_df, temp_df], ignore_index=True)
-    big_df["股票代码"] = big_df["股票代码"].astype(str).str.zfill(6)
-    if columns:
+            big_df = pd.concat([big_df, temp_df], ignore_index=True)
+    
+    # 先设置列名（如果有配置）
+    if columns and len(big_df.columns) >= len(columns):
         big_df.columns = columns
+    
+    # 然后处理股票代码列（如果存在）
+    if "股票代码" in big_df.columns:
+        big_df["股票代码"] = big_df["股票代码"].astype(str).str.zfill(6)
+    
     return big_df
 
 
@@ -227,12 +233,19 @@ def stock_lhb_yytj_sina(recent_day: str = "5") -> pd.DataFrame:
         text = api.get_text(url, params)
         if text:
             temp_df = pd.read_html(text)[0].iloc[0:, :]
-        big_df = pd.concat([big_df, temp_df], ignore_index=True)
+            big_df = pd.concat([big_df, temp_df], ignore_index=True)
+    
     if columns:
         big_df.columns = columns
-    big_df['上榜次数'] = pd.to_numeric(big_df['上榜次数'], errors="coerce")
-    big_df['买入席位数'] = pd.to_numeric(big_df['买入席位数'], errors="coerce")
-    big_df['卖出席位数'] = pd.to_numeric(big_df['卖出席位数'], errors="coerce")
+    
+    # 转换数值列（如果存在）
+    if '上榜次数' in big_df.columns:
+        big_df['上榜次数'] = pd.to_numeric(big_df['上榜次数'], errors="coerce")
+    if '买入席位数' in big_df.columns:
+        big_df['买入席位数'] = pd.to_numeric(big_df['买入席位数'], errors="coerce")
+    if '卖出席位数' in big_df.columns:
+        big_df['卖出席位数'] = pd.to_numeric(big_df['卖出席位数'], errors="coerce")
+    
     return big_df
 
 
@@ -261,16 +274,27 @@ def stock_lhb_jgzz_sina(recent_day: str = "5") -> pd.DataFrame:
         text = api.get_text(url, params)
         if text:
             temp_df = pd.read_html(text)[0].iloc[0:, :]
-        big_df = pd.concat([big_df, temp_df], ignore_index=True)
-    big_df["股票代码"] = big_df["股票代码"].astype(str).str.zfill(6)
-    if "当前价" in big_df.columns:
-    del big_df["当前价"]
-    if "涨跌幅" in big_df.columns:
-    del big_df["涨跌幅"]
-    if columns:
+            big_df = pd.concat([big_df, temp_df], ignore_index=True)
+    # 先设置列名（如果有配置）
+    if columns and len(big_df.columns) >= len(columns):
         big_df.columns = columns
-    big_df['买入次数'] = pd.to_numeric(big_df['买入次数'], errors="coerce")
-    big_df['卖出次数'] = pd.to_numeric(big_df['卖出次数'], errors="coerce")
+    
+    # 然后处理股票代码列（如果存在）
+    if "股票代码" in big_df.columns:
+        big_df["股票代码"] = big_df["股票代码"].astype(str).str.zfill(6)
+    
+    # 删除不需要的列
+    if "当前价" in big_df.columns:
+        del big_df["当前价"]
+    if "涨跌幅" in big_df.columns:
+        del big_df["涨跌幅"]
+    
+    # 转换数值列（如果存在）
+    if '买入次数' in big_df.columns:
+        big_df['买入次数'] = pd.to_numeric(big_df['买入次数'], errors="coerce")
+    if '卖出次数' in big_df.columns:
+        big_df['卖出次数'] = pd.to_numeric(big_df['卖出次数'], errors="coerce")
+    
     return big_df
 
 
@@ -305,8 +329,12 @@ def stock_lhb_jgmx_sina() -> pd.DataFrame:
         text = api.get_text(url, params)
         if text:
             temp_df = pd.read_html(text)[0].iloc[0:, :]
-        big_df = pd.concat([big_df, temp_df], ignore_index=True)
-    big_df["股票代码"] = big_df["股票代码"].astype(str).str.zfill(6)
+            big_df = pd.concat([big_df, temp_df], ignore_index=True)
+    
+    # 处理股票代码列（如果存在）
+    if "股票代码" in big_df.columns:
+        big_df["股票代码"] = big_df["股票代码"].astype(str).str.zfill(6)
+    
     return big_df
 
 

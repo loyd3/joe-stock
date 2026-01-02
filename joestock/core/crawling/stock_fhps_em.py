@@ -43,8 +43,8 @@ def stock_fhps_em(date: str = "20210630") -> pd.DataFrame:
         params.update({"pageNumber": page})
         data_json = api.get_json(url, params)
         if data_json and data_json.get("result") and data_json["result"].get("data"):
-        temp_df = pd.DataFrame(data_json["result"]["data"])
-        big_df = pd.concat([big_df, temp_df], ignore_index=True)
+            temp_df = pd.DataFrame(data_json["result"]["data"])
+            big_df = pd.concat([big_df, temp_df], ignore_index=True)
 
     if columns:
         big_df.columns = columns
