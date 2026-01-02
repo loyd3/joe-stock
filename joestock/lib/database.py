@@ -346,6 +346,22 @@ class DB:
         finally:
             conn.close()
     
+    def query_one(self, sql, *params):
+        """
+        执行查询SQL并返回单条结果
+        
+        Args:
+            sql: SQL语句
+            params: 查询参数
+            
+        Returns:
+            dict: 查询结果字典，如果没有结果则返回None
+        """
+        result = self.query(sql, *params)
+        if result and len(result) > 0:
+            return result[0]
+        return None
+    
     def execute(self, sql, *params):
         """
         执行SQL语句（增删改）
@@ -365,6 +381,8 @@ class DB:
             with conn.cursor() as db:
                 result = db.execute(sql, params)
                 conn.commit()
+                # 保存最后插入的ID
+                self.lastrowid = db.lastrowid
                 return result
         except Exception as e:
             conn.rollback()
@@ -372,3 +390,13 @@ class DB:
             raise
         finally:
             conn.close()
+    
+    @property
+    def lastrowid(self):
+        """获取最后插入的ID"""
+        return getattr(self, '_lastrowid', None)
+    
+    @lastrowid.setter
+    def lastrowid(self, value):
+        """设置最后插入的ID"""
+        self._lastrowid = value

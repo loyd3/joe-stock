@@ -1,0 +1,72 @@
+{
+  "script_name": "stock",
+  "host": "",
+  "target_dir": "D:\\stock",
+  "search_url": "",
+  "cookie": "",
+  "paging_url": "",
+  "detail_url": "",
+  "detail_paging_url": "",
+  "search_keys": [
+    {
+      "name": "绝味食品",
+      "value": "603517.SH"
+    }
+  ],
+  "save_path": "",
+  "enable_multi_process": false,
+  "enable_new_only": true,
+  "enable_save_local": true,
+  "enable_save_database": false,
+  "database_config_name": "",
+  "period": [
+    "5天",
+    "一周",
+    "一月",
+    "一季",
+    "半年",
+    "一年"
+  ],
+  "enable_random_proxy": false,
+  "stored_search_keys": [
+    {
+      "isSelected": false,
+      "name": "大东方",
+      "storeIndex": 0,
+      "value": "600327.SH"
+    },
+    {
+      "isSelected": false,
+      "name": "中科金财",
+      "storeIndex": 1,
+      "value": "002657.SZ"
+    },
+    {
+      "isSelected": true,
+      "name": "绝味食品",
+      "storeIndex": 2,
+      "value": "603517.SH"
+    },
+    {
+      "isSelected": false,
+      "name": "长江电力",
+      "storeIndex": 3,
+      "value": "600900.SH"
+    },
+    {
+      "isSelected": false,
+      "name": "机器人ETF",
+      "storeIndex": 4,
+      "value": "159770.OF"
+    }
+  ],
+  "profile_url": "",
+  "search_by_username": "",
+  "search_by_userid": "",
+  "query_hash": "",
+  "user_id": "",
+  "www_claim": "",
+  "headers": {},
+  "proxy": null,
+  "tushare_token": "eb3fb098130f6e3cae04cf2b21db921fc81dc8f2fc0434d287be81df"
+}
