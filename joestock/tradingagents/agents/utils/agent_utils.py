@@ -523,17 +523,11 @@ class Toolkit:
         curr_date: Annotated[str, "Current date in yyyy-mm-dd format"],
     ):
         """
-        Retrieve the latest news about a given stock by using OpenAI's news API.
-        Args:
-            ticker (str): Ticker of a company. e.g. AAPL, TSM
-            curr_date (str): Current date in yyyy-mm-dd format
-        Returns:
-            str: A formatted string containing the latest news about the company on the given date.
+        已废弃：OpenAI 功能已移除
+        请使用其他新闻数据源，如 get_finnhub_news 或 get_google_news
         """
-
-        openai_news_results = interface.get_stock_news_openai(ticker, curr_date)
-
-        return openai_news_results
+        logger.warning(f"⚠️ get_stock_news_openai 已废弃，OpenAI 功能已移除")
+        return "OpenAI 功能已移除，请使用其他新闻数据源。"
 
     @staticmethod
     @tool
@@ -541,32 +535,23 @@ class Toolkit:
         curr_date: Annotated[str, "Current date in yyyy-mm-dd format"],
     ):
         """
-        Retrieve the latest macroeconomics news on a given date using OpenAI's macroeconomics news API.
-        Args:
-            curr_date (str): Current date in yyyy-mm-dd format
-        Returns:
-            str: A formatted string containing the latest macroeconomic news on the given date.
+        已废弃：OpenAI 功能已移除
+        请使用其他新闻数据源，如 get_finnhub_news 或 get_google_news
         """
-
-        openai_news_results = interface.get_global_news_openai(curr_date)
-
-        return openai_news_results
+        logger.warning(f"⚠️ get_global_news_openai 已废弃，OpenAI 功能已移除")
+        return "OpenAI 功能已移除，请使用其他新闻数据源。"
 
     @staticmethod
-    # @tool  # 已移除：请使用 get_stock_fundamentals_unified
+    # @tool  # 已移除：OpenAI 功能已移除，请使用 get_stock_fundamentals_unified 或 get_fundamentals_finnhub
     def get_fundamentals_openai(
         ticker: Annotated[str, "the company's ticker"],
         curr_date: Annotated[str, "Current date in yyyy-mm-dd format"],
     ):
         """
-        Retrieve the latest fundamental information about a given stock on a given date by using OpenAI's news API.
-        Args:
-            ticker (str): Ticker of a company. e.g. AAPL, TSM
-            curr_date (str): Current date in yyyy-mm-dd format
-        Returns:
-            str: A formatted string containing the latest fundamental information about the company on the given date.
+        已废弃：OpenAI 功能已移除
+        请使用 get_stock_fundamentals_unified 或 get_fundamentals_finnhub
         """
-        logger.debug(f"📊 [DEBUG] get_fundamentals_openai 被调用: ticker={ticker}, date={curr_date}")
+        logger.warning(f"⚠️ get_fundamentals_openai 已废弃，OpenAI 功能已移除")
 
         # 检查是否为中国股票
         import re
@@ -596,13 +581,14 @@ class Toolkit:
             modified_query = ticker
 
         try:
-            openai_fundamentals_results = interface.get_fundamentals_openai(
+            # OpenAI 功能已移除，使用 Finnhub 替代
+            openai_fundamentals_results = interface.get_fundamentals_finnhub(
                 modified_query, curr_date
             )
-            logger.debug(f"📊 [DEBUG] OpenAI基本面分析结果长度: {len(openai_fundamentals_results) if openai_fundamentals_results else 0}")
+            logger.debug(f"📊 [DEBUG] 基本面分析结果长度: {len(openai_fundamentals_results) if openai_fundamentals_results else 0}")
             return openai_fundamentals_results
         except Exception as e:
-            logger.error(f"❌ [DEBUG] OpenAI基本面分析失败: {str(e)}")
+            logger.error(f"❌ [DEBUG] 基本面分析失败: {str(e)}")
             return f"基本面分析失败: {str(e)}"
 
     @staticmethod
@@ -865,8 +851,9 @@ class Toolkit:
                 logger.info(f"🇺🇸 [统一基本面工具] 处理美股数据...")
 
                 try:
-                    from joestock.tradingagents.dataflows.interface import get_fundamentals_openai
-                    us_data = get_fundamentals_openai(ticker, curr_date)
+                    # OpenAI 功能已移除，使用 Finnhub 替代
+                    from joestock.tradingagents.dataflows.interface import get_fundamentals_finnhub
+                    us_data = get_fundamentals_finnhub(ticker, curr_date)
                     result_data.append(f"## 美股基本面数据\n{us_data}")
                 except Exception as e:
                     result_data.append(f"## 美股基本面数据\n获取失败: {e}")

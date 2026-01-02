@@ -162,9 +162,9 @@ def create_fundamentals_analyst(llm, toolkit):
                     toolkit.get_china_fundamentals
                 ]
             else:
-                # 美股/港股：优先FinnHub，SimFin作为补充
+                # 美股/港股：使用FinnHub和SimFin
+                # OpenAI 功能已移除，不再使用 get_fundamentals_openai
                 tools = [
-                    toolkit.get_fundamentals_openai,  # 使用现有的OpenAI基本面数据工具
                     toolkit.get_finnhub_company_insider_sentiment,
                     toolkit.get_finnhub_company_insider_transactions,
                     toolkit.get_simfin_balance_sheet,
