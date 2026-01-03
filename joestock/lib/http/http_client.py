@@ -1,11 +1,16 @@
 import datetime
 import logging
 import time
+import warnings
 from typing import Optional, Dict, Any, Union, Tuple
 
 import httpx
 import requests
 from retrying import retry
+import urllib3
+
+# 禁用 urllib3 的 SSL 警告（某些网站证书可能有问题，但功能正常）
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 from joestock.lib.storage.file_store import FileStore
 from joestock.lib.utils.os_main import get_abs_file_path
@@ -23,10 +28,16 @@ class RequestMain:
     proxy support, and comprehensive error handling.
     """
 
-    def __init__(self):
-        """Initialize RequestMain with default settings."""
+    def __init__(self, verify_ssl: bool = True):
+        """Initialize RequestMain with default settings.
+        
+        Args:
+            verify_ssl: Whether to verify SSL certificates by default. Default is True.
+                        Set to False only if you understand the security implications.
+        """
         self.session = requests.Session()
         self.httpx_client = httpx.Client()
+        self.verify_ssl = verify_ssl
 
     def _format_proxy(self, proxy: Optional[str]) -> Optional[Dict[str, str]]:
         """Format proxy string into dictionary format.
@@ -71,7 +82,7 @@ class RequestMain:
     def requests_request(self, method: str, url: str, params: Optional[Dict] = None,
                         data: Optional[Union[Dict, bytes]] = None, json: Optional[Dict] = None,
                         headers: Optional[Dict] = None, files: Optional[Dict] = None,
-                        verify: bool = False, cert: Optional[Union[str, Tuple[str, str]]] = None,
+                        verify: Optional[bool] = None, cert: Optional[Union[str, Tuple[str, str]]] = None,
                         timeout: Optional[Union[int, Tuple[int, int]]] = None,
                         proxy: Optional[str] = None, **kwargs) -> Optional[requests.Response]:
         """Make HTTP request using requests library.
@@ -98,6 +109,10 @@ class RequestMain:
         """
         try:
             proxies = self._format_proxy(proxy)
+            # 如果 verify 未指定，使用默认值
+            if verify is None:
+                verify = self.verify_ssl
+            
             response = self.session.request(
                 method=method,
                 url=url,
@@ -178,7 +193,7 @@ class RequestMain:
     def request(self, method: str, url: str, is_http2: bool = False,
                 params: Optional[Dict] = None, data: Optional[Union[Dict, bytes]] = None,
                 json: Optional[Dict] = None, headers: Optional[Dict] = None,
-                files: Optional[Dict] = None, verify: bool = False,
+                files: Optional[Dict] = None, verify: Optional[bool] = None,
                 cert: Optional[Union[str, Tuple[str, str]]] = None,
                 timeout: Optional[Union[int, Tuple[int, int], float]] = None,
                 proxy: Optional[str] = None, content: Optional[bytes] = None,
@@ -251,7 +266,7 @@ class RequestMain:
                               is_http2: bool = False, params: Optional[Dict] = None,
                               data: Optional[Union[Dict, bytes]] = None,
                               json: Optional[Dict] = None, headers: Optional[Dict] = None,
-                              files: Optional[Dict] = None, verify: bool = False,
+                              files: Optional[Dict] = None, verify: Optional[bool] = None,
                               cert: Optional[Union[str, Tuple[str, str]]] = None,
                               timeout: Optional[Union[int, Tuple[int, int], float]] = None,
                               proxy: Optional[str] = None, content: Optional[bytes] = None,
@@ -303,6 +318,7 @@ class RequestMain:
 
 
 
-# Create singleton instance
-request_main = RequestMain()
+# Create singleton instance (with SSL verification disabled by default to avoid warnings)
+# Warning: urllib3 InsecureRequestWarning has been disabled globally
+request_main = RequestMain(verify_ssl=False)
 

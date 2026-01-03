@@ -21,29 +21,67 @@ __author__ = 'joe '
 __date__ = '2023/4/6 '
 
 
-def get_indicator_data(code, stock, date, stock_name):
+def get_indicator_data(code, stock, date, stock_name, threshold=360, include_patterns=True):
     """
     获取指标原始数据，用于前端渲染
     返回包含 K 线数据和指标数据的字典
+    
+    参数:
+        code: 股票代码
+        stock: 股票历史数据（DataFrame）
+        date: 日期
+        stock_name: 股票名称
+        threshold: 数据阈值，默认360天
+        include_patterns: 是否包含K线形态识别，默认True
+    
+    返回:
+        包含指标数据的字典，如果处理失败返回None
     """
-    threshold = 360
     try:
-        logging.info(f"get_indicator_data 开始处理: code={code}, date={date}, stock_name={stock_name}, 数据行数={len(stock.index) if hasattr(stock, 'index') else 'N/A'}")
+        # 参数验证
+        if not code:
+            logging.warning("get_indicator_data: 股票代码为空")
+            return None
+        
+        if stock is None or (hasattr(stock, 'empty') and stock.empty):
+            logging.warning(f"get_indicator_data: 股票数据为空: code={code}")
+            return None
+        
+        data_count = len(stock.index) if hasattr(stock, 'index') else 0
+        if data_count == 0:
+            logging.warning(f"get_indicator_data: 股票数据行数为0: code={code}")
+            return None
+        
+        logging.info(f"get_indicator_data 开始处理: code={code}, date={date}, stock_name={stock_name}, 数据行数={data_count}")
         
         # 获取指标数据
         data = idr.get_indicators(stock, date, threshold=threshold)
-        if data is None:
-            logging.warning(f"get_indicators 返回 None: code={code}, date={date}")
+        if data is None or (hasattr(data, 'empty') and data.empty):
+            logging.warning(f"get_indicators 返回空数据: code={code}, date={date}")
             return None
-        logging.info(f"get_indicators 返回数据: code={code}, 数据行数={len(data.index) if hasattr(data, 'index') else 'N/A'}")
         
-        # 获取形态识别数据
-        stock_column = tbs.STOCK_KLINE_PATTERN_DATA['columns']
-        data = kpr.get_pattern_recognitions(data, stock_column)
-        if data is None:
-            logging.warning(f"get_pattern_recognitions 返回 None: code={code}")
-            return None
-        logging.info(f"get_pattern_recognitions 返回数据: code={code}, 数据行数={len(data.index) if hasattr(data, 'index') else 'N/A'}")
+        data_count_after = len(data.index) if hasattr(data, 'index') else 0
+        logging.info(f"get_indicators 返回数据: code={code}, 数据行数={data_count_after}")
+        
+        # 获取形态识别数据（可选）
+        if include_patterns:
+            try:
+                stock_column = tbs.STOCK_KLINE_PATTERN_DATA['columns']
+                data = kpr.get_pattern_recognitions(data, stock_column)
+                if data is None or (hasattr(data, 'empty') and data.empty):
+                    logging.warning(f"get_pattern_recognitions 返回空数据: code={code}，继续处理")
+                    # 如果形态识别失败，使用原始数据继续处理
+                    data = idr.get_indicators(stock, date, threshold=threshold)
+                    if data is None:
+                        return None
+                else:
+                    logging.info(f"get_pattern_recognitions 返回数据: code={code}, 数据行数={len(data.index) if hasattr(data, 'index') else 'N/A'}")
+            except Exception as e:
+                logging.warning(f"形态识别处理异常，继续处理: code={code}, error={e}")
+                # 如果形态识别失败，使用原始数据继续处理
+                data = idr.get_indicators(stock, date, threshold=threshold)
+                if data is None:
+                    return None
         
         # 重置索引，使用数字索引
         data = data.reset_index(drop=True)
@@ -60,92 +98,229 @@ def get_indicator_data(code, stock, date, stock_name):
                 else:
                     dates_list.append(str(d))
         
-        # 辅助函数：将 pandas Series 转换为 Python 原生类型列表
-        def to_python_list(series):
-            """将 pandas Series 转换为 Python 原生类型列表"""
-            if series is None or len(series) == 0:
+        # 辅助函数：将 pandas Series 转换为 Python 原生类型列表（优化版）
+        def to_python_list(series, default_value=0.0):
+            """
+            将 pandas Series 转换为 Python 原生类型列表
+            
+            参数:
+                series: pandas Series
+                default_value: 默认值，用于处理 NaN 和 None，默认 0.0
+            
+            返回:
+                Python 原生类型列表
+            """
+            if series is None:
                 return []
-            # 填充 NaN 为 0，然后转换为列表
-            filled = series.fillna(0)
-            # 转换为 Python 原生类型
-            result = []
-            for val in filled:
-                if val is None or (isinstance(val, float) and np.isnan(val)):
-                    result.append(0.0)
-                elif isinstance(val, (np.integer, np.int64, np.int32)):
-                    result.append(int(val))
-                elif isinstance(val, (np.floating, np.float64, np.float32)):
-                    result.append(float(val))
-                else:
-                    result.append(float(val) if isinstance(val, (int, float)) else 0.0)
-            return result
+            
+            # 检查是否是 pandas Series
+            if not hasattr(series, 'fillna'):
+                # 如果不是 Series，尝试转换为列表
+                if isinstance(series, (list, tuple)):
+                    return [float(v) if isinstance(v, (int, float)) and not (isinstance(v, float) and np.isnan(v)) else default_value 
+                            for v in series]
+                return []
+            
+            if len(series) == 0:
+                return []
+            
+            # 使用更高效的方式处理 NaN
+            try:
+                # 先尝试直接转换，如果失败再填充 NaN
+                result = []
+                for val in series:
+                    if val is None:
+                        result.append(default_value)
+                    elif isinstance(val, float) and np.isnan(val):
+                        result.append(default_value)
+                    elif isinstance(val, (np.integer, np.int64, np.int32, np.int16, np.int8)):
+                        result.append(int(val))
+                    elif isinstance(val, (np.floating, np.float64, np.float32, np.float16)):
+                        result.append(float(val))
+                    elif isinstance(val, (int, float)):
+                        result.append(float(val))
+                    else:
+                        # 尝试转换为数字
+                        try:
+                            result.append(float(val))
+                        except (ValueError, TypeError):
+                            result.append(default_value)
+                return result
+            except Exception as e:
+                logging.warning(f"to_python_list 转换异常，使用备用方案: {e}")
+                # 备用方案：填充 NaN 后转换
+                filled = series.fillna(default_value)
+                return [float(v) if isinstance(v, (int, float)) else default_value for v in filled]
         
+        # 构建基础结果字典
         result = {
             'code': str(code),
             'name': str(stock_name) if stock_name else '',
             'date': str(date) if date else '',
             'dates': dates_list,
-            'kline': {
-                'open': to_python_list(data['open']) if 'open' in data.columns else [],
-                'high': to_python_list(data['high']) if 'high' in data.columns else [],
-                'low': to_python_list(data['low']) if 'low' in data.columns else [],
-                'close': to_python_list(data['close']) if 'close' in data.columns else [],
-                'volume': to_python_list(data['volume']) if 'volume' in data.columns else [],
-                'amount': to_python_list(data['amount']) if 'amount' in data.columns else [],
-                'p_change': to_python_list(data['p_change']) if 'p_change' in data.columns else [],
-            },
-            'ma': {
-                'ma10': to_python_list(data['ma10']) if 'ma10' in data.columns else [],
-                'ma20': to_python_list(data['ma20']) if 'ma20' in data.columns else [],
-                'ma50': to_python_list(data['ma50']) if 'ma50' in data.columns else [],
-                'ma200': to_python_list(data['ma200']) if 'ma200' in data.columns else [],
-            },
-            'volume_ma': {
-                'vol_5': to_python_list(data['vol_5']) if 'vol_5' in data.columns else [],
-                'vol_10': to_python_list(data['vol_10']) if 'vol_10' in data.columns else [],
-            },
+            'kline': {},
+            'ma': {},
+            'volume_ma': {},
             'indicators': []
         }
         
-        # 添加所有指标数据
-        for conf in iwd.indicators_dic:
-            indicator_data = {}
-            for field in conf['dic']:
-                if field in data.columns:
-                    indicator_data[field] = to_python_list(data[field])
-            if indicator_data:
-                result['indicators'].append({
-                    'title': str(conf['title']),
-                    'desc': str(conf['desc']),
-                    'fields': [str(f) for f in conf['dic']],  # 确保字段名是字符串
-                    'data': indicator_data
-                })
+        # 安全地获取 K 线数据
+        kline_fields = {
+            'open': 'open',
+            'high': 'high',
+            'low': 'low',
+            'close': 'close',
+            'volume': 'volume',
+            'amount': 'amount',
+            'p_change': 'p_change'
+        }
         
-        logging.info(f"get_indicator_data 成功生成数据: code={code}, 数据点数量={len(result['dates'])}, 指标数量={len(result['indicators'])}")
+        for key, field in kline_fields.items():
+            if field in data.columns:
+                result['kline'][key] = to_python_list(data[field])
+            else:
+                result['kline'][key] = []
+                logging.debug(f"K线字段 {field} 不存在于数据中: code={code}")
+        
+        # 安全地获取均线数据
+        ma_fields = {
+            'ma10': 'ma10',
+            'ma20': 'ma20',
+            'ma50': 'ma50',
+            'ma200': 'ma200'
+        }
+        
+        for key, field in ma_fields.items():
+            if field in data.columns:
+                result['ma'][key] = to_python_list(data[field])
+            else:
+                result['ma'][key] = []
+        
+        # 安全地获取成交量均线数据
+        volume_ma_fields = {
+            'vol_5': 'vol_5',
+            'vol_10': 'vol_10'
+        }
+        
+        for key, field in volume_ma_fields.items():
+            if field in data.columns:
+                result['volume_ma'][key] = to_python_list(data[field])
+            else:
+                result['volume_ma'][key] = []
+        
+        # 添加所有指标数据（只添加有数据的指标）
+        indicators_count = 0
+        for conf in iwd.indicators_dic:
+            try:
+                indicator_data = {}
+                for field in conf.get('dic', []):
+                    if field in data.columns:
+                        field_data = to_python_list(data[field])
+                        # 只添加非空数据
+                        if field_data and any(v != 0.0 for v in field_data):
+                            indicator_data[field] = field_data
+                
+                # 只有当指标有数据时才添加
+                if indicator_data:
+                    result['indicators'].append({
+                        'title': str(conf.get('title', '')),
+                        'desc': str(conf.get('desc', '')).strip(),  # 移除多余的空白字符
+                        'fields': [str(f) for f in conf.get('dic', [])],
+                        'data': indicator_data
+                    })
+                    indicators_count += 1
+            except Exception as e:
+                logging.warning(f"处理指标 {conf.get('title', 'Unknown')} 时出错: {e}")
+                continue
+        
+        # 数据验证：确保关键字段存在
+        if not result['dates'] or len(result['dates']) == 0:
+            logging.warning(f"get_indicator_data: 日期列表为空: code={code}")
+            return None
+        
+        if not result['kline'].get('close') or len(result['kline']['close']) == 0:
+            logging.warning(f"get_indicator_data: 收盘价数据为空: code={code}")
+            return None
+        
+        logging.info(f"get_indicator_data 成功生成数据: code={code}, 数据点数量={len(result['dates'])}, 指标数量={indicators_count}")
         return result
         
     except Exception as e:
-        logging.error(f"visualization.get_indicator_data处理异常：{e}", exc_info=True)
-    return None
+        logging.error(f"visualization.get_indicator_data处理异常: code={code}, error={e}", exc_info=True)
+        # 返回一个基本的错误结构，而不是 None，以便前端可以显示错误信息
+        return {
+            'code': str(code) if code else '',
+            'name': str(stock_name) if stock_name else '',
+            'date': str(date) if date else '',
+            'dates': [],
+            'kline': {},
+            'ma': {},
+            'volume_ma': {},
+            'indicators': [],
+            'error': str(e)
+        }
 
 
-def get_plot_kline(code, stock, date, stock_name):
-    plot_list = []
-    threshold = 360
+def get_plot_kline(code, stock, date, stock_name, threshold=360, include_patterns=True):
+    """
+    生成Bokeh交互式K线图表（HTML格式）
+    
+    参数:
+        code: 股票代码
+        stock: 股票历史数据（DataFrame）
+        date: 日期
+        stock_name: 股票名称
+        threshold: 数据阈值，默认360天
+        include_patterns: 是否包含K线形态识别，默认True
+    
+    返回:
+        包含 'script' 和 'div' 的字典，如果处理失败返回None
+    """
     try:
-        logging.info(f"get_plot_kline 开始处理: code={code}, date={date}, stock_name={stock_name}, 数据行数={len(stock.index) if hasattr(stock, 'index') else 'N/A'}")
+        # 参数验证
+        if not code:
+            logging.warning("get_plot_kline: 股票代码为空")
+            return None
+        
+        if stock is None or (hasattr(stock, 'empty') and stock.empty):
+            logging.warning(f"get_plot_kline: 股票数据为空: code={code}")
+            return None
+        
+        data_count = len(stock.index) if hasattr(stock, 'index') else 0
+        if data_count == 0:
+            logging.warning(f"get_plot_kline: 股票数据行数为0: code={code}")
+            return None
+        
+        logging.info(f"get_plot_kline 开始处理: code={code}, date={date}, stock_name={stock_name}, 数据行数={data_count}")
+        
+        # 获取指标数据
         data = idr.get_indicators(stock, date, threshold=threshold)
-        if data is None:
-            logging.warning(f"get_indicators 返回 None: code={code}, date={date}")
+        if data is None or (hasattr(data, 'empty') and data.empty):
+            logging.warning(f"get_indicators 返回空数据: code={code}, date={date}")
             return None
-        logging.info(f"get_indicators 返回数据: code={code}, 数据行数={len(data.index) if hasattr(data, 'index') else 'N/A'}")
+        
+        data_count_after = len(data.index) if hasattr(data, 'index') else 0
+        logging.info(f"get_indicators 返回数据: code={code}, 数据行数={data_count_after}")
 
-        stock_column = tbs.STOCK_KLINE_PATTERN_DATA['columns']
-        data = kpr.get_pattern_recognitions(data, stock_column)
-        if data is None:
-            logging.warning(f"get_pattern_recognitions 返回 None: code={code}")
-            return None
-        logging.info(f"get_pattern_recognitions 返回数据: code={code}, 数据行数={len(data.index) if hasattr(data, 'index') else 'N/A'}")
+        # 获取形态识别数据（可选）
+        if include_patterns:
+            try:
+                stock_column = tbs.STOCK_KLINE_PATTERN_DATA['columns']
+                data = kpr.get_pattern_recognitions(data, stock_column)
+                if data is None or (hasattr(data, 'empty') and data.empty):
+                    logging.warning(f"get_pattern_recognitions 返回空数据: code={code}，继续处理")
+                    # 如果形态识别失败，使用原始数据继续处理
+                    data = idr.get_indicators(stock, date, threshold=threshold)
+                    if data is None:
+                        return None
+                else:
+                    logging.info(f"get_pattern_recognitions 返回数据: code={code}, 数据行数={len(data.index) if hasattr(data, 'index') else 'N/A'}")
+            except Exception as e:
+                logging.warning(f"形态识别处理异常，继续处理: code={code}, error={e}")
+                # 如果形态识别失败，使用原始数据继续处理
+                data = idr.get_indicators(stock, date, threshold=threshold)
+                if data is None:
+                    return None
 
         length = len(data.index)
         data['index'] = list(np.arange(length))
@@ -335,7 +510,7 @@ def get_plot_kline(code, stock, date, stock_name):
                 text=f"""<a href="https://emweb.eastmoney.com/PC_HSF10/OperationsRequired/Index?code={code_name}" target="_blank">资料</a>""",
                 width=40)
         div_dfcf_pr = Div(
-            text=f"""<a href="https://www.ljjyy.com/archives/2023/04/100718.html" target="_blank">形态</a>""",
+            text=f"""形态""",
             width=40)
 
         # 组合图
@@ -354,5 +529,44 @@ def get_plot_kline(code, stock, date, stock_name):
         logging.info(f"get_plot_kline 成功生成图形: code={code}, script长度={len(script)}, div长度={len(div)}")
         return {"script": script, "div": div}
     except Exception as e:
-        logging.error(f"visualization.get_plot_kline处理异常：{e}", exc_info=True)
+        logging.error(f"visualization.get_plot_kline处理异常: code={code}, error={e}", exc_info=True)
     return None
+
+
+def validate_indicator_data(data):
+    """
+    验证指标数据的完整性和有效性
+    
+    参数:
+        data: get_indicator_data 返回的数据字典
+    
+    返回:
+        (is_valid, error_message) 元组
+    """
+    if not data:
+        return False, "数据为空"
+    
+    if not isinstance(data, dict):
+        return False, "数据格式错误：不是字典类型"
+    
+    # 检查必要字段
+    required_fields = ['code', 'dates', 'kline', 'ma', 'volume_ma', 'indicators']
+    for field in required_fields:
+        if field not in data:
+            return False, f"缺少必要字段: {field}"
+    
+    # 检查日期列表
+    if not data.get('dates') or len(data['dates']) == 0:
+        return False, "日期列表为空"
+    
+    # 检查K线数据
+    kline = data.get('kline', {})
+    if not kline.get('close') or len(kline['close']) == 0:
+        return False, "收盘价数据为空"
+    
+    # 检查数据长度一致性
+    dates_len = len(data['dates'])
+    if kline.get('close') and len(kline['close']) != dates_len:
+        return False, f"数据长度不一致: dates={dates_len}, close={len(kline['close'])}"
+    
+    return True, "数据验证通过"

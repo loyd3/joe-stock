@@ -217,6 +217,80 @@
 
 ---
 
+### 10. `stock_news_social_crawler.py` - 股票新闻和社交媒体信息爬取器
+
+**功能**：结合 spider 的爬取功能和 AI 智能解析功能，爬取并解析指定股票的新闻、社交媒体等信息
+
+**主要特性**：
+- **多数据源支持**：支持多个新闻网站和社交媒体平台
+- **智能内容解析**：使用 AI 自动提取关键信息、分析情绪
+- **灵活配置**：通过 JSON 配置文件管理数据源
+- **去重和排序**：自动去重并按时间排序
+- **错误处理**：优雅的错误处理和降级机制
+
+**支持的数据源**：
+- **新闻源**：东方财富、新浪财经、同花顺、雪球、财联社、百度新闻、Google News、AKShare
+- **社交媒体**：雪球讨论、股吧（东方财富）
+
+**主要函数**：
+- `StockNewsSocialCrawler`：爬取器类
+  - `crawl_stock_news()`：爬取股票新闻
+  - `crawl_social_media()`：爬取社交媒体信息
+  - `crawl_all()`：爬取所有信息（新闻+社交媒体）
+- `crawl_stock_news_social()`：便捷函数
+
+**返回数据格式**：
+```python
+{
+    'stock_code': '000001',
+    'stock_name': '平安银行',
+    'crawl_time': '2024-01-01T12:00:00',
+    'news': [
+        {
+            'title': '新闻标题',
+            'content': '新闻内容',
+            'url': '新闻链接',
+            'source': '数据源名称',
+            'publish_time': '发布时间',
+            'sentiment': {  # 如果启用AI
+                'sentiment': 'positive/negative/neutral',
+                'score': 0.8,
+                'confidence': 0.9
+            },
+            'key_points': ['关键点1', '关键点2']
+        },
+        ...
+    ],
+    'social_media': [...],
+    'summary': {
+        'total_news': 50,
+        'news_sources': {...},
+        'sentiment_distribution': {...}
+    }
+}
+```
+
+**使用示例**：
+```python
+from joestock.core.crawling.stock_news_social_crawler import crawl_stock_news_social
+
+# 爬取股票新闻和社交媒体信息
+result = crawl_stock_news_social(
+    stock_code="000001",
+    stock_name="平安银行",
+    days=7,
+    max_news=50,
+    use_ai=True,
+    ai_provider="deepseek"
+)
+```
+
+**配置文件**：`config/stock_news_social.json`
+
+**详细文档**：请参考 `stock_news_social_README.md`
+
+---
+
 ## 数据源说明
 
 ### 主要数据源

@@ -20,11 +20,19 @@ logger = logging.getLogger(__name__)
 # 创建HTTP客户端单例
 _http_client = None
 
-def get_http_client() -> RequestMain:
-    """获取HTTP客户端单例"""
+def get_http_client(verify_ssl: bool = False) -> RequestMain:
+    """获取HTTP客户端单例
+    
+    Args:
+        verify_ssl: 是否验证SSL证书。默认为False（某些网站证书可能有问题，但功能正常）。
+                    警告已被禁用，不会显示InsecureRequestWarning。
+    
+    Returns:
+        RequestMain实例
+    """
     global _http_client
     if _http_client is None:
-        _http_client = RequestMain()
+        _http_client = RequestMain(verify_ssl=verify_ssl)
     return _http_client
 
 
