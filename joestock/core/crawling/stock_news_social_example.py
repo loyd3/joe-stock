@@ -162,9 +162,9 @@ if __name__ == "__main__":
     try:
         # 运行示例
         example_basic_usage()
-        # example_advanced_usage()
-        # example_without_ai()
-        # example_batch_crawl()
+        example_advanced_usage()
+        example_without_ai()
+        example_batch_crawl()
         
         print("\n" + "=" * 60)
         print("所有示例运行完成！")

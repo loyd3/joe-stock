@@ -93,7 +93,8 @@ def clean_garbled_text(text: str) -> str:
     text = ''.join(char for char in text if ord(char) <= 0x10FFFF)
     
     # 移除过多的连续特殊符号（可能是乱码）
-    text = re.sub(r'[]{5,}', '', text)
+    # 匹配连续5个或更多的非字母数字非空白字符
+    text = re.sub(r'[^\w\s]{5,}', '', text)
     
     # 移除过多的连续问号或乱码符号
     text = re.sub(r'[?？]{10,}', '', text)
@@ -1337,6 +1338,713 @@ class StockNewsSocialCrawler:
         
         return deduplicated
     
+    def _crawl_from_social_source(
+        self,
+        source_config: Dict,
+        search_terms: List[str],
+        start_date: datetime,
+        end_date: datetime,
+        max_posts_per_source: int = 20
+    ) -> List[Dict[str, Any]]:
+        """
+        从指定社交媒体源爬取信息
+        
+        Args:
+            source_config: 数据源配置
+            search_terms: 搜索关键词列表
+            start_date: 开始日期
+            end_date: 结束日期
+            max_posts_per_source: 每个源最大帖子数
+        
+        Returns:
+            帖子列表
+        """
+        source_name = source_config.get('name', '')
+        source_type = source_config.get('type', 'web')  # web, api
+        api_type = source_config.get('api_type', 'http')  # http, custom
+        
+        posts = []
+        
+        # 遍历所有搜索词
+        for term in search_terms:
+            try:
+                if source_type == 'web':
+                    items = self._crawl_web_social(source_config, term, start_date, end_date, max_posts_per_source)
+                elif source_type == 'api':
+                    items = self._crawl_api_social(source_config, term, start_date, end_date, max_posts_per_source)
+                else:
+                    logger.warning(f"不支持的社交媒体数据源类型: {source_type}")
+                    continue
+                
+                posts.extend(items)
+                
+                # 如果已经获取足够的帖子，停止搜索
+                if len(posts) >= max_posts_per_source:
+                    break
+                    
+            except Exception as e:
+                logger.error(f"从 {source_name} 搜索 '{term}' 失败: {e}")
+                continue
+        
+        return posts[:max_posts_per_source]
+    
+    def _crawl_web_social(
+        self,
+        source_config: Dict,
+        search_term: str,
+        start_date: datetime,
+        end_date: datetime,
+        max_posts: int
+    ) -> List[Dict[str, Any]]:
+        """
+        从网页爬取社交媒体信息
+        
+        Args:
+            source_config: 数据源配置
+            search_term: 搜索关键词
+            start_date: 开始日期
+            end_date: 结束日期
+            max_posts: 最大帖子数
+        
+        Returns:
+            帖子列表
+        """
+        source_name = source_config.get('name', '')
+        base_url = source_config.get('base_url', '')
+        search_url_template = source_config.get('search_url_template', '')
+        selectors = source_config.get('selectors', {})
+        
+        posts = []
+        
+        try:
+            # 构建搜索URL
+            if search_url_template:
+                search_url = search_url_template.format(
+                    keyword=quote(search_term),
+                    start_date=start_date.strftime('%Y%m%d'),
+                    end_date=end_date.strftime('%Y%m%d')
+                )
+            else:
+                # 默认搜索URL格式
+                search_url = f"{base_url}/search?q={quote(search_term)}"
+            
+            logger.debug(f"爬取社交媒体URL: {search_url}")
+            
+            # 发送请求（带重试）
+            max_retries = 3
+            html_content = None
+            
+            for attempt in range(max_retries):
+                try:
+                    response = self.http_client.request(
+                        method='GET',
+                        url=search_url,
+                        headers=self.headers,
+                        timeout=10
+                    )
+                    if response is None:
+                        logger.warning(f"[{attempt+1}/{max_retries}] 请求返回None: {search_url}")
+                        if attempt < max_retries - 1:
+                            time.sleep(2 ** attempt)
+                            continue
+                        return posts
+                    
+                    # 检查响应状态
+                    if hasattr(response, 'status_code'):
+                        if response.status_code == 404:
+                            logger.warning(f"[{source_name}] 页面不存在 (404): {search_url}")
+                            return posts
+                        elif response.status_code != 200:
+                            logger.warning(f"[{attempt+1}/{max_retries}] 请求失败: {search_url}, status={response.status_code}")
+                            if attempt < max_retries - 1:
+                                time.sleep(2 ** attempt)
+                                continue
+                            return posts
+                    
+                    # 获取HTML内容
+                    html_content = response.text if hasattr(response, 'text') else str(response)
+                    if not html_content or len(html_content) < 100:
+                        logger.warning(f"[{attempt+1}/{max_retries}] 响应内容过短: {search_url}")
+                        if attempt < max_retries - 1:
+                            time.sleep(2 ** attempt)
+                            continue
+                        return posts
+                    
+                    break
+                    
+                except Exception as e:
+                    logger.warning(f"[{attempt+1}/{max_retries}] 请求异常: {search_url}, error={e}")
+                    if attempt < max_retries - 1:
+                        time.sleep(2 ** attempt)
+                        continue
+                    logger.error(f"请求最终失败: {search_url}, error={e}", exc_info=True)
+                    return posts
+            
+            if not html_content:
+                logger.warning(f"无法获取HTML内容: {search_url}")
+                return posts
+            
+            # 使用智能解析提取内容
+            extracted = self.extractor.extract_from_html(html_content, url=search_url)
+            
+            # 如果智能解析成功，使用解析结果
+            if extracted and not extracted.get('error'):
+                posts = self._extract_social_from_parsed_content(extracted, source_name, selectors)
+                logger.debug(f"[{source_name}] 智能解析找到 {len(posts)} 条帖子")
+            else:
+                # 降级到规则解析
+                logger.debug(f"[{source_name}] 智能解析失败，使用规则解析")
+                if extracted and extracted.get('error'):
+                    logger.debug(f"[{source_name}] 智能解析错误: {extracted.get('error')}")
+                posts = self._extract_social_with_selectors(html_content, selectors, source_name)
+                logger.debug(f"[{source_name}] 规则解析找到 {len(posts)} 条帖子")
+            
+        except Exception as e:
+            logger.error(f"爬取网页社交媒体失败: {e}", exc_info=True)
+        
+        return posts
+    
+    def _crawl_api_social(
+        self,
+        source_config: Dict,
+        search_term: str,
+        start_date: datetime,
+        end_date: datetime,
+        max_posts: int
+    ) -> List[Dict[str, Any]]:
+        """
+        从API爬取社交媒体信息
+        
+        Args:
+            source_config: 数据源配置
+            search_term: 搜索关键词
+            start_date: 开始日期
+            end_date: 结束日期
+            max_posts: 最大帖子数
+        
+        Returns:
+            帖子列表
+        """
+        source_name = source_config.get('name', '')
+        api_url = source_config.get('api_url', '')
+        
+        posts = []
+        
+        try:
+            api_key = source_config.get('api_key', '')
+            params_template = source_config.get('params_template', {})
+            
+            # 构建API参数
+            params = {}
+            for key, value_template in params_template.items():
+                if isinstance(value_template, str):
+                    params[key] = value_template.format(
+                        keyword=search_term,
+                        start_date=start_date.strftime('%Y-%m-%d'),
+                        end_date=end_date.strftime('%Y-%m-%d')
+                    )
+                else:
+                    params[key] = value_template
+            
+            if api_key:
+                params['api_key'] = api_key
+            
+            # 发送API请求
+            try:
+                response = self.http_client.request(
+                    method='GET',
+                    url=api_url,
+                    params=params,
+                    headers=self.headers,
+                    timeout=10
+                )
+                if response is None:
+                    logger.warning(f"API请求返回None: {api_url}")
+                    return posts
+                
+                # 检查响应状态
+                if hasattr(response, 'status_code') and response.status_code != 200:
+                    logger.warning(f"API请求失败: {api_url}, status={response.status_code}")
+                    return posts
+                
+                # 解析API响应
+                try:
+                    if hasattr(response, 'json'):
+                        api_data = response.json()
+                    else:
+                        api_data = response.text if hasattr(response, 'text') else str(response)
+                except Exception as e:
+                    logger.debug(f"解析API响应失败，使用文本: {e}")
+                    api_data = response.text if hasattr(response, 'text') else str(response)
+            except Exception as e:
+                logger.error(f"API请求异常: {api_url}, error={e}", exc_info=True)
+                return posts
+            
+            # 使用智能解析提取内容
+            extracted = self.extractor.extract_from_api(api_data)
+            
+            # 从解析结果中提取帖子列表
+            if extracted and not extracted.get('error'):
+                posts = self._extract_social_from_api_response(extracted, source_name, source_config)
+            
+        except Exception as e:
+            logger.error(f"爬取API社交媒体失败: {e}", exc_info=True)
+        
+        return posts
+    
+    def _extract_social_from_parsed_content(
+        self, 
+        extracted: Dict[str, Any], 
+        source_name: str,
+        selectors: Dict
+    ) -> List[Dict[str, Any]]:
+        """
+        从智能解析结果中提取社交媒体帖子列表
+        
+        Args:
+            extracted: 智能解析结果
+            source_name: 数据源名称
+            selectors: 选择器配置（备用）
+        
+        Returns:
+            帖子列表
+        """
+        posts = []
+        
+        # 获取base_url用于处理相对URL
+        base_url = selectors.get('base_url', '') if isinstance(selectors, dict) else ''
+        
+        # 尝试从结构化数据中提取
+        if 'structured_data' in extracted:
+            structured = extracted['structured_data']
+            if isinstance(structured, list):
+                for item in structured:
+                    if isinstance(item, dict):
+                        url = item.get('url', item.get('link', ''))
+                        # 处理相对URL
+                        if url and base_url:
+                            url = self._normalize_url(url, base_url)
+                        
+                        title = item.get('title', item.get('content', ''))
+                        content = item.get('content', item.get('description', ''))
+                        
+                        # 清理乱码
+                        title = clean_garbled_text(title) if title else ''
+                        content = clean_garbled_text(content) if content else ''
+                        
+                        # 如果清理后标题为空或包含过多乱码，跳过
+                        if not title.strip() or (title and is_garbled_text(title, threshold=0.2)):
+                            continue
+                        
+                        post = {
+                            'title': title,
+                            'content': content,
+                            'url': url,
+                            'publish_time': item.get('publish_time', item.get('time', '')),
+                            'source': source_name,
+                            'author': item.get('author', item.get('user', '')),
+                            'likes': item.get('likes', item.get('like_count', 0)),
+                            'comments': item.get('comments', item.get('comment_count', 0)),
+                        }
+                        posts.append(post)
+        
+        # 尝试从链接中提取
+        if not posts and 'links' in extracted:
+            for link in extracted.get('links', []):
+                if isinstance(link, dict):
+                    url = link.get('url', link.get('href', ''))
+                    # 处理相对URL
+                    if url and base_url:
+                        url = self._normalize_url(url, base_url)
+                    
+                    title = link.get('text', '')
+                    
+                    # 清理乱码
+                    title = clean_garbled_text(title) if title else ''
+                    
+                    # 如果清理后标题为空或包含过多乱码，跳过
+                    if not title.strip() or (title and is_garbled_text(title, threshold=0.2)):
+                        continue
+                    
+                    posts.append({
+                        'title': title,
+                        'content': '',
+                        'url': url,
+                        'source': source_name,
+                    })
+        
+        return posts
+    
+    def _extract_social_with_selectors(
+        self, 
+        html_content: str, 
+        selectors: Dict, 
+        source_name: str
+    ) -> List[Dict[str, Any]]:
+        """
+        使用选择器从HTML提取社交媒体帖子（规则解析）
+        
+        Args:
+            html_content: HTML内容
+            selectors: 选择器配置
+            source_name: 数据源名称
+        
+        Returns:
+            帖子列表
+        """
+        from bs4 import BeautifulSoup
+        
+        posts = []
+        
+        try:
+            soup = BeautifulSoup(html_content, 'html.parser')
+            
+            # 获取帖子列表容器（支持多个选择器）
+            list_selector = selectors.get('list', '')
+            post_elements = []
+            
+            if list_selector:
+                # 支持多个选择器（列表或单个字符串）
+                if isinstance(list_selector, str):
+                    list_selectors = [list_selector]
+                elif isinstance(list_selector, list):
+                    list_selectors = list_selector
+                else:
+                    list_selectors = []
+                
+                # 按优先级尝试每个选择器
+                for selector in list_selectors:
+                    if selector:
+                        try:
+                            elements = soup.select(selector)
+                            if elements:
+                                post_elements = elements
+                                logger.debug(f"[{source_name}] 使用列表选择器 '{selector}' 找到 {len(elements)} 个元素")
+                                break
+                        except Exception as e:
+                            logger.debug(f"[{source_name}] 选择器 '{selector}' 执行失败: {e}")
+                            continue
+                
+                # 如果所有选择器都失败，尝试默认查找
+                if not post_elements:
+                    logger.debug(f"[{source_name}] 所有列表选择器都失败，尝试默认查找")
+                    post_elements = soup.find_all(['div', 'li', 'article'], 
+                        class_=lambda x: x and ('post' in str(x).lower() or 'item' in str(x).lower() or 'tweet' in str(x).lower()))
+            else:
+                # 默认查找
+                post_elements = soup.find_all(['div', 'li', 'article'], 
+                    class_=lambda x: x and ('post' in str(x).lower() or 'item' in str(x).lower()))
+            
+            if len(post_elements) == 0:
+                logger.warning(f"[{source_name}] 未找到匹配的帖子元素，选择器可能已过时")
+                return posts
+            
+            for elem in post_elements:
+                try:
+                    # 提取标题/内容（支持多个选择器）
+                    title = ''
+                    content = ''
+                    title_selectors = selectors.get('title', '')
+                    content_selectors = selectors.get('content', '')
+                    
+                    if isinstance(title_selectors, str):
+                        title_selectors = [title_selectors] if title_selectors else []
+                    elif not isinstance(title_selectors, list):
+                        title_selectors = []
+                    
+                    for selector in title_selectors:
+                        title_elem = elem.select_one(selector) if selector else None
+                        if title_elem:
+                            title = title_elem.get_text(strip=True)
+                            if title:
+                                break
+                    
+                    if isinstance(content_selectors, str):
+                        content_selectors = [content_selectors] if content_selectors else []
+                    elif not isinstance(content_selectors, list):
+                        content_selectors = []
+                    
+                    for selector in content_selectors:
+                        content_elem = elem.select_one(selector) if selector else None
+                        if content_elem:
+                            content = content_elem.get_text(strip=True)
+                            if content:
+                                break
+                    
+                    # 如果没有找到标题，尝试使用内容作为标题
+                    if not title and content:
+                        title = content[:100]  # 限制长度
+                    
+                    if not title:
+                        continue
+                    
+                    # 提取链接
+                    url = ''
+                    link_elem = elem.find('a')
+                    if link_elem and link_elem.get('href'):
+                        url = link_elem['href']
+                    
+                    # 处理相对URL
+                    if url:
+                        base_url = selectors.get('base_url', '')
+                        url = self._normalize_url(url, base_url)
+                    
+                    # 提取时间
+                    publish_time = ''
+                    time_selectors = selectors.get('time', '')
+                    if isinstance(time_selectors, str):
+                        time_selectors = [time_selectors] if time_selectors else []
+                    elif not isinstance(time_selectors, list):
+                        time_selectors = []
+                    
+                    for selector in time_selectors:
+                        time_elem = elem.select_one(selector) if selector else None
+                        if time_elem:
+                            publish_time = time_elem.get_text(strip=True)
+                            if publish_time:
+                                break
+                    
+                    # 提取作者
+                    author = ''
+                    author_selectors = selectors.get('author', '')
+                    if isinstance(author_selectors, str):
+                        author_selectors = [author_selectors] if author_selectors else []
+                    elif not isinstance(author_selectors, list):
+                        author_selectors = []
+                    
+                    for selector in author_selectors:
+                        author_elem = elem.select_one(selector) if selector else None
+                        if author_elem:
+                            author = author_elem.get_text(strip=True)
+                            if author:
+                                break
+                    
+                    # 提取点赞数
+                    likes = 0
+                    likes_selectors = selectors.get('likes', '')
+                    if isinstance(likes_selectors, str):
+                        likes_selectors = [likes_selectors] if likes_selectors else []
+                    elif not isinstance(likes_selectors, list):
+                        likes_selectors = []
+                    
+                    for selector in likes_selectors:
+                        likes_elem = elem.select_one(selector) if selector else None
+                        if likes_elem:
+                            likes_text = likes_elem.get_text(strip=True)
+                            # 尝试提取数字
+                            import re
+                            likes_match = re.search(r'\d+', likes_text)
+                            if likes_match:
+                                try:
+                                    likes = int(likes_match.group())
+                                except ValueError:
+                                    pass
+                            if likes:
+                                break
+                    
+                    # 提取评论数
+                    comments = 0
+                    comments_selectors = selectors.get('comments', '')
+                    if isinstance(comments_selectors, str):
+                        comments_selectors = [comments_selectors] if comments_selectors else []
+                    elif not isinstance(comments_selectors, list):
+                        comments_selectors = []
+                    
+                    for selector in comments_selectors:
+                        comments_elem = elem.select_one(selector) if selector else None
+                        if comments_elem:
+                            comments_text = comments_elem.get_text(strip=True)
+                            # 尝试提取数字
+                            import re
+                            comments_match = re.search(r'\d+', comments_text)
+                            if comments_match:
+                                try:
+                                    comments = int(comments_match.group())
+                                except ValueError:
+                                    pass
+                            if comments:
+                                break
+                    
+                    # 清理文本中的乱码字符
+                    title = clean_garbled_text(title)
+                    content = clean_garbled_text(content) if content else ''
+                    
+                    # 如果清理后标题为空，跳过
+                    if not title.strip():
+                        continue
+                    
+                    # 检查是否包含过多乱码
+                    if is_garbled_text(title, threshold=0.2):
+                        logger.debug(f"跳过乱码标题: {title[:50]}...")
+                        continue
+                    
+                    if content and is_garbled_text(content, threshold=0.3):
+                        logger.debug(f"跳过乱码内容: {content[:50]}...")
+                        content = ''
+                    
+                    posts.append({
+                        'title': title,
+                        'content': content,
+                        'url': url,
+                        'publish_time': publish_time,
+                        'source': source_name,
+                        'author': author,
+                        'likes': likes,
+                        'comments': comments,
+                    })
+                except Exception as e:
+                    logger.debug(f"提取帖子失败: {e}")
+                    continue
+                    
+        except Exception as e:
+            logger.error(f"使用选择器提取社交媒体帖子失败: {e}")
+        
+        return posts
+    
+    def _extract_social_from_api_response(
+        self, 
+        extracted: Dict[str, Any], 
+        source_name: str,
+        source_config: Optional[Dict] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        从API响应中提取社交媒体帖子列表
+        
+        Args:
+            extracted: 智能解析结果
+            source_name: 数据源名称
+            source_config: 数据源配置（可选）
+        
+        Returns:
+            帖子列表
+        """
+        posts = []
+        
+        # 获取base_url用于处理相对URL
+        base_url = ''
+        if source_config:
+            base_url = source_config.get('base_url', '')
+            if not base_url and 'selectors' in source_config:
+                base_url = source_config['selectors'].get('base_url', '')
+        
+        # 尝试从结构化数据中提取
+        if 'structured_data' in extracted:
+            structured = extracted['structured_data']
+            if isinstance(structured, list):
+                for item in structured:
+                    if isinstance(item, dict):
+                        url = item.get('url', item.get('link', ''))
+                        # 处理相对URL
+                        if url and base_url:
+                            url = self._normalize_url(url, base_url)
+                        
+                        title = item.get('title', item.get('content', ''))
+                        content = item.get('content', item.get('description', ''))
+                        
+                        # 清理乱码
+                        title = clean_garbled_text(title) if title else ''
+                        content = clean_garbled_text(content) if content else ''
+                        
+                        # 如果清理后标题为空或包含过多乱码，跳过
+                        if not title.strip() or (title and is_garbled_text(title, threshold=0.2)):
+                            continue
+                        
+                        # 如果内容包含过多乱码，清空内容
+                        if content and is_garbled_text(content, threshold=0.3):
+                            content = ''
+                        
+                        posts.append({
+                            'title': title,
+                            'content': content,
+                            'url': url,
+                            'publish_time': item.get('publish_time', item.get('time', '')),
+                            'source': source_name,
+                            'author': item.get('author', item.get('user', '')),
+                            'likes': item.get('likes', item.get('like_count', 0)),
+                            'comments': item.get('comments', item.get('comment_count', 0)),
+                        })
+        
+        return posts
+    
+    def _deduplicate_social_posts(self, posts_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        去重社交媒体帖子列表
+        
+        Args:
+            posts_list: 帖子列表
+        
+        Returns:
+            去重后的帖子列表
+        """
+        seen_urls = set()
+        seen_titles = set()
+        deduplicated = []
+        
+        for post in posts_list:
+            url = post.get('url', '')
+            title = post.get('title', '')
+            
+            # 使用URL和标题去重
+            if url and url not in seen_urls:
+                seen_urls.add(url)
+                deduplicated.append(post)
+            elif title and title not in seen_titles:
+                seen_titles.add(title)
+                deduplicated.append(post)
+        
+        return deduplicated
+    
+    def _filter_garbled_posts(self, posts: List[Dict[str, Any]], 
+                             title_garbled_threshold: float = 0.2,
+                             content_garbled_threshold: float = 0.3) -> List[Dict[str, Any]]:
+        """
+        过滤包含乱码的社交媒体帖子
+        
+        Args:
+            posts: 帖子列表
+            title_garbled_threshold: 标题乱码阈值（默认0.2，即20%）
+            content_garbled_threshold: 内容乱码阈值（默认0.3，即30%）
+        
+        Returns:
+            过滤后的帖子列表
+        """
+        filtered_posts = []
+        removed_count = 0
+        
+        for post in posts:
+            title = post.get('title', '')
+            content = post.get('content', '')
+            
+            # 检查标题是否包含乱码
+            if title and is_garbled_text(title, threshold=title_garbled_threshold):
+                logger.debug(f"过滤乱码标题: {title[:50]}...")
+                removed_count += 1
+                continue
+            
+            # 检查内容是否包含乱码
+            if content and is_garbled_text(content, threshold=content_garbled_threshold):
+                logger.debug(f"过滤乱码内容: {content[:50]}...")
+                # 内容有乱码但标题正常，保留但清空内容
+                post['content'] = ''
+            
+            # 清理文本中的乱码字符
+            if title:
+                post['title'] = clean_garbled_text(title)
+            if content:
+                post['content'] = clean_garbled_text(content)
+            
+            # 如果清理后标题为空，跳过
+            if not post.get('title', '').strip():
+                removed_count += 1
+                continue
+            
+            filtered_posts.append(post)
+        
+        if removed_count > 0:
+            logger.info(f"过滤了 {removed_count} 条包含乱码的帖子")
+        
+        return filtered_posts
+    
     def crawl_social_media(
         self,
         stock_code: str,
@@ -1356,15 +2064,87 @@ class StockNewsSocialCrawler:
             sources: 指定数据源列表
         
         Returns:
-            社交媒体信息列表
+            社交媒体信息列表，每个帖子包含：
+            - title: 标题/内容
+            - content: 详细内容
+            - url: 链接
+            - source: 来源
+            - publish_time: 发布时间
+            - author: 作者（如果有）
+            - likes: 点赞数（如果有）
+            - comments: 评论数（如果有）
+            - sentiment: 情绪分析（如果启用AI）
         """
-        logger.info(f"开始爬取社交媒体信息: code={stock_code}, name={stock_name}, days={days}")
+        logger.info(f"开始爬取社交媒体信息: code={stock_code}, name={stock_name}, days={days}, max_posts={max_posts}")
         
-        # TODO: 实现社交媒体爬取
-        # 由于社交媒体API限制较多，这里提供框架，具体实现需要根据实际情况
-        logger.warning("社交媒体爬取功能待实现")
+        all_posts = []
+        search_terms = [stock_code]
+        if stock_name:
+            search_terms.append(stock_name)
         
-        return []
+        # 确定使用的数据源
+        active_sources = sources or [s['name'] for s in self.social_sources if s.get('enabled', True)]
+        
+        # 计算日期范围
+        end_date = datetime.now()
+        start_date = end_date - timedelta(days=days)
+        
+        # 遍历每个数据源
+        successful_sources = 0
+        failed_sources = []
+        
+        for source_config in self.social_sources:
+            source_name = source_config.get('name', '')
+            if source_name not in active_sources:
+                continue
+            
+            if not source_config.get('enabled', True):
+                logger.debug(f"数据源 {source_name} 已禁用，跳过")
+                continue
+            
+            try:
+                logger.info(f"从 {source_name} 爬取社交媒体信息...")
+                posts = self._crawl_from_social_source(
+                    source_config, 
+                    search_terms, 
+                    start_date, 
+                    end_date,
+                    max_posts_per_source=max_posts // max(len(active_sources), 1) + 1
+                )
+                
+                if posts:
+                    all_posts.extend(posts)
+                    successful_sources += 1
+                    logger.info(f"✅ 从 {source_name} 获取到 {len(posts)} 条帖子")
+                else:
+                    logger.warning(f"⚠️ 从 {source_name} 未获取到帖子")
+                    failed_sources.append(source_name)
+                
+                # 随机延迟，避免被封
+                time.sleep(random.uniform(1, 3))
+            except Exception as e:
+                logger.error(f"❌ 从 {source_name} 爬取社交媒体信息失败: {e}", exc_info=True)
+                failed_sources.append(source_name)
+                continue
+        
+        # 输出统计信息
+        if successful_sources > 0:
+            logger.info(f"✅ 成功从 {successful_sources} 个数据源获取社交媒体信息")
+        if failed_sources:
+            logger.warning(f"⚠️ {len(failed_sources)} 个数据源失败: {', '.join(failed_sources)}")
+        
+        # 去重和排序
+        all_posts = self._deduplicate_social_posts(all_posts)
+        all_posts = sorted(all_posts, key=lambda x: x.get('publish_time', ''), reverse=True)
+        
+        # 过滤乱码帖子
+        all_posts = self._filter_garbled_posts(all_posts)
+        
+        # 限制数量
+        all_posts = all_posts[:max_posts]
+        
+        logger.info(f"爬取完成，共获取 {len(all_posts)} 条帖子（已过滤乱码）")
+        return all_posts
     
     def crawl_all(
         self,

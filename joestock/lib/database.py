@@ -3,6 +3,7 @@
 
 import logging
 import os
+import datetime
 import pymysql
 from sqlalchemy import create_engine
 from sqlalchemy.types import NVARCHAR
@@ -197,6 +198,21 @@ def update_db_from_df(data, table_name, where):
     update_string = f'UPDATE `{table_name}` set '
     where_string = ' where '
     cols = tuple(data.columns)
+    
+    # 辅助函数：将值转换为SQL字符串格式
+    def format_value(value):
+        """将值转换为SQL字符串格式，处理日期、字符串、None等类型"""
+        if value is None:
+            return None
+        # 处理日期和日期时间对象
+        if isinstance(value, (datetime.date, datetime.datetime)):
+            return str(value)
+        # 处理字符串
+        if isinstance(value, str):
+            return value
+        # 处理其他类型（数字等）
+        return value
+    
     with get_connection() as conn:
         with conn.cursor() as db:
             try:
@@ -204,28 +220,29 @@ def update_db_from_df(data, table_name, where):
                     sql = update_string
                     sql_where = where_string
                     for index, col in enumerate(cols):
+                        formatted_value = format_value(row[index])
                         if col in where:
                             if len(sql_where) == len(where_string):
-                                if type(row[index]) == str:
-                                    sql_where = f'''{sql_where}`{col}` = '{row[index]}' '''
+                                if formatted_value is None:
+                                    sql_where = f'''{sql_where}`{col}` IS NULL '''
+                                elif isinstance(formatted_value, str):
+                                    sql_where = f'''{sql_where}`{col}` = '{formatted_value}' '''
                                 else:
-                                    sql_where = f'''{sql_where}`{col}` = {row[index]} '''
+                                    sql_where = f'''{sql_where}`{col}` = {formatted_value} '''
                             else:
-                                if type(row[index]) == str:
-                                    sql_where = f'''{sql_where} and `{col}` = '{row[index]}' '''
+                                if formatted_value is None:
+                                    sql_where = f'''{sql_where} and `{col}` IS NULL '''
+                                elif isinstance(formatted_value, str):
+                                    sql_where = f'''{sql_where} and `{col}` = '{formatted_value}' '''
                                 else:
-                                    sql_where = f'''{sql_where} and `{col}` = {row[index]} '''
+                                    sql_where = f'''{sql_where} and `{col}` = {formatted_value} '''
                         else:
-                            if type(row[index]) == str:
-                                if row[index] is None or row[index] != row[index]:
-                                    sql = f'''{sql}`{col}` = NULL, '''
-                                else:
-                                    sql = f'''{sql}`{col}` = '{row[index]}', '''
+                            if formatted_value is None:
+                                sql = f'''{sql}`{col}` = NULL, '''
+                            elif isinstance(formatted_value, str):
+                                sql = f'''{sql}`{col}` = '{formatted_value}', '''
                             else:
-                                if row[index] is None or row[index] != row[index]:
-                                    sql = f'''{sql}`{col}` = NULL, '''
-                                else:
-                                    sql = f'''{sql}`{col}` = {row[index]}, '''
+                                sql = f'''{sql}`{col}` = {formatted_value}, '''
                     sql = f'{sql[:-2]}{sql_where}'
                     db.execute(sql)
             except Exception as e:
