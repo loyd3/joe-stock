@@ -11,6 +11,7 @@ from typing import List
 import joestock.web.aiAnalysisHandler as aiAnalysisHandler
 import joestock.web.aiConfigHandler as aiConfigHandler
 import joestock.web.marketTrendAnalysisHandler as marketTrendAnalysisHandler
+import joestock.web.chatbotHandler as chatbotHandler
 from .handlers.strategy_screening_handler import StrategyScreeningHandler
 from ..base import BaseModule, ModuleRoute
 
@@ -69,5 +70,8 @@ class AIAnalysisModule(BaseModule):
             ModuleRoute(r"/joestock/api/ai/config/delete", aiConfigHandler.DeleteAIConfigHandler),
             ModuleRoute(r"/joestock/api/ai/config/categories", aiConfigHandler.GetAIConfigCategoriesHandler),
             ModuleRoute(r"/joestock/api/ai/config/by-category", aiConfigHandler.GetAIConfigByCategoryHandler),
+            
+            # AI Chatbot
+            ModuleRoute(r"/joestock/api/chatbot/message", chatbotHandler.ChatbotHandler),
         ]
 

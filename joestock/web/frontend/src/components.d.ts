@@ -7,6 +7,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AIChatbot: typeof import('./components/AIChatbot.vue')['default']
     BreadcrumbNav: typeof import('./components/BreadcrumbNav.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']
     ElAside: typeof import('element-plus/es')['ElAside']

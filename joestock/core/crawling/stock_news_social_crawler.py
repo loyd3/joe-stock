@@ -610,6 +610,32 @@ class StockNewsSocialCrawler:
         
         return news_items
     
+    def _format_stock_code_for_xueqiu(self, stock_code: str) -> str:
+        """
+        将股票代码格式化为雪球格式（SZ/SH前缀）
+        
+        Args:
+            stock_code: 股票代码（如 "000001", "600519"）
+        
+        Returns:
+            格式化后的股票代码（如 "SZ000001", "SH600519"）
+        """
+        if not stock_code or len(stock_code) < 6:
+            return stock_code
+        
+        # 清理股票代码，移除已有前缀
+        clean_code = stock_code.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
+                              .replace('.XSHE', '').replace('.XSHG', '').strip()
+        
+        # 判断是深圳还是上海
+        if clean_code.startswith(('0', '3')):  # 深圳股票
+            return f"SZ{clean_code}"
+        elif clean_code.startswith('6'):  # 上海股票
+            return f"SH{clean_code}"
+        else:
+            # 无法判断，返回原代码
+            return clean_code
+    
     def _get_stock_code_from_name(self, stock_name: str) -> Optional[str]:
         """
         从股票名称获取股票代码
@@ -1362,11 +1388,18 @@ class StockNewsSocialCrawler:
         source_name = source_config.get('name', '')
         source_type = source_config.get('type', 'web')  # web, api
         api_type = source_config.get('api_type', 'http')  # http, custom
+        use_stock_code_format = source_config.get('use_stock_code_format', False)
         
         posts = []
         
+        # 如果使用股票代码格式，只使用第一个搜索词（通常是股票代码）
+        terms_to_use = search_terms
+        if use_stock_code_format and search_terms:
+            # 只使用第一个搜索词（股票代码），忽略股票名称
+            terms_to_use = [search_terms[0]]
+        
         # 遍历所有搜索词
-        for term in search_terms:
+        for term in terms_to_use:
             try:
                 if source_type == 'web':
                     items = self._crawl_web_social(source_config, term, start_date, end_date, max_posts_per_source)
@@ -1413,17 +1446,39 @@ class StockNewsSocialCrawler:
         base_url = source_config.get('base_url', '')
         search_url_template = source_config.get('search_url_template', '')
         selectors = source_config.get('selectors', {})
+        use_stock_code_format = source_config.get('use_stock_code_format', False)
         
         posts = []
         
         try:
             # 构建搜索URL
             if search_url_template:
-                search_url = search_url_template.format(
-                    keyword=quote(search_term),
-                    start_date=start_date.strftime('%Y%m%d'),
-                    end_date=end_date.strftime('%Y%m%d')
-                )
+                # 检查是否需要格式化股票代码
+                if use_stock_code_format and '{stock_code_formatted}' in search_url_template:
+                    # 格式化股票代码（用于雪球等需要SZ/SH前缀的网站）
+                    formatted_code = self._format_stock_code_for_xueqiu(search_term)
+                    search_url = search_url_template.format(
+                        stock_code_formatted=formatted_code,
+                        stock_code=search_term,
+                        keyword=quote(search_term),
+                        start_date=start_date.strftime('%Y%m%d'),
+                        end_date=end_date.strftime('%Y%m%d')
+                    )
+                elif '{stock_code}' in search_url_template:
+                    # 直接使用股票代码（用于股吧等）
+                    search_url = search_url_template.format(
+                        stock_code=search_term,
+                        keyword=quote(search_term),
+                        start_date=start_date.strftime('%Y%m%d'),
+                        end_date=end_date.strftime('%Y%m%d')
+                    )
+                else:
+                    # 使用keyword占位符
+                    search_url = search_url_template.format(
+                        keyword=quote(search_term),
+                        start_date=start_date.strftime('%Y%m%d'),
+                        end_date=end_date.strftime('%Y%m%d')
+                    )
             else:
                 # 默认搜索URL格式
                 search_url = f"{base_url}/search?q={quote(search_term)}"
@@ -1484,19 +1539,40 @@ class StockNewsSocialCrawler:
                 logger.warning(f"无法获取HTML内容: {search_url}")
                 return posts
             
-            # 使用智能解析提取内容
-            extracted = self.extractor.extract_from_html(html_content, url=search_url)
-            
-            # 如果智能解析成功，使用解析结果
-            if extracted and not extracted.get('error'):
-                posts = self._extract_social_from_parsed_content(extracted, source_name, selectors)
-                logger.debug(f"[{source_name}] 智能解析找到 {len(posts)} 条帖子")
+            # 对于雪球，可能需要特殊处理
+            if source_name == '雪球讨论' or 'xueqiu.com' in base_url:
+                # 检查页面是否包含有效内容
+                if 'status' not in html_content.lower() and '/S/' not in html_content:
+                    logger.warning(f"[{source_name}] 页面可能不包含帖子内容，尝试规则解析")
+                    posts = self._extract_social_with_selectors(html_content, selectors, source_name, source_config)
+                else:
+                    # 使用智能解析提取内容
+                    extracted = self.extractor.extract_from_html(html_content, url=search_url)
+                    
+                    # 如果智能解析成功，使用解析结果
+                    if extracted and not extracted.get('error'):
+                        posts = self._extract_social_from_parsed_content(extracted, source_name, selectors)
+                        logger.debug(f"[{source_name}] 智能解析找到 {len(posts)} 条帖子")
+                    else:
+                        # 降级到规则解析
+                        logger.debug(f"[{source_name}] 智能解析失败，使用规则解析")
+                        if extracted and extracted.get('error'):
+                            logger.debug(f"[{source_name}] 智能解析错误: {extracted.get('error')}")
+                        posts = self._extract_social_with_selectors(html_content, selectors, source_name, source_config)
             else:
-                # 降级到规则解析
-                logger.debug(f"[{source_name}] 智能解析失败，使用规则解析")
-                if extracted and extracted.get('error'):
-                    logger.debug(f"[{source_name}] 智能解析错误: {extracted.get('error')}")
-                posts = self._extract_social_with_selectors(html_content, selectors, source_name)
+                # 使用智能解析提取内容
+                extracted = self.extractor.extract_from_html(html_content, url=search_url)
+                
+                # 如果智能解析成功，使用解析结果
+                if extracted and not extracted.get('error'):
+                    posts = self._extract_social_from_parsed_content(extracted, source_name, selectors)
+                    logger.debug(f"[{source_name}] 智能解析找到 {len(posts)} 条帖子")
+                else:
+                    # 降级到规则解析
+                    logger.debug(f"[{source_name}] 智能解析失败，使用规则解析")
+                    if extracted and extracted.get('error'):
+                        logger.debug(f"[{source_name}] 智能解析错误: {extracted.get('error')}")
+                    posts = self._extract_social_with_selectors(html_content, selectors, source_name, source_config)
                 logger.debug(f"[{source_name}] 规则解析找到 {len(posts)} 条帖子")
             
         except Exception as e:
@@ -1679,7 +1755,8 @@ class StockNewsSocialCrawler:
         self, 
         html_content: str, 
         selectors: Dict, 
-        source_name: str
+        source_name: str,
+        source_config: Optional[Dict] = None
     ) -> List[Dict[str, Any]]:
         """
         使用选择器从HTML提取社交媒体帖子（规则解析）
@@ -1775,19 +1852,114 @@ class StockNewsSocialCrawler:
                     if not title and content:
                         title = content[:100]  # 限制长度
                     
+                    # 如果标题是无效的（如"首页"、"登录"等），尝试从URL或其他地方获取
+                    invalid_titles = ['首页', '登录', '注册', '关于', '帮助', 'home', 'login', 'register', 'about', 'help']
+                    if title and title.strip().lower() in [t.lower() for t in invalid_titles]:
+                        # 尝试从URL中提取信息
+                        if url and ('/status/' in url or '/S/' in url):
+                            # 从URL中提取帖子ID作为标题的一部分
+                            import re
+                            status_match = re.search(r'/status/(\d+)', url)
+                            if status_match:
+                                title = f"帖子 #{status_match.group(1)}"
+                            else:
+                                # 如果URL有效但标题无效，使用内容或跳过
+                                if content and len(content) > 10:
+                                    title = content[:100]
+                                else:
+                                    title = "讨论帖子"
+                        else:
+                            # 如果URL也无效，跳过这条记录
+                            logger.debug(f"[{source_name}] 跳过无效帖子: 标题='{title}', URL='{url}'")
+                            continue
+                    
                     if not title:
                         continue
                     
-                    # 提取链接
+                    # 提取链接（支持配置的URL选择器）
                     url = ''
-                    link_elem = elem.find('a')
-                    if link_elem and link_elem.get('href'):
-                        url = link_elem['href']
+                    url_selectors = selectors.get('url', '')
+                    if isinstance(url_selectors, str):
+                        url_selectors = [url_selectors] if url_selectors else []
+                    elif not isinstance(url_selectors, list):
+                        url_selectors = []
+                    
+                    # 先尝试使用配置的URL选择器
+                    for selector in url_selectors:
+                        url_elem = elem.select_one(selector) if selector else None
+                        if url_elem:
+                            # 如果是 a 标签，直接获取 href
+                            if url_elem.name == 'a' and url_elem.get('href'):
+                                url = url_elem['href']
+                            # 如果不是 a 标签，尝试查找内部的 a 标签
+                            elif url_elem.find('a') and url_elem.find('a').get('href'):
+                                url = url_elem.find('a')['href']
+                            if url:
+                                break
+                    
+                    # 如果没有找到，使用默认方式（查找所有 a 标签，优先选择有效的帖子链接）
+                    if not url:
+                        # 查找所有 a 标签
+                        all_links = elem.find_all('a', href=True)
+                        # 优先选择包含帖子标识的链接（如 /status/, /S/, /u/ 等）
+                        for link in all_links:
+                            href = link.get('href', '')
+                            if href:
+                                # 雪球帖子链接通常包含 /status/ 或 /S/，排除用户主页链接
+                                if '/status/' in href or ('/S/' in href and '/u/' not in href):
+                                    url = href
+                                    break
+                        # 如果没找到特殊链接，尝试查找包含数字ID的链接（可能是帖子ID）
+                        if not url:
+                            for link in all_links:
+                                href = link.get('href', '')
+                                if href:
+                                    # 查找包含数字ID的链接（如 /123456789）
+                                    import re
+                                    if re.search(r'/\d+', href) and not any(x in href for x in ['/login', '/register', '/about', '/help']):
+                                        url = href
+                                        break
+                        # 如果还是没找到，使用第一个非首页链接
+                        if not url and all_links:
+                            for link in all_links:
+                                href = link.get('href', '')
+                                if href and href not in ['/', '/#', base_url, base_url + '/']:
+                                    url = href
+                                    break
                     
                     # 处理相对URL
                     if url:
                         base_url = selectors.get('base_url', '')
                         url = self._normalize_url(url, base_url)
+                        
+                        # 过滤无效链接（首页、logo、导航等）
+                        invalid_patterns = [
+                            '/$',  # 首页
+                            '/#',  # 锚点链接
+                            '/login',  # 登录页
+                            '/register',  # 注册页
+                            '/about',  # 关于页
+                            '/help',  # 帮助页
+                            '/logo',  # logo链接
+                            '/favicon',  # favicon
+                            'javascript:',  # JavaScript链接
+                        ]
+                        
+                        # 检查是否是无效链接
+                        is_invalid = False
+                        for pattern in invalid_patterns:
+                            if pattern in url.lower():
+                                is_invalid = True
+                                break
+                        
+                        # 对于雪球，如果URL是首页或根路径，标记为无效
+                        if source_name == '雪球讨论' or 'xueqiu.com' in base_url:
+                            if url.rstrip('/') == base_url.rstrip('/') or url.rstrip('/') == base_url.rstrip('/') + '/':
+                                is_invalid = True
+                        
+                        # 如果是无效链接，清空URL
+                        if is_invalid:
+                            url = ''
                     
                     # 提取时间
                     publish_time = ''
@@ -1875,12 +2047,59 @@ class StockNewsSocialCrawler:
                     
                     # 检查是否包含过多乱码
                     if is_garbled_text(title, threshold=0.2):
-                        logger.debug(f"跳过乱码标题: {title[:50]}...")
+                        logger.debug(f"[{source_name}] 跳过乱码标题: {title[:50]}...")
                         continue
                     
                     if content and is_garbled_text(content, threshold=0.3):
-                        logger.debug(f"跳过乱码内容: {content[:50]}...")
+                        logger.debug(f"[{source_name}] 跳过乱码内容: {content[:50]}...")
                         content = ''
+                    
+                    # 应用数据源特定的过滤规则
+                    filters = source_config.get('filters', {}) if source_config else {}
+                    if filters:
+                        # 最小标题长度
+                        min_title_length = filters.get('min_title_length', 0)
+                        if len(title.strip()) < min_title_length:
+                            logger.debug(f"[{source_name}] 标题过短，跳过: {title[:50]}...")
+                            continue
+                        
+                        # 最小内容长度（如果有内容要求）
+                        min_content_length = filters.get('min_content_length', 0)
+                        if content and len(content.strip()) < min_content_length:
+                            logger.debug(f"[{source_name}] 内容过短，跳过")
+                            content = ''
+                        
+                        # 排除关键词
+                        exclude_keywords = filters.get('exclude_keywords', [])
+                        title_lower = title.lower()
+                        if any(keyword.lower() in title_lower for keyword in exclude_keywords):
+                            logger.debug(f"[{source_name}] 标题包含排除关键词，跳过: {title[:50]}...")
+                            continue
+                        
+                        # URL验证（对于雪球等需要有效URL的源）
+                        require_valid_url = filters.get('require_valid_url', False)
+                        url_must_contain = filters.get('url_must_contain', [])
+                        
+                        if require_valid_url:
+                            if not url:
+                                logger.debug(f"[{source_name}] 缺少必需URL，跳过: {title[:50]}...")
+                                continue
+                            
+                            # 检查URL是否包含必需的关键词
+                            if url_must_contain:
+                                url_lower = url.lower()
+                                if not any(keyword.lower() in url_lower for keyword in url_must_contain):
+                                    logger.debug(f"[{source_name}] URL不符合要求，跳过: {url}")
+                                    continue
+                    
+                    # 对于雪球，额外验证：确保URL是有效的帖子链接
+                    if source_name == '雪球讨论' or 'xueqiu.com' in selectors.get('base_url', ''):
+                        # 如果URL无效或为空，且标题是无效的，跳过
+                        if not url or url.rstrip('/') == selectors.get('base_url', '').rstrip('/'):
+                            invalid_titles = ['首页', '登录', '注册', '关于', '帮助', 'home', 'login']
+                            if title.strip().lower() in [t.lower() for t in invalid_titles]:
+                                logger.debug(f"[{source_name}] 跳过无效帖子: 标题='{title}', URL='{url}'")
+                                continue
                     
                     posts.append({
                         'title': title,

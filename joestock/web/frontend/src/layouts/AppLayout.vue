@@ -23,6 +23,8 @@
         <router-view />
       </el-main>
     </el-container>
+    <!-- AI Chatbot 组件 - 在所有页面显示 -->
+    <AIChatbot />
   </el-container>
 </template>
 
@@ -33,6 +35,7 @@ import TheHeader from '@/components/TheHeader.vue';
 import TheSidebar from '@/components/TheSidebar.vue';
 import ModuleNav from '@/components/ModuleNav.vue';
 import BreadcrumbNav from '@/components/BreadcrumbNav.vue';
+import AIChatbot from '@/components/AIChatbot.vue';
 
 const router = useRouter();
 const route = useRoute();

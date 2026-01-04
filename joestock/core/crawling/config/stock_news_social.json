@@ -151,13 +151,121 @@
       "type": "web",
       "enabled": true,
       "base_url": "https://xueqiu.com",
-      "search_url_template": "https://xueqiu.com/search?q={keyword}&type=status",
+      "search_url_template": "https://xueqiu.com/k?q={keyword}",
       "selectors": {
-        "list": ".status-item",
-        "title": ".status-content",
-        "time": ".time",
-        "content": ".status-text",
+        "list": [
+          ".timeline__item",
+          ".status-item",
+          ".feed-item",
+          ".tweet-item",
+          "[class*='status']",
+          "[class*='feed']",
+          "[class*='tweet']",
+          "[class*='timeline']",
+          ".search-result-item",
+          "[data-module='status']",
+          "div[class*='StatusCard']",
+          "div[class*='status-card']",
+          "article",
+          "div[data-status-id]"
+        ],
+        "title": [
+          ".status-content",
+          ".status__content",
+          ".feed-content",
+          ".tweet-content",
+          ".status-text",
+          ".status__text",
+          "[class*='status-content']",
+          "[class*='status-text']",
+          "[class*='content']",
+          "p.status-text",
+          "div.status-text",
+          ".text"
+        ],
+        "content": [
+          ".status-text",
+          ".status__text",
+          ".feed-text",
+          ".tweet-text",
+          ".status-content",
+          ".status__content",
+          ".feed-content",
+          "[class*='status-text']",
+          "[class*='status-content']",
+          "[class*='text']",
+          "[class*='content']",
+          "p",
+          "div[class*='text']"
+        ],
+        "time": [
+          ".time",
+          ".status__time",
+          ".feed-time",
+          ".tweet-time",
+          "[class*='time']",
+          "[class*='date']",
+          ".status-time",
+          ".created-at",
+          "time",
+          "[datetime]",
+          "span[class*='time']",
+          "div[class*='time']"
+        ],
+        "author": [
+          ".status__user",
+          ".user-name",
+          ".author-name",
+          ".feed-user",
+          ".tweet-user",
+          "[class*='user']",
+          "[class*='author']",
+          ".status-user",
+          "a[href*='/u/']",
+          "span[class*='user']",
+          "div[class*='user']",
+          ".nickname"
+        ],
+        "url": [
+          "a[href*='/status/']",
+          "a[href*='/S/']",
+          "a.status-link",
+          "a.feed-link",
+          ".status-link a",
+          "a[href*='xueqiu.com'][href*='status']",
+          "a[href*='xueqiu.com'][href*='/S/']"
+        ],
+        "likes": [
+          ".like-count",
+          ".status__like",
+          "[class*='like']",
+          ".feed-like",
+          "[data-action='like']",
+          "span[class*='like']",
+          "div[class*='like']",
+          "[title*='赞']",
+          "[title*='like']"
+        ],
+        "comments": [
+          ".comment-count",
+          ".status__comment",
+          "[class*='comment']",
+          ".feed-comment",
+          "[data-action='comment']",
+          "span[class*='comment']",
+          "div[class*='comment']",
+          "[title*='评论']",
+          "[title*='comment']"
+        ],
         "base_url": "https://xueqiu.com"
+      },
+      "note": "优化后的选择器，优先匹配雪球实际页面结构，过滤无效链接和内容",
+      "filters": {
+        "min_title_length": 5,
+        "min_content_length": 10,
+        "exclude_keywords": ["首页", "登录", "注册", "关于", "帮助"],
+        "require_valid_url": true,
+        "url_must_contain": ["/status/", "/S/"]
       }
     },
     {
@@ -165,14 +273,17 @@
       "type": "web",
       "enabled": true,
       "base_url": "https://guba.eastmoney.com",
-      "search_url_template": "https://guba.eastmoney.com/search?keyword={keyword}",
+      "search_url_template": "https://guba.eastmoney.com/list,{stock_code}.html",
+      "use_stock_code_format": false,
       "selectors": {
-        "list": ".article_item",
-        "title": "a.title",
-        "time": ".time",
-        "content": ".summary",
+        "list": ".articleh, .article-item, [class*='article']",
+        "title": "span.l3 a, .title a, a.title",
+        "time": ".l5, .time, [class*='time']",
+        "content": ".l4, .summary, [class*='summary']",
+        "author": ".l2, .author, [class*='author']",
         "base_url": "https://guba.eastmoney.com"
-      }
+      },
+      "note": "使用股票讨论页面，直接使用6位股票代码"
     }
   ],
   "settings": {
