@@ -179,6 +179,36 @@ class UnifiedNewsAnalyzer:
         
         all_news_sources = []
         
+        # 0. 优先使用 StockNewsSocialCrawler 爬取新闻（新增）
+        try:
+            logger.info(f"[统一新闻工具] 🔧 使用 StockNewsSocialCrawler 爬取新闻...")
+            from joestock.core.crawling.stock_news_social_crawler import StockNewsSocialCrawler
+            
+            # 创建爬取器（使用AI智能解析）
+            crawler = StockNewsSocialCrawler(use_ai=True, ai_provider="deepseek")
+            
+            # 爬取新闻（最近7天，最多max_news条）
+            news_items = crawler.crawl_stock_news(
+                stock_code=stock_code,
+                stock_name=company_name,
+                days=7,
+                max_news=max_news,
+                sources=None  # 使用所有启用的源
+            )
+            
+            if news_items and len(news_items) > 0:
+                # 格式化新闻数据
+                formatted_news = self._format_crawler_news(news_items, stock_code, company_name)
+                if formatted_news and len(formatted_news.strip()) > 100:
+                    all_news_sources.append(('StockNewsSocialCrawler', formatted_news))
+                    logger.info(f"[统一新闻工具] ✅ StockNewsSocialCrawler 获取成功: {len(news_items)} 条新闻，{len(formatted_news)} 字符")
+                else:
+                    logger.warning(f"[统一新闻工具] ⚠️ StockNewsSocialCrawler 格式化后内容过短")
+            else:
+                logger.warning(f"[统一新闻工具] ⚠️ StockNewsSocialCrawler 未获取到新闻")
+        except Exception as e:
+            logger.warning(f"[统一新闻工具] ⚠️ StockNewsSocialCrawler 获取失败: {e}，继续尝试其他新闻源", exc_info=True)
+        
         # 1. 优先尝试从TrendRadar获取（最新热点）
         try:
             trendradar_result = self._get_trendradar_news(stock_code, max_news, company_name)
@@ -285,6 +315,7 @@ class UnifiedNewsAnalyzer:
             error_msg = f"""❌ 无法获取A股 {stock_code} 的新闻数据
 
 **尝试的新闻源：**
+- StockNewsSocialCrawler（智能爬取器，支持多个新闻源）
 - TrendRadar热点数据
 - 国内新闻源（财联社、新浪财经、同花顺、雪球、和讯网等）
 - 百度新闻搜索
@@ -1030,6 +1061,101 @@ class UnifiedNewsAnalyzer:
 时间戳: {timestamp}
 """
         return formatted_result.strip()
+    
+    def _format_crawler_news(self, news_items: list, stock_code: str, company_name: str = "") -> str:
+        """
+        格式化 StockNewsSocialCrawler 爬取的新闻数据
+        
+        Args:
+            news_items: 新闻列表，每个新闻包含 title, content, url, source, publish_time 等
+            stock_code: 股票代码
+            company_name: 公司名称
+            
+        Returns:
+            str: 格式化的新闻内容
+        """
+        if not news_items:
+            return ""
+        
+        from datetime import datetime
+        
+        result_lines = []
+        result_lines.append(f"📰 StockNewsSocialCrawler 爬取新闻（共 {len(news_items)} 条）:\n")
+        
+        # 按时效性排序（最新的在前）
+        sorted_news = sorted(
+            news_items,
+            key=lambda x: self._parse_news_time(x.get('publish_time', '')),
+            reverse=True
+        )
+        
+        for i, news in enumerate(sorted_news, 1):
+            title = news.get('title', '无标题')
+            content = news.get('content', '')
+            url = news.get('url', '')
+            source = news.get('source', '未知来源')
+            publish_time = news.get('publish_time', '')
+            sentiment = news.get('sentiment', {})
+            
+            result_lines.append(f"\n### {i}. {title}")
+            result_lines.append(f"**来源**: {source}")
+            if publish_time:
+                result_lines.append(f"**发布时间**: {publish_time}")
+            if url:
+                result_lines.append(f"**链接**: {url}")
+            if sentiment and isinstance(sentiment, dict):
+                sentiment_type = sentiment.get('sentiment', '')
+                if sentiment_type:
+                    result_lines.append(f"**情绪**: {sentiment_type}")
+            
+            if content:
+                # 限制内容长度，避免过长
+                content_preview = content[:500] if len(content) > 500 else content
+                result_lines.append(f"\n**内容**: {content_preview}")
+                if len(content) > 500:
+                    result_lines.append("...(内容已截断)")
+            
+            result_lines.append("")
+        
+        return "\n".join(result_lines)
+    
+    def _parse_news_time(self, time_str: str) -> datetime:
+        """
+        解析新闻时间字符串为 datetime 对象
+        
+        Args:
+            time_str: 时间字符串
+            
+        Returns:
+            datetime: 解析后的时间，如果解析失败返回 datetime.min
+        """
+        from datetime import datetime
+        import re
+        
+        if not time_str:
+            return datetime.min
+        
+        try:
+            
+            # 尝试多种时间格式
+            time_patterns = [
+                ('%Y-%m-%d %H:%M:%S', r'\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}'),
+                ('%Y-%m-%d', r'\d{4}-\d{2}-\d{2}'),
+                ('%Y/%m/%d %H:%M:%S', r'\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2}'),
+                ('%Y/%m/%d', r'\d{4}/\d{2}/\d{2}'),
+            ]
+            
+            for fmt, pattern in time_patterns:
+                match = re.search(pattern, time_str)
+                if match:
+                    try:
+                        return datetime.strptime(match.group(0), fmt)
+                    except ValueError:
+                        continue
+        except Exception:
+            pass
+        
+        return datetime.min
 
 
 def create_unified_news_tool(toolkit):

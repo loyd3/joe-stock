@@ -77,6 +77,123 @@ def _get_company_name_for_social_media(ticker: str, market_info: dict) -> str:
         return f"股票{ticker}"
 
 
+def _format_crawler_social_media(posts: list, ticker: str, company_name: str = "") -> str:
+    """
+    格式化 StockNewsSocialCrawler 爬取的社交媒体数据
+    
+    Args:
+        posts: 帖子列表，每个帖子包含 title, content, url, source, publish_time, author, likes, comments 等
+        ticker: 股票代码
+        company_name: 公司名称
+        
+    Returns:
+        str: 格式化的社交媒体数据
+    """
+    if not posts:
+        return ""
+    
+    from datetime import datetime
+    import re
+    
+    result_lines = []
+    result_lines.append(f"📱 StockNewsSocialCrawler 社交媒体数据（共 {len(posts)} 条）:\n")
+    result_lines.append(f"股票代码: {ticker}")
+    if company_name:
+        result_lines.append(f"公司名称: {company_name}")
+    result_lines.append("")
+    
+    # 按时效性排序（最新的在前）
+    def parse_time(time_str: str) -> datetime:
+        """解析时间字符串"""
+        if not time_str:
+            return datetime.min
+        try:
+            time_patterns = [
+                ('%Y-%m-%d %H:%M:%S', r'\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}'),
+                ('%Y-%m-%d', r'\d{4}-\d{2}-\d{2}'),
+                ('%Y/%m/%d %H:%M:%S', r'\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2}'),
+                ('%Y/%m/%d', r'\d{4}/\d{2}/\d{2}'),
+            ]
+            for fmt, pattern in time_patterns:
+                match = re.search(pattern, time_str)
+                if match:
+                    try:
+                        return datetime.strptime(match.group(0), fmt)
+                    except ValueError:
+                        continue
+        except Exception:
+            pass
+        return datetime.min
+    
+    sorted_posts = sorted(
+        posts,
+        key=lambda x: parse_time(x.get('publish_time', '')),
+        reverse=True
+    )
+    
+    # 统计信息
+    source_stats = {}
+    total_likes = 0
+    total_comments = 0
+    
+    for post in sorted_posts:
+        source = post.get('source', '未知来源')
+        source_stats[source] = source_stats.get(source, 0) + 1
+        total_likes += post.get('likes', 0)
+        total_comments += post.get('comments', 0)
+    
+    result_lines.append("=== 📊 数据统计 ===")
+    result_lines.append(f"总帖子数: {len(posts)}")
+    result_lines.append(f"总点赞数: {total_likes}")
+    result_lines.append(f"总评论数: {total_comments}")
+    result_lines.append(f"数据源分布: {', '.join([f'{k}({v})' for k, v in source_stats.items()])}")
+    result_lines.append("")
+    
+    # 详细帖子信息
+    result_lines.append("=== 📋 详细帖子信息 ===")
+    for i, post in enumerate(sorted_posts[:30], 1):  # 最多显示30条
+        title = post.get('title', '无标题')
+        content = post.get('content', '')
+        url = post.get('url', '')
+        source = post.get('source', '未知来源')
+        publish_time = post.get('publish_time', '')
+        author = post.get('author', '')
+        likes = post.get('likes', 0)
+        comments = post.get('comments', 0)
+        sentiment = post.get('sentiment', {})
+        
+        result_lines.append(f"\n### {i}. {title}")
+        result_lines.append(f"**来源**: {source}")
+        if author:
+            result_lines.append(f"**作者**: {author}")
+        if publish_time:
+            result_lines.append(f"**发布时间**: {publish_time}")
+        if likes > 0:
+            result_lines.append(f"**点赞数**: {likes}")
+        if comments > 0:
+            result_lines.append(f"**评论数**: {comments}")
+        if url:
+            result_lines.append(f"**链接**: {url}")
+        if sentiment and isinstance(sentiment, dict):
+            sentiment_type = sentiment.get('sentiment', '')
+            if sentiment_type:
+                result_lines.append(f"**情绪**: {sentiment_type}")
+        
+        if content:
+            # 限制内容长度，避免过长
+            content_preview = content[:300] if len(content) > 300 else content
+            result_lines.append(f"\n**内容**: {content_preview}")
+            if len(content) > 300:
+                result_lines.append("...(内容已截断)")
+        
+        result_lines.append("")
+    
+    if len(sorted_posts) > 30:
+        result_lines.append(f"\n...(还有 {len(sorted_posts) - 30} 条帖子未显示)")
+    
+    return "\n".join(result_lines)
+
+
 def _assess_social_media_data_quality(report: str, raw_data: str = None) -> dict:
     """
     评估社交媒体数据质量
@@ -196,7 +313,75 @@ def create_social_media_analyst(llm, toolkit):
 
         # 不使用 get_stock_news_openai，改用社交媒体专用工具
         # get_chinese_social_sentiment 内部已优先使用TrendRadar获取数据
+        # StockNewsSocialCrawler 作为额外的数据源（优先使用）
         tools = []
+        
+        # 0. 优先使用 StockNewsSocialCrawler 爬取社交媒体（新增）
+        crawler_social_tool = None
+        try:
+            logger.info(f"[社交媒体分析师] 🔧 准备使用 StockNewsSocialCrawler 爬取社交媒体...")
+            from joestock.core.crawling.stock_news_social_crawler import StockNewsSocialCrawler
+            
+            # 创建爬取器（使用AI智能解析）
+            crawler = StockNewsSocialCrawler(use_ai=True, ai_provider="deepseek")
+            
+            # 创建工具函数包装器（使用闭包捕获 company_name）
+            def get_social_media_from_crawler(ticker: str, curr_date: str = "", company_name_param: str = None) -> str:
+                """
+                使用 StockNewsSocialCrawler 获取社交媒体数据
+                
+                Args:
+                    ticker: 股票代码
+                    curr_date: 当前日期（可选）
+                    company_name_param: 公司名称（可选，如果未提供则使用外层变量）
+                
+                Returns:
+                    str: 格式化的社交媒体数据
+                """
+                try:
+                    # 使用传入的公司名称，如果没有则使用外层变量
+                    stock_name = company_name_param if company_name_param else company_name
+                    logger.info(f"[社交媒体分析师] 🔧 使用 StockNewsSocialCrawler 爬取社交媒体: {ticker}, 公司名称: {stock_name}")
+                    
+                    # 爬取社交媒体信息（最近7天，最多50条）
+                    posts = crawler.crawl_social_media(
+                        stock_code=ticker,
+                        stock_name=stock_name,
+                        days=7,
+                        max_posts=50,
+                        sources=None  # 使用所有启用的源
+                    )
+                    
+                    if posts and len(posts) > 0:
+                        # 格式化社交媒体数据
+                        formatted_data = _format_crawler_social_media(posts, ticker, stock_name)
+                        logger.info(f"[社交媒体分析师] ✅ StockNewsSocialCrawler 获取成功: {len(posts)} 条帖子")
+                        return formatted_data
+                    else:
+                        logger.warning(f"[社交媒体分析师] ⚠️ StockNewsSocialCrawler 未获取到帖子")
+                        return f"⚠️ 未获取到 {ticker} 的社交媒体数据"
+                except Exception as e:
+                    logger.error(f"[社交媒体分析师] ❌ StockNewsSocialCrawler 获取失败: {e}", exc_info=True)
+                    return f"❌ 社交媒体数据获取失败: {str(e)}"
+            
+            # 设置工具属性
+            get_social_media_from_crawler.name = "get_social_media_from_crawler"
+            get_social_media_from_crawler.description = """
+使用 StockNewsSocialCrawler 爬取社交媒体数据，支持多个数据源（雪球、股吧等）
+
+功能:
+- 自动爬取多个社交媒体平台的讨论和帖子
+- 支持雪球、东方财富股吧等中国主要投资社区
+- 使用AI智能解析提取关键信息
+- 自动过滤乱码和无效内容
+- 返回格式化的社交媒体情绪数据
+"""
+            crawler_social_tool = get_social_media_from_crawler
+            tools.append(crawler_social_tool)
+            logger.info(f"[社交媒体分析师] ✅ 已添加 StockNewsSocialCrawler 工具")
+        except Exception as e:
+            logger.warning(f"[社交媒体分析师] ⚠️ 初始化 StockNewsSocialCrawler 失败: {e}，继续使用其他工具", exc_info=True)
+        
         if market_info['is_china']:
             # 中国股票：优先使用中国社交媒体工具（内部已集成TrendRadar）
             if hasattr(toolkit, 'get_chinese_social_sentiment'):
@@ -484,22 +669,40 @@ def create_social_media_analyst(llm, toolkit):
                 logger.warning(f"[社交媒体分析师] ⚠️ {llm.__class__.__name__} 没有调用任何工具，启动补救机制...")
                 
                 try:
-                    # 强制获取社交媒体数据（get_chinese_social_sentiment内部已优先使用TrendRadar）
+                    # 强制获取社交媒体数据（优先使用 StockNewsSocialCrawler）
                     logger.info(f"[社交媒体分析师] 🔧 强制调用社交媒体工具获取数据...")
                     
-                    # 根据市场类型选择工具
-                    if market_info['is_china']:
-                        # 中国股票：使用中国社交媒体工具（内部已集成TrendRadar）
-                        if hasattr(toolkit, 'get_chinese_social_sentiment'):
-                            forced_data = toolkit.get_chinese_social_sentiment(ticker=ticker, curr_date=current_date)
-                        else:
+                    forced_data = None
+                    
+                    # 优先尝试使用 StockNewsSocialCrawler
+                    if crawler_social_tool:
+                        try:
+                            logger.info(f"[社交媒体分析师] 🔧 优先使用 StockNewsSocialCrawler 获取数据...")
+                            forced_data = crawler_social_tool(ticker=ticker, curr_date=current_date)
+                            if forced_data and len(forced_data.strip()) > 100 and not forced_data.startswith("⚠️") and not forced_data.startswith("❌"):
+                                logger.info(f"[社交媒体分析师] ✅ StockNewsSocialCrawler 强制获取成功: {len(forced_data)} 字符")
+                            else:
+                                logger.warning(f"[社交媒体分析师] ⚠️ StockNewsSocialCrawler 获取结果不理想，尝试其他工具")
+                                forced_data = None
+                        except Exception as e:
+                            logger.warning(f"[社交媒体分析师] ⚠️ StockNewsSocialCrawler 强制获取失败: {e}，尝试其他工具")
                             forced_data = None
-                    else:
-                        # 非中国股票：使用Reddit
-                        if hasattr(toolkit, 'get_reddit_stock_info'):
-                            forced_data = toolkit.get_reddit_stock_info(ticker=ticker, curr_date=current_date)
+                    
+                    # 如果爬取器失败，使用其他工具
+                    if not forced_data or len(forced_data.strip()) <= 100:
+                        # 根据市场类型选择工具
+                        if market_info['is_china']:
+                            # 中国股票：使用中国社交媒体工具（内部已集成TrendRadar）
+                            if hasattr(toolkit, 'get_chinese_social_sentiment'):
+                                forced_data = toolkit.get_chinese_social_sentiment(ticker=ticker, curr_date=current_date)
+                            else:
+                                forced_data = None
                         else:
-                            forced_data = None
+                            # 非中国股票：使用Reddit
+                            if hasattr(toolkit, 'get_reddit_stock_info'):
+                                forced_data = toolkit.get_reddit_stock_info(ticker=ticker, curr_date=current_date)
+                            else:
+                                forced_data = None
                     
                     if forced_data and len(forced_data.strip()) > 100:
                         logger.info(f"[社交媒体分析师] ✅ 强制获取社交媒体数据成功: {len(forced_data)} 字符")

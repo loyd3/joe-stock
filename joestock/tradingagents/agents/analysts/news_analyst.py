@@ -244,12 +244,12 @@ def create_news_analyst(llm, toolkit):
         logger.info(f"[新闻分析师] 使用统一新闻工具，自动识别股票类型并获取相应新闻")
         logger.info(f"[新闻分析师] 📝 公司名称: {company_name}")
         
-        # 创建统一新闻工具
+        # 创建统一新闻工具（已集成 StockNewsSocialCrawler）
         unified_news_tool = create_unified_news_tool(toolkit)
         unified_news_tool.name = "get_stock_news_unified"
         
         tools = [unified_news_tool]
-        logger.info(f"[新闻分析师] 已加载统一新闻工具: get_stock_news_unified（将自动注入公司名称: {company_name}）")
+        logger.info(f"[新闻分析师] 已加载统一新闻工具: get_stock_news_unified（已集成 StockNewsSocialCrawler，将自动注入公司名称: {company_name}）")
 
         if is_market_analysis:
             # 市场新闻分析的提示词
