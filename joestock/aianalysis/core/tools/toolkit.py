@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+工具集
+
+提供工作流所需的各种工具函数
+使用 aianalysis 的服务层（DataService）
+"""
+
+import logging
+from typing import Annotated, Dict, Any
+from datetime import datetime, timedelta
+from langchain_core.tools import tool
+
+from joestock.aianalysis.services import DataService
+from joestock.aianalysis.default_config import DEFAULT_CONFIG
+
+logger = logging.getLogger(__name__)
+
+
+def create_msg_delete():
+    """创建消息删除函数（用于清理消息）"""
+    from langchain_core.messages import HumanMessage, RemoveMessage
+    
+    def delete_messages(state):
+        """清理消息并添加占位符（用于兼容性）"""
+        messages = state.get("messages", [])
+        
+        # 移除所有消息
+        removal_operations = [RemoveMessage(id=m.id) for m in messages]
+        
+        # 添加最小占位符消息
+        placeholder = HumanMessage(content="Continue")
+        
+        return {"messages": removal_operations + [placeholder]}
+    
+    return delete_messages
+
+
+class Toolkit:
+    """工具集类，提供各种数据获取工具"""
+    
+    _config = DEFAULT_CONFIG.copy()
+    
+    def __init__(self, config: Dict[str, Any] = None):
+        """
+        初始化工具集
+        
+        Args:
+            config: 配置字典
+        """
+        if config:
+            self._config.update(config)
+        self.data_service = DataService()
+    
+    @property
+    def config(self) -> Dict[str, Any]:
+        """获取配置"""
+        return self._config
+    
+    @classmethod
+    def update_config(cls, config: Dict[str, Any]):
+        """更新类级别配置"""
+        cls._config.update(config)
+    
+    @tool
+    def get_stock_market_data_unified(
+        self,
+        ticker: Annotated[str, "股票代码，如 000001, 600519, AAPL, 0700.HK"],
+        start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+        end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+    ) -> str:
+        """
+        获取股票市场数据（统一接口）
+        
+        支持A股、港股、美股，自动识别市场类型并使用最佳数据源
+        
+        Args:
+            ticker: 股票代码
+            start_date: 开始日期
+            end_date: 结束日期
+            
+        Returns:
+            格式化的股票数据报告
+        """
+        try:
+            logger.info(f"📊 [Toolkit] 获取股票市场数据: {ticker}, {start_date} 到 {end_date}")
+            
+            # 使用 DataService 获取股票数据
+            stock_data = self.data_service.get_stock_data(
+                stock_code=ticker,
+                date=datetime.strptime(end_date, "%Y-%m-%d"),
+                use_cache=True,
+                save_to_db=True
+            )
+            
+            if stock_data is None:
+                return f"无法获取股票 {ticker} 的市场数据。请检查股票代码是否正确。"
+            
+            # 格式化数据（简化版本）
+            if hasattr(stock_data, 'to_string'):
+                return stock_data.to_string()
+            elif isinstance(stock_data, str):
+                return stock_data
+            else:
+                return str(stock_data)
+                
+        except Exception as e:
+            logger.error(f"❌ [Toolkit] 获取股票市场数据失败: {e}", exc_info=True)
+            return f"股票市场数据获取失败: {str(e)}"
+    
+    @tool
+    def get_stock_news_unified(
+        self,
+        ticker: Annotated[str, "股票代码或公司名称"],
+        curr_date: Annotated[str, "当前日期，格式 yyyy-mm-dd"],
+        days: Annotated[int, "获取最近N天的新闻"] = 7,
+    ) -> str:
+        """
+        获取股票新闻（统一接口）
+        
+        使用 aianalysis 的 DataService 获取新闻
+        
+        Args:
+            ticker: 股票代码或公司名称
+            curr_date: 当前日期
+            days: 获取最近N天的新闻
+            
+        Returns:
+            格式化的新闻报告
+        """
+        try:
+            logger.info(f"📰 [Toolkit] 获取股票新闻: {ticker}, 最近{days}天")
+            
+            # 使用 DataService 获取新闻
+            news_items = self.data_service.get_stock_news(
+                stock_code=ticker,
+                days=days,
+                max_news=50
+            )
+            
+            if not news_items:
+                return f"未找到股票 {ticker} 的新闻。"
+            
+            # 格式化新闻
+            news_report = f"# {ticker} 新闻报告（最近{days}天，共{len(news_items)}条）\n\n"
+            for i, news in enumerate(news_items[:20], 1):  # 最多显示20条
+                title = news.get('title', '无标题')
+                source = news.get('source', '未知来源')
+                publish_time = news.get('publish_time', '未知时间')
+                url = news.get('url', '')
+                
+                news_report += f"## {i}. {title}\n"
+                news_report += f"- 来源: {source}\n"
+                news_report += f"- 时间: {publish_time}\n"
+                if url:
+                    news_report += f"- 链接: {url}\n"
+                news_report += "\n"
+            
+            return news_report
+            
+        except Exception as e:
+            logger.error(f"❌ [Toolkit] 获取股票新闻失败: {e}", exc_info=True)
+            return f"股票新闻获取失败: {str(e)}"
+    
+    @tool
+    def get_social_media_unified(
+        self,
+        ticker: Annotated[str, "股票代码或公司名称"],
+        curr_date: Annotated[str, "当前日期，格式 yyyy-mm-dd"],
+        days: Annotated[int, "获取最近N天的社交媒体信息"] = 7,
+    ) -> str:
+        """
+        获取社交媒体信息（统一接口）
+        
+        使用 aianalysis 的 DataService 获取社交媒体数据
+        
+        Args:
+            ticker: 股票代码或公司名称
+            curr_date: 当前日期
+            days: 获取最近N天的信息
+            
+        Returns:
+            格式化的社交媒体报告
+        """
+        try:
+            logger.info(f"💬 [Toolkit] 获取社交媒体信息: {ticker}, 最近{days}天")
+            
+            # 使用 DataService 获取社交媒体数据
+            posts = self.data_service.get_social_media(
+                stock_code=ticker,
+                days=days,
+                max_posts=50
+            )
+            
+            if not posts:
+                return f"未找到股票 {ticker} 的社交媒体讨论。"
+            
+            # 格式化社交媒体信息
+            social_report = f"# {ticker} 社交媒体报告（最近{days}天，共{len(posts)}条）\n\n"
+            for i, post in enumerate(posts[:20], 1):  # 最多显示20条
+                title = post.get('title', '无标题')
+                source = post.get('source', '未知来源')
+                publish_time = post.get('publish_time', '未知时间')
+                author = post.get('author', '未知作者')
+                url = post.get('url', '')
+                
+                social_report += f"## {i}. {title}\n"
+                social_report += f"- 来源: {source}\n"
+                social_report += f"- 作者: {author}\n"
+                social_report += f"- 时间: {publish_time}\n"
+                if url:
+                    social_report += f"- 链接: {url}\n"
+                social_report += "\n"
+            
+            return social_report
+            
+        except Exception as e:
+            logger.error(f"❌ [Toolkit] 获取社交媒体信息失败: {e}", exc_info=True)
+            return f"社交媒体信息获取失败: {str(e)}"
+    
+    # 为了兼容性，保留一些原有工具接口（简化实现）
+    @tool
+    def get_reddit_news(
+        self,
+        curr_date: Annotated[str, "日期，格式 yyyy-mm-dd"],
+    ) -> str:
+        """获取 Reddit 全球新闻（简化实现）"""
+        logger.warning("⚠️ get_reddit_news 为简化实现，建议使用 get_stock_news_unified")
+        return "Reddit 新闻功能正在迁移中，请使用 get_stock_news_unified"
+    
+    @tool
+    def get_finnhub_news(
+        self,
+        ticker: Annotated[str, "股票代码"],
+        start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+        end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+    ) -> str:
+        """获取 Finnhub 新闻（简化实现）"""
+        logger.warning("⚠️ get_finnhub_news 为简化实现，建议使用 get_stock_news_unified")
+        # 使用统一接口
+        return self.get_stock_news_unified(ticker, end_date, 7)
+    
+    @tool
+    def get_reddit_stock_info(
+        self,
+        ticker: Annotated[str, "股票代码"],
+        curr_date: Annotated[str, "当前日期，格式 yyyy-mm-dd"],
+    ) -> str:
+        """获取 Reddit 股票信息（简化实现）"""
+        logger.warning("⚠️ get_reddit_stock_info 为简化实现，建议使用 get_social_media_unified")
+        # 使用统一接口
+        return self.get_social_media_unified(ticker, curr_date, 7)
+    
+    @tool
+    def get_chinese_social_sentiment(
+        self,
+        ticker: Annotated[str, "股票代码"],
+        curr_date: Annotated[str, "当前日期，格式 yyyy-mm-dd"],
+    ) -> str:
+        """获取中国社交媒体情绪（使用统一接口）"""
+        # 使用统一接口
+        return self.get_social_media_unified(ticker, curr_date, 7)
+    
+    @tool
+    def get_YFin_data(
+        self,
+        symbol: Annotated[str, "股票代码"],
+        start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+        end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+    ) -> str:
+        """获取 Yahoo Finance 数据（使用统一接口）"""
+        # 使用统一接口
+        return self.get_stock_market_data_unified(symbol, start_date, end_date)
+    
+    @tool
+    def get_YFin_data_online(
+        self,
+        symbol: Annotated[str, "股票代码"],
+        start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+        end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+    ) -> str:
+        """获取 Yahoo Finance 在线数据（使用统一接口）"""
+        # 使用统一接口
+        return self.get_stock_market_data_unified(symbol, start_date, end_date)
+    
+    @tool
+    def get_stockstats_indicators_report(
+        self,
+        symbol: Annotated[str, "股票代码"],
+        start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+        end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+    ) -> str:
+        """获取技术指标报告（简化实现）"""
+        logger.warning("⚠️ get_stockstats_indicators_report 为简化实现")
+        # 使用统一接口获取数据，然后可以添加技术指标分析
+        data = self.get_stock_market_data_unified(symbol, start_date, end_date)
+        return f"技术指标报告（基于市场数据）:\n\n{data}\n\n注意：详细技术指标分析功能正在完善中。"
+    
+    @tool
+    def get_stockstats_indicators_report_online(
+        self,
+        symbol: Annotated[str, "股票代码"],
+        start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+        end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+    ) -> str:
+        """获取在线技术指标报告（使用统一接口）"""
+        return self.get_stockstats_indicators_report(symbol, start_date, end_date)
+    
+    @tool
+    def get_google_news(
+        self,
+        query: Annotated[str, "搜索查询"],
+        curr_date: Annotated[str, "当前日期，格式 yyyy-mm-dd"],
+    ) -> str:
+        """获取 Google 新闻（简化实现）"""
+        logger.warning("⚠️ get_google_news 为简化实现，建议使用 get_stock_news_unified")
+        # 使用统一接口
+        return self.get_stock_news_unified(query, curr_date, 7)
+    
+    # 基本面分析工具（简化实现）
+    @tool
+    def get_stock_fundamentals_unified(
+        self,
+        ticker: Annotated[str, "股票代码"],
+        start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+        end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+    ) -> str:
+        """获取股票基本面数据（统一接口，简化实现）"""
+        logger.warning("⚠️ get_stock_fundamentals_unified 为简化实现")
+        return f"股票 {ticker} 的基本面数据获取功能正在完善中。当前可以使用市场数据进行分析。"
+    
+    # 其他工具（占位符，待完善）
+    @tool
+    def get_finnhub_company_insider_sentiment(
+        self,
+        ticker: Annotated[str, "股票代码"],
+    ) -> str:
+        """获取公司内部人情绪（简化实现）"""
+        return f"股票 {ticker} 的内部人情绪数据获取功能正在完善中。"
+    
+    @tool
+    def get_finnhub_company_insider_transactions(
+        self,
+        ticker: Annotated[str, "股票代码"],
+    ) -> str:
+        """获取公司内部人交易（简化实现）"""
+        return f"股票 {ticker} 的内部人交易数据获取功能正在完善中。"
+    
+    @tool
+    def get_simfin_balance_sheet(
+        self,
+        ticker: Annotated[str, "股票代码"],
+    ) -> str:
+        """获取资产负债表（简化实现）"""
+        return f"股票 {ticker} 的资产负债表数据获取功能正在完善中。"
+    
+    @tool
+    def get_simfin_cashflow(
+        self,
+        ticker: Annotated[str, "股票代码"],
+    ) -> str:
+        """获取现金流量表（简化实现）"""
+        return f"股票 {ticker} 的现金流量表数据获取功能正在完善中。"
+    
+    @tool
+    def get_simfin_income_stmt(
+        self,
+        ticker: Annotated[str, "股票代码"],
+    ) -> str:
+        """获取利润表（简化实现）"""
+        return f"股票 {ticker} 的利润表数据获取功能正在完善中。"
+

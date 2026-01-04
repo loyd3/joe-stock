@@ -36,6 +36,15 @@ from joestock.lib.ai.rag_utils import (
 )
 from joestock.lib.ai.web_search import search_web, get_available_engines, get_recommended_engine
 
+# 导入 LangChain 适配器（用于 LangGraph/LangChain）
+from joestock.lib.ai.langchain_adapters import (
+    ChatDeepSeek,
+    ChatDashScopeOpenAI,
+    ChatGoogleOpenAI,
+    ChatCustomOpenAI,
+    OpenAICompatibleBase,
+)
+
 __all__ = [
     # 基类和配置
     'BaseAIClient',
@@ -66,4 +75,10 @@ __all__ = [
     'search_web',
     'get_available_engines',
     'get_recommended_engine',
+    # LangChain 适配器
+    'ChatDeepSeek',
+    'ChatDashScopeOpenAI',
+    'ChatGoogleOpenAI',
+    'ChatCustomOpenAI',
+    'OpenAICompatibleBase',
 ]

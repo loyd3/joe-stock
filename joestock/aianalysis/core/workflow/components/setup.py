@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+图设置组件
+
+设置和配置工作流图
+使用 aianalysis 的组件和服务
+"""
+
+import logging
+from typing import Dict, Any, List
+from langgraph.graph import END, StateGraph, START
+from langgraph.prebuilt import ToolNode
+
+from joestock.aianalysis.core.workflow.agent_states import AgentState
+from joestock.aianalysis.core.tools import Toolkit, create_msg_delete
+from joestock.aianalysis.core.analyst import (
+    create_market_analyst,
+    create_news_analyst,
+    create_social_media_analyst,
+)
+from joestock.aianalysis.core.workflow.components import ConditionalLogic
+
+logger = logging.getLogger(__name__)
+
+
+class GraphSetup:
+    """处理工作流图的设置和配置"""
+
+    def __init__(
+        self,
+        quick_thinking_llm,
+        deep_thinking_llm,
+        toolkit: Toolkit,
+        tool_nodes: Dict[str, ToolNode],
+        bull_memory,
+        bear_memory,
+        trader_memory,
+        invest_judge_memory,
+        risk_manager_memory,
+        conditional_logic: ConditionalLogic,
+        config: Dict[str, Any] = None,
+        react_llm=None,
+    ):
+        """初始化图设置组件"""
+        self.quick_thinking_llm = quick_thinking_llm
+        self.deep_thinking_llm = deep_thinking_llm
+        self.toolkit = toolkit
+        self.tool_nodes = tool_nodes
+        self.bull_memory = bull_memory
+        self.bear_memory = bear_memory
+        self.trader_memory = trader_memory
+        self.invest_judge_memory = invest_judge_memory
+        self.risk_manager_memory = risk_manager_memory
+        self.conditional_logic = conditional_logic
+        self.config = config or {}
+        self.react_llm = react_llm
+
+    def setup_graph(
+        self, selected_analysts: List[str] = None
+    ):
+        """
+        设置并编译工作流图
+
+        Args:
+            selected_analysts: 要包含的分析师类型列表
+
+        Returns:
+            编译后的工作流图
+        """
+        if not selected_analysts or len(selected_analysts) == 0:
+            raise ValueError("工作流图设置错误：未选择任何分析师！")
+
+        # 创建分析师节点
+        analyst_nodes = {}
+        delete_nodes = {}
+        tool_nodes_dict = {}
+
+        if "market" in selected_analysts:
+            analyst_nodes["market"] = create_market_analyst(
+                self.quick_thinking_llm, self.toolkit
+            )
+            delete_nodes["market"] = create_msg_delete()
+            tool_nodes_dict["market"] = self.tool_nodes.get("market")
+
+        if "social" in selected_analysts:
+            analyst_nodes["social"] = create_social_media_analyst(
+                self.quick_thinking_llm, self.toolkit
+            )
+            delete_nodes["social"] = create_msg_delete()
+            tool_nodes_dict["social"] = self.tool_nodes.get("social")
+
+        if "news" in selected_analysts:
+            analyst_nodes["news"] = create_news_analyst(
+                self.quick_thinking_llm, self.toolkit
+            )
+            delete_nodes["news"] = create_msg_delete()
+            tool_nodes_dict["news"] = self.tool_nodes.get("news")
+
+        # TODO: 添加其他分析师（fundamentals, quantitative）
+        # TODO: 添加研究员、交易员、风险管理节点
+
+        # 创建工作流图
+        workflow = StateGraph(AgentState)
+
+        # 添加分析师节点到图中
+        for analyst_type, node in analyst_nodes.items():
+            workflow.add_node(f"{analyst_type.capitalize()} Analyst", node)
+            workflow.add_node(
+                f"Msg Clear {analyst_type.capitalize()}", delete_nodes[analyst_type]
+            )
+            if tool_nodes_dict.get(analyst_type):
+                workflow.add_node(f"tools_{analyst_type}", tool_nodes_dict[analyst_type])
+
+        # TODO: 添加其他节点（研究员、交易员、风险管理等）
+
+        # 定义边（简化版本，仅包含分析师流程）
+        workflow.add_edge(START, f"{selected_analysts[0].capitalize()} Analyst")
+
+        # 添加分析师之间的连接
+        for i in range(len(selected_analysts) - 1):
+            current_analyst = selected_analysts[i]
+            next_analyst = selected_analysts[i + 1]
+            
+            # 当前分析师 -> 工具节点 -> 清理消息 -> 下一个分析师
+            if tool_nodes_dict.get(current_analyst):
+                workflow.add_edge(
+                    f"{current_analyst.capitalize()} Analyst",
+                    f"tools_{current_analyst}"
+                )
+                
+                # 创建条件边函数（避免闭包问题）
+                def make_conditional_func(analyst_type):
+                    if analyst_type == "market":
+                        return lambda state: self.conditional_logic.should_continue_market(state)
+                    elif analyst_type == "social":
+                        return lambda state: self.conditional_logic.should_continue_social(state)
+                    elif analyst_type == "news":
+                        return lambda state: self.conditional_logic.should_continue_news(state)
+                    else:
+                        return lambda state: f"Msg Clear {analyst_type.capitalize()}"
+                
+                workflow.add_conditional_edges(
+                    f"tools_{current_analyst}",
+                    make_conditional_func(current_analyst),
+                    {
+                        f"tools_{current_analyst}": f"tools_{current_analyst}",
+                        f"Msg Clear {current_analyst.capitalize()}": f"Msg Clear {current_analyst.capitalize()}",
+                    }
+                )
+                workflow.add_edge(
+                    f"Msg Clear {current_analyst.capitalize()}",
+                    f"{next_analyst.capitalize()} Analyst"
+                )
+            else:
+                workflow.add_edge(
+                    f"{current_analyst.capitalize()} Analyst",
+                    f"{next_analyst.capitalize()} Analyst"
+                )
+
+        # 最后一个分析师 -> END
+        last_analyst = selected_analysts[-1]
+        if tool_nodes_dict.get(last_analyst):
+            workflow.add_edge(
+                f"{last_analyst.capitalize()} Analyst",
+                f"tools_{last_analyst}"
+            )
+            
+            # 创建条件边函数（避免闭包问题）
+            def make_conditional_func(analyst_type):
+                if analyst_type == "market":
+                    return lambda state: self.conditional_logic.should_continue_market(state)
+                elif analyst_type == "social":
+                    return lambda state: self.conditional_logic.should_continue_social(state)
+                elif analyst_type == "news":
+                    return lambda state: self.conditional_logic.should_continue_news(state)
+                else:
+                    return lambda state: f"Msg Clear {analyst_type.capitalize()}"
+            
+            workflow.add_conditional_edges(
+                f"tools_{last_analyst}",
+                make_conditional_func(last_analyst),
+                {
+                    f"tools_{last_analyst}": f"tools_{last_analyst}",
+                    f"Msg Clear {last_analyst.capitalize()}": f"Msg Clear {last_analyst.capitalize()}",
+                }
+            )
+            workflow.add_edge(f"Msg Clear {last_analyst.capitalize()}", END)
+        else:
+            workflow.add_edge(f"{last_analyst.capitalize()} Analyst", END)
+
+        # 编译图
+        graph = workflow.compile()
+        
+        logger.info(f"✅ 工作流图设置完成: {selected_analysts}")
+        logger.warning("⚠️ 当前为简化实现，完整工作流（研究员、交易员、风险管理）正在迁移中")
+        
+        return graph
+

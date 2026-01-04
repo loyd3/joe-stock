@@ -24,32 +24,41 @@ __author__ = 'joe'
 __date__ = '2025/11/16'
 
 
-# 导入 tradingagents 模块（完全独立，不依赖 joe-stock-analyze）
+# 导入 aianalysis 模块（优先使用新的 aianalysis 模块）
 TRADINGAGENTS_AVAILABLE = False
 TradingAgentsGraph = None
 DEFAULT_CONFIG = None
 prepare_stock_data = None
 
 try:
-    # 从本地 joe-stock 项目导入所有模块
-    from joestock.tradingagents.default_config import DEFAULT_CONFIG
-    from joestock.tradingagents.graph.trading_graph import TradingAgentsGraph
-    from joestock.tradingagents.utils.stock_validator import prepare_stock_data
+    # 优先从 aianalysis 导入（新的统一模块）
+    from joestock.aianalysis.default_config import DEFAULT_CONFIG
+    from joestock.aianalysis.core.workflow import TradingAgentsGraph
+    from joestock.aianalysis.utils.stock_validator import prepare_stock_data
     
     TRADINGAGENTS_AVAILABLE = True
-    logging.info("✅ TradingAgents 模块已成功导入（独立模式）")
+    logging.info("✅ AIAnalysis 模块已成功导入（使用 aianalysis）")
 except ImportError as e:
-    TRADINGAGENTS_AVAILABLE = False
-    import traceback
-    error_detail = traceback.format_exc()
-    logging.error(f"❌ TradingAgents 模块导入失败: {e}")
-    logging.error(f"详细错误信息:\n{error_detail}")
-    logging.error("AI 分析功能不可用，请检查模块是否正确安装")
+    # 如果 aianalysis 不可用，回退到 tradingagents（向后兼容）
+    try:
+        from joestock.tradingagents.default_config import DEFAULT_CONFIG
+        from joestock.tradingagents.graph.trading_graph import TradingAgentsGraph
+        from joestock.tradingagents.utils.stock_validator import prepare_stock_data
+        
+        TRADINGAGENTS_AVAILABLE = True
+        logging.info("✅ TradingAgents 模块已成功导入（回退模式）")
+    except ImportError as e2:
+        TRADINGAGENTS_AVAILABLE = False
+        import traceback
+        error_detail = traceback.format_exc()
+        logging.error(f"❌ AIAnalysis 和 TradingAgents 模块导入失败: {e}, {e2}")
+        logging.error(f"详细错误信息:\n{error_detail}")
+        logging.error("AI 分析功能不可用，请检查模块是否正确安装")
 except Exception as e:
     TRADINGAGENTS_AVAILABLE = False
     import traceback
     error_detail = traceback.format_exc()
-    logging.error(f"❌ TradingAgents 模块导入时发生未知错误: {e}")
+    logging.error(f"❌ AIAnalysis 模块导入时发生未知错误: {e}")
     logging.error(f"详细错误信息:\n{error_detail}")
     logging.error("AI 分析功能不可用，请检查模块是否正确安装")
 
@@ -250,6 +259,18 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             # 尝试重新导入，获取更详细的错误信息
             import traceback
             try:
+                # 优先尝试 aianalysis
+                from joestock.aianalysis.default_config import DEFAULT_CONFIG as _DEFAULT_CONFIG
+                from joestock.aianalysis.core.workflow import TradingAgentsGraph as _TradingAgentsGraph
+                from joestock.aianalysis.utils.stock_validator import prepare_stock_data as _prepare_stock_data
+                # 如果导入成功，更新状态
+                TRADINGAGENTS_AVAILABLE = True
+                TradingAgentsGraph = _TradingAgentsGraph
+                DEFAULT_CONFIG = _DEFAULT_CONFIG
+                prepare_stock_data = _prepare_stock_data
+                logging.info("✅ AIAnalysis 模块重新导入成功")
+            except ImportError:
+                # 回退到 tradingagents
                 from joestock.tradingagents.default_config import DEFAULT_CONFIG as _DEFAULT_CONFIG
                 from joestock.tradingagents.graph.trading_graph import TradingAgentsGraph as _TradingAgentsGraph
                 from joestock.tradingagents.utils.stock_validator import prepare_stock_data as _prepare_stock_data
@@ -258,7 +279,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 TradingAgentsGraph = _TradingAgentsGraph
                 DEFAULT_CONFIG = _DEFAULT_CONFIG
                 prepare_stock_data = _prepare_stock_data
-                logging.info("✅ TradingAgents 模块重新导入成功")
+                logging.info("✅ TradingAgents 模块重新导入成功（回退模式）")
             except Exception as import_error:
                 error_detail = traceback.format_exc()
                 logging.error(f"模块导入失败详情: {import_error}")

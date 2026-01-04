@@ -19,23 +19,32 @@ import joestock.core.tablestructure as tbs
 __author__ = 'joe'
 __date__ = '2025/01/20'
 
-# 导入 tradingagents 模块
+# 导入 aianalysis 模块（优先使用新的 aianalysis 模块）
 TRADINGAGENTS_AVAILABLE = False
 TradingAgentsGraph = None
 DEFAULT_CONFIG = None
 
 try:
-    from joestock.tradingagents.default_config import DEFAULT_CONFIG
-    from joestock.tradingagents.graph.trading_graph import TradingAgentsGraph
+    # 优先从 aianalysis 导入（新的统一模块）
+    from joestock.aianalysis.default_config import DEFAULT_CONFIG
+    from joestock.aianalysis.core.workflow import TradingAgentsGraph
     
     TRADINGAGENTS_AVAILABLE = True
-    logging.info("✅ TradingAgents 模块已成功导入（市场趋势分析）")
+    logging.info("✅ AIAnalysis 模块已成功导入（市场趋势分析，使用 aianalysis）")
 except ImportError as e:
-    TRADINGAGENTS_AVAILABLE = False
-    logging.error(f"❌ TradingAgents 模块导入失败: {e}")
+    # 如果 aianalysis 不可用，回退到 tradingagents（向后兼容）
+    try:
+        from joestock.tradingagents.default_config import DEFAULT_CONFIG
+        from joestock.tradingagents.graph.trading_graph import TradingAgentsGraph
+        
+        TRADINGAGENTS_AVAILABLE = True
+        logging.info("✅ TradingAgents 模块已成功导入（市场趋势分析，回退模式）")
+    except ImportError as e2:
+        TRADINGAGENTS_AVAILABLE = False
+        logging.error(f"❌ AIAnalysis 和 TradingAgents 模块导入失败: {e}, {e2}")
 except Exception as e:
     TRADINGAGENTS_AVAILABLE = False
-    logging.error(f"❌ TradingAgents 模块导入时发生未知错误: {e}")
+    logging.error(f"❌ AIAnalysis 模块导入时发生未知错误: {e}")
 
 
 class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
