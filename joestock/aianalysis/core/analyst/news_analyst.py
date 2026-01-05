@@ -44,8 +44,8 @@ def create_news_analyst(llm, toolkit: Toolkit):
         
         logger.debug(f"📰 [新闻分析师] 参数: ticker={ticker}, date={current_date}")
         
-        # 准备工具
-        tools = [toolkit.get_stock_news_unified]
+        # 准备工具 - 使用 Toolkit 的工具包装方法
+        tools = [toolkit.get_stock_news_unified_tool()]
         
         # 构建系统提示词
         system_message = f"""你是一位专业的新闻分析师。你必须对股票代码 {ticker} 进行详细的新闻分析。
@@ -100,16 +100,55 @@ def create_news_analyst(llm, toolkit: Toolkit):
             if hasattr(response, 'tool_calls') and response.tool_calls:
                 # 执行工具调用
                 from langchain_core.messages import ToolMessage
+                from joestock.aianalysis.utils.google_tool_handler import GoogleToolCallHandler
+                
                 tool_messages = []
                 
                 for tool_call in response.tool_calls:
+                    # 验证和修复工具调用格式
+                    if not isinstance(tool_call, dict):
+                        # 尝试解析字符串格式的工具调用
+                        fixed_tool_call = GoogleToolCallHandler._parse_dsml_tool_call(
+                            str(tool_call), "新闻分析师"
+                        )
+                        if fixed_tool_call:
+                            tool_call = fixed_tool_call
+                        else:
+                            logger.warning(f"⚠️ 无法解析工具调用格式: {type(tool_call)}")
+                            continue
+                    elif not GoogleToolCallHandler._validate_tool_call(tool_call, 0, "新闻分析师"):
+                        # 尝试修复工具调用
+                        fixed_tool_call = GoogleToolCallHandler._fix_tool_call(
+                            tool_call, 0, "新闻分析师"
+                        )
+                        if fixed_tool_call:
+                            tool_call = fixed_tool_call
+                        else:
+                            logger.warning(f"⚠️ 无法修复工具调用: {tool_call}")
+                            continue
+                    
                     tool_name = tool_call.get('name', '')
                     tool_args = tool_call.get('args', {})
+                    
+                    # 标准化工具名称（处理大小写和下划线）
+                    if tool_name:
+                        tool_name_lower = tool_name.lower()
+                        # 处理 getstocknews_unified -> get_stock_news_unified
+                        if 'stocknews' in tool_name_lower and 'unified' in tool_name_lower:
+                            tool_name = 'get_stock_news_unified'
+                        elif 'stock_news' in tool_name_lower and 'unified' in tool_name_lower:
+                            tool_name = 'get_stock_news_unified'
                     
                     # 查找对应的工具
                     tool_func = None
                     for tool in tools:
-                        if hasattr(tool, 'name') and tool.name == tool_name:
+                        tool_check_name = None
+                        if hasattr(tool, 'name'):
+                            tool_check_name = tool.name
+                        elif hasattr(tool, '__name__'):
+                            tool_check_name = tool.__name__
+                        
+                        if tool_check_name and tool_check_name.lower() == tool_name.lower():
                             tool_func = tool
                             break
                     
@@ -121,7 +160,31 @@ def create_news_analyst(llm, toolkit: Toolkit):
                             if 'ticker' not in tool_args:
                                 tool_args['ticker'] = ticker
                             
-                            tool_result = tool_func.invoke(tool_args)
+                            # 确保 days 参数是整数
+                            if 'days' in tool_args:
+                                try:
+                                    tool_args['days'] = int(tool_args['days'])
+                                except (ValueError, TypeError):
+                                    tool_args['days'] = 7
+                            
+                            logger.info(f"📰 [新闻分析师] 调用工具: {tool_name}, 参数: {tool_args}")
+                            
+                            # 检查工具类型并正确调用
+                            import inspect
+                            if inspect.ismethod(tool_func):
+                                # 实例方法，直接调用（self 已绑定）
+                                logger.debug(f"📰 [新闻分析师] 调用实例方法: {tool_name}")
+                                tool_result = tool_func(**tool_args)
+                            elif hasattr(tool_func, 'invoke') and not inspect.ismethod(tool_func):
+                                # LangChain 工具（不是实例方法），使用 invoke
+                                logger.debug(f"📰 [新闻分析师] 调用 LangChain 工具: {tool_name}")
+                                tool_result = tool_func.invoke(tool_args)
+                            elif callable(tool_func):
+                                # 普通函数
+                                logger.debug(f"📰 [新闻分析师] 调用普通函数: {tool_name}")
+                                tool_result = tool_func(**tool_args)
+                            else:
+                                raise ValueError(f"工具类型不支持: {type(tool_func)}")
                             tool_messages.append(
                                 ToolMessage(
                                     content=str(tool_result),
@@ -136,6 +199,14 @@ def create_news_analyst(llm, toolkit: Toolkit):
                                     tool_call_id=tool_call.get('id', '')
                                 )
                             )
+                    else:
+                        logger.warning(f"⚠️ 未找到工具: {tool_name}, 可用工具: {[t.name if hasattr(t, 'name') else str(t) for t in tools]}")
+                        tool_messages.append(
+                            ToolMessage(
+                                content=f"未找到工具: {tool_name}",
+                                tool_call_id=tool_call.get('id', '')
+                            )
+                        )
                 
                 # 添加工具消息和响应
                 messages.append(response)

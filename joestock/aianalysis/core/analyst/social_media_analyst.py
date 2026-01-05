@@ -44,8 +44,8 @@ def create_social_media_analyst(llm, toolkit: Toolkit):
         
         logger.debug(f"💬 [社交媒体分析师] 参数: ticker={ticker}, date={current_date}")
         
-        # 准备工具
-        tools = [toolkit.get_social_media_unified]
+        # 准备工具 - 使用 Toolkit 的工具包装方法
+        tools = [toolkit.get_social_media_unified_tool()]
         
         # 构建系统提示词
         system_message = f"""你是一位专业的社交媒体情绪分析师。你必须对股票代码 {ticker} 进行详细的社交媒体情绪分析。

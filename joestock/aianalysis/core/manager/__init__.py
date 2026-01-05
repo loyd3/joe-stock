@@ -3,12 +3,13 @@
 """
 管理模块
 
-研究管理和风险管理
+提供研究经理和风险管理经理
 """
 
-# 将在后续迁移中实现
-__all__ = [
-    'ResearchManager',
-    'RiskManager',
-]
+from .research_manager import create_research_manager
+from .risk_manager import create_risk_manager
 
+__all__ = [
+    'create_research_manager',
+    'create_risk_manager',
+]

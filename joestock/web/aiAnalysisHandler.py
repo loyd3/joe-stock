@@ -24,38 +24,30 @@ __author__ = 'joe'
 __date__ = '2025/11/16'
 
 
-# 导入 aianalysis 模块（优先使用新的 aianalysis 模块）
-TRADINGAGENTS_AVAILABLE = False
-TradingAgentsGraph = None
+# 导入 aianalysis 模块（使用新的 aianalysis 模块）
+AIANALYSIS_AVAILABLE = False
+AnalysisWorkflow = None
+TradingAgentsGraph = None  # 向后兼容别名
 DEFAULT_CONFIG = None
 prepare_stock_data = None
 
 try:
-    # 优先从 aianalysis 导入（新的统一模块）
+    # 从 aianalysis 导入（统一模块）
     from joestock.aianalysis.default_config import DEFAULT_CONFIG
-    from joestock.aianalysis.core.workflow import TradingAgentsGraph
+    from joestock.aianalysis.core.workflow import AnalysisWorkflow, TradingAgentsGraph
     from joestock.aianalysis.utils.stock_validator import prepare_stock_data
     
-    TRADINGAGENTS_AVAILABLE = True
+    AIANALYSIS_AVAILABLE = True
     logging.info("✅ AIAnalysis 模块已成功导入（使用 aianalysis）")
 except ImportError as e:
-    # 如果 aianalysis 不可用，回退到 tradingagents（向后兼容）
-    try:
-        from joestock.tradingagents.default_config import DEFAULT_CONFIG
-        from joestock.tradingagents.graph.trading_graph import TradingAgentsGraph
-        from joestock.tradingagents.utils.stock_validator import prepare_stock_data
-        
-        TRADINGAGENTS_AVAILABLE = True
-        logging.info("✅ TradingAgents 模块已成功导入（回退模式）")
-    except ImportError as e2:
-        TRADINGAGENTS_AVAILABLE = False
-        import traceback
-        error_detail = traceback.format_exc()
-        logging.error(f"❌ AIAnalysis 和 TradingAgents 模块导入失败: {e}, {e2}")
-        logging.error(f"详细错误信息:\n{error_detail}")
-        logging.error("AI 分析功能不可用，请检查模块是否正确安装")
+    AIANALYSIS_AVAILABLE = False
+    import traceback
+    error_detail = traceback.format_exc()
+    logging.error(f"❌ AIAnalysis 模块导入失败: {e}")
+    logging.error(f"详细错误信息:\n{error_detail}")
+    logging.error("AI 分析功能不可用，请检查 aianalysis 模块是否正确安装")
 except Exception as e:
-    TRADINGAGENTS_AVAILABLE = False
+    AIANALYSIS_AVAILABLE = False
     import traceback
     error_detail = traceback.format_exc()
     logging.error(f"❌ AIAnalysis 模块导入时发生未知错误: {e}")
@@ -99,8 +91,8 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
 
     @classmethod
     def _get_cached_graph(cls, analysts, config, max_cache=4):
-        """尝试返回缓存的 TradingAgentsGraph 实例（线程安全）。
-        注意：若 TradingAgentsGraph 不是线程安全的，该缓存可能需要关闭。"""
+        """尝试返回缓存的 AnalysisWorkflow 实例（线程安全）。
+        注意：若 AnalysisWorkflow 不是线程安全的，该缓存可能需要关闭。"""
         try:
             # 构建简化的缓存键，仅基于分析器列表和主要配置字段
             key = (
@@ -119,11 +111,11 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 if entry:
                     # 更新到最近使用
                     cls._graph_cache.move_to_end(key)
-                    logging.debug("使用缓存的 TradingAgentsGraph 实例")
+                    logging.debug("使用缓存的 AnalysisWorkflow 实例")
                     return entry
 
             # 未缓存：创建并缓存（在调用方线程中创建）
-            graph = TradingAgentsGraph(analysts, config=config, debug=False)
+            graph = AnalysisWorkflow(analysts=analysts, config=config, debug=False)
 
             with cls._graph_cache_lock:
                 cls._graph_cache[key] = graph
@@ -131,12 +123,12 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 while len(cls._graph_cache) > max_cache:
                     cls._graph_cache.popitem(last=False)
 
-            logging.info("已创建并缓存新的 TradingAgentsGraph 实例")
+            logging.info("已创建并缓存新的 AnalysisWorkflow 实例")
             return graph
         except Exception:
             # 如果缓存或创建失败，退回为直接创建（不缓存）
             logging.debug("创建缓存图失败，退回到直接创建实例", exc_info=True)
-            return TradingAgentsGraph(analysts, config=config, debug=False)
+            return AnalysisWorkflow(analysts=analysts, config=config, debug=False)
     
     @classmethod
     def _get_decision_balance(cls):
@@ -246,7 +238,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
     def get(self):
         """处理 AI 分析请求"""
         # 声明全局变量（必须在任何使用之前）
-        global TRADINGAGENTS_AVAILABLE, TradingAgentsGraph, DEFAULT_CONFIG, prepare_stock_data
+        global AIANALYSIS_AVAILABLE, AnalysisWorkflow, TradingAgentsGraph, DEFAULT_CONFIG, prepare_stock_data
         
         # 设置响应头，禁用缓存，确保返回 JSON
         self.set_header('Content-Type', 'application/json;charset=UTF-8')
@@ -255,38 +247,28 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         self.set_header('Expires', '0')
         
         # 检查功能可用性
-        if not TRADINGAGENTS_AVAILABLE:
+        if not AIANALYSIS_AVAILABLE:
             # 尝试重新导入，获取更详细的错误信息
             import traceback
             try:
-                # 优先尝试 aianalysis
+                # 从 aianalysis 导入
                 from joestock.aianalysis.default_config import DEFAULT_CONFIG as _DEFAULT_CONFIG
-                from joestock.aianalysis.core.workflow import TradingAgentsGraph as _TradingAgentsGraph
+                from joestock.aianalysis.core.workflow import AnalysisWorkflow as _AnalysisWorkflow, TradingAgentsGraph as _TradingAgentsGraph
                 from joestock.aianalysis.utils.stock_validator import prepare_stock_data as _prepare_stock_data
-                # 如果导入成功，更新状态
-                TRADINGAGENTS_AVAILABLE = True
+                # 如果导入成功，更新状态（global 已在函数开头声明）
+                AIANALYSIS_AVAILABLE = True
+                AnalysisWorkflow = _AnalysisWorkflow
                 TradingAgentsGraph = _TradingAgentsGraph
                 DEFAULT_CONFIG = _DEFAULT_CONFIG
                 prepare_stock_data = _prepare_stock_data
                 logging.info("✅ AIAnalysis 模块重新导入成功")
-            except ImportError:
-                # 回退到 tradingagents
-                from joestock.tradingagents.default_config import DEFAULT_CONFIG as _DEFAULT_CONFIG
-                from joestock.tradingagents.graph.trading_graph import TradingAgentsGraph as _TradingAgentsGraph
-                from joestock.tradingagents.utils.stock_validator import prepare_stock_data as _prepare_stock_data
-                # 如果导入成功，更新状态
-                TRADINGAGENTS_AVAILABLE = True
-                TradingAgentsGraph = _TradingAgentsGraph
-                DEFAULT_CONFIG = _DEFAULT_CONFIG
-                prepare_stock_data = _prepare_stock_data
-                logging.info("✅ TradingAgents 模块重新导入成功（回退模式）")
             except Exception as import_error:
                 error_detail = traceback.format_exc()
-                logging.error(f"模块导入失败详情: {import_error}")
+                logging.error(f"AIAnalysis 模块导入失败详情: {import_error}")
                 logging.error(f"错误堆栈:\n{error_detail}")
                 error_response = {
                     "status": "error",
-                    "message": f"AI 分析功能不可用：TradingAgents 模块导入失败。错误: {str(import_error)}。请检查模块是否正确安装和配置。",
+                    "message": f"AI 分析功能不可用：aianalysis 模块导入失败。错误: {str(import_error)}。请检查 aianalysis 模块是否正确安装和配置。",
                     "code": None,
                     "date": None
                 }
@@ -1074,7 +1056,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 try:
                     graph = AIAnalysisHandler._get_cached_graph(analysts, config)
                 except Exception:
-                    graph = TradingAgentsGraph(analysts, config=config, debug=False)
+                    graph = AnalysisWorkflow(analysts=analysts, config=config, debug=False)
                 phase_times['graph_init'] = time.time() - t1
                 logging.info(f"⌛ 分析引擎初始化耗时: {phase_times['graph_init']:.3f}s")
             except Exception as e:
@@ -1498,8 +1480,8 @@ class GetAIAnalysisStatusHandler(webBase.BaseHandler, ABC):
         self.set_header('Content-Type', 'application/json;charset=UTF-8')
         response = {
             "status": "success",
-            "available": TRADINGAGENTS_AVAILABLE,
-            "message": "AI 分析功能可用" if TRADINGAGENTS_AVAILABLE else "AI 分析功能不可用：TradingAgents 模块未找到"
+            "available": AIANALYSIS_AVAILABLE,
+            "message": "AI 分析功能可用" if AIANALYSIS_AVAILABLE else "AI 分析功能不可用：aianalysis 模块未找到"
         }
         self.write(tornado.escape.json_encode(response))
 

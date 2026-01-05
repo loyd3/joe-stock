@@ -194,47 +194,71 @@ class DataService:
         """
         获取中国股票信息
         
-        使用 core/stockfetch.py 或 core/data_fetcher 的功能
+        使用 core/data_fetcher 或数据库的功能
         
         Args:
             stock_code: 股票代码
             
         Returns:
-            股票信息字典
+            股票信息字典，包含 code 和 name
         """
         try:
-            # 优先使用 core/stockfetch.py
+            # 方法1: 从数据库获取（最快）
             try:
-                from joestock.core.stockfetch import get_stock_info
-                stock_info = get_stock_info(stock_code)
-                if stock_info:
-                    logger.info(f"✅ 数据服务获取中国股票信息成功: {stock_code}")
-                    return stock_info
-            except ImportError:
-                pass
+                import joestock.lib.database as mdb
+                import joestock.core.tablestructure as tbs
+                
+                table_name = tbs.TABLE_CN_STOCK_SPOT['name']
+                db = mdb.DB()
+                
+                # 尝试获取最新的股票信息
+                sql = f"""
+                    SELECT code, name FROM `{table_name}` 
+                    WHERE code = %s 
+                    ORDER BY date DESC 
+                    LIMIT 1
+                """
+                result = db.query(sql, stock_code)
+                
+                if result and len(result) > 0:
+                    stock_info = {
+                        'code': stock_code,
+                        'name': result[0].get('name', ''),
+                        'stock_name': result[0].get('name', '')
+                    }
+                    if stock_info['name']:
+                        logger.info(f"✅ 数据服务从数据库获取中国股票信息成功: {stock_code} - {stock_info['name']}")
+                        return stock_info
+            except Exception as e:
+                logger.debug(f"从数据库获取股票信息失败: {e}")
             
-            # 备用方案：使用 core/data_fetcher
+            # 方法2: 使用 data_fetcher 从网络获取
             try:
                 from joestock.core.data_fetcher.data_fetcher_service import DataFetcherService
                 if self._data_fetcher is None:
                     self._data_fetcher = DataFetcherService()
                 
-                # 获取股票基本信息
+                # 获取股票数据（会尝试从数据库和网络获取）
                 stock_data = self._data_fetcher.get_stock_data(
                     code=stock_code,
                     date=None,
                     use_cache=True,
-                    save_to_db=False
+                    save_to_db=True  # 保存到数据库以便下次使用
                 )
                 
-                if stock_data is not None:
-                    # 构建股票信息字典
+                if stock_data is not None and not stock_data.empty:
+                    # 从 DataFrame 中提取信息
+                    first_row = stock_data.iloc[0]
                     stock_info = {
                         'code': stock_code,
-                        'name': getattr(stock_data, 'name', None) if hasattr(stock_data, 'name') else None,
+                        'name': first_row.get('name', '') if 'name' in first_row else '',
+                        'stock_name': first_row.get('name', '') if 'name' in first_row else ''
                     }
-                    logger.info(f"✅ 数据服务获取中国股票信息成功: {stock_code}")
-                    return stock_info
+                    if stock_info['name']:
+                        logger.info(f"✅ 数据服务从网络获取中国股票信息成功: {stock_code} - {stock_info['name']}")
+                        return stock_info
+                    else:
+                        logger.warning(f"⚠️ 数据服务获取的股票数据缺少名称字段: {stock_code}")
             except Exception as e:
                 logger.warning(f"⚠️ 使用 data_fetcher 获取股票信息失败: {e}")
             

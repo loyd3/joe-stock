@@ -1260,9 +1260,9 @@ class CompanyProfileAnalysisHandler(webBase.BaseHandler, ABC):
             
             # 获取默认配置
             try:
-                from joestock.tradingagents.default_config import DEFAULT_CONFIG
-                from joestock.tradingagents.graph.trading_graph import TradingAgentsGraph
-                from joestock.tradingagents.utils.stock_validator import prepare_stock_data
+                from joestock.aianalysis.default_config import DEFAULT_CONFIG
+                from joestock.aianalysis.core.workflow import AnalysisWorkflow, TradingAgentsGraph
+                from joestock.aianalysis.utils.stock_validator import prepare_stock_data
                 
                 # 准备分析配置
                 config = DEFAULT_CONFIG.copy()
@@ -1288,7 +1288,7 @@ class CompanyProfileAnalysisHandler(webBase.BaseHandler, ABC):
                     }
                 
                 # 创建分析图
-                graph = TradingAgentsGraph(analysts, config=config, debug=False)
+                graph = AnalysisWorkflow(analysts=analysts, config=config, debug=False)
                 
                 # 构建初始状态，包含档案数据
                 initial_state = {

@@ -243,26 +243,26 @@ class AnalysisWorkflow:
         """创建工具节点"""
         return {
             "market": ToolNode([
-                self.toolkit.get_stock_market_data_unified,
+                self.toolkit.get_stock_market_data_unified_tool(),
                 self.toolkit.get_YFin_data,
                 self.toolkit.get_stockstats_indicators_report,
             ]),
             "social": ToolNode([
-                self.toolkit.get_social_media_unified,
+                self.toolkit.get_social_media_unified_tool(),
                 self.toolkit.get_chinese_social_sentiment,
                 self.toolkit.get_reddit_stock_info,
             ]),
             "news": ToolNode([
-                self.toolkit.get_stock_news_unified,
+                self.toolkit.get_stock_news_unified_tool(),
                 self.toolkit.get_google_news,
                 self.toolkit.get_finnhub_news,
                 self.toolkit.get_reddit_news,
             ]),
             "fundamentals": ToolNode([
-                self.toolkit.get_stock_fundamentals_unified,
+                self.toolkit.get_stock_fundamentals_unified_tool(),
             ]),
             "quantitative": ToolNode([
-                self.toolkit.get_stock_market_data_unified,
+                self.toolkit.get_stock_market_data_unified_tool(),
                 self.toolkit.get_YFin_data,
                 self.toolkit.get_stockstats_indicators_report,
             ]),

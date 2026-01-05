@@ -16,14 +16,42 @@ from .services import DataService, AIService
 from .default_config import DEFAULT_CONFIG
 from .utils.stock_validator import prepare_stock_data, StockDataPreparer, StockDataPreparationResult
 
-# 分析师模块（待迁移）
-# from .core.analyst import (
-#     NewsAnalyst,
-#     SocialAnalyst,
-#     MarketAnalyst,
-#     FundamentalsAnalyst,
-#     QuantitativeAnalyst,
-# )
+# 分析师模块
+from .core.analyst import (
+    create_news_analyst,
+    create_social_media_analyst,
+    create_market_analyst,
+    create_fundamentals_analyst,
+    create_quantitative_analyst,
+)
+
+# 研究员模块
+from .core.researchers import (
+    create_bull_researcher,
+    create_bear_researcher,
+)
+
+# 管理模块
+from .core.manager import (
+    create_research_manager,
+    create_risk_manager,
+)
+
+# 交易员模块
+from .core.trader import (
+    create_trader,
+)
+
+# 工具函数
+from .utils import (
+    StockUtils,
+    StockMarket,
+    GoogleToolCallHandler,
+    is_china_stock,
+    is_hk_stock,
+    is_us_stock,
+    get_stock_market_info,
+)
 
 __all__ = [
     # 版本信息
@@ -42,11 +70,27 @@ __all__ = [
     "prepare_stock_data",
     "StockDataPreparer",
     "StockDataPreparationResult",
-    # 分析师（待迁移）
-    # "NewsAnalyst",
-    # "SocialAnalyst",
-    # "MarketAnalyst",
-    # "FundamentalsAnalyst",
-    # "QuantitativeAnalyst",
+    # 分析师
+    "create_news_analyst",
+    "create_social_media_analyst",
+    "create_market_analyst",
+    "create_fundamentals_analyst",
+    "create_quantitative_analyst",
+    # 研究员
+    "create_bull_researcher",
+    "create_bear_researcher",
+    # 管理模块
+    "create_research_manager",
+    "create_risk_manager",
+    # 交易员
+    "create_trader",
+    # 工具函数
+    "StockUtils",
+    "StockMarket",
+    "GoogleToolCallHandler",
+    "is_china_stock",
+    "is_hk_stock",
+    "is_us_stock",
+    "get_stock_market_info",
 ]
 

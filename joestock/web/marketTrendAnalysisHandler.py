@@ -19,32 +19,32 @@ import joestock.core.tablestructure as tbs
 __author__ = 'joe'
 __date__ = '2025/01/20'
 
-# 导入 aianalysis 模块（优先使用新的 aianalysis 模块）
-TRADINGAGENTS_AVAILABLE = False
-TradingAgentsGraph = None
+# 导入 aianalysis 模块（使用新的 aianalysis 模块）
+AIANALYSIS_AVAILABLE = False
+AnalysisWorkflow = None
+TradingAgentsGraph = None  # 向后兼容别名
 DEFAULT_CONFIG = None
 
 try:
-    # 优先从 aianalysis 导入（新的统一模块）
+    # 从 aianalysis 导入（统一模块）
     from joestock.aianalysis.default_config import DEFAULT_CONFIG
-    from joestock.aianalysis.core.workflow import TradingAgentsGraph
+    from joestock.aianalysis.core.workflow import AnalysisWorkflow, TradingAgentsGraph
     
-    TRADINGAGENTS_AVAILABLE = True
+    AIANALYSIS_AVAILABLE = True
     logging.info("✅ AIAnalysis 模块已成功导入（市场趋势分析，使用 aianalysis）")
 except ImportError as e:
-    # 如果 aianalysis 不可用，回退到 tradingagents（向后兼容）
-    try:
-        from joestock.tradingagents.default_config import DEFAULT_CONFIG
-        from joestock.tradingagents.graph.trading_graph import TradingAgentsGraph
-        
-        TRADINGAGENTS_AVAILABLE = True
-        logging.info("✅ TradingAgents 模块已成功导入（市场趋势分析，回退模式）")
-    except ImportError as e2:
-        TRADINGAGENTS_AVAILABLE = False
-        logging.error(f"❌ AIAnalysis 和 TradingAgents 模块导入失败: {e}, {e2}")
+    AIANALYSIS_AVAILABLE = False
+    import traceback
+    error_detail = traceback.format_exc()
+    logging.error(f"❌ AIAnalysis 模块导入失败: {e}")
+    logging.error(f"详细错误信息:\n{error_detail}")
+    logging.error("市场趋势分析功能不可用，请检查 aianalysis 模块是否正确安装")
 except Exception as e:
-    TRADINGAGENTS_AVAILABLE = False
+    AIANALYSIS_AVAILABLE = False
+    import traceback
+    error_detail = traceback.format_exc()
     logging.error(f"❌ AIAnalysis 模块导入时发生未知错误: {e}")
+    logging.error(f"详细错误信息:\n{error_detail}")
 
 
 class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
@@ -349,11 +349,11 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
     def _run_market_analysis(self, market_type, date, llm_provider, llm_model, research_depth):
         """执行市场趋势分析（使用tradingagents框架）"""
         try:
-            # 检查tradingagents是否可用
-            if not TRADINGAGENTS_AVAILABLE:
+            # 检查 aianalysis 是否可用
+            if not AIANALYSIS_AVAILABLE:
                 return {
                     "status": "error",
-                    "message": "TradingAgents 模块不可用，请检查配置",
+                    "message": "aianalysis 模块不可用，请检查配置",
                     "market_type": market_type,
                     "date": date
                 }
@@ -432,12 +432,12 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             # 4. 初始化交易图（使用市场、新闻、社交媒体分析师）
             analysts = ['market', 'news', 'social']  # 市场分析使用这三个分析师
             logging.info(f"初始化市场趋势分析引擎: analysts={analysts}, market_type={market_type}")
-            graph = TradingAgentsGraph(analysts, config=config, debug=False)
+            graph = AnalysisWorkflow(analysts=analysts, config=config, debug=False)
             
             # 5. 创建市场分析标识符（使用市场类型作为标识）
             market_identifier = self._get_market_identifier(market_type)
             
-            # 6. 执行市场分析（使用tradingagents框架）
+                    # 6. 执行市场分析（使用 aianalysis 框架）
             logging.info(f"开始市场趋势分析: market_identifier={market_identifier}, date={date}")
             state, decision = graph.propagate(market_identifier, date)
             
@@ -473,7 +473,15 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
                 logging.warning(f"🔐 检测到认证错误，尝试清除缓存并重新获取 API key...")
                 try:
                     from joestock.web.user_utils import get_user_id_from_session
-                    from joestock.tradingagents.utils.api_key_manager import clear_api_key_cache, handle_auth_error
+                    # 使用项目通用的 API key 管理（从 tradingagents 工具模块，这是通用工具）
+                    try:
+                        from joestock.tradingagents.utils.api_key_manager import clear_api_key_cache, handle_auth_error
+                    except ImportError:
+                        # 如果不可用，使用简单的错误处理
+                        def clear_api_key_cache(*args, **kwargs):
+                            pass
+                        def handle_auth_error(e, provider, user_id, api_key):
+                            return None
                     
                     user_id = get_user_id_from_session(self)
                     # 清除缓存
@@ -708,7 +716,23 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             # 优先使用tushare获取指数数据
             index_data = None
             try:
-                from joestock.tradingagents.dataflows.tushare_utils import get_tushare_provider
+                # 使用 tushare 工具（从 tradingagents 工具模块，这是通用工具）
+                try:
+                    from joestock.tradingagents.dataflows.tushare_utils import get_tushare_provider
+                except ImportError:
+                    # 如果不可用，使用简单的 tushare 初始化
+                    def get_tushare_provider():
+                        try:
+                            import tushare as ts
+                            import os
+                            token = os.getenv('TUSHARE_TOKEN')
+                            if token:
+                                ts.set_token(token)
+                                provider = type('Provider', (), {'api': ts.pro_api(), 'connected': True})()
+                                return provider
+                        except:
+                            pass
+                        return type('Provider', (), {'api': None, 'connected': False})()
                 provider = get_tushare_provider()
                 if provider and provider.connected:
                     # 使用tushare的index_daily接口
@@ -1070,7 +1094,22 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             user_id = get_user_id_from_session(self)
             
             # 使用统一的API key管理器（支持缓存和错误重试）
-            from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            # 注意：这是通用工具函数，不是核心分析功能
+            try:
+                from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+            except ImportError:
+                # 如果不可用，使用环境变量作为降级方案
+                def get_api_key_from_db(provider, user_id=None, fallback_to_env=True, use_cache=True):
+                    env_map = {
+                        'dashscope': 'DASHSCOPE_API_KEY',
+                        'alibaba': 'DASHSCOPE_API_KEY',
+                        'openai': 'OPENAI_API_KEY',
+                        'anthropic': 'ANTHROPIC_API_KEY',
+                        'google': 'GOOGLE_API_KEY',
+                        'deepseek': 'DEEPSEEK_API_KEY',
+                    }
+                    env_key = env_map.get(provider.lower())
+                    return os.environ.get(env_key) if env_key else None
             
             api_key = get_api_key_from_db(
                 provider=llm_provider.lower(),

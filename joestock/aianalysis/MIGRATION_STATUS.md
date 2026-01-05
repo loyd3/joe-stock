@@ -28,37 +28,49 @@
    - ✅ `core/analyst/market_analyst.py` - 市场分析师
    - ✅ `core/analyst/news_analyst.py` - 新闻分析师
    - ✅ `core/analyst/social_media_analyst.py` - 社交媒体分析师
+   - ✅ `core/analyst/fundamentals_analyst.py` - 基本面分析师
+   - ✅ `core/analyst/quantitative_analyst.py` - 量化分析师
 
-5. **工作流图**
+5. **公共工具模块**
+   - ✅ `utils/stock_utils.py` - 股票工具函数（市场识别、货币信息等）
+   - ✅ `utils/google_tool_handler.py` - Google模型工具调用处理器
+   - ✅ 工具集增强：`get_stock_fundamentals_unified` 完整实现
+
+6. **工作流图**
    - ✅ `core/workflow/graph.py` - 完整的工作流实现
    - ✅ 支持分析师工作流执行
    - ✅ 支持工具调用和条件逻辑
 
-6. **AI 功能统一**
+7. **AI 功能统一**
    - ✅ 所有 LangChain 适配器已迁移到 `lib/ai/langchain_adapters`
    - ✅ 使用 `lib/ai/config_manager` 进行配置管理
 
-7. **数据服务独立**
+8. **数据服务独立**
    - ✅ 使用 `core/stockfetch` 和 `core/data_fetcher`
    - ✅ 不依赖 `tradingagents.dataflows`
 
+9. **研究员模块**
+   - ✅ `core/researchers/bull_researcher.py` - 看涨研究员
+   - ✅ `core/researchers/bear_researcher.py` - 看跌研究员
+
+10. **管理模块**
+   - ✅ `core/manager/research_manager.py` - 研究经理
+   - ✅ `core/manager/risk_manager.py` - 风险管理经理
+
+11. **交易员模块**
+   - ✅ `core/trader/trader.py` - 交易员
+
+12. **模块导出**
+   - ✅ 更新 `__init__.py` 导出所有新功能
+
 ### 🔄 进行中
 
-1. **其他分析师**
-   - ⏳ 需要迁移 `fundamentals_analyst.py` - 基本面分析师
-   - ⏳ 需要迁移 `quantitative_analyst.py` - 量化分析师
+1. **风险分析师模块**
+   - ⏳ 需要迁移 `risk_mgmt/` 下的风险管理组件（可选，如果工作流需要）
 
-2. **研究员和决策模块**
-   - ⏳ 需要迁移 `researchers/bull_researcher.py` - 看涨研究员
-   - ⏳ 需要迁移 `researchers/bear_researcher.py` - 看跌研究员
-   - ⏳ 需要迁移 `managers/research_manager.py` - 研究经理
-   - ⏳ 需要迁移 `trader/trader.py` - 交易员
-   - ⏳ 需要迁移 `risk_mgmt/` 下的风险管理组件
-   - ⏳ 需要迁移 `managers/risk_manager.py` - 风险管理经理
-
-3. **记忆系统**
+2. **记忆系统**
    - ⏳ 需要迁移 `agents/utils/memory.py` 中的内存系统
-   - ⏳ 需要实现 `FinancialSituationMemory` 类
+   - ⏳ 需要实现 `FinancialSituationMemory` 类（可选，用于增强分析）
 
 ## 迁移策略
 
@@ -70,12 +82,12 @@
 
 ## 下一步工作
 
-1. 迁移其他分析师（fundamentals, quantitative）
-2. 迁移研究员模块（bull_researcher, bear_researcher）
-3. 迁移交易员和风险管理模块
-4. 迁移记忆系统（FinancialSituationMemory）
-5. 完善工作流图，添加研究员、交易员、风险管理的完整流程
-6. 测试完整工作流，确保功能一致性
+1. ✅ 迁移其他分析师（fundamentals, quantitative）- 已完成
+2. ✅ 迁移研究员模块（bull_researcher, bear_researcher）- 已完成
+3. ✅ 迁移交易员和风险管理模块 - 已完成
+4. ⏳ 迁移记忆系统（FinancialSituationMemory）- 可选
+5. ⏳ 完善工作流图，添加研究员、交易员、风险管理的完整流程
+6. ⏳ 测试完整工作流，确保功能一致性
 
 ## 注意事项
 

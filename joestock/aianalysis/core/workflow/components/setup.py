@@ -18,6 +18,8 @@ from joestock.aianalysis.core.analyst import (
     create_market_analyst,
     create_news_analyst,
     create_social_media_analyst,
+    create_fundamentals_analyst,
+    create_quantitative_analyst,
 )
 from joestock.aianalysis.core.workflow.components import ConditionalLogic
 
@@ -97,7 +99,20 @@ class GraphSetup:
             delete_nodes["news"] = create_msg_delete()
             tool_nodes_dict["news"] = self.tool_nodes.get("news")
 
-        # TODO: 添加其他分析师（fundamentals, quantitative）
+        if "fundamentals" in selected_analysts:
+            analyst_nodes["fundamentals"] = create_fundamentals_analyst(
+                self.quick_thinking_llm, self.toolkit
+            )
+            delete_nodes["fundamentals"] = create_msg_delete()
+            tool_nodes_dict["fundamentals"] = self.tool_nodes.get("fundamentals")
+
+        if "quantitative" in selected_analysts:
+            analyst_nodes["quantitative"] = create_quantitative_analyst(
+                self.quick_thinking_llm, self.toolkit
+            )
+            delete_nodes["quantitative"] = create_msg_delete()
+            tool_nodes_dict["quantitative"] = self.tool_nodes.get("quantitative")
+
         # TODO: 添加研究员、交易员、风险管理节点
 
         # 创建工作流图
@@ -114,13 +129,18 @@ class GraphSetup:
 
         # TODO: 添加其他节点（研究员、交易员、风险管理等）
 
+        # 确保只使用已创建的分析师节点
+        valid_analysts = [a for a in selected_analysts if a in analyst_nodes]
+        if not valid_analysts:
+            raise ValueError(f"工作流图设置错误：没有有效的分析师节点！请求的分析师: {selected_analysts}")
+
         # 定义边（简化版本，仅包含分析师流程）
-        workflow.add_edge(START, f"{selected_analysts[0].capitalize()} Analyst")
+        workflow.add_edge(START, f"{valid_analysts[0].capitalize()} Analyst")
 
         # 添加分析师之间的连接
-        for i in range(len(selected_analysts) - 1):
-            current_analyst = selected_analysts[i]
-            next_analyst = selected_analysts[i + 1]
+        for i in range(len(valid_analysts) - 1):
+            current_analyst = valid_analysts[i]
+            next_analyst = valid_analysts[i + 1]
             
             # 当前分析师 -> 工具节点 -> 清理消息 -> 下一个分析师
             if tool_nodes_dict.get(current_analyst):
@@ -137,6 +157,10 @@ class GraphSetup:
                         return lambda state: self.conditional_logic.should_continue_social(state)
                     elif analyst_type == "news":
                         return lambda state: self.conditional_logic.should_continue_news(state)
+                    elif analyst_type == "fundamentals":
+                        return lambda state: self.conditional_logic.should_continue_fundamentals(state)
+                    elif analyst_type == "quantitative":
+                        return lambda state: self.conditional_logic.should_continue_quantitative(state)
                     else:
                         return lambda state: f"Msg Clear {analyst_type.capitalize()}"
                 
@@ -159,7 +183,7 @@ class GraphSetup:
                 )
 
         # 最后一个分析师 -> END
-        last_analyst = selected_analysts[-1]
+        last_analyst = valid_analysts[-1]
         if tool_nodes_dict.get(last_analyst):
             workflow.add_edge(
                 f"{last_analyst.capitalize()} Analyst",

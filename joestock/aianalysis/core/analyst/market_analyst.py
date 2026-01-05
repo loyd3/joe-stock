@@ -130,7 +130,8 @@ def create_market_analyst(llm, toolkit: Toolkit):
         company_name = _get_company_name(ticker, data_service)
         
         # 准备工具
-        tools = [toolkit.get_stock_market_data_unified]
+        # 准备工具 - 使用 Toolkit 的工具包装方法
+        tools = [toolkit.get_stock_market_data_unified_tool()]
         
         # 构建系统提示词
         system_message = f"""你是一位专业的股票技术分析师。你必须对{company_name}（股票代码：{ticker}）进行详细的技术分析。

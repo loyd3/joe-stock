@@ -109,7 +109,6 @@ class Toolkit:
             logger.error(f"❌ [Toolkit] 获取股票市场数据失败: {e}", exc_info=True)
             return f"股票市场数据获取失败: {str(e)}"
     
-    @tool
     def get_stock_news_unified(
         self,
         ticker: Annotated[str, "股票代码或公司名称"],
@@ -162,6 +161,108 @@ class Toolkit:
         except Exception as e:
             logger.error(f"❌ [Toolkit] 获取股票新闻失败: {e}", exc_info=True)
             return f"股票新闻获取失败: {str(e)}"
+    
+    def get_stock_news_unified_tool(self):
+        """
+        获取股票新闻工具（LangChain 工具包装）
+        
+        Returns:
+            LangChain 工具对象
+        """
+        # 保存 self 引用，避免闭包问题
+        toolkit_instance = self
+        
+        @tool
+        def get_stock_news_unified(
+            ticker: Annotated[str, "股票代码或公司名称"],
+            curr_date: Annotated[str, "当前日期，格式 yyyy-mm-dd"],
+            days: Annotated[int, "获取最近N天的新闻"] = 7,
+        ) -> str:
+            """获取股票新闻（统一接口）"""
+            return toolkit_instance.get_stock_news_unified(
+                ticker=ticker, 
+                curr_date=curr_date, 
+                days=days
+            )
+        
+        return get_stock_news_unified
+    
+    def get_social_media_unified_tool(self):
+        """
+        获取社交媒体工具（LangChain 工具包装）
+        
+        Returns:
+            LangChain 工具对象
+        """
+        # 保存 self 引用，避免闭包问题
+        toolkit_instance = self
+        
+        @tool
+        def get_social_media_unified(
+            ticker: Annotated[str, "股票代码或公司名称"],
+            curr_date: Annotated[str, "当前日期，格式 yyyy-mm-dd"],
+            days: Annotated[int, "获取最近N天的信息"] = 7,
+        ) -> str:
+            """获取社交媒体信息（统一接口）"""
+            return toolkit_instance.get_social_media_unified(
+                ticker=ticker, 
+                curr_date=curr_date, 
+                days=days
+            )
+        
+        return get_social_media_unified
+    
+    def get_stock_market_data_unified_tool(self):
+        """
+        获取股票市场数据工具（LangChain 工具包装）
+        
+        Returns:
+            LangChain 工具对象
+        """
+        # 保存 self 引用，避免闭包问题
+        toolkit_instance = self
+        
+        @tool
+        def get_stock_market_data_unified(
+            ticker: Annotated[str, "股票代码，如 000001, 600519, AAPL, 0700.HK"],
+            start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+            end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+        ) -> str:
+            """获取股票市场数据（统一接口）"""
+            return toolkit_instance.get_stock_market_data_unified(
+                ticker=ticker,
+                start_date=start_date,
+                end_date=end_date
+            )
+        
+        return get_stock_market_data_unified
+    
+    def get_stock_fundamentals_unified_tool(self):
+        """
+        获取股票基本面数据工具（LangChain 工具包装）
+        
+        Returns:
+            LangChain 工具对象
+        """
+        # 保存 self 引用，避免闭包问题
+        toolkit_instance = self
+        
+        @tool
+        def get_stock_fundamentals_unified(
+            ticker: Annotated[str, "股票代码（支持A股、港股、美股）"],
+            start_date: Annotated[str, "开始日期，格式：YYYY-MM-DD"] = None,
+            end_date: Annotated[str, "结束日期，格式：YYYY-MM-DD"] = None,
+            curr_date: Annotated[str, "当前日期，格式：YYYY-MM-DD"] = None
+        ) -> str:
+            """获取股票基本面数据（统一接口）"""
+            return toolkit_instance.get_stock_fundamentals_unified(
+                ticker=ticker,
+                start_date=start_date,
+                end_date=end_date,
+                curr_date=curr_date
+            )
+        
+        return get_stock_fundamentals_unified
     
     @tool
     def get_social_media_unified(
@@ -318,17 +419,147 @@ class Toolkit:
         # 使用统一接口
         return self.get_stock_news_unified(query, curr_date, 7)
     
-    # 基本面分析工具（简化实现）
+    # 基本面分析工具
     @tool
     def get_stock_fundamentals_unified(
         self,
-        ticker: Annotated[str, "股票代码"],
-        start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
-        end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+        ticker: Annotated[str, "股票代码（支持A股、港股、美股）"],
+        start_date: Annotated[str, "开始日期，格式：YYYY-MM-DD"] = None,
+        end_date: Annotated[str, "结束日期，格式：YYYY-MM-DD"] = None,
+        curr_date: Annotated[str, "当前日期，格式：YYYY-MM-DD"] = None
     ) -> str:
-        """获取股票基本面数据（统一接口，简化实现）"""
-        logger.warning("⚠️ get_stock_fundamentals_unified 为简化实现")
-        return f"股票 {ticker} 的基本面数据获取功能正在完善中。当前可以使用市场数据进行分析。"
+        """
+        统一的股票基本面分析工具
+        自动识别股票类型（A股、港股、美股）并调用相应的数据源
+        
+        Args:
+            ticker: 股票代码（如：000001、0700.HK、AAPL）
+            start_date: 开始日期（可选，格式：YYYY-MM-DD）
+            end_date: 结束日期（可选，格式：YYYY-MM-DD）
+            curr_date: 当前日期（可选，格式：YYYY-MM-DD）
+            
+        Returns:
+            str: 基本面分析数据和报告
+        """
+        try:
+            from joestock.aianalysis.utils.stock_utils import StockUtils
+            from datetime import datetime, timedelta
+            
+            logger.info(f"📊 [统一基本面工具] 分析股票: {ticker}")
+            
+            # 自动识别股票类型
+            market_info = StockUtils.get_market_info(ticker)
+            is_china = market_info['is_china']
+            is_hk = market_info['is_hk']
+            is_us = market_info['is_us']
+            
+            logger.info(f"📊 [统一基本面工具] 股票类型: {market_info['market_name']}")
+            logger.info(f"📊 [统一基本面工具] 货币: {market_info['currency_name']} ({market_info['currency_symbol']})")
+            
+            # 设置默认日期
+            if not curr_date:
+                curr_date = datetime.now().strftime('%Y-%m-%d')
+            if not start_date:
+                start_date = (datetime.now() - timedelta(days=30)).strftime('%Y-%m-%d')
+            if not end_date:
+                end_date = curr_date
+            
+            result_data = []
+            
+            if is_china:
+                # 中国A股：获取股票数据 + 基本面数据
+                logger.info(f"🇨🇳 [统一基本面工具] 处理A股数据...")
+                
+                try:
+                    # 获取股票价格数据
+                    stock_data = self.data_service.get_stock_data(
+                        stock_code=ticker,
+                        date=datetime.strptime(end_date, "%Y-%m-%d"),
+                        use_cache=True,
+                        save_to_db=True
+                    )
+                    
+                    if stock_data is not None:
+                        result_data.append(f"## A股价格数据\n{str(stock_data)[:2000]}")
+                    else:
+                        result_data.append(f"## A股价格数据\n数据获取失败或为空")
+                except Exception as e:
+                    logger.error(f"❌ [统一基本面工具] A股价格数据获取失败: {e}")
+                    result_data.append(f"## A股价格数据\n获取失败: {e}")
+                
+                try:
+                    # 获取股票基本信息
+                    stock_info = self.data_service.get_china_stock_info(ticker)
+                    if stock_info:
+                        info_text = f"## A股基本信息\n"
+                        info_text += f"**股票代码**: {ticker}\n"
+                        info_text += f"**股票名称**: {stock_info.get('name', '未知')}\n"
+                        info_text += f"**行业**: {stock_info.get('industry', '未知')}\n"
+                        info_text += f"**市值**: {stock_info.get('market_cap', '未知')}\n"
+                        result_data.append(info_text)
+                except Exception as e:
+                    logger.error(f"❌ [统一基本面工具] A股基本信息获取失败: {e}")
+            
+            elif is_hk:
+                # 港股：使用市场数据
+                logger.info(f"🇭🇰 [统一基本面工具] 处理港股数据...")
+                
+                try:
+                    stock_data = self.data_service.get_stock_data(
+                        stock_code=ticker,
+                        date=datetime.strptime(end_date, "%Y-%m-%d"),
+                        use_cache=True,
+                        save_to_db=True
+                    )
+                    
+                    if stock_data is not None:
+                        result_data.append(f"## 港股数据\n{str(stock_data)[:2000]}")
+                    else:
+                        result_data.append(f"## 港股数据\n数据获取失败或为空")
+                except Exception as e:
+                    logger.error(f"❌ [统一基本面工具] 港股数据获取失败: {e}")
+                    result_data.append(f"## 港股数据\n获取失败: {e}")
+            
+            else:
+                # 美股：使用市场数据
+                logger.info(f"🇺🇸 [统一基本面工具] 处理美股数据...")
+                
+                try:
+                    stock_data = self.data_service.get_stock_data(
+                        stock_code=ticker,
+                        date=datetime.strptime(end_date, "%Y-%m-%d"),
+                        use_cache=True,
+                        save_to_db=True
+                    )
+                    
+                    if stock_data is not None:
+                        result_data.append(f"## 美股基本面数据\n{str(stock_data)[:2000]}")
+                    else:
+                        result_data.append(f"## 美股基本面数据\n数据获取失败或为空")
+                except Exception as e:
+                    logger.error(f"❌ [统一基本面工具] 美股数据获取失败: {e}")
+                    result_data.append(f"## 美股基本面数据\n获取失败: {e}")
+            
+            # 组合所有数据
+            combined_result = f"""# {ticker} 基本面分析数据
+
+**股票类型**: {market_info['market_name']}
+**货币**: {market_info['currency_name']} ({market_info['currency_symbol']})
+**分析日期**: {curr_date}
+
+{chr(10).join(result_data)}
+
+---
+*数据来源: 使用 aianalysis 数据服务*
+"""
+            
+            logger.info(f"📊 [统一基本面工具] 数据获取完成，总长度: {len(combined_result)}")
+            return combined_result
+            
+        except Exception as e:
+            error_msg = f"统一基本面分析工具执行失败: {str(e)}"
+            logger.error(f"❌ [统一基本面工具] {error_msg}", exc_info=True)
+            return error_msg
     
     # 其他工具（占位符，待完善）
     @tool
