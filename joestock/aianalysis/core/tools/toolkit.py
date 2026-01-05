@@ -63,7 +63,6 @@ class Toolkit:
         """更新类级别配置"""
         cls._config.update(config)
     
-    @tool
     def get_stock_market_data_unified(
         self,
         ticker: Annotated[str, "股票代码，如 000001, 600519, AAPL, 0700.HK"],
@@ -264,7 +263,6 @@ class Toolkit:
         
         return get_stock_fundamentals_unified
     
-    @tool
     def get_social_media_unified(
         self,
         ticker: Annotated[str, "股票代码或公司名称"],
@@ -420,7 +418,6 @@ class Toolkit:
         return self.get_stock_news_unified(query, curr_date, 7)
     
     # 基本面分析工具
-    @tool
     def get_stock_fundamentals_unified(
         self,
         ticker: Annotated[str, "股票代码（支持A股、港股、美股）"],
@@ -467,38 +464,120 @@ class Toolkit:
             result_data = []
             
             if is_china:
-                # 中国A股：获取股票数据 + 基本面数据
+                # 中国A股：获取完整的财务数据
                 logger.info(f"🇨🇳 [统一基本面工具] 处理A股数据...")
                 
                 try:
-                    # 获取股票价格数据
-                    stock_data = self.data_service.get_stock_data(
+                    # 获取完整的财务数据（包含价格、估值、财务指标等）
+                    fundamentals = self.data_service.get_china_stock_fundamentals(
                         stock_code=ticker,
-                        date=datetime.strptime(end_date, "%Y-%m-%d"),
-                        use_cache=True,
-                        save_to_db=True
+                        date=datetime.strptime(end_date, "%Y-%m-%d")
                     )
                     
-                    if stock_data is not None:
-                        result_data.append(f"## A股价格数据\n{str(stock_data)[:2000]}")
-                    else:
-                        result_data.append(f"## A股价格数据\n数据获取失败或为空")
-                except Exception as e:
-                    logger.error(f"❌ [统一基本面工具] A股价格数据获取失败: {e}")
-                    result_data.append(f"## A股价格数据\n获取失败: {e}")
-                
-                try:
-                    # 获取股票基本信息
-                    stock_info = self.data_service.get_china_stock_info(ticker)
-                    if stock_info:
-                        info_text = f"## A股基本信息\n"
-                        info_text += f"**股票代码**: {ticker}\n"
-                        info_text += f"**股票名称**: {stock_info.get('name', '未知')}\n"
-                        info_text += f"**行业**: {stock_info.get('industry', '未知')}\n"
-                        info_text += f"**市值**: {stock_info.get('market_cap', '未知')}\n"
+                    if fundamentals:
+                        # 格式化输出完整的财务数据
+                        info_text = f"## A股完整财务数据\n\n"
+                        
+                        # 基本信息
+                        info_text += f"### 基本信息\n"
+                        info_text += f"- **股票代码**: {fundamentals.get('code', ticker)}\n"
+                        info_text += f"- **股票名称**: {fundamentals.get('name', '未知')}\n"
+                        info_text += f"- **行业分类**: {fundamentals.get('industry', '未知')}\n"
+                        info_text += f"- **上市日期**: {fundamentals.get('listing_date', '未知')}\n"
+                        info_text += f"- **数据日期**: {fundamentals.get('date', end_date)}\n\n"
+                        
+                        # 价格数据
+                        info_text += f"### 价格数据\n"
+                        if fundamentals.get('close'):
+                            info_text += f"- **收盘价**: {fundamentals.get('close'):.2f} 元\n"
+                        if fundamentals.get('open'):
+                            info_text += f"- **开盘价**: {fundamentals.get('open'):.2f} 元\n"
+                        if fundamentals.get('high'):
+                            info_text += f"- **最高价**: {fundamentals.get('high'):.2f} 元\n"
+                        if fundamentals.get('low'):
+                            info_text += f"- **最低价**: {fundamentals.get('low'):.2f} 元\n"
+                        if fundamentals.get('pre_close'):
+                            info_text += f"- **昨收**: {fundamentals.get('pre_close'):.2f} 元\n"
+                        if fundamentals.get('change_rate') is not None:
+                            info_text += f"- **涨跌幅**: {fundamentals.get('change_rate'):.2f}%\n"
+                        if fundamentals.get('ups_downs') is not None:
+                            info_text += f"- **涨跌额**: {fundamentals.get('ups_downs'):.2f} 元\n"
+                        if fundamentals.get('amplitude') is not None:
+                            info_text += f"- **振幅**: {fundamentals.get('amplitude'):.2f}%\n\n"
+                        
+                        # 成交数据
+                        info_text += f"### 成交数据\n"
+                        if fundamentals.get('volume'):
+                            info_text += f"- **成交量**: {fundamentals.get('volume'):,} 手\n"
+                        if fundamentals.get('amount'):
+                            info_text += f"- **成交额**: {fundamentals.get('amount'):,} 元\n"
+                        if fundamentals.get('turnoverrate') is not None:
+                            info_text += f"- **换手率**: {fundamentals.get('turnoverrate'):.2f}%\n"
+                        if fundamentals.get('volume_ratio') is not None:
+                            info_text += f"- **量比**: {fundamentals.get('volume_ratio'):.2f}\n\n"
+                        
+                        # 估值指标
+                        info_text += f"### 估值指标\n"
+                        if fundamentals.get('pe9') is not None:
+                            info_text += f"- **市盈率TTM (PE9)**: {fundamentals.get('pe9'):.2f} 倍\n"
+                        if fundamentals.get('pe') is not None:
+                            info_text += f"- **市盈率 (PE)**: {fundamentals.get('pe'):.2f} 倍\n"
+                        if fundamentals.get('pb') is not None:
+                            info_text += f"- **市净率 (PB)**: {fundamentals.get('pb'):.2f} 倍\n"
+                        if fundamentals.get('dtsyl') is not None:
+                            info_text += f"- **静态市盈率**: {fundamentals.get('dtsyl'):.2f} 倍\n"
+                        if fundamentals.get('peg') is not None:
+                            info_text += f"- **PEG比率**: {fundamentals.get('peg'):.2f}\n\n"
+                        
+                        # 财务指标
+                        info_text += f"### 财务指标\n"
+                        if fundamentals.get('roe') is not None:
+                            info_text += f"- **净资产收益率 (ROE)**: {fundamentals.get('roe'):.2f}%\n"
+                        if fundamentals.get('eps') is not None:
+                            info_text += f"- **每股收益 (EPS)**: {fundamentals.get('eps'):.4f} 元\n"
+                        if fundamentals.get('bvps') is not None:
+                            info_text += f"- **每股净资产 (BVPS)**: {fundamentals.get('bvps'):.2f} 元\n"
+                        if fundamentals.get('gross_margin') is not None:
+                            info_text += f"- **毛利率**: {fundamentals.get('gross_margin'):.2f}%\n"
+                        if fundamentals.get('debt_ratio') is not None:
+                            info_text += f"- **资产负债率**: {fundamentals.get('debt_ratio'):.2f}%\n\n"
+                        
+                        # 营收利润
+                        info_text += f"### 营收利润\n"
+                        if fundamentals.get('revenue'):
+                            revenue_yuan = fundamentals.get('revenue') / 10000  # 转换为万元
+                            info_text += f"- **营业收入**: {revenue_yuan:,.0f} 万元\n"
+                        if fundamentals.get('revenue_yoy') is not None:
+                            info_text += f"- **营收同比增长**: {fundamentals.get('revenue_yoy'):.2f}%\n"
+                        if fundamentals.get('net_profit'):
+                            profit_yuan = fundamentals.get('net_profit') / 10000  # 转换为万元
+                            info_text += f"- **净利润**: {profit_yuan:,.0f} 万元\n"
+                        if fundamentals.get('profit_yoy') is not None:
+                            info_text += f"- **净利润同比增长**: {fundamentals.get('profit_yoy'):.2f}%\n"
+                        if fundamentals.get('report_date'):
+                            info_text += f"- **报告期**: {fundamentals.get('report_date')}\n\n"
+                        
+                        # 市值数据
+                        info_text += f"### 市值数据\n"
+                        if fundamentals.get('total_market_cap'):
+                            market_cap_yi = fundamentals.get('total_market_cap') / 100000000  # 转换为亿元
+                            info_text += f"- **总市值**: {market_cap_yi:.2f} 亿元\n"
+                        if fundamentals.get('free_market_cap'):
+                            free_cap_yi = fundamentals.get('free_market_cap') / 100000000  # 转换为亿元
+                            info_text += f"- **流通市值**: {free_cap_yi:.2f} 亿元\n"
+                        if fundamentals.get('total_shares'):
+                            shares_yi = fundamentals.get('total_shares') / 100000000  # 转换为亿股
+                            info_text += f"- **总股本**: {shares_yi:.2f} 亿股\n"
+                        if fundamentals.get('free_shares'):
+                            free_shares_yi = fundamentals.get('free_shares') / 100000000  # 转换为亿股
+                            info_text += f"- **流通股本**: {free_shares_yi:.2f} 亿股\n"
+                        
                         result_data.append(info_text)
+                    else:
+                        result_data.append(f"## A股财务数据\n数据获取失败或为空，请检查股票代码是否正确或数据源是否可用")
                 except Exception as e:
-                    logger.error(f"❌ [统一基本面工具] A股基本信息获取失败: {e}")
+                    logger.error(f"❌ [统一基本面工具] A股财务数据获取失败: {e}", exc_info=True)
+                    result_data.append(f"## A股财务数据\n获取失败: {str(e)}")
             
             elif is_hk:
                 # 港股：使用市场数据

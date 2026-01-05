@@ -872,6 +872,48 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         investment_plan, trader_investment_plan, final_trade_decision,
                         analysis_result_json, stock_data_json)
                 logging.info(f"保存AI分析结果: code={code}, date={date}")
+            
+            # 自动建档和数据归档（后台执行，不阻塞）
+            try:
+                from joestock.aianalysis.services.profile_service import get_profile_service
+                profile_service = get_profile_service()
+                
+                # 准备分析结果数据
+                analysis_result_data = {
+                    'analysis_type': 'comprehensive',
+                    'analysis_scope': 'full',
+                    'key_findings': fundamentals_report or market_report or '',
+                    'investment_recommendation': final_trade_decision or investment_plan or '',
+                    'risk_assessment': risk_assessment or '',
+                    'confidence_score': float(decision.get('confidence', 0.5)),
+                    'decision': decision,
+                    'reports': {
+                        'market_report': market_report,
+                        'fundamentals_report': fundamentals_report,
+                        'quantitative_report': quantitative_report,
+                        'sentiment_report': sentiment_report,
+                        'news_report': news_report
+                    }
+                }
+                
+                # 自动建档（后台执行）
+                profile_id = profile_service.auto_create_profile_from_analysis(
+                    stock_code=code,
+                    stock_name=name,
+                    analysis_date=date,
+                    analysis_result=analysis_result_data,
+                    background=True
+                )
+                
+                if profile_id:
+                    logging.info(f"✅ 自动建档成功: code={code}, profile_id={profile_id}")
+                else:
+                    logging.warning(f"⚠️ 自动建档失败: code={code}")
+                    
+            except Exception as e:
+                # 建档失败不影响分析结果保存
+                logging.warning(f"⚠️ 自动建档失败（不影响分析结果）: {e}", exc_info=True)
+                
         except Exception as e:
             logging.error(f"保存AI分析结果到数据库失败: {e}", exc_info=True)
             raise
