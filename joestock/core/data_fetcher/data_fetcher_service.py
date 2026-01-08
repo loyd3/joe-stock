@@ -127,22 +127,34 @@ class DataFetcherService:
             
             logger.info(f"📊 [历史数据] 获取股票 {code} 的历史数据 ({start_date_str} 到 {end_date_str})")
             
+            # 初始化数据库数据变量
+            db_data = None
+            
             # 1. 优先从数据库获取
             if use_cache:
                 logger.info(f"📊 [历史数据] 尝试从数据库获取历史数据...")
                 db_data = self._get_history_from_database(code, start_date_str, end_date_str)
                 if db_data is not None and not db_data.empty:
-                    # 检查数据完整性
-                    date_range = pd.date_range(start=start_date_str, end=end_date_str, freq='D')
-                    trading_days = [d for d in date_range if d.weekday() < 5]  # 工作日
+                    # 检查数据是否至少包含一个星期的数据（至少7个交易日）
                     db_dates = set(pd.to_datetime(db_data['date']).dt.date)
-                    missing_dates = [d.date() for d in trading_days if d.date() not in db_dates]
+                    trading_days_count = len(db_dates)
                     
-                    if not missing_dates:
-                        logger.info(f"✅ [历史数据] 从数据库获取完整历史数据: {len(db_data)} 条记录")
-                        return db_data
+                    # 如果数据少于7个交易日，则从外部获取
+                    if trading_days_count < 7:
+                        logger.info(f"⚠️ [历史数据] 数据库数据不足一个星期（{trading_days_count}个交易日），将从外部获取数据")
                     else:
-                        logger.info(f"⚠️ [历史数据] 数据库数据不完整，缺少 {len(missing_dates)} 个交易日，将从网络补充")
+                        # 检查数据完整性（是否有缺失的交易日）
+                        date_range = pd.date_range(start=start_date_str, end=end_date_str, freq='D')
+                        trading_days = [d for d in date_range if d.weekday() < 5]  # 工作日
+                        missing_dates = [d.date() for d in trading_days if d.date() not in db_dates]
+                        
+                        if not missing_dates:
+                            logger.info(f"✅ [历史数据] 从数据库获取完整历史数据: {len(db_data)} 条记录（{trading_days_count}个交易日）")
+                            return db_data
+                        else:
+                            logger.info(f"⚠️ [历史数据] 数据库数据不完整，缺少 {len(missing_dates)} 个交易日，将从网络补充")
+                else:
+                    logger.info(f"⚠️ [历史数据] 数据库中没有数据，将从外部获取")
             
             # 2. 从网络获取历史数据
             logger.info(f"📊 [历史数据] 从网络获取历史数据...")
@@ -159,6 +171,10 @@ class DataFetcherService:
                 return network_data
             else:
                 logger.warning(f"❌ [历史数据] 网络获取失败")
+                # 如果网络获取失败，但数据库有数据（即使少于7个交易日），返回数据库数据
+                if use_cache and db_data is not None and not db_data.empty:
+                    logger.info(f"⚠️ [历史数据] 网络获取失败，返回数据库中的部分数据: {len(db_data)} 条记录")
+                    return db_data
                 return None
                 
         except Exception as e:

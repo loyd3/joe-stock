@@ -12,6 +12,7 @@ from .stock_validator import (
 )
 from .stock_utils import StockUtils, StockMarket, is_china_stock, is_hk_stock, is_us_stock, get_stock_market_info
 from .google_tool_handler import GoogleToolCallHandler
+from .memory import FinancialSituationMemory, ChromaDBManager
 
 __all__ = [
     'StockDataPreparer',
@@ -25,4 +26,6 @@ __all__ = [
     'is_us_stock',
     'get_stock_market_info',
     'GoogleToolCallHandler',
+    'FinancialSituationMemory',
+    'ChromaDBManager',
 ]

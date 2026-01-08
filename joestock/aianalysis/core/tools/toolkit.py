@@ -319,7 +319,8 @@ class Toolkit:
             return f"社交媒体信息获取失败: {str(e)}"
     
     # 为了兼容性，保留一些原有工具接口（简化实现）
-    @tool
+    # 注意：这些方法移除了 @tool 装饰器，因为它们需要访问 self.data_service
+    # 在 graph.py 中会为它们创建包装函数
     def get_reddit_news(
         self,
         curr_date: Annotated[str, "日期，格式 yyyy-mm-dd"],
@@ -328,7 +329,6 @@ class Toolkit:
         logger.warning("⚠️ get_reddit_news 为简化实现，建议使用 get_stock_news_unified")
         return "Reddit 新闻功能正在迁移中，请使用 get_stock_news_unified"
     
-    @tool
     def get_finnhub_news(
         self,
         ticker: Annotated[str, "股票代码"],
@@ -340,7 +340,6 @@ class Toolkit:
         # 使用统一接口
         return self.get_stock_news_unified(ticker, end_date, 7)
     
-    @tool
     def get_reddit_stock_info(
         self,
         ticker: Annotated[str, "股票代码"],
@@ -351,7 +350,6 @@ class Toolkit:
         # 使用统一接口
         return self.get_social_media_unified(ticker, curr_date, 7)
     
-    @tool
     def get_chinese_social_sentiment(
         self,
         ticker: Annotated[str, "股票代码"],
@@ -361,7 +359,6 @@ class Toolkit:
         # 使用统一接口
         return self.get_social_media_unified(ticker, curr_date, 7)
     
-    @tool
     def get_YFin_data(
         self,
         symbol: Annotated[str, "股票代码"],
@@ -372,7 +369,6 @@ class Toolkit:
         # 使用统一接口
         return self.get_stock_market_data_unified(symbol, start_date, end_date)
     
-    @tool
     def get_YFin_data_online(
         self,
         symbol: Annotated[str, "股票代码"],
@@ -383,7 +379,6 @@ class Toolkit:
         # 使用统一接口
         return self.get_stock_market_data_unified(symbol, start_date, end_date)
     
-    @tool
     def get_stockstats_indicators_report(
         self,
         symbol: Annotated[str, "股票代码"],
@@ -396,7 +391,6 @@ class Toolkit:
         data = self.get_stock_market_data_unified(symbol, start_date, end_date)
         return f"技术指标报告（基于市场数据）:\n\n{data}\n\n注意：详细技术指标分析功能正在完善中。"
     
-    @tool
     def get_stockstats_indicators_report_online(
         self,
         symbol: Annotated[str, "股票代码"],
@@ -406,7 +400,6 @@ class Toolkit:
         """获取在线技术指标报告（使用统一接口）"""
         return self.get_stockstats_indicators_report(symbol, start_date, end_date)
     
-    @tool
     def get_google_news(
         self,
         query: Annotated[str, "搜索查询"],
@@ -416,6 +409,97 @@ class Toolkit:
         logger.warning("⚠️ get_google_news 为简化实现，建议使用 get_stock_news_unified")
         # 使用统一接口
         return self.get_stock_news_unified(query, curr_date, 7)
+    
+    # 为这些方法创建工具包装函数
+    def _create_tool_wrappers(self):
+        """创建所有工具方法的包装函数"""
+        toolkit_instance = self
+        
+        @tool
+        def get_reddit_news_tool(curr_date: Annotated[str, "日期，格式 yyyy-mm-dd"]) -> str:
+            """获取 Reddit 全球新闻（简化实现）"""
+            return toolkit_instance.get_reddit_news(curr_date)
+        
+        @tool
+        def get_finnhub_news_tool(
+            ticker: Annotated[str, "股票代码"],
+            start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+            end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+        ) -> str:
+            """获取 Finnhub 新闻（简化实现）"""
+            return toolkit_instance.get_finnhub_news(ticker, start_date, end_date)
+        
+        @tool
+        def get_reddit_stock_info_tool(
+            ticker: Annotated[str, "股票代码"],
+            curr_date: Annotated[str, "当前日期，格式 yyyy-mm-dd"],
+        ) -> str:
+            """获取 Reddit 股票信息（简化实现）"""
+            return toolkit_instance.get_reddit_stock_info(ticker, curr_date)
+        
+        @tool
+        def get_chinese_social_sentiment_tool(
+            ticker: Annotated[str, "股票代码"],
+            curr_date: Annotated[str, "当前日期，格式 yyyy-mm-dd"],
+        ) -> str:
+            """获取中国社交媒体情绪（使用统一接口）"""
+            return toolkit_instance.get_chinese_social_sentiment(ticker, curr_date)
+        
+        @tool
+        def get_YFin_data_tool(
+            symbol: Annotated[str, "股票代码"],
+            start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+            end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+        ) -> str:
+            """获取 Yahoo Finance 数据（使用统一接口）"""
+            return toolkit_instance.get_YFin_data(symbol, start_date, end_date)
+        
+        @tool
+        def get_YFin_data_online_tool(
+            symbol: Annotated[str, "股票代码"],
+            start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+            end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+        ) -> str:
+            """获取 Yahoo Finance 在线数据（使用统一接口）"""
+            return toolkit_instance.get_YFin_data_online(symbol, start_date, end_date)
+        
+        @tool
+        def get_stockstats_indicators_report_tool(
+            symbol: Annotated[str, "股票代码"],
+            start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+            end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+        ) -> str:
+            """获取技术指标报告（简化实现）"""
+            return toolkit_instance.get_stockstats_indicators_report(symbol, start_date, end_date)
+        
+        @tool
+        def get_stockstats_indicators_report_online_tool(
+            symbol: Annotated[str, "股票代码"],
+            start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
+            end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
+        ) -> str:
+            """获取在线技术指标报告（使用统一接口）"""
+            return toolkit_instance.get_stockstats_indicators_report_online(symbol, start_date, end_date)
+        
+        @tool
+        def get_google_news_tool(
+            query: Annotated[str, "搜索查询"],
+            curr_date: Annotated[str, "当前日期，格式 yyyy-mm-dd"],
+        ) -> str:
+            """获取 Google 新闻（简化实现）"""
+            return toolkit_instance.get_google_news(query, curr_date)
+        
+        return {
+            'get_reddit_news': get_reddit_news_tool,
+            'get_finnhub_news': get_finnhub_news_tool,
+            'get_reddit_stock_info': get_reddit_stock_info_tool,
+            'get_chinese_social_sentiment': get_chinese_social_sentiment_tool,
+            'get_YFin_data': get_YFin_data_tool,
+            'get_YFin_data_online': get_YFin_data_online_tool,
+            'get_stockstats_indicators_report': get_stockstats_indicators_report_tool,
+            'get_stockstats_indicators_report_online': get_stockstats_indicators_report_online_tool,
+            'get_google_news': get_google_news_tool,
+        }
     
     # 基本面分析工具
     def get_stock_fundamentals_unified(

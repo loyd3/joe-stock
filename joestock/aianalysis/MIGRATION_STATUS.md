@@ -34,12 +34,17 @@
 5. **公共工具模块**
    - ✅ `utils/stock_utils.py` - 股票工具函数（市场识别、货币信息等）
    - ✅ `utils/google_tool_handler.py` - Google模型工具调用处理器
+   - ✅ `utils/memory.py` - 财务情况记忆系统（FinancialSituationMemory, ChromaDBManager）
    - ✅ 工具集增强：`get_stock_fundamentals_unified` 完整实现
+   - ✅ 工具方法包装：为所有实例方法创建 LangChain 工具包装函数
 
 6. **工作流图**
    - ✅ `core/workflow/graph.py` - 完整的工作流实现
    - ✅ 支持分析师工作流执行
    - ✅ 支持工具调用和条件逻辑
+   - ✅ 支持研究员、交易员、风险管理完整流程
+   - ✅ 支持辩论模式（enable_debates 配置）
+   - ✅ 集成记忆系统
 
 7. **AI 功能统一**
    - ✅ 所有 LangChain 适配器已迁移到 `lib/ai/langchain_adapters`
@@ -69,8 +74,10 @@
    - ⏳ 需要迁移 `risk_mgmt/` 下的风险管理组件（可选，如果工作流需要）
 
 2. **记忆系统**
-   - ⏳ 需要迁移 `agents/utils/memory.py` 中的内存系统
-   - ⏳ 需要实现 `FinancialSituationMemory` 类（可选，用于增强分析）
+   - ✅ 已迁移 `utils/memory.py` 中的内存系统
+   - ✅ 已实现 `FinancialSituationMemory` 和 `ChromaDBManager` 类
+   - ✅ 使用 `aianalysis` 的配置管理器（`joestock.lib.ai.config_manager`）
+   - ✅ 更新工作流图以使用记忆系统
 
 ## 迁移策略
 
@@ -85,9 +92,10 @@
 1. ✅ 迁移其他分析师（fundamentals, quantitative）- 已完成
 2. ✅ 迁移研究员模块（bull_researcher, bear_researcher）- 已完成
 3. ✅ 迁移交易员和风险管理模块 - 已完成
-4. ⏳ 迁移记忆系统（FinancialSituationMemory）- 可选
-5. ⏳ 完善工作流图，添加研究员、交易员、风险管理的完整流程
+4. ✅ 迁移记忆系统（FinancialSituationMemory）- 已完成
+5. ✅ 完善工作流图，添加研究员、交易员、风险管理的完整流程 - 已完成
 6. ⏳ 测试完整工作流，确保功能一致性
+7. ⏳ 迁移风险分析师模块（risky_debator, safe_debator, neutral_debator）- 可选
 
 ## 注意事项
 

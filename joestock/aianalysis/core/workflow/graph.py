@@ -109,13 +109,22 @@ class AnalysisWorkflow:
         # 初始化记忆（如果启用）
         memory_enabled = self.config.get("memory_enabled", True)
         if memory_enabled:
-            # TODO: 迁移记忆系统
-            self.bull_memory = None
-            self.bear_memory = None
-            self.trader_memory = None
-            self.invest_judge_memory = None
-            self.risk_manager_memory = None
-            logger.info("✅ 记忆系统已启用（待迁移完整实现）")
+            try:
+                from joestock.aianalysis.utils.memory import FinancialSituationMemory
+                # 使用单例ChromaDB管理器，避免并发创建冲突
+                self.bull_memory = FinancialSituationMemory("bull_memory", self.config)
+                self.bear_memory = FinancialSituationMemory("bear_memory", self.config)
+                self.trader_memory = FinancialSituationMemory("trader_memory", self.config)
+                self.invest_judge_memory = FinancialSituationMemory("invest_judge_memory", self.config)
+                self.risk_manager_memory = FinancialSituationMemory("risk_manager_memory", self.config)
+                logger.info("✅ 记忆系统已启用")
+            except Exception as e:
+                logger.warning(f"⚠️ 记忆系统初始化失败: {e}，将使用空记忆对象")
+                self.bull_memory = None
+                self.bear_memory = None
+                self.trader_memory = None
+                self.invest_judge_memory = None
+                self.risk_manager_memory = None
         else:
             self.bull_memory = None
             self.bear_memory = None
@@ -241,30 +250,33 @@ class AnalysisWorkflow:
     
     def _create_tool_nodes(self) -> Dict[str, ToolNode]:
         """创建工具节点"""
+        # 创建工具包装函数
+        tool_wrappers = self.toolkit._create_tool_wrappers()
+        
         return {
             "market": ToolNode([
                 self.toolkit.get_stock_market_data_unified_tool(),
-                self.toolkit.get_YFin_data,
-                self.toolkit.get_stockstats_indicators_report,
+                tool_wrappers['get_YFin_data'],
+                tool_wrappers['get_stockstats_indicators_report'],
             ]),
             "social": ToolNode([
                 self.toolkit.get_social_media_unified_tool(),
-                self.toolkit.get_chinese_social_sentiment,
-                self.toolkit.get_reddit_stock_info,
+                tool_wrappers['get_chinese_social_sentiment'],
+                tool_wrappers['get_reddit_stock_info'],
             ]),
             "news": ToolNode([
                 self.toolkit.get_stock_news_unified_tool(),
-                self.toolkit.get_google_news,
-                self.toolkit.get_finnhub_news,
-                self.toolkit.get_reddit_news,
+                tool_wrappers['get_google_news'],
+                tool_wrappers['get_finnhub_news'],
+                tool_wrappers['get_reddit_news'],
             ]),
             "fundamentals": ToolNode([
                 self.toolkit.get_stock_fundamentals_unified_tool(),
             ]),
             "quantitative": ToolNode([
                 self.toolkit.get_stock_market_data_unified_tool(),
-                self.toolkit.get_YFin_data,
-                self.toolkit.get_stockstats_indicators_report,
+                tool_wrappers['get_YFin_data'],
+                tool_wrappers['get_stockstats_indicators_report'],
             ]),
         }
     

@@ -1,0 +1,157 @@
+{
+  "news_sources": [
+    {
+      "name": "东方财富",
+      "type": "web",
+      "enabled": true,
+      "base_url": "https://guba.eastmoney.com",
+      "search_url_template": "https://guba.eastmoney.com/list,{keyword}.html",
+      "selectors": {
+        "list": ".articleh",
+        "title": "span.l3 a",
+        "time": ".l5",
+        "content": ".l4",
+        "base_url": "https://guba.eastmoney.com"
+      }
+    },
+    {
+      "name": "新浪财经",
+      "type": "web",
+      "enabled": false,
+      "base_url": "https://finance.sina.com.cn",
+      "search_url_template": "https://finance.sina.com.cn/search/index.d.html?q={keyword}",
+      "selectors": {
+        "list": ".news-item",
+        "title": "a",
+        "time": ".time",
+        "content": ".summary",
+        "base_url": "https://finance.sina.com.cn"
+      }
+    },
+    {
+      "name": "同花顺",
+      "type": "web",
+      "enabled": false,
+      "base_url": "https://www.10jqka.com.cn",
+      "search_url_template": "https://www.10jqka.com.cn/search?keyword={keyword}",
+      "selectors": {
+        "list": ".news-list-item",
+        "title": "a",
+        "time": ".time",
+        "content": ".summary",
+        "base_url": "https://www.10jqka.com.cn"
+      },
+      "note": "该网站可能已更改URL结构，暂时禁用"
+    },
+    {
+      "name": "雪球",
+      "type": "web",
+      "enabled": false,
+      "base_url": "https://xueqiu.com",
+      "search_url_template": "https://xueqiu.com/search?q={keyword}",
+      "selectors": {
+        "list": ".article-item",
+        "title": "a.title",
+        "time": ".time",
+        "content": ".summary",
+        "base_url": "https://xueqiu.com"
+      },
+      "note": "该网站需要登录或反爬虫验证，暂时禁用"
+    },
+    {
+      "name": "财联社",
+      "type": "web",
+      "enabled": false,
+      "base_url": "https://www.cls.cn",
+      "search_url_template": "https://www.cls.cn/search?keyword={keyword}&type=news",
+      "selectors": {
+        "list": ".news-item",
+        "title": "a",
+        "time": ".time",
+        "content": ".summary",
+        "base_url": "https://www.cls.cn"
+      },
+      "note": "该网站可能已更改URL结构，暂时禁用"
+    },
+    {
+      "name": "百度新闻",
+      "type": "web",
+      "enabled": true,
+      "base_url": "https://www.baidu.com",
+      "search_url_template": "https://www.baidu.com/s?rtt=1&bsst=1&cl=2&tn=news&rsv_dl=ns_pc&word={keyword}",
+      "selectors": {
+        "list": [".result-op", ".c-container", "div.result", "div[class*='result']", "div[data-log]"],
+        "title": ["h3 a", "h3 a[target='_blank']", "a[class*='title']", ".t a", "h3", ".c-title-text"],
+        "time": [".c-color-gray2", ".news-time", "[class*='time']", "[class*='date']", ".c-time"],
+        "content": [".c-abstract", ".c-span9", ".c-color-text", ".c-abstract-text", "[class*='abstract']", "[class*='summary']"],
+        "source": [".c-color-gray", ".c-author", ".news-source", "[class*='source']", "[class*='author']"],
+        "base_url": "https://www.baidu.com"
+      },
+      "note": "使用多种选择器以提高兼容性，支持百度搜索新闻页面的不同结构"
+    },
+    {
+      "name": "Google News",
+      "type": "web",
+      "enabled": false,
+      "base_url": "https://www.google.com",
+      "search_url_template": "https://www.google.com/search?q={keyword}&tbm=nws",
+      "selectors": {
+        "list": ".SoaBEf",
+        "title": "h3",
+        "time": ".OSrXXb",
+        "content": ".Y3v8qd",
+        "base_url": "https://www.google.com"
+      },
+      "note": "需要代理或特殊访问方式，暂时禁用"
+    },
+    {
+      "name": "AKShare新闻",
+      "type": "api",
+      "api_type": "akshare",
+      "enabled": false,
+      "api_url": "https://api.akshare.com",
+      "params_template": {
+        "symbol": "{keyword}"
+      },
+      "note": "使用AKShare库直接调用，不需要HTTP请求"
+    },
+    {
+      "name": "证券时报",
+      "type": "web",
+      "enabled": true,
+      "base_url": "http://www.stcn.com",
+      "search_url_template": "https://www.stcn.com/article/search.html?keyword={keyword}",
+      "selectors": {
+        "list": ".news-item",
+        "title": "a.title",
+        "time": ".time",
+        "content": ".summary",
+        "base_url": "http://www.stcn.com"
+      }
+    },
+    {
+      "name": "中国证券网",
+      "type": "web",
+      "enabled": false,
+      "base_url": "http://www.cnstock.com",
+      "search_url_template": "https://www.cnstock.com/searchResult?word={keyword}",
+      "selectors": {
+        "list": ".news-list-item",
+        "title": "a",
+        "time": ".time",
+        "content": ".summary",
+        "base_url": "http://www.cnstock.com"
+      }
+    }
+  ],
+  "settings": {
+    "request_delay": {
+      "min": 1,
+      "max": 3
+    },
+    "timeout": 10,
+    "max_retries": 3,
+    "enable_cache": true,
+    "cache_ttl": 3600
+  }
+}

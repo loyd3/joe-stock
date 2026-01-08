@@ -21,6 +21,15 @@ from joestock.aianalysis.core.analyst import (
     create_fundamentals_analyst,
     create_quantitative_analyst,
 )
+from joestock.aianalysis.core.researchers import (
+    create_bull_researcher,
+    create_bear_researcher,
+)
+from joestock.aianalysis.core.manager import (
+    create_research_manager,
+    create_risk_manager,
+)
+from joestock.aianalysis.core.trader import create_trader
 from joestock.aianalysis.core.workflow.components import ConditionalLogic
 
 logger = logging.getLogger(__name__)
@@ -113,7 +122,20 @@ class GraphSetup:
             delete_nodes["quantitative"] = create_msg_delete()
             tool_nodes_dict["quantitative"] = self.tool_nodes.get("quantitative")
 
-        # TODO: 添加研究员、交易员、风险管理节点
+        # 创建研究员和经理节点
+        bull_researcher_node = create_bull_researcher(
+            self.quick_thinking_llm, self.bull_memory
+        )
+        bear_researcher_node = create_bear_researcher(
+            self.quick_thinking_llm, self.bear_memory
+        )
+        research_manager_node = create_research_manager(
+            self.deep_thinking_llm, self.invest_judge_memory
+        )
+        trader_node = create_trader(self.quick_thinking_llm, self.trader_memory)
+        risk_manager_node = create_risk_manager(
+            self.deep_thinking_llm, self.risk_manager_memory
+        )
 
         # 创建工作流图
         workflow = StateGraph(AgentState)
@@ -127,7 +149,12 @@ class GraphSetup:
             if tool_nodes_dict.get(analyst_type):
                 workflow.add_node(f"tools_{analyst_type}", tool_nodes_dict[analyst_type])
 
-        # TODO: 添加其他节点（研究员、交易员、风险管理等）
+        # 添加其他节点（研究员、交易员、风险管理等）
+        workflow.add_node("Bull Researcher", bull_researcher_node)
+        workflow.add_node("Bear Researcher", bear_researcher_node)
+        workflow.add_node("Research Manager", research_manager_node)
+        workflow.add_node("Trader", trader_node)
+        workflow.add_node("Risk Judge", risk_manager_node)
 
         # 确保只使用已创建的分析师节点
         valid_analysts = [a for a in selected_analysts if a in analyst_nodes]
@@ -182,7 +209,10 @@ class GraphSetup:
                     f"{next_analyst.capitalize()} Analyst"
                 )
 
-        # 最后一个分析师 -> END
+        # 检查是否启用辩论模式
+        enable_debates = bool(self.config.get("enable_debates", True))
+        
+        # 最后一个分析师 -> 研究员/研究经理
         last_analyst = valid_analysts[-1]
         if tool_nodes_dict.get(last_analyst):
             workflow.add_edge(
@@ -198,6 +228,10 @@ class GraphSetup:
                     return lambda state: self.conditional_logic.should_continue_social(state)
                 elif analyst_type == "news":
                     return lambda state: self.conditional_logic.should_continue_news(state)
+                elif analyst_type == "fundamentals":
+                    return lambda state: self.conditional_logic.should_continue_fundamentals(state)
+                elif analyst_type == "quantitative":
+                    return lambda state: self.conditional_logic.should_continue_quantitative(state)
                 else:
                     return lambda state: f"Msg Clear {analyst_type.capitalize()}"
             
@@ -209,15 +243,46 @@ class GraphSetup:
                     f"Msg Clear {last_analyst.capitalize()}": f"Msg Clear {last_analyst.capitalize()}",
                 }
             )
-            workflow.add_edge(f"Msg Clear {last_analyst.capitalize()}", END)
+            
+            if enable_debates:
+                workflow.add_edge(f"Msg Clear {last_analyst.capitalize()}", "Bull Researcher")
+            else:
+                workflow.add_edge(f"Msg Clear {last_analyst.capitalize()}", "Research Manager")
         else:
-            workflow.add_edge(f"{last_analyst.capitalize()} Analyst", END)
+            if enable_debates:
+                workflow.add_edge(f"{last_analyst.capitalize()} Analyst", "Bull Researcher")
+            else:
+                workflow.add_edge(f"{last_analyst.capitalize()} Analyst", "Research Manager")
+        
+        # 添加辩论和研究流程的边
+        if enable_debates:
+            workflow.add_conditional_edges(
+                "Bull Researcher",
+                self.conditional_logic.should_continue_debate,
+                {
+                    "Bear Researcher": "Bear Researcher",
+                    "Research Manager": "Research Manager",
+                },
+            )
+            workflow.add_conditional_edges(
+                "Bear Researcher",
+                self.conditional_logic.should_continue_debate,
+                {
+                    "Bull Researcher": "Bull Researcher",
+                    "Research Manager": "Research Manager",
+                },
+            )
+        
+        # 研究经理 -> 交易员 -> 风险判断 -> END
+        workflow.add_edge("Research Manager", "Trader")
+        workflow.add_edge("Trader", "Risk Judge")
+        workflow.add_edge("Risk Judge", END)
 
         # 编译图
         graph = workflow.compile()
         
         logger.info(f"✅ 工作流图设置完成: {selected_analysts}")
-        logger.warning("⚠️ 当前为简化实现，完整工作流（研究员、交易员、风险管理）正在迁移中")
+        logger.info(f"✅ 工作流包含: {len(analyst_nodes)} 个分析师, 研究员, 交易员, 风险管理")
         
         return graph
 

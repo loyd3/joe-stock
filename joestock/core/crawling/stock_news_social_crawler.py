@@ -164,14 +164,18 @@ class StockNewsSocialCrawler:
     支持多个数据源，使用智能解析功能提取关键信息
     """
     
-    def __init__(self, use_ai: bool = True, ai_provider: str = "deepseek", config_file: str = "stock_news_social.json"):
+    def __init__(self, use_ai: bool = True, ai_provider: str = "deepseek", 
+                 news_config_file: str = None, social_config_file: str = None,
+                 config_file: str = None):
         """
         初始化爬取器
         
         Args:
             use_ai: 是否使用 AI 智能解析
             ai_provider: AI 提供商（deepseek, dashscope, google, anthropic 等）
-            config_file: 配置文件路径
+            news_config_file: 新闻配置文件路径（如果为None，则尝试加载 stock_news.json）
+            social_config_file: 社媒配置文件路径（如果为None，则尝试加载 stock_social.json）
+            config_file: 统一配置文件路径（向后兼容，如果指定则同时用于新闻和社媒）
         """
         self.use_ai = use_ai
         self.ai_provider = ai_provider
@@ -180,8 +184,51 @@ class StockNewsSocialCrawler:
         self.extractor = IntelligentContentExtractor(use_ai=use_ai, ai_provider=ai_provider)
         
         # 加载配置
-        self.config = CrawlingConfig(config_file)
-        self.config_data = self.config.config
+        # 如果指定了统一的配置文件（向后兼容）
+        if config_file:
+            self.config = CrawlingConfig(config_file)
+            self.config_data = self.config.config
+            self.news_sources = self.config_data.get('news_sources', [])
+            self.social_sources = self.config_data.get('social_sources', [])
+            logger.info(f"使用统一配置文件: {config_file}")
+        else:
+            # 分别加载新闻和社媒配置
+            # 新闻配置
+            if news_config_file is None:
+                news_config_file = "stock_news.json"
+            self.news_config = CrawlingConfig(news_config_file)
+            news_config_data = self.news_config.config
+            
+            # 社媒配置
+            if social_config_file is None:
+                social_config_file = "stock_social.json"
+            self.social_config = CrawlingConfig(social_config_file)
+            social_config_data = self.social_config.config
+            
+            # 从各自的配置文件中获取数据源
+            # 如果配置文件中直接是数组，则使用；如果是字典且有 news_sources/social_sources 键，则提取
+            if isinstance(news_config_data, list):
+                self.news_sources = news_config_data
+            elif isinstance(news_config_data, dict):
+                self.news_sources = news_config_data.get('news_sources', news_config_data.get('sources', []))
+            else:
+                self.news_sources = []
+            
+            if isinstance(social_config_data, list):
+                self.social_sources = social_config_data
+            elif isinstance(social_config_data, dict):
+                self.social_sources = social_config_data.get('social_sources', social_config_data.get('sources', []))
+            else:
+                self.social_sources = []
+            
+            # 合并设置（优先使用新闻配置中的设置）
+            self.config_data = {
+                'news_sources': self.news_sources,
+                'social_sources': self.social_sources,
+                'settings': news_config_data.get('settings', social_config_data.get('settings', {}))
+            }
+            
+            logger.info(f"使用分离配置文件: 新闻={news_config_file}, 社媒={social_config_file}")
         
         # 初始化 HTTP 客户端
         self.http_client = get_http_client()
@@ -195,11 +242,8 @@ class StockNewsSocialCrawler:
             'Connection': 'keep-alive',
         }
         
-        # 数据源配置
-        self.news_sources = self.config_data.get('news_sources', [])
-        self.social_sources = self.config_data.get('social_sources', [])
-        
         logger.info(f"StockNewsSocialCrawler 初始化完成: use_ai={use_ai}, ai_provider={ai_provider}")
+        logger.info(f"新闻数据源: {len(self.news_sources)} 个, 社媒数据源: {len(self.social_sources)} 个")
     
     def crawl_stock_news(
         self, 
@@ -2463,7 +2507,10 @@ def crawl_stock_news_social(
     days: int = 7,
     max_news: int = 50,
     use_ai: bool = True,
-    ai_provider: str = "deepseek"
+    ai_provider: str = "deepseek",
+    news_config_file: str = None,
+    social_config_file: str = None,
+    config_file: str = None
 ) -> Dict[str, Any]:
     """
     便捷函数：爬取股票新闻和社交媒体信息
@@ -2475,11 +2522,20 @@ def crawl_stock_news_social(
         max_news: 最大新闻数量
         use_ai: 是否使用AI智能解析
         ai_provider: AI提供商
+        news_config_file: 新闻配置文件路径（如果为None，则尝试加载 stock_news.json）
+        social_config_file: 社媒配置文件路径（如果为None，则尝试加载 stock_social.json）
+        config_file: 统一配置文件路径（向后兼容，如果指定则同时用于新闻和社媒）
     
     Returns:
         包含新闻和社交媒体信息的字典
     """
-    crawler = StockNewsSocialCrawler(use_ai=use_ai, ai_provider=ai_provider)
+    crawler = StockNewsSocialCrawler(
+        use_ai=use_ai, 
+        ai_provider=ai_provider,
+        news_config_file=news_config_file,
+        social_config_file=social_config_file,
+        config_file=config_file
+    )
     return crawler.crawl_all(stock_code, stock_name, days, max_news, max_social=50)
 
 
@@ -2487,8 +2543,20 @@ if __name__ == "__main__":
     # 测试代码
     logging.basicConfig(level=logging.INFO)
     
-    # 创建爬取器
-    crawler = StockNewsSocialCrawler(use_ai=True, ai_provider="deepseek")
+    # 方式1: 使用分离的配置文件（推荐）
+    # crawler = StockNewsSocialCrawler(
+    #     use_ai=True, 
+    #     ai_provider="deepseek",
+    #     news_config_file="stock_news.json",
+    #     social_config_file="stock_social.json"
+    # )
+    
+    # 方式2: 使用统一配置文件（向后兼容）
+    crawler = StockNewsSocialCrawler(
+        use_ai=True, 
+        ai_provider="deepseek",
+        config_file="stock_news_social.json"
+    )
     
     # 爬取股票新闻
     news = crawler.crawl_stock_news("000001", "平安银行", days=7, max_news=20)
