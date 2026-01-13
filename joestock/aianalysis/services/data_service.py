@@ -716,8 +716,8 @@ class DataService:
             if db is None:
                 return []
             
-            # 使用 company_profile_news 表或创建新表
-            # 这里使用 company_profile_news 表
+            # 使用 company_profile_news 表，排除社交媒体类型和论坛来源
+            # 确保新闻爬取不包含股吧等论坛内容
             sql = """
                 SELECT title, content, url, source, news_time as publish_time, 
                        sentiment, summary, news_type, importance, relevance_score
@@ -725,6 +725,8 @@ class DataService:
                 WHERE code = %s 
                   AND news_date >= %s 
                   AND news_date <= %s
+                  AND (news_type IS NULL OR news_type != 'social_media')  -- 排除社交媒体类型
+                  AND (source NOT LIKE '%股吧%' AND source NOT LIKE '%guba%' AND source NOT LIKE '%论坛%')  -- 排除论坛来源
                 ORDER BY news_time DESC, importance DESC
                 LIMIT %s
             """

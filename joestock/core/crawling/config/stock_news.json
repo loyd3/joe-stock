@@ -3,7 +3,7 @@
     {
       "name": "东方财富",
       "type": "web",
-      "enabled": true,
+      "enabled": false,
       "base_url": "https://guba.eastmoney.com",
       "search_url_template": "https://guba.eastmoney.com/list,{keyword}.html",
       "selectors": {
@@ -12,7 +12,8 @@
         "time": ".l5",
         "content": ".l4",
         "base_url": "https://guba.eastmoney.com"
-      }
+      },
+      "note": "已禁用：这是股吧论坛，不是新闻源，应使用社交媒体爬取"
     },
     {
       "name": "新浪财经",
