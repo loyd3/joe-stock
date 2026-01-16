@@ -42,7 +42,8 @@ def create_news_analyst(llm, toolkit: Toolkit):
         current_date = state.get("trade_date", "")
         ticker = state.get("company_of_interest", "")
         
-        logger.debug(f"📰 [新闻分析师] 参数: ticker={ticker}, date={current_date}")
+        logger.info(f"📰 [新闻分析师] 分析参数: ticker={ticker}, date={current_date}")
+        logger.info(f"📰 [新闻分析师] 准备获取新闻数据...")
         
         # 准备工具 - 使用 Toolkit 的工具包装方法
         tools = [toolkit.get_stock_news_unified_tool()]
@@ -185,6 +186,17 @@ def create_news_analyst(llm, toolkit: Toolkit):
                                 tool_result = tool_func(**tool_args)
                             else:
                                 raise ValueError(f"工具类型不支持: {type(tool_func)}")
+                            
+                            # 分析工具调用结果
+                            if tool_result:
+                                result_str = str(tool_result)
+                                if "未找到" in result_str or "失败" in result_str or "无法获取" in result_str:
+                                    logger.warning(f"⚠️ [新闻分析师] 工具返回警告信息: {tool_name}, 结果: {result_str[:200]}")
+                                else:
+                                    logger.info(f"✅ [新闻分析师] 工具调用成功: {tool_name}, 结果长度: {len(result_str)} 字符")
+                            else:
+                                logger.warning(f"⚠️ [新闻分析师] 工具返回空结果: {tool_name}")
+                            
                             tool_messages.append(
                                 ToolMessage(
                                     content=str(tool_result),
@@ -192,10 +204,23 @@ def create_news_analyst(llm, toolkit: Toolkit):
                                 )
                             )
                         except Exception as e:
-                            logger.error(f"❌ 工具调用失败: {e}", exc_info=True)
+                            error_type = type(e).__name__
+                            error_msg = str(e)
+                            logger.error(f"❌ [新闻分析师] 工具调用失败: {tool_name}, 错误类型: {error_type}, 错误信息: {error_msg}", exc_info=True)
+                            logger.error(f"❌ [新闻分析师] 失败原因分析:")
+                            logger.error(f"   1. 工具名称: {tool_name}")
+                            logger.error(f"   2. 工具参数: {tool_args}")
+                            logger.error(f"   3. 错误类型: {error_type}")
+                            logger.error(f"   4. 错误信息: {error_msg}")
+                            logger.error(f"   5. 可能原因:")
+                            logger.error(f"      - 工具函数内部异常（DataService 错误、数据库错误、爬虫错误）")
+                            logger.error(f"      - 参数类型或格式不正确")
+                            logger.error(f"      - 网络连接问题")
+                            logger.error(f"      - 数据源配置问题")
+                            
                             tool_messages.append(
                                 ToolMessage(
-                                    content=f"工具调用失败: {str(e)}",
+                                    content=f"工具调用失败: {error_msg}。详细错误信息请查看日志。",
                                     tool_call_id=tool_call.get('id', '')
                                 )
                             )
@@ -219,7 +244,15 @@ def create_news_analyst(llm, toolkit: Toolkit):
                 # 没有工具调用，直接使用响应
                 report = response.content if hasattr(response, 'content') else str(response)
             
-            logger.info(f"✅ [新闻分析师] 分析完成，报告长度: {len(report)}")
+            # 分析报告质量
+            if not report or len(report.strip()) < 50:
+                logger.warning(f"⚠️ [新闻分析师] 生成的报告过短: ticker={ticker}, 长度={len(report)}")
+                logger.warning(f"⚠️ [新闻分析师] 可能原因: 1) 未获取到新闻数据 2) LLM 生成失败 3) 工具调用返回空结果")
+            elif "未找到" in report or "失败" in report or "无法获取" in report:
+                logger.warning(f"⚠️ [新闻分析师] 报告包含错误信息: ticker={ticker}")
+                logger.warning(f"⚠️ [新闻分析师] 报告内容: {report[:200]}...")
+            else:
+                logger.info(f"✅ [新闻分析师] 分析完成: ticker={ticker}, 报告长度: {len(report)} 字符")
             
             return {
                 "messages": messages + [AIMessage(content=report)],
@@ -227,8 +260,19 @@ def create_news_analyst(llm, toolkit: Toolkit):
             }
             
         except Exception as e:
-            logger.error(f"❌ [新闻分析师] 分析失败: {e}", exc_info=True)
-            error_report = f"新闻分析失败: {str(e)}。请检查数据源配置。"
+            error_type = type(e).__name__
+            error_msg = str(e)
+            logger.error(f"❌ [新闻分析师] 分析失败: ticker={ticker}, 错误类型: {error_type}, 错误信息: {error_msg}", exc_info=True)
+            logger.error(f"❌ [新闻分析师] 失败原因分析:")
+            logger.error(f"   1. 错误类型: {error_type}")
+            logger.error(f"   2. 错误信息: {error_msg}")
+            logger.error(f"   3. 可能原因:")
+            logger.error(f"      - LLM 调用失败（网络问题、API 限制、模型错误）")
+            logger.error(f"      - 工具调用失败（新闻获取失败、数据服务错误）")
+            logger.error(f"      - 提示词格式错误")
+            logger.error(f"      - 状态数据格式错误")
+            
+            error_report = f"新闻分析失败: {error_msg}。详细错误信息请查看日志。可能原因：1) 新闻数据获取失败 2) LLM 调用失败 3) 数据源配置问题。"
             return {
                 "messages": messages + [AIMessage(content=error_report)],
                 "news_report": error_report,

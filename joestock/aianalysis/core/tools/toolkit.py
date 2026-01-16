@@ -65,7 +65,7 @@ class Toolkit:
     
     def get_stock_market_data_unified(
         self,
-        ticker: Annotated[str, "股票代码，如 000001, 600519, AAPL, 0700.HK"],
+        ticker: Annotated[str, "股票代码，如 000001, 600519, AAPL, 0700.HK, 603535.SH"],
         start_date: Annotated[str, "开始日期，格式 yyyy-mm-dd"],
         end_date: Annotated[str, "结束日期，格式 yyyy-mm-dd"],
     ) -> str:
@@ -73,9 +73,10 @@ class Toolkit:
         获取股票市场数据（统一接口）
         
         支持A股、港股、美股，自动识别市场类型并使用最佳数据源
+        支持历史数据范围查询
         
         Args:
-            ticker: 股票代码
+            ticker: 股票代码（支持 603535.SH 格式，会自动规范化）
             start_date: 开始日期
             end_date: 结束日期
             
@@ -85,28 +86,182 @@ class Toolkit:
         try:
             logger.info(f"📊 [Toolkit] 获取股票市场数据: {ticker}, {start_date} 到 {end_date}")
             
-            # 使用 DataService 获取股票数据
-            stock_data = self.data_service.get_stock_data(
-                stock_code=ticker,
-                date=datetime.strptime(end_date, "%Y-%m-%d"),
+            # 规范化股票代码（移除 .SH, .SZ, .BJ 等后缀）
+            normalized_ticker = self._normalize_stock_code(ticker)
+            logger.debug(f"📊 [Toolkit] 股票代码规范化: {ticker} -> {normalized_ticker}")
+            
+            # 使用 DataService 获取历史数据（而不是单日数据）
+            history_data = self.data_service.get_stock_history(
+                stock_code=normalized_ticker,
+                start_date=start_date,
+                end_date=end_date,
                 use_cache=True,
                 save_to_db=True
             )
             
-            if stock_data is None:
-                return f"无法获取股票 {ticker} 的市场数据。请检查股票代码是否正确。"
+            if history_data is None or (hasattr(history_data, 'empty') and history_data.empty):
+                # 如果历史数据获取失败，尝试获取单日数据作为备选
+                logger.warning(f"⚠️ [Toolkit] 历史数据获取失败，尝试获取单日数据: {normalized_ticker}")
+                try:
+                    stock_data = self.data_service.get_stock_data(
+                        stock_code=normalized_ticker,
+                        date=datetime.strptime(end_date, "%Y-%m-%d"),
+                        use_cache=True,
+                        save_to_db=True
+                    )
+                    if stock_data is not None:
+                        return self._format_single_day_data(stock_data, normalized_ticker, end_date)
+                except Exception as e2:
+                    logger.debug(f"单日数据获取也失败: {e2}")
+                
+                return f"无法获取股票 {normalized_ticker} ({ticker}) 在 {start_date} 到 {end_date} 期间的市场数据。请检查股票代码是否正确或数据源是否可用。"
             
-            # 格式化数据（简化版本）
-            if hasattr(stock_data, 'to_string'):
-                return stock_data.to_string()
-            elif isinstance(stock_data, str):
-                return stock_data
-            else:
-                return str(stock_data)
+            # 格式化历史数据
+            return self._format_history_data(history_data, normalized_ticker, start_date, end_date)
                 
         except Exception as e:
             logger.error(f"❌ [Toolkit] 获取股票市场数据失败: {e}", exc_info=True)
             return f"股票市场数据获取失败: {str(e)}"
+    
+    def _normalize_stock_code(self, ticker: str) -> str:
+        """
+        规范化股票代码，移除后缀
+        
+        Args:
+            ticker: 原始股票代码（如 "603535.SH", "000001.SZ"）
+            
+        Returns:
+            规范化后的股票代码（如 "603535", "000001"）
+        """
+        if not ticker:
+            return ticker
+        
+        ticker = str(ticker).strip().upper()
+        
+        # 移除常见的后缀
+        suffixes = ['.SH', '.SZ', '.BJ', '.SS', '.XSHE', '.XSHG', '.HK', '.US']
+        for suffix in suffixes:
+            if ticker.endswith(suffix):
+                ticker = ticker[:-len(suffix)]
+                break
+        
+        return ticker
+    
+    def _format_history_data(self, history_data, ticker: str, start_date: str, end_date: str) -> str:
+        """
+        格式化历史数据为可读的报告
+        
+        Args:
+            history_data: 历史数据（DataFrame）
+            ticker: 股票代码
+            start_date: 开始日期
+            end_date: 结束日期
+            
+        Returns:
+            格式化的数据报告
+        """
+        try:
+            import pandas as pd
+            
+            if history_data is None or (hasattr(history_data, 'empty') and history_data.empty):
+                return f"股票 {ticker} 在 {start_date} 到 {end_date} 期间没有数据。"
+            
+            # 转换为 DataFrame（如果还不是）
+            if not isinstance(history_data, pd.DataFrame):
+                history_data = pd.DataFrame(history_data)
+            
+            if history_data.empty:
+                return f"股票 {ticker} 在 {start_date} 到 {end_date} 期间没有数据。"
+            
+            # 构建报告
+            report = f"# {ticker} 股票市场数据报告\n\n"
+            report += f"**数据期间**: {start_date} 至 {end_date}\n"
+            report += f"**数据条数**: {len(history_data)} 条\n\n"
+            
+            # 显示关键字段
+            key_columns = ['date', 'open', 'close', 'high', 'low', 'volume', 'amount']
+            available_columns = [col for col in key_columns if col in history_data.columns]
+            
+            if available_columns:
+                # 显示最新几条数据
+                recent_data = history_data[available_columns].tail(10)
+                report += "## 最近数据\n\n"
+                report += recent_data.to_string(index=False)
+                report += "\n\n"
+                
+                # 显示统计信息
+                if 'close' in history_data.columns:
+                    close_prices = pd.to_numeric(history_data['close'], errors='coerce')
+                    if not close_prices.isna().all():
+                        report += "## 价格统计\n\n"
+                        report += f"- **最高价**: {close_prices.max():.2f}\n"
+                        report += f"- **最低价**: {close_prices.min():.2f}\n"
+                        report += f"- **平均价**: {close_prices.mean():.2f}\n"
+                        report += f"- **最新价**: {close_prices.iloc[-1]:.2f}\n"
+                        if len(close_prices) > 1:
+                            change = close_prices.iloc[-1] - close_prices.iloc[0]
+                            change_pct = (change / close_prices.iloc[0]) * 100 if close_prices.iloc[0] != 0 else 0
+                            report += f"- **期间涨跌**: {change:+.2f} ({change_pct:+.2f}%)\n"
+                        report += "\n"
+                
+                if 'volume' in history_data.columns:
+                    volumes = pd.to_numeric(history_data['volume'], errors='coerce')
+                    if not volumes.isna().all():
+                        report += "## 成交量统计\n\n"
+                        report += f"- **最大成交量**: {volumes.max():,.0f}\n"
+                        report += f"- **平均成交量**: {volumes.mean():,.0f}\n"
+                        report += f"- **最新成交量**: {volumes.iloc[-1]:,.0f}\n"
+                        report += "\n"
+            else:
+                # 如果没有标准字段，显示所有数据的前几行
+                report += "## 数据预览\n\n"
+                report += history_data.head(20).to_string(index=False)
+                report += "\n\n"
+            
+            report += f"*数据来源: aianalysis DataService*\n"
+            
+            return report
+            
+        except Exception as e:
+            logger.error(f"❌ [Toolkit] 格式化历史数据失败: {e}", exc_info=True)
+            # 如果格式化失败，返回原始数据的字符串表示
+            return f"股票 {ticker} 历史数据（{len(history_data)} 条记录）:\n\n{str(history_data)[:2000]}"
+    
+    def _format_single_day_data(self, stock_data, ticker: str, date: str) -> str:
+        """
+        格式化单日数据
+        
+        Args:
+            stock_data: 单日股票数据
+            ticker: 股票代码
+            date: 日期
+            
+        Returns:
+            格式化的数据报告
+        """
+        try:
+            import pandas as pd
+            
+            if stock_data is None:
+                return f"无法获取股票 {ticker} 在 {date} 的数据。"
+            
+            # 转换为 DataFrame（如果还不是）
+            if not isinstance(stock_data, pd.DataFrame):
+                if isinstance(stock_data, dict):
+                    stock_data = pd.DataFrame([stock_data])
+                else:
+                    stock_data = pd.DataFrame([{'data': str(stock_data)}])
+            
+            report = f"# {ticker} 股票数据（{date}）\n\n"
+            report += stock_data.to_string(index=False)
+            report += "\n\n"
+            report += f"*数据来源: aianalysis DataService*\n"
+            
+            return report
+            
+        except Exception as e:
+            logger.error(f"❌ [Toolkit] 格式化单日数据失败: {e}", exc_info=True)
+            return f"股票 {ticker} 在 {date} 的数据:\n\n{str(stock_data)[:1000]}"
     
     def get_stock_news_unified(
         self,
@@ -128,20 +283,53 @@ class Toolkit:
             格式化的新闻报告
         """
         try:
-            logger.info(f"📰 [Toolkit] 获取股票新闻: {ticker}, 最近{days}天")
+            logger.info(f"📰 [Toolkit] 开始获取股票新闻: ticker={ticker}, curr_date={curr_date}, days={days}")
+            
+            # 规范化股票代码
+            normalized_ticker = self._normalize_stock_code(ticker)
+            if normalized_ticker != ticker:
+                logger.debug(f"📰 [Toolkit] 股票代码规范化: {ticker} -> {normalized_ticker}")
             
             # 使用 DataService 获取新闻
             news_items = self.data_service.get_stock_news(
-                stock_code=ticker,
+                stock_code=normalized_ticker,
                 days=days,
                 max_news=50
             )
             
+            # 详细分析结果
             if not news_items:
-                return f"未找到股票 {ticker} 的新闻。"
+                logger.warning(f"⚠️ [Toolkit] 未获取到新闻: ticker={ticker} (normalized={normalized_ticker})")
+                logger.warning(f"⚠️ [Toolkit] 可能原因分析:")
+                logger.warning(f"   1. 股票代码或名称不正确: {ticker}")
+                logger.warning(f"   2. 数据库中没有该股票在最近 {days} 天的新闻数据")
+                logger.warning(f"   3. 爬虫未能成功获取新闻（网络问题、反爬虫限制、数据源配置问题）")
+                logger.warning(f"   4. 所有新闻都被过滤（社交媒体/论坛类型被排除）")
+                return f"未找到股票 {ticker} 的新闻。可能原因：1) 股票代码不正确 2) 该时间段内没有相关新闻 3) 数据源配置问题。"
+            
+            # 检查新闻质量
+            valid_news = [n for n in news_items if n.get('title') and n.get('title').strip()]
+            if len(valid_news) < len(news_items):
+                logger.warning(f"⚠️ [Toolkit] 部分新闻无效: ticker={ticker}, 有效: {len(valid_news)}/{len(news_items)}")
+            
+            # 统计新闻来源
+            sources = {}
+            for news in news_items:
+                source = news.get('source', '未知')
+                sources[source] = sources.get(source, 0) + 1
+            
+            logger.info(f"✅ [Toolkit] 获取新闻成功: ticker={ticker}, 共 {len(news_items)} 条，来源分布: {dict(sources)}")
             
             # 格式化新闻
             news_report = f"# {ticker} 新闻报告（最近{days}天，共{len(news_items)}条）\n\n"
+            
+            # 添加来源统计
+            if sources:
+                news_report += "## 新闻来源统计\n"
+                for source, count in sorted(sources.items(), key=lambda x: x[1], reverse=True):
+                    news_report += f"- {source}: {count} 条\n"
+                news_report += "\n"
+            
             for i, news in enumerate(news_items[:20], 1):  # 最多显示20条
                 title = news.get('title', '无标题')
                 source = news.get('source', '未知来源')
@@ -158,8 +346,12 @@ class Toolkit:
             return news_report
             
         except Exception as e:
-            logger.error(f"❌ [Toolkit] 获取股票新闻失败: {e}", exc_info=True)
-            return f"股票新闻获取失败: {str(e)}"
+            logger.error(f"❌ [Toolkit] 获取股票新闻失败: ticker={ticker}, 错误: {e}", exc_info=True)
+            logger.error(f"❌ [Toolkit] 失败原因分析:")
+            logger.error(f"   1. 异常类型: {type(e).__name__}")
+            logger.error(f"   2. 异常信息: {str(e)}")
+            logger.error(f"   3. 可能原因: DataService 初始化失败、数据库连接问题、爬虫模块问题")
+            return f"股票新闻获取失败: {str(e)}。请检查日志获取详细信息。"
     
     def get_stock_news_unified_tool(self):
         """
@@ -725,7 +917,8 @@ class Toolkit:
             return error_msg
     
     # 其他工具（占位符，待完善）
-    @tool
+    # 注意：这些方法不使用 @tool 装饰器，因为它们是实例方法
+    # 如果需要作为工具使用，应该创建包装函数（参考其他工具的实现方式）
     def get_finnhub_company_insider_sentiment(
         self,
         ticker: Annotated[str, "股票代码"],
@@ -733,7 +926,6 @@ class Toolkit:
         """获取公司内部人情绪（简化实现）"""
         return f"股票 {ticker} 的内部人情绪数据获取功能正在完善中。"
     
-    @tool
     def get_finnhub_company_insider_transactions(
         self,
         ticker: Annotated[str, "股票代码"],
@@ -741,7 +933,6 @@ class Toolkit:
         """获取公司内部人交易（简化实现）"""
         return f"股票 {ticker} 的内部人交易数据获取功能正在完善中。"
     
-    @tool
     def get_simfin_balance_sheet(
         self,
         ticker: Annotated[str, "股票代码"],
@@ -749,7 +940,6 @@ class Toolkit:
         """获取资产负债表（简化实现）"""
         return f"股票 {ticker} 的资产负债表数据获取功能正在完善中。"
     
-    @tool
     def get_simfin_cashflow(
         self,
         ticker: Annotated[str, "股票代码"],
@@ -757,7 +947,6 @@ class Toolkit:
         """获取现金流量表（简化实现）"""
         return f"股票 {ticker} 的现金流量表数据获取功能正在完善中。"
     
-    @tool
     def get_simfin_income_stmt(
         self,
         ticker: Annotated[str, "股票代码"],

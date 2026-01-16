@@ -17,7 +17,7 @@
       <el-form :model="filters" label-width="120px" inline>
         <el-form-item label="分析日期">
           <el-date-picker
-            v-model="filters.dateRange"
+            :model-value="filters.dateRange"
             type="daterange"
             range-separator="至"
             start-placeholder="开始日期"
@@ -25,7 +25,7 @@
             format="YYYY-MM-DD"
             value-format="YYYY-MM-DD"
             style="width: 300px"
-            @change="onDateRangeChange"
+            @update:model-value="onDateRangeChange"
           />
           <span style="margin-left: 8px; color: #999; font-size: 12px;">
             （默认最近一周，系统使用结束日期；建议选择交易日，或留空使用最新交易日）
@@ -1334,11 +1334,36 @@ const generateRecommendations = async () => {
  * 日期范围变化处理
  * 当用户选择日期范围时，使用结束日期作为分析日期（向后兼容）
  */
-const onDateRangeChange = (value: [string, string] | null) => {
-  if (value && value.length === 2) {
-    // 使用结束日期作为分析日期（向后兼容后端API）
-    filters.date = value[1];
+const onDateRangeChange = (value: [string, string] | null | string) => {
+  // 确保 value 是正确的格式
+  if (value === null || value === undefined) {
+    filters.dateRange = null;
+    filters.date = '';
+    return;
+  }
+  
+  // 如果是字符串，说明格式错误，重置为 null
+  if (typeof value === 'string') {
+    console.warn('日期范围选择器返回了字符串而不是数组，重置为 null');
+    filters.dateRange = null;
+    filters.date = '';
+    return;
+  }
+  
+  // 确保是数组且长度为 2
+  if (Array.isArray(value) && value.length === 2) {
+    // 确保两个元素都是字符串
+    if (typeof value[0] === 'string' && typeof value[1] === 'string') {
+      filters.dateRange = [value[0], value[1]];
+      // 使用结束日期作为分析日期（向后兼容后端API）
+      filters.date = value[1];
+    } else {
+      console.warn('日期范围数组元素不是字符串，重置为 null');
+      filters.dateRange = null;
+      filters.date = '';
+    }
   } else {
+    filters.dateRange = null;
     filters.date = '';
   }
 };

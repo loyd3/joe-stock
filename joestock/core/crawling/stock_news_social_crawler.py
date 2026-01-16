@@ -318,8 +318,12 @@ class StockNewsSocialCrawler:
                     logger.warning(f"⚠️ 从 {source_name} 未获取到新闻")
                     failed_sources.append(source_name)
                 
-                # 随机延迟，避免被封
-                time.sleep(random.uniform(1, 3))
+                # 随机延迟，避免被封（根据数据源配置调整延迟时间）
+                settings = self.config_data.get('settings', {}) if hasattr(self, 'config_data') else {}
+                delay_config = source_config.get('request_delay', settings.get('request_delay', {'min': 1, 'max': 3}))
+                delay_min = delay_config.get('min', 1)
+                delay_max = delay_config.get('max', 3)
+                time.sleep(random.uniform(delay_min, delay_max))
             except Exception as e:
                 logger.error(f"❌ 从 {source_name} 爬取新闻失败: {e}", exc_info=True)
                 failed_sources.append(source_name)
@@ -461,8 +465,12 @@ class StockNewsSocialCrawler:
             
             logger.debug(f"爬取URL: {search_url}")
             
-            # 发送请求（带重试）
-            max_retries = 3
+            # 发送请求（带重试）- 使用数据源特定配置或全局配置
+            settings = self.config_data.get('settings', {}) if hasattr(self, 'config_data') else {}
+            max_retries = source_config.get('max_retries', settings.get('max_retries', 3))
+            timeout = source_config.get('timeout', settings.get('timeout', 10))
+            retry_delay = source_config.get('retry_delay', 1.0)  # 默认1秒，避免指数退避过长
+            
             html_content = None
             
             for attempt in range(max_retries):
@@ -471,12 +479,12 @@ class StockNewsSocialCrawler:
                         method='GET',
                         url=search_url,
                         headers=self.headers,
-                        timeout=10
+                        timeout=timeout
                     )
                     if response is None:
                         logger.warning(f"[{attempt+1}/{max_retries}] 请求返回None: {search_url}")
                         if attempt < max_retries - 1:
-                            time.sleep(2 ** attempt)  # 指数退避
+                            time.sleep(retry_delay)  # 使用配置的延迟，而不是指数退避
                             continue
                         return news_items
                     
@@ -488,7 +496,7 @@ class StockNewsSocialCrawler:
                         elif response.status_code != 200:
                             logger.warning(f"[{attempt+1}/{max_retries}] 请求失败: {search_url}, status={response.status_code}")
                             if attempt < max_retries - 1:
-                                time.sleep(2 ** attempt)
+                                time.sleep(retry_delay)
                                 continue
                             return news_items
                     
@@ -497,7 +505,7 @@ class StockNewsSocialCrawler:
                     if not html_content or len(html_content) < 100:
                         logger.warning(f"[{attempt+1}/{max_retries}] 响应内容过短: {search_url}, length={len(html_content) if html_content else 0}")
                         if attempt < max_retries - 1:
-                            time.sleep(2 ** attempt)
+                            time.sleep(retry_delay)
                             continue
                         return news_items
                     
@@ -507,7 +515,7 @@ class StockNewsSocialCrawler:
                 except Exception as e:
                     logger.warning(f"[{attempt+1}/{max_retries}] 请求异常: {search_url}, error={e}")
                     if attempt < max_retries - 1:
-                        time.sleep(2 ** attempt)
+                        time.sleep(retry_delay)
                         continue
                     logger.error(f"请求最终失败: {search_url}, error={e}", exc_info=True)
                     return news_items

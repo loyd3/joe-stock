@@ -80,56 +80,105 @@ class DataService:
             - publish_time: 发布时间
             - sentiment: 情绪分析（如果启用AI）
         """
+        failure_reasons = []  # 记录失败原因
         try:
             # 计算日期范围
             end_date = datetime.now().date()
             start_date = end_date - timedelta(days=days)
             
+            logger.info(f"📰 [新闻获取] 开始获取新闻: code={stock_code}, name={stock_name}, days={days}, max={max_news}")
+            
             # 1. 优先从数据库获取
-            db_news = self._get_news_from_database(stock_code, start_date, end_date, max_news)
+            try:
+                db_news = self._get_news_from_database(stock_code, start_date, end_date, max_news)
+                logger.info(f"📰 [新闻获取] 数据库查询完成: {stock_code}, 获取到 {len(db_news)} 条")
+            except Exception as db_error:
+                db_news = []
+                failure_reasons.append(f"数据库查询失败: {str(db_error)}")
+                logger.error(f"❌ [新闻获取] 数据库查询异常: {stock_code}, 错误: {db_error}", exc_info=True)
             
             # 检查数据是否充足（至少需要 max_news * 0.7 条，即70%）
             min_required = int(max_news * 0.7)
             if len(db_news) >= min_required:
-                logger.info(f"✅ 数据服务从数据库获取新闻成功: {stock_code}, {len(db_news)} 条（满足需求）")
+                logger.info(f"✅ [新闻获取] 数据库数据充足: {stock_code}, {len(db_news)} 条（满足需求 {min_required} 条）")
                 return db_news[:max_news]
             
             # 2. 数据不足，通过爬虫获取
-            logger.info(f"⚠️ 数据库新闻数据不足（{len(db_news)}/{max_news}），将通过爬虫补充")
+            logger.info(f"⚠️ [新闻获取] 数据库数据不足: {stock_code}, {len(db_news)}/{max_news}（需要至少 {min_required} 条），将通过爬虫补充")
+            failure_reasons.append(f"数据库数据不足（{len(db_news)}/{max_news}，需要至少 {min_required} 条）")
             
-            from joestock.core.crawling.stock_news_social_crawler import StockNewsSocialCrawler
-            
-            if self._news_crawler is None:
-                self._news_crawler = StockNewsSocialCrawler(
-                    use_ai=use_ai,
-                    ai_provider=ai_provider
+            crawled_news = []
+            try:
+                from joestock.core.crawling.stock_news_social_crawler import StockNewsSocialCrawler
+                
+                if self._news_crawler is None:
+                    logger.debug(f"📰 [新闻获取] 初始化爬虫: use_ai={use_ai}, provider={ai_provider}")
+                    self._news_crawler = StockNewsSocialCrawler(
+                        use_ai=use_ai,
+                        ai_provider=ai_provider
+                    )
+                
+                # 爬取新闻
+                logger.info(f"📰 [新闻获取] 开始爬取新闻: code={stock_code}, name={stock_name}, sources={sources}")
+                crawled_news = self._news_crawler.crawl_stock_news(
+                    stock_code=stock_code,
+                    stock_name=stock_name,
+                    days=days,
+                    max_news=max_news,
+                    sources=sources
                 )
-            
-            # 爬取新闻
-            crawled_news = self._news_crawler.crawl_stock_news(
-                stock_code=stock_code,
-                stock_name=stock_name,
-                days=days,
-                max_news=max_news,
-                sources=sources
-            )
+                logger.info(f"📰 [新闻获取] 爬虫完成: {stock_code}, 获取到 {len(crawled_news)} 条")
+                
+                if not crawled_news:
+                    failure_reasons.append("爬虫未获取到任何新闻")
+                    logger.warning(f"⚠️ [新闻获取] 爬虫未获取到新闻: {stock_code}, 可能原因: 1) 数据源配置问题 2) 网络问题 3) 反爬虫限制 4) 搜索关键词无效")
+                
+            except ImportError as import_error:
+                failure_reasons.append(f"爬虫模块导入失败: {str(import_error)}")
+                logger.error(f"❌ [新闻获取] 爬虫模块导入失败: {stock_code}, 错误: {import_error}", exc_info=True)
+            except Exception as crawl_error:
+                failure_reasons.append(f"爬虫执行失败: {str(crawl_error)}")
+                logger.error(f"❌ [新闻获取] 爬虫执行异常: {stock_code}, 错误: {crawl_error}", exc_info=True)
             
             # 合并数据库和爬取的数据（去重）
             all_news = self._merge_news(db_news, crawled_news)
             
             # 3. 保存新爬取的数据到数据库
             if crawled_news:
-                new_news = [n for n in crawled_news if not self._news_exists_in_list(n, db_news)]
-                if new_news:
-                    self._save_news_to_database(stock_code, new_news)
-                    logger.info(f"💾 已保存 {len(new_news)} 条新新闻到数据库")
+                try:
+                    new_news = [n for n in crawled_news if not self._news_exists_in_list(n, db_news)]
+                    if new_news:
+                        self._save_news_to_database(stock_code, new_news)
+                        logger.info(f"💾 [新闻获取] 已保存 {len(new_news)} 条新新闻到数据库: {stock_code}")
+                except Exception as save_error:
+                    failure_reasons.append(f"保存到数据库失败: {str(save_error)}")
+                    logger.warning(f"⚠️ [新闻获取] 保存新闻到数据库失败: {stock_code}, 错误: {save_error}")
             
             result = all_news[:max_news]
-            logger.info(f"✅ 数据服务获取新闻成功: {stock_code}, 共 {len(result)} 条（数据库: {len(db_news)}, 爬取: {len(crawled_news)}）")
+            
+            # 分析最终结果
+            if len(result) == 0:
+                logger.error(f"❌ [新闻获取] 最终未获取到任何新闻: {stock_code}")
+                logger.error(f"❌ [新闻获取] 失败原因分析: {stock_code}")
+                for i, reason in enumerate(failure_reasons, 1):
+                    logger.error(f"   {i}. {reason}")
+                logger.error(f"❌ [新闻获取] 建议检查: 1) 股票代码是否正确 2) 数据库是否有数据 3) 爬虫配置是否正确 4) 网络连接是否正常")
+            elif len(result) < min_required:
+                logger.warning(f"⚠️ [新闻获取] 获取到的新闻数量不足: {stock_code}, {len(result)}/{max_news}（需要至少 {min_required} 条）")
+                logger.warning(f"⚠️ [新闻获取] 部分失败原因: {stock_code}")
+                for i, reason in enumerate(failure_reasons, 1):
+                    logger.warning(f"   {i}. {reason}")
+            else:
+                logger.info(f"✅ [新闻获取] 获取新闻成功: {stock_code}, 共 {len(result)} 条（数据库: {len(db_news)}, 爬取: {len(crawled_news)}）")
+            
             return result
             
         except Exception as e:
-            logger.error(f"❌ 数据服务获取新闻失败: {e}", exc_info=True)
+            failure_reasons.append(f"未知异常: {str(e)}")
+            logger.error(f"❌ [新闻获取] 数据服务获取新闻失败: {stock_code}, 错误: {e}", exc_info=True)
+            logger.error(f"❌ [新闻获取] 失败原因汇总: {stock_code}")
+            for i, reason in enumerate(failure_reasons, 1):
+                logger.error(f"   {i}. {reason}")
             return []
     
     def get_social_media(
@@ -714,10 +763,14 @@ class DataService:
         try:
             db = self._get_db()
             if db is None:
+                logger.warning(f"⚠️ [数据库查询] 数据库连接不可用: {stock_code}, 日期范围: {start_date} 至 {end_date}")
                 return []
+            
+            logger.debug(f"📰 [数据库查询] 查询新闻: code={stock_code}, 日期范围: {start_date} 至 {end_date}, 限制: {limit}")
             
             # 使用 company_profile_news 表，排除社交媒体类型和论坛来源
             # 确保新闻爬取不包含股吧等论坛内容
+            # 注意：在 SQL 字符串中，% 字符需要转义为 %% 以避免 Python 字符串格式化问题
             sql = """
                 SELECT title, content, url, source, news_time as publish_time, 
                        sentiment, summary, news_type, importance, relevance_score
@@ -726,12 +779,14 @@ class DataService:
                   AND news_date >= %s 
                   AND news_date <= %s
                   AND (news_type IS NULL OR news_type != 'social_media')  -- 排除社交媒体类型
-                  AND (source NOT LIKE '%股吧%' AND source NOT LIKE '%guba%' AND source NOT LIKE '%论坛%')  -- 排除论坛来源
+                  AND (source NOT LIKE %s AND source NOT LIKE %s AND source NOT LIKE %s)  -- 排除论坛来源
                 ORDER BY news_time DESC, importance DESC
                 LIMIT %s
             """
             
-            result = db.query(sql, stock_code, start_date, end_date, limit)
+            # 使用参数化查询，避免 % 字符格式化问题
+            result = db.query(sql, stock_code, start_date, end_date, 
+                            '%股吧%', '%guba%', '%论坛%', limit)
             
             if result:
                 news_list = []
@@ -750,13 +805,22 @@ class DataService:
                     }
                     news_list.append(news_item)
                 
-                logger.debug(f"从数据库获取到 {len(news_list)} 条新闻")
+                logger.info(f"✅ [数据库查询] 成功获取新闻: {stock_code}, {len(news_list)} 条（日期范围: {start_date} 至 {end_date}）")
+                
+                # 分析数据质量
+                if len(news_list) == 0:
+                    logger.warning(f"⚠️ [数据库查询] 查询结果为空: {stock_code}, 可能原因: 1) 该日期范围内没有新闻 2) 所有新闻都被过滤（社交媒体/论坛） 3) 数据库中没有该股票的数据")
+                elif len(news_list) < limit * 0.5:
+                    logger.warning(f"⚠️ [数据库查询] 新闻数量较少: {stock_code}, {len(news_list)}/{limit}，可能数据不足")
+                
                 return news_list
             
+            logger.warning(f"⚠️ [数据库查询] 查询结果为空: {stock_code}, 日期范围: {start_date} 至 {end_date}")
             return []
             
         except Exception as e:
-            logger.debug(f"从数据库获取新闻失败: {e}")
+            logger.error(f"❌ [数据库查询] 查询异常: {stock_code}, 错误: {e}", exc_info=True)
+            logger.error(f"❌ [数据库查询] 可能原因: 1) SQL语法错误 2) 数据库连接问题 3) 表不存在或字段不匹配 4) 参数类型错误")
             return []
     
     def _save_news_to_database(self, stock_code: str, news_list: List[Dict[str, Any]]):

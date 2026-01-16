@@ -147,9 +147,10 @@ class ProfileService:
             self._archive_social_media_data(profile_id, stock_code, analysis_date)
             self._archive_analysis_result(profile_id, stock_code, analysis_date, analysis_result)
             
-            # 更新档案的最后分析日期
-            update_sql = "UPDATE company_profile SET last_analysis_date = %s, updated_at = NOW() WHERE id = %s"
-            self.db.execute(update_sql, analysis_date, profile_id)
+            # 更新档案的更新时间（注意：company_profile 表中没有 last_analysis_date 字段）
+            # 可以通过 updated_at 字段来追踪最后更新时间
+            update_sql = "UPDATE company_profile SET updated_at = NOW() WHERE id = %s"
+            self.db.execute(update_sql, profile_id)
             
             logger.info(f"✅ 数据归档完成: code={stock_code}, profile_id={profile_id}")
             
@@ -414,20 +415,23 @@ class ProfileService:
             
             if not existing or len(existing) == 0:
                 # 归档分析结果
+                # 注意：使用 recommendations 字段而不是 investment_recommendation
                 insert_sql = """
                     INSERT INTO company_profile_analysis 
                     (profile_id, code, analysis_date, analysis_type, analysis_scope, 
-                     analysis_result, key_findings, investment_recommendation, risk_assessment, 
+                     analysis_result, key_findings, recommendations, risk_assessment, 
                      confidence_score, status)
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'completed')
                 """
+                # 兼容 investment_recommendation 和 recommendations 两种字段名
+                recommendation = analysis_result.get('recommendations') or analysis_result.get('investment_recommendation') or ''
                 self.db.execute(insert_sql,
                     profile_id, stock_code, analysis_date,
                     analysis_result.get('analysis_type', 'comprehensive'),
                     analysis_result.get('analysis_scope', 'full'),
                     json.dumps(analysis_result, cls=self._MyEncoder, ensure_ascii=False),
                     analysis_result.get('key_findings', ''),
-                    analysis_result.get('investment_recommendation', ''),
+                    recommendation,
                     analysis_result.get('risk_assessment', ''),
                     analysis_result.get('confidence_score', 0.5)
                 )

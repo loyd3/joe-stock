@@ -119,7 +119,7 @@
     {
       "name": "证券时报",
       "type": "web",
-      "enabled": true,
+      "enabled": false,
       "base_url": "http://www.stcn.com",
       "search_url_template": "https://www.stcn.com/article/search.html?keyword={keyword}",
       "selectors": {

@@ -358,7 +358,9 @@ class DB:
                 db.execute(sql, params)
                 return db.fetchall()
         except Exception as e:
-            logging.error(f"DB.query执行SQL失败：{sql[:100]}... - {str(e)}")
+            # 使用 repr() 或替换 % 字符，避免日志格式化问题
+            sql_safe = sql[:100].replace('%', '%%') if '%' in sql[:100] else sql[:100]
+            logging.error(f"DB.query执行SQL失败：{sql_safe}... - {str(e)}")
             raise
         finally:
             conn.close()
@@ -403,7 +405,43 @@ class DB:
                 return result
         except Exception as e:
             conn.rollback()
-            logging.error(f"DB.execute执行SQL失败：{sql[:100]}... - {str(e)}")
+            # 使用 repr() 或替换 % 字符，避免日志格式化问题
+            sql_safe = sql[:100].replace('%', '%%') if '%' in sql[:100] else sql[:100]
+            logging.error(f"DB.execute执行SQL失败：{sql_safe}... - {str(e)}")
+            raise
+        finally:
+            conn.close()
+    
+    def executemany(self, sql, params_list):
+        """
+        批量执行SQL语句（增删改）
+        
+        Args:
+            sql: SQL语句
+            params_list: 参数列表，每个元素是一个参数元组或列表
+            
+        Returns:
+            int: 受影响的行数
+        """
+        conn = get_connection()
+        if conn is None:
+            raise Exception("无法获取数据库连接")
+        
+        if not params_list:
+            return 0
+        
+        try:
+            with conn.cursor() as db:
+                result = db.executemany(sql, params_list)
+                conn.commit()
+                # 保存最后插入的ID
+                self.lastrowid = db.lastrowid
+                return result
+        except Exception as e:
+            conn.rollback()
+            # 使用 repr() 或替换 % 字符，避免日志格式化问题
+            sql_safe = sql[:100].replace('%', '%%') if '%' in sql[:100] else sql[:100]
+            logging.error(f"DB.executemany执行SQL失败：{sql_safe}... - {str(e)}")
             raise
         finally:
             conn.close()

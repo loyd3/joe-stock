@@ -127,7 +127,15 @@
         "time": ".time",
         "content": ".summary",
         "base_url": "http://www.stcn.com"
-      }
+      },
+      "request_delay": {
+        "min": 0.3,
+        "max": 0.8
+      },
+      "timeout": 8,
+      "max_retries": 2,
+      "retry_delay": 0.5,
+      "note": "优化配置：减少延迟和重试时间以提高速度"
     },
     {
       "name": "中国证券网",

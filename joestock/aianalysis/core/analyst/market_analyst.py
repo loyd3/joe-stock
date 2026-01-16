@@ -49,8 +49,16 @@ def _get_market_info(ticker: str) -> Dict[str, Any]:
     
     ticker = str(ticker).strip().upper()
     
-    # A股：6位数字
-    if re.match(r'^\d{6}$', ticker):
+    # 规范化股票代码（移除后缀）
+    normalized_ticker = ticker
+    suffixes = ['.SH', '.SZ', '.BJ', '.SS', '.XSHE', '.XSHG']
+    for suffix in suffixes:
+        if ticker.endswith(suffix):
+            normalized_ticker = ticker[:-len(suffix)]
+            break
+    
+    # A股：6位数字（包括带.SH/.SZ/.BJ后缀的格式）
+    if re.match(r'^\d{6}$', normalized_ticker) or re.match(r'^\d{6}\.(SH|SZ|BJ|SS|XSHE|XSHG)$', ticker):
         return {
             'market_name': 'A股',
             'is_china': True,
@@ -61,7 +69,7 @@ def _get_market_info(ticker: str) -> Dict[str, Any]:
         }
     
     # 港股：4-5位数字.HK 或 纯4-5位数字
-    if re.match(r'^\d{4,5}\.HK$', ticker) or re.match(r'^\d{4,5}$', ticker):
+    if re.match(r'^\d{4,5}\.HK$', ticker) or re.match(r'^\d{4,5}$', normalized_ticker):
         return {
             'market_name': '港股',
             'is_china': False,
@@ -71,8 +79,8 @@ def _get_market_info(ticker: str) -> Dict[str, Any]:
             'currency_symbol': 'HK$'
         }
     
-    # 美股：1-5位字母
-    if re.match(r'^[A-Z]{1,5}$', ticker):
+    # 美股：1-5位字母（可能带.US后缀）
+    if re.match(r'^[A-Z]{1,5}(\.US)?$', ticker):
         return {
             'market_name': '美股',
             'is_china': False,
