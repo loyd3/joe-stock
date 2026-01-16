@@ -1,16 +1,15 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 股票工具函数
 提供股票代码识别、分类和处理功能
 """
 
 import re
-import logging
 from typing import Dict, Tuple, Optional
 from enum import Enum
 
-logger = logging.getLogger(__name__)
+# 导入统一日志系统
+from .logging_init import get_logger
+logger = get_logger("default")
 
 
 class StockMarket(Enum):
@@ -259,4 +258,3 @@ def is_us_stock(ticker: str) -> bool:
 def get_stock_market_info(ticker: str) -> Dict:
     """获取股票市场信息"""
     return StockUtils.get_market_info(ticker)
-

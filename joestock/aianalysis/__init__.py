@@ -14,6 +14,7 @@ __description__ = "AI-powered stock analysis module"
 from .core.workflow import AnalysisWorkflow, TradingAgentsGraph
 from .services import DataService, AIService
 from .default_config import DEFAULT_CONFIG
+from .config import config_manager, token_tracker
 from .utils.stock_validator import prepare_stock_data, StockDataPreparer, StockDataPreparationResult
 
 # 分析师模块
@@ -66,6 +67,8 @@ __all__ = [
     "AIService",
     # 配置
     "DEFAULT_CONFIG",
+    "config_manager",
+    "token_tracker",
     # 工具函数
     "prepare_stock_data",
     "StockDataPreparer",
@@ -92,5 +95,5 @@ __all__ = [
     "is_hk_stock",
     "is_us_stock",
     "get_stock_market_info",
-]
+]  
 

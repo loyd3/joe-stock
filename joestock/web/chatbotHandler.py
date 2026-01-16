@@ -19,23 +19,23 @@ import joestock.web.base as webBase
 __author__ = 'joe'
 __date__ = '2025/01/04'
 
-# 导入 tradingagents 模块（用于 AI 对话）
+# 导入 aianalysis 模块（用于 AI 对话）
 TRADINGAGENTS_AVAILABLE = False
 TradingAgentsGraph = None
 DEFAULT_CONFIG = None
 
 try:
-    from joestock.tradingagents.default_config import DEFAULT_CONFIG
-    from joestock.tradingagents.graph.trading_graph import TradingAgentsGraph
+    from joestock.aianalysis.default_config import DEFAULT_CONFIG
+    from joestock.aianalysis.core.workflow import TradingAgentsGraph
     
     TRADINGAGENTS_AVAILABLE = True
-    logging.info("✅ TradingAgents 模块已成功导入（Chatbot）")
+    logging.info("✅ AIAnalysis 模块已成功导入（Chatbot）")
 except ImportError as e:
     TRADINGAGENTS_AVAILABLE = False
-    logging.warning(f"⚠️ TradingAgents 模块导入失败（Chatbot）: {e}")
+    logging.warning(f"⚠️ AIAnalysis 模块导入失败（Chatbot）: {e}")
 except Exception as e:
     TRADINGAGENTS_AVAILABLE = False
-    logging.error(f"❌ TradingAgents 模块导入时发生未知错误（Chatbot）: {e}")
+    logging.error(f"❌ AIAnalysis 模块导入时发生未知错误（Chatbot）: {e}")
 
 
 class ChatbotHandler(webBase.BaseHandler, ABC):
@@ -183,7 +183,7 @@ class ChatbotHandler(webBase.BaseHandler, ABC):
             try:
                 # 使用 LangChain 的 LLM adapter
                 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
-                from joestock.tradingagents.llm_adapters.openai_compatible_base import ChatDeepSeekOpenAI, ChatDashScopeOpenAIUnified
+                from joestock.aianalysis.llm_adapters.openai_compatible_base import ChatDeepSeekOpenAI, ChatDashScopeOpenAIUnified
                 from langchain_openai import ChatOpenAI
                 
                 # 尝试导入 Anthropic（可能未安装）

@@ -475,7 +475,7 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
                     from joestock.web.user_utils import get_user_id_from_session
                     # 使用项目通用的 API key 管理（从 tradingagents 工具模块，这是通用工具）
                     try:
-                        from joestock.tradingagents.utils.api_key_manager import clear_api_key_cache, handle_auth_error
+                        from joestock.aianalysis.utils import clear_api_key_cache, handle_auth_error
                     except ImportError:
                         # 如果不可用，使用简单的错误处理
                         def clear_api_key_cache(*args, **kwargs):
@@ -718,7 +718,7 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             try:
                 # 使用 tushare 工具（从 tradingagents 工具模块，这是通用工具）
                 try:
-                    from joestock.tradingagents.dataflows.tushare_utils import get_tushare_provider
+                    from joestock.aianalysis.core.dataflow import get_tushare_provider
                 except ImportError:
                     # 如果不可用，使用简单的 tushare 初始化
                     def get_tushare_provider():
@@ -1096,7 +1096,7 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             # 使用统一的API key管理器（支持缓存和错误重试）
             # 注意：这是通用工具函数，不是核心分析功能
             try:
-                from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
+                from joestock.aianalysis.utils import get_api_key_from_db
             except ImportError:
                 # 如果不可用，使用环境变量作为降级方案
                 def get_api_key_from_db(provider, user_id=None, fallback_to_env=True, use_cache=True):

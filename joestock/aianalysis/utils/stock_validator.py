@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 股票数据预获取和验证模块
-
 用于在分析流程开始前验证股票是否存在，并预先获取和缓存必要的数据
-独立于 tradingagents，使用 aianalysis 的服务层
 """
 
 import re
-import logging
 from typing import Dict, Tuple, Optional
 from datetime import datetime, timedelta
 
-logger = logging.getLogger(__name__)
+# 导入日志模块
+from .logging_manager import get_logger
+logger = get_logger('stock_validator')
 
 
 class StockDataPreparationResult:
@@ -54,7 +52,7 @@ StockValidationResult = StockDataPreparationResult
 
 
 class StockDataPreparer:
-    """股票数据预获取和验证器（使用 aianalysis 服务层）"""
+    """股票数据预获取和验证器"""
 
     def __init__(self, default_period_days: int = 30):
         self.timeout_seconds = 15  # 数据获取超时时间
@@ -172,22 +170,107 @@ class StockDataPreparer:
         
         return "未知"
 
+    def _get_hk_network_limitation_suggestion(self) -> str:
+        """获取港股网络限制的详细建议"""
+        suggestions = [
+            "🌐 港股数据获取受到网络API限制，这是常见的临时问题",
+            "",
+            "💡 解决方案：",
+            "1. 等待5-10分钟后重试（API限制通常会自动解除）",
+            "2. 检查网络连接是否稳定",
+            "3. 如果是知名港股（如腾讯0700.HK、阿里9988.HK），代码格式通常正确",
+            "4. 可以尝试使用其他时间段进行分析",
+            "",
+            "📋 常见港股代码格式：",
+            "• 腾讯控股：0700.HK",
+            "• 阿里巴巴：9988.HK",
+            "• 美团：3690.HK",
+            "• 小米集团：1810.HK",
+            "",
+            "⏰ 建议稍后重试，或联系技术支持获取帮助"
+        ]
+        return "\n".join(suggestions)
+
+    def _extract_hk_stock_name(self, stock_info, stock_code: str) -> str:
+        """从港股信息中提取股票名称，支持多种格式"""
+        if not stock_info:
+            return "未知"
+
+        # 处理不同类型的返回值
+        if isinstance(stock_info, dict):
+            # 如果是字典，尝试从常见字段提取名称
+            name_fields = ['name', 'longName', 'shortName', 'companyName', '公司名称', '股票名称']
+            for field in name_fields:
+                if field in stock_info and stock_info[field]:
+                    name = str(stock_info[field]).strip()
+                    if name and name != "未知":
+                        return name
+
+            # 如果字典包含有效信息但没有名称字段，使用股票代码
+            if len(stock_info) > 0:
+                return stock_code
+            return "未知"
+
+        # 转换为字符串处理
+        stock_info_str = str(stock_info)
+
+        # 方法1: 标准格式 "公司名称: XXX"
+        if "公司名称:" in stock_info_str:
+            lines = stock_info_str.split('\n')
+            for line in lines:
+                if "公司名称:" in line:
+                    name = line.split(':')[1].strip()
+                    if name and name != "未知":
+                        return name
+
+        # 方法2: Yahoo Finance格式检测
+        # 日志显示: "✅ Yahoo Finance成功获取港股信息: 0700.HK -> TENCENT"
+        if "Yahoo Finance成功获取港股信息" in stock_info_str:
+            # 从日志中提取名称
+            if " -> " in stock_info_str:
+                parts = stock_info_str.split(" -> ")
+                if len(parts) > 1:
+                    name = parts[-1].strip()
+                    if name and name != "未知":
+                        return name
+
+        # 方法3: 检查是否包含常见的公司名称关键词
+        company_indicators = [
+            "Limited", "Ltd", "Corporation", "Corp", "Inc", "Group",
+            "Holdings", "Company", "Co", "集团", "控股", "有限公司"
+        ]
+
+        lines = stock_info_str.split('\n')
+        for line in lines:
+            line = line.strip()
+            if any(indicator in line for indicator in company_indicators):
+                # 尝试提取公司名称
+                if ":" in line:
+                    potential_name = line.split(':')[-1].strip()
+                    if potential_name and len(potential_name) > 2:
+                        return potential_name
+                elif len(line) > 2 and len(line) < 100:  # 合理的公司名称长度
+                    return line
+
+        # 方法4: 如果信息看起来有效但无法解析名称，使用股票代码
+        if len(stock_info_str) > 50 and "❌" not in stock_info_str:
+            # 信息看起来有效，但无法解析名称，使用代码作为名称
+            return stock_code
+
+        return "未知"
+
     def _prepare_data_by_market(self, stock_code: str, market_type: str,
                                period_days: int, analysis_date: str) -> StockDataPreparationResult:
-        """根据市场类型预获取数据（使用 aianalysis 服务层）"""
+        """根据市场类型预获取数据"""
         logger.debug(f"📊 [数据准备] 开始为{market_type}股票{stock_code}准备数据")
 
         try:
-            # 使用 aianalysis 的数据服务
-            from joestock.aianalysis.services import DataService
-            data_service = DataService()
-            
             if market_type == "A股":
-                return self._prepare_china_stock_data(data_service, stock_code, period_days, analysis_date)
+                return self._prepare_china_stock_data(stock_code, period_days, analysis_date)
             elif market_type == "港股":
-                return self._prepare_hk_stock_data(data_service, stock_code, period_days, analysis_date)
+                return self._prepare_hk_stock_data(stock_code, period_days, analysis_date)
             elif market_type == "美股":
-                return self._prepare_us_stock_data(data_service, stock_code, period_days, analysis_date)
+                return self._prepare_us_stock_data(stock_code, period_days, analysis_date)
             else:
                 return StockDataPreparationResult(
                     is_valid=False,
@@ -197,7 +280,7 @@ class StockDataPreparer:
                     suggestion="请选择支持的市场类型：A股、港股、美股"
                 )
         except Exception as e:
-            logger.error(f"❌ [数据准备] 数据准备异常: {e}", exc_info=True)
+            logger.error(f"❌ [数据准备] 数据准备异常: {e}")
             return StockDataPreparationResult(
                 is_valid=False,
                 stock_code=stock_code,
@@ -206,14 +289,19 @@ class StockDataPreparer:
                 suggestion="请检查网络连接或稍后重试"
             )
 
-    def _prepare_china_stock_data(self, data_service: 'DataService', stock_code: str, period_days: int,
+    def _prepare_china_stock_data(self, stock_code: str, period_days: int,
                                  analysis_date: str) -> StockDataPreparationResult:
-        """预获取A股数据（使用 aianalysis 服务层）"""
+        """预获取A股数据"""
         logger.info(f"📊 [A股数据] 开始准备{stock_code}的数据 (时长: {period_days}天)")
 
         # 计算日期范围
+        # 重要：数据获取的结束日期应该使用当前日期，而不是analysis_date
+        # 这样可以确保获取到最新的数据，即使analysis_date是过去的日期
         current_date = datetime.now()
         analysis_date_obj = datetime.strptime(analysis_date, '%Y-%m-%d')
+        
+        # 使用当前日期和analysis_date中较新的一个作为结束日期
+        # 这样可以确保获取到最新的数据
         end_date = max(current_date, analysis_date_obj)
         start_date = end_date - timedelta(days=period_days)
         start_date_str = start_date.strftime('%Y-%m-%d')
@@ -227,18 +315,23 @@ class StockDataPreparer:
         cache_status = ""
 
         try:
-            # 1. 获取基本信息（使用 data_service）
+            # 1. 获取基本信息
             logger.debug(f"📊 [A股数据] 获取{stock_code}基本信息...")
-            stock_info = data_service.get_china_stock_info(stock_code)
+            from joestock.aianalysis.core.dataflow import get_china_stock_info_unified
 
-            if stock_info:
+            stock_info = get_china_stock_info_unified(stock_code)
+
+            if stock_info and "❌" not in stock_info and "未能获取" not in stock_info:
                 # 解析股票名称
-                if isinstance(stock_info, dict):
-                    stock_name = stock_info.get('name', stock_info.get('stock_name', '未知'))
-                else:
-                    stock_name = str(stock_info)
-                
-                if stock_name and stock_name != "未知":
+                if "股票名称:" in stock_info:
+                    lines = stock_info.split('\n')
+                    for line in lines:
+                        if "股票名称:" in line:
+                            stock_name = line.split(':')[1].strip()
+                            break
+
+                # 检查是否为有效的股票名称
+                if stock_name != "未知" and not stock_name.startswith(f"股票{stock_code}"):
                     has_basic_info = True
                     logger.info(f"✅ [A股数据] 基本信息获取成功: {stock_code} - {stock_name}")
                     cache_status += "基本信息已缓存; "
@@ -261,25 +354,93 @@ class StockDataPreparer:
                     suggestion="请检查股票代码是否正确，或确认该股票是否已上市"
                 )
 
-            # 2. 获取历史数据（使用 data_service）
+            # 2. 获取历史数据（带重试机制）
             logger.debug(f"📊 [A股数据] 获取{stock_code}历史数据 ({start_date_str} 到 {end_date_str})...")
-            stock_data = data_service.get_stock_data(
-                stock_code=stock_code,
-                date=end_date,
-                use_cache=True,
-                save_to_db=True
-            )
+            from joestock.aianalysis.core.dataflow import get_china_stock_data_unified
+            import time as time_module
 
-            if stock_data is not None:
-                has_historical_data = True
-                logger.info(f"✅ [A股数据] 历史数据获取成功: {stock_code} ({period_days}天)")
-                cache_status += f"历史数据已缓存({period_days}天); "
+            historical_data = None
+            max_retries = 2  # 最多重试2次
+            retry_delay = 1  # 重试延迟1秒
+            
+            for attempt in range(max_retries + 1):
+                try:
+                    if attempt > 0:
+                        logger.info(f"🔄 [A股数据] 第{attempt}次重试获取{stock_code}历史数据...")
+                        time_module.sleep(retry_delay)
+                    
+                    historical_data = get_china_stock_data_unified(stock_code, start_date_str, end_date_str)
+                    
+                    # 检查是否获取成功
+                    if historical_data and "❌" not in historical_data and "获取失败" not in historical_data:
+                        break
+                    elif attempt < max_retries:
+                        logger.warning(f"⚠️ [A股数据] 第{attempt + 1}次获取失败，准备重试...")
+                        continue
+                except Exception as e:
+                    logger.warning(f"⚠️ [A股数据] 获取历史数据异常 (尝试 {attempt + 1}/{max_retries + 1}): {e}")
+                    if attempt < max_retries:
+                        time_module.sleep(retry_delay)
+                        continue
+                    else:
+                        historical_data = None
+
+            if historical_data and "❌" not in historical_data and "获取失败" not in historical_data:
+                # 更宽松的数据有效性检查
+                data_indicators = [
+                    "开盘价", "收盘价", "最高价", "最低价", "成交量",
+                    "open", "close", "high", "low", "volume",
+                    "日期", "date", "时间", "time", "交易日期",
+                    "trade_date", "ts_code", "股票代码"
+                ]
+
+                # 进一步降低验证要求：只要有数据且包含任何指标即可
+                has_valid_data = (
+                    len(historical_data) > 30 and  # 进一步降低长度要求
+                    any(indicator in historical_data for indicator in data_indicators)
+                )
+
+                if has_valid_data:
+                    has_historical_data = True
+                    logger.info(f"✅ [A股数据] 历史数据获取成功: {stock_code} ({period_days}天)")
+                    cache_status += f"历史数据已缓存({period_days}天); "
+                else:
+                    logger.warning(f"⚠️ [A股数据] 历史数据无效: {stock_code}")
+                    logger.debug(f"🔍 [A股数据] 数据内容预览: {historical_data[:500]}...")
+                    # 如果基本信息已获取，允许继续（但给出警告）
+                    if has_basic_info:
+                        logger.warning(f"⚠️ [A股数据] 历史数据验证失败，但基本信息已获取，允许继续分析")
+                        has_historical_data = False  # 标记为未获取历史数据，但允许继续
+                        cache_status += "历史数据验证失败但允许继续; "
+                    else:
+                        return StockDataPreparationResult(
+                            is_valid=False,
+                            stock_code=stock_code,
+                            market_type="A股",
+                            stock_name=stock_name,
+                            has_basic_info=has_basic_info,
+                            error_message=f"股票 {stock_code} 的历史数据无效或不足",
+                            suggestion="该股票可能为新上市股票或数据源暂时不可用，请稍后重试"
+                        )
             else:
-                logger.warning(f"⚠️ [A股数据] 无法获取历史数据: {stock_code}")
+                # 如果基本信息已获取，允许继续（但给出警告）
                 if has_basic_info:
-                    logger.warning(f"⚠️ [A股数据] 历史数据获取失败，但基本信息已获取，允许继续分析")
+                    logger.warning(f"⚠️ [A股数据] 无法获取历史数据，但基本信息已获取，允许继续分析: {stock_code}")
                     has_historical_data = False
                     cache_status += "历史数据获取失败但允许继续; "
+                else:
+                    logger.warning(f"⚠️ [A股数据] 无法获取历史数据: {stock_code}")
+                    if historical_data:
+                        logger.debug(f"🔍 [A股数据] 返回内容: {historical_data[:500]}...")
+                    return StockDataPreparationResult(
+                        is_valid=False,
+                        stock_code=stock_code,
+                        market_type="A股",
+                        stock_name=stock_name,
+                        has_basic_info=has_basic_info,
+                        error_message=f"无法获取股票 {stock_code} 的历史数据",
+                        suggestion="请检查网络连接或数据源配置，或稍后重试。如果基本信息已获取，系统将尝试继续分析"
+                    )
 
             # 3. 数据准备成功（即使历史数据未获取，如果基本信息已获取也允许继续）
             if has_basic_info:
@@ -295,6 +456,7 @@ class StockDataPreparer:
                     cache_status=cache_status.rstrip('; ')
                 )
             else:
+                # 如果连基本信息都没有，返回失败
                 logger.error(f"❌ [A股数据] 数据准备失败: {stock_code} - 基本信息未获取")
                 return StockDataPreparationResult(
                     is_valid=False,
@@ -308,7 +470,7 @@ class StockDataPreparer:
                 )
 
         except Exception as e:
-            logger.error(f"❌ [A股数据] 数据准备失败: {e}", exc_info=True)
+            logger.error(f"❌ [A股数据] 数据准备失败: {e}")
             return StockDataPreparationResult(
                 is_valid=False,
                 stock_code=stock_code,
@@ -320,9 +482,9 @@ class StockDataPreparer:
                 suggestion="请检查网络连接或数据源配置"
             )
 
-    def _prepare_hk_stock_data(self, data_service: 'DataService', stock_code: str, period_days: int,
+    def _prepare_hk_stock_data(self, stock_code: str, period_days: int,
                               analysis_date: str) -> StockDataPreparationResult:
-        """预获取港股数据（简化实现）"""
+        """预获取港股数据"""
         logger.info(f"📊 [港股数据] 开始准备{stock_code}的数据 (时长: {period_days}天)")
 
         # 标准化港股代码格式
@@ -331,39 +493,273 @@ class StockDataPreparer:
         else:
             formatted_code = stock_code.upper()
 
-        # 港股数据准备（简化实现，主要验证格式）
-        logger.info(f"🎉 [港股数据] 数据准备完成: {formatted_code}")
-        return StockDataPreparationResult(
-            is_valid=True,
-            stock_code=formatted_code,
-            market_type="港股",
-            stock_name=formatted_code,
-            has_historical_data=True,
-            has_basic_info=True,
-            data_period_days=period_days,
-            cache_status=f"港股数据已准备({period_days}天)"
-        )
+        # 计算日期范围
+        # 重要：数据获取的结束日期应该使用当前日期，而不是analysis_date
+        # 这样可以确保获取到最新的数据，即使analysis_date是过去的日期
+        current_date = datetime.now()
+        analysis_date_obj = datetime.strptime(analysis_date, '%Y-%m-%d')
+        
+        # 使用当前日期和analysis_date中较新的一个作为结束日期
+        # 这样可以确保获取到最新的数据
+        end_date = max(current_date, analysis_date_obj)
+        start_date = end_date - timedelta(days=period_days)
+        start_date_str = start_date.strftime('%Y-%m-%d')
+        end_date_str = end_date.strftime('%Y-%m-%d')
+        
+        logger.info(f"📊 [港股数据] 数据获取日期范围: {start_date_str} 到 {end_date_str} (分析日期: {analysis_date})")
 
-    def _prepare_us_stock_data(self, data_service: 'DataService', stock_code: str, period_days: int,
+        has_historical_data = False
+        has_basic_info = False
+        stock_name = "未知"
+        cache_status = ""
+
+        try:
+            # 1. 获取基本信息
+            logger.debug(f"📊 [港股数据] 获取{formatted_code}基本信息...")
+            from joestock.aianalysis.core.dataflow import get_hk_stock_info_unified
+
+            stock_info = get_hk_stock_info_unified(formatted_code)
+
+            if stock_info and "❌" not in stock_info and "未找到" not in stock_info:
+                # 解析股票名称 - 支持多种格式
+                stock_name = self._extract_hk_stock_name(stock_info, formatted_code)
+
+                if stock_name and stock_name != "未知":
+                    has_basic_info = True
+                    logger.info(f"✅ [港股数据] 基本信息获取成功: {formatted_code} - {stock_name}")
+                    cache_status += "基本信息已缓存; "
+                else:
+                    logger.warning(f"⚠️ [港股数据] 基本信息无效: {formatted_code}")
+                    logger.debug(f"🔍 [港股数据] 信息内容: {stock_info[:200]}...")
+                    return StockDataPreparationResult(
+                        is_valid=False,
+                        stock_code=formatted_code,
+                        market_type="港股",
+                        error_message=f"港股代码 {formatted_code} 不存在或信息无效",
+                        suggestion="请检查港股代码是否正确，格式如：0700.HK"
+                    )
+            else:
+                # 检查是否为网络限制问题
+                network_error_indicators = [
+                    "Too Many Requests", "Rate limited", "Connection aborted",
+                    "Remote end closed connection", "网络连接", "超时", "限制"
+                ]
+
+                is_network_issue = any(indicator in str(stock_info) for indicator in network_error_indicators)
+
+                if is_network_issue:
+                    logger.warning(f"🌐 [港股数据] 网络限制影响: {formatted_code}")
+                    return StockDataPreparationResult(
+                        is_valid=False,
+                        stock_code=formatted_code,
+                        market_type="港股",
+                        error_message=f"港股数据获取受到网络限制影响",
+                        suggestion=self._get_hk_network_limitation_suggestion()
+                    )
+                else:
+                    logger.warning(f"⚠️ [港股数据] 无法获取基本信息: {formatted_code}")
+                    return StockDataPreparationResult(
+                        is_valid=False,
+                        stock_code=formatted_code,
+                        market_type="港股",
+                        error_message=f"港股代码 {formatted_code} 可能不存在或数据源暂时不可用",
+                        suggestion="请检查港股代码是否正确，格式如：0700.HK，或稍后重试"
+                    )
+
+            # 2. 获取历史数据
+            logger.debug(f"📊 [港股数据] 获取{formatted_code}历史数据 ({start_date_str} 到 {end_date_str})...")
+            from joestock.aianalysis.core.dataflow import get_hk_stock_data_unified
+
+            historical_data = get_hk_stock_data_unified(formatted_code, start_date_str, end_date_str)
+
+            if historical_data and "❌" not in historical_data and "获取失败" not in historical_data:
+                # 更宽松的数据有效性检查
+                data_indicators = [
+                    "开盘价", "收盘价", "最高价", "最低价", "成交量",
+                    "open", "close", "high", "low", "volume",
+                    "日期", "date", "时间", "time"
+                ]
+
+                has_valid_data = (
+                    len(historical_data) > 50 and  # 降低长度要求
+                    any(indicator in historical_data for indicator in data_indicators)
+                )
+
+                if has_valid_data:
+                    has_historical_data = True
+                    logger.info(f"✅ [港股数据] 历史数据获取成功: {formatted_code} ({period_days}天)")
+                    cache_status += f"历史数据已缓存({period_days}天); "
+                else:
+                    logger.warning(f"⚠️ [港股数据] 历史数据无效: {formatted_code}")
+                    logger.debug(f"🔍 [港股数据] 数据内容预览: {historical_data[:200]}...")
+                    return StockDataPreparationResult(
+                        is_valid=False,
+                        stock_code=formatted_code,
+                        market_type="港股",
+                        stock_name=stock_name,
+                        has_basic_info=has_basic_info,
+                        error_message=f"港股 {formatted_code} 的历史数据无效或不足",
+                        suggestion="该股票可能为新上市股票或数据源暂时不可用，请稍后重试"
+                    )
+            else:
+                # 检查是否为网络限制问题
+                network_error_indicators = [
+                    "Too Many Requests", "Rate limited", "Connection aborted",
+                    "Remote end closed connection", "网络连接", "超时", "限制"
+                ]
+
+                is_network_issue = any(indicator in str(historical_data) for indicator in network_error_indicators)
+
+                if is_network_issue:
+                    logger.warning(f"🌐 [港股数据] 历史数据获取受网络限制: {formatted_code}")
+                    return StockDataPreparationResult(
+                        is_valid=False,
+                        stock_code=formatted_code,
+                        market_type="港股",
+                        stock_name=stock_name,
+                        has_basic_info=has_basic_info,
+                        error_message=f"港股历史数据获取受到网络限制影响",
+                        suggestion=self._get_hk_network_limitation_suggestion()
+                    )
+                else:
+                    logger.warning(f"⚠️ [港股数据] 无法获取历史数据: {formatted_code}")
+                    return StockDataPreparationResult(
+                        is_valid=False,
+                        stock_code=formatted_code,
+                        market_type="港股",
+                        stock_name=stock_name,
+                        has_basic_info=has_basic_info,
+                        error_message=f"无法获取港股 {formatted_code} 的历史数据",
+                        suggestion="数据源可能暂时不可用，请稍后重试或联系技术支持"
+                    )
+
+            # 3. 数据准备成功
+            logger.info(f"🎉 [港股数据] 数据准备完成: {formatted_code} - {stock_name}")
+            return StockDataPreparationResult(
+                is_valid=True,
+                stock_code=formatted_code,
+                market_type="港股",
+                stock_name=stock_name,
+                has_historical_data=has_historical_data,
+                has_basic_info=has_basic_info,
+                data_period_days=period_days,
+                cache_status=cache_status.rstrip('; ')
+            )
+
+        except Exception as e:
+            logger.error(f"❌ [港股数据] 数据准备失败: {e}")
+            return StockDataPreparationResult(
+                is_valid=False,
+                stock_code=formatted_code,
+                market_type="港股",
+                stock_name=stock_name,
+                has_basic_info=has_basic_info,
+                has_historical_data=has_historical_data,
+                error_message=f"数据准备失败: {str(e)}",
+                suggestion="请检查网络连接或数据源配置"
+            )
+
+    def _prepare_us_stock_data(self, stock_code: str, period_days: int,
                               analysis_date: str) -> StockDataPreparationResult:
-        """预获取美股数据（简化实现）"""
+        """预获取美股数据"""
         logger.info(f"📊 [美股数据] 开始准备{stock_code}的数据 (时长: {period_days}天)")
 
         # 标准化美股代码格式
         formatted_code = stock_code.upper()
 
-        # 美股数据准备（简化实现，主要验证格式）
-        logger.info(f"🎉 [美股数据] 数据准备完成: {formatted_code}")
-        return StockDataPreparationResult(
-            is_valid=True,
-            stock_code=formatted_code,
-            market_type="美股",
-            stock_name=formatted_code,
-            has_historical_data=True,
-            has_basic_info=True,
-            data_period_days=period_days,
-            cache_status=f"美股数据已准备({period_days}天)"
-        )
+        # 计算日期范围
+        # 重要：数据获取的结束日期应该使用当前日期，而不是analysis_date
+        # 这样可以确保获取到最新的数据，即使analysis_date是过去的日期
+        current_date = datetime.now()
+        analysis_date_obj = datetime.strptime(analysis_date, '%Y-%m-%d')
+        
+        # 使用当前日期和analysis_date中较新的一个作为结束日期
+        # 这样可以确保获取到最新的数据
+        end_date = max(current_date, analysis_date_obj)
+        start_date = end_date - timedelta(days=period_days)
+        start_date_str = start_date.strftime('%Y-%m-%d')
+        end_date_str = end_date.strftime('%Y-%m-%d')
+        
+        logger.info(f"📊 [美股数据] 数据获取日期范围: {start_date_str} 到 {end_date_str} (分析日期: {analysis_date})")
+
+        has_historical_data = False
+        has_basic_info = False
+        stock_name = formatted_code  # 美股通常使用代码作为名称
+        cache_status = ""
+
+        try:
+            # 1. 获取历史数据（美股通常直接通过历史数据验证股票是否存在）
+            logger.debug(f"📊 [美股数据] 获取{formatted_code}历史数据 ({start_date_str} 到 {end_date_str})...")
+            from joestock.aianalysis.core.dataflow.optimized_us_data import get_us_stock_data_cached
+
+            historical_data = get_us_stock_data_cached(
+                formatted_code,
+                start_date_str,
+                end_date_str
+            )
+
+            if historical_data and "❌" not in historical_data and "错误" not in historical_data and "无法获取" not in historical_data:
+                # 更宽松的数据有效性检查
+                data_indicators = [
+                    "开盘价", "收盘价", "最高价", "最低价", "成交量",
+                    "Open", "Close", "High", "Low", "Volume",
+                    "日期", "Date", "时间", "Time"
+                ]
+
+                has_valid_data = (
+                    len(historical_data) > 50 and  # 降低长度要求
+                    any(indicator in historical_data for indicator in data_indicators)
+                )
+
+                if has_valid_data:
+                    has_historical_data = True
+                    has_basic_info = True  # 美股通常不单独获取基本信息
+                    logger.info(f"✅ [美股数据] 历史数据获取成功: {formatted_code} ({period_days}天)")
+                    cache_status = f"历史数据已缓存({period_days}天)"
+
+                    # 数据准备成功
+                    logger.info(f"🎉 [美股数据] 数据准备完成: {formatted_code}")
+                    return StockDataPreparationResult(
+                        is_valid=True,
+                        stock_code=formatted_code,
+                        market_type="美股",
+                        stock_name=stock_name,
+                        has_historical_data=has_historical_data,
+                        has_basic_info=has_basic_info,
+                        data_period_days=period_days,
+                        cache_status=cache_status
+                    )
+                else:
+                    logger.warning(f"⚠️ [美股数据] 历史数据无效: {formatted_code}")
+                    logger.debug(f"🔍 [美股数据] 数据内容预览: {historical_data[:200]}...")
+                    return StockDataPreparationResult(
+                        is_valid=False,
+                        stock_code=formatted_code,
+                        market_type="美股",
+                        error_message=f"美股 {formatted_code} 的历史数据无效或不足",
+                        suggestion="该股票可能为新上市股票或数据源暂时不可用，请稍后重试"
+                    )
+            else:
+                logger.warning(f"⚠️ [美股数据] 无法获取历史数据: {formatted_code}")
+                return StockDataPreparationResult(
+                    is_valid=False,
+                    stock_code=formatted_code,
+                    market_type="美股",
+                    error_message=f"美股代码 {formatted_code} 不存在或无法获取数据",
+                    suggestion="请检查美股代码是否正确，如：AAPL、TSLA、MSFT"
+                )
+
+        except Exception as e:
+            logger.error(f"❌ [美股数据] 数据准备失败: {e}")
+            return StockDataPreparationResult(
+                is_valid=False,
+                stock_code=formatted_code,
+                market_type="美股",
+                error_message=f"数据准备失败: {str(e)}",
+                suggestion="请检查网络连接或数据源配置"
+            )
+
+
 
 
 # 全局数据准备器实例
@@ -394,3 +790,50 @@ def prepare_stock_data(stock_code: str, market_type: str = "auto",
     preparer = get_stock_preparer()
     return preparer.prepare_stock_data(stock_code, market_type, period_days, analysis_date)
 
+
+def is_stock_data_ready(stock_code: str, market_type: str = "auto",
+                       period_days: int = None, analysis_date: str = None) -> bool:
+    """
+    便捷函数：检查股票数据是否准备就绪
+
+    Args:
+        stock_code: 股票代码
+        market_type: 市场类型 ("A股", "港股", "美股", "auto")
+        period_days: 历史数据时长（天），默认30天
+        analysis_date: 分析日期，默认为今天
+
+    Returns:
+        bool: 数据是否准备就绪
+    """
+    result = prepare_stock_data(stock_code, market_type, period_days, analysis_date)
+    return result.is_valid
+
+
+def get_stock_preparation_message(stock_code: str, market_type: str = "auto",
+                                 period_days: int = None, analysis_date: str = None) -> str:
+    """
+    便捷函数：获取股票数据准备消息
+
+    Args:
+        stock_code: 股票代码
+        market_type: 市场类型 ("A股", "港股", "美股", "auto")
+        period_days: 历史数据时长（天），默认30天
+        analysis_date: 分析日期，默认为今天
+
+    Returns:
+        str: 数据准备消息
+    """
+    result = prepare_stock_data(stock_code, market_type, period_days, analysis_date)
+
+    if result.is_valid:
+        return f"✅ 数据准备成功: {result.stock_code} ({result.market_type}) - {result.stock_name}\n📊 {result.cache_status}"
+    else:
+        return f"❌ 数据准备失败: {result.error_message}\n💡 建议: {result.suggestion}"
+
+
+# 保持向后兼容的别名
+StockValidator = StockDataPreparer
+get_stock_validator = get_stock_preparer
+validate_stock_exists = prepare_stock_data
+is_stock_valid = is_stock_data_ready
+get_stock_validation_message = get_stock_preparation_message

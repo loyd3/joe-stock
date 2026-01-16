@@ -78,6 +78,8 @@ class ChatDeepSeek(ChatOpenAI):
                 base_url = config_base_url
         
         # 初始化父类
+        # 确保不传递 max_completion_tokens，DeepSeek API 不支持
+        kwargs.pop('max_completion_tokens', None)
         super().__init__(
             model=model,
             openai_api_key=api_key,
@@ -89,6 +91,21 @@ class ChatDeepSeek(ChatOpenAI):
         
         self.model_name = model
         logger.info(f"✅ DeepSeek LangChain 适配器初始化成功: model={model}")
+    
+    @property
+    def _default_params(self) -> Dict[str, Any]:
+        """获取默认参数，过滤掉 DeepSeek API 不支持的参数"""
+        params = super()._default_params.copy() if hasattr(super(), '_default_params') else {}
+        # 移除 max_completion_tokens，DeepSeek API 不支持此参数
+        params.pop('max_completion_tokens', None)
+        return params
+    
+    def _get_invocation_params(self, **kwargs: Any) -> Dict[str, Any]:
+        """获取调用参数，过滤掉 DeepSeek API 不支持的参数"""
+        params = super()._get_invocation_params(**kwargs) if hasattr(super(), '_get_invocation_params') else kwargs.copy()
+        # 移除 max_completion_tokens，DeepSeek API 不支持此参数
+        params.pop('max_completion_tokens', None)
+        return params
     
     def _generate(
         self,
@@ -105,6 +122,10 @@ class ChatDeepSeek(ChatOpenAI):
         # 提取并移除自定义参数
         session_id = kwargs.pop('session_id', None)
         analysis_type = kwargs.pop('analysis_type', None)
+        
+        # 移除 DeepSeek API 不支持的参数
+        # max_completion_tokens 不被支持，应该使用 max_tokens
+        kwargs.pop('max_completion_tokens', None)
         
         try:
             # 调用父类方法生成响应

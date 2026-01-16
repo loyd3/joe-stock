@@ -8,9 +8,11 @@
 """
 
 from .toolkit import Toolkit, create_msg_delete
+from .unified_news_tool import UnifiedNewsAnalyzer
 
 __all__ = [
     'Toolkit',
     'create_msg_delete',
+    'UnifiedNewsAnalyzer',
 ]
 

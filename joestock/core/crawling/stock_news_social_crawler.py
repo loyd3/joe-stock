@@ -276,9 +276,45 @@ class StockNewsSocialCrawler:
         logger.info(f"开始爬取股票新闻: code={stock_code}, name={stock_name}, days={days}, max_news={max_news}")
         
         all_news = []
-        search_terms = [stock_code]
+        
+        # 优化：生成多种关键词组合，尽可能获取更多新闻
+        search_terms = []
+        
+        # 1. 添加股票代码（基础关键词）
+        if stock_code:
+            search_terms.append(stock_code)
+        
+        # 2. 添加公司名称（如果有）
         if stock_name:
             search_terms.append(stock_name)
+        
+        # 3. 添加组合关键词：公司名+股票代码（提高搜索精度）
+        if stock_name and stock_code:
+            # 多种组合方式
+            search_terms.append(f"{stock_name} {stock_code}")
+            search_terms.append(f"{stock_name}({stock_code})")
+            # 对于A股，添加带市场后缀的组合
+            if len(stock_code) == 6 and stock_code.isdigit():
+                # 判断是上海还是深圳
+                if stock_code.startswith(('60', '68', '30')):
+                    search_terms.append(f"{stock_name} {stock_code}.SH")
+                elif stock_code.startswith(('00', '30')):
+                    search_terms.append(f"{stock_name} {stock_code}.SZ")
+        
+        # 4. 去重，保持顺序（优先使用更精确的关键词）
+        seen = set()
+        unique_search_terms = []
+        for term in search_terms:
+            if term and term.strip() and term not in seen:
+                seen.add(term)
+                unique_search_terms.append(term.strip())
+        
+        search_terms = unique_search_terms
+        
+        if len(search_terms) > 1:
+            logger.info(f"🔍 [新闻搜索] 生成 {len(search_terms)} 个搜索关键词组合: {search_terms}")
+        else:
+            logger.info(f"🔍 [新闻搜索] 使用搜索关键词: {search_terms}")
         
         # 确定使用的数据源
         active_sources = sources or [s['name'] for s in self.news_sources if s.get('enabled', True)]
@@ -375,32 +411,55 @@ class StockNewsSocialCrawler:
         
         news_items = []
         
-        # 对于AKShare新闻源，只使用股票代码（第一个search_term，通常是股票代码）
+        # 对于AKShare新闻源，只使用股票代码（从多个关键词中找到股票代码）
         if source_type == 'api' and (source_name == "AKShare新闻" or api_type == "akshare"):
-            # AKShare只接受股票代码，使用第一个search_term（通常是股票代码）
-            if search_terms:
-                term = search_terms[0]
-                # 验证是否为股票代码，如果不是则尝试转换
+            # AKShare只接受股票代码，需要从多个关键词中找到股票代码
+            stock_code_term = None
+            
+            # 优化：遍历所有关键词，找到股票代码
+            for term in search_terms:
+                # 清理关键词，移除市场后缀
                 clean_term = term.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
                                .replace('.XSHE', '').replace('.XSHG', '').strip()
-                if not (clean_term.isdigit() and len(clean_term) == 6):
-                    # 尝试从名称获取代码
-                    actual_code = self._get_stock_code_from_name(term)
-                    if actual_code:
-                        term = actual_code
-                    else:
-                        logger.warning(f"[AKShare新闻] 跳过非股票代码的搜索词: {term}")
-                        return news_items
                 
+                # 检查是否为6位数字的股票代码
+                if clean_term.isdigit() and len(clean_term) == 6:
+                    stock_code_term = clean_term
+                    logger.debug(f"[AKShare新闻] 从关键词 '{term}' 中提取股票代码: {stock_code_term}")
+                    break
+                # 如果关键词包含股票代码（如 "公司名 000001"），尝试提取
+                elif len(clean_term) > 6:
+                    # 尝试从组合关键词中提取6位数字代码
+                    code_match = re.search(r'\b(\d{6})\b', clean_term)
+                    if code_match:
+                        stock_code_term = code_match.group(1)
+                        logger.debug(f"[AKShare新闻] 从组合关键词 '{term}' 中提取股票代码: {stock_code_term}")
+                        break
+            
+            # 如果还没找到，尝试从第一个关键词获取（可能是公司名）
+            if not stock_code_term and search_terms:
+                first_term = search_terms[0]
+                actual_code = self._get_stock_code_from_name(first_term)
+                if actual_code:
+                    stock_code_term = actual_code
+                    logger.debug(f"[AKShare新闻] 从公司名 '{first_term}' 获取股票代码: {stock_code_term}")
+            
+            if stock_code_term:
                 try:
-                    items = self._crawl_api_news(source_config, term, start_date, end_date, max_news_per_source)
+                    logger.info(f"[AKShare新闻] 使用股票代码 {stock_code_term} 获取新闻")
+                    items = self._crawl_api_news(source_config, stock_code_term, start_date, end_date, max_news_per_source)
                     news_items.extend(items)
                 except Exception as e:
                     logger.error(f"从 {source_name} 获取新闻失败: {e}")
+            else:
+                logger.warning(f"[AKShare新闻] 无法从关键词列表中找到有效的股票代码: {search_terms}")
         else:
-            # 其他数据源，遍历所有搜索词
+            # 其他数据源，遍历所有搜索词，尽可能获取更多新闻
+            # 优化策略：对每个关键词都尝试搜索，不因一个失败就停止
             for term in search_terms:
                 try:
+                    logger.debug(f"🔍 [新闻搜索] 尝试搜索关键词: '{term}' (数据源: {source_name})")
+                    
                     if source_type == 'web':
                         items = self._crawl_web_news(source_config, term, start_date, end_date, max_news_per_source)
                     elif source_type == 'api':
@@ -411,14 +470,20 @@ class StockNewsSocialCrawler:
                         logger.warning(f"不支持的数据源类型: {source_type}")
                         continue
                     
-                    news_items.extend(items)
+                    if items:
+                        news_items.extend(items)
+                        logger.info(f"✅ [新闻搜索] 关键词 '{term}' 获取到 {len(items)} 条新闻 (数据源: {source_name})")
+                    else:
+                        logger.debug(f"⚠️ [新闻搜索] 关键词 '{term}' 未获取到新闻 (数据源: {source_name})")
                     
-                    # 如果已经获取足够的新闻，停止搜索
-                    if len(news_items) >= max_news_per_source:
-                        break
+                    # 如果已经获取足够的新闻，可以提前停止（但继续尝试其他关键词可能获得更多）
+                    # 为了尽可能获取更多新闻，我们继续尝试所有关键词
+                    # if len(news_items) >= max_news_per_source:
+                    #     break
                         
                 except Exception as e:
-                    logger.error(f"从 {source_name} 搜索 '{term}' 失败: {e}")
+                    logger.warning(f"⚠️ [新闻搜索] 从 {source_name} 搜索 '{term}' 失败: {e}")
+                    # 继续尝试下一个关键词，不因单个失败而停止
                     continue
         
         return news_items[:max_news_per_source]
@@ -740,7 +805,7 @@ class StockNewsSocialCrawler:
             
             # 方法3: 尝试使用搜索功能（如果可用）
             try:
-                from joestock.tradingagents.api.stock_api import search_stocks
+                from joestock.aianalysis.core.dataflow.stock_api import search_stocks
                 results = search_stocks(stock_name)
                 if results and len(results) > 0:
                     for stock in results:
@@ -793,7 +858,7 @@ class StockNewsSocialCrawler:
             
             # 导入AKShare工具函数
             try:
-                from joestock.tradingagents.dataflows.akshare_utils import get_stock_news_em
+                from joestock.aianalysis.core.dataflow.akshare_utils import get_stock_news_em
             except ImportError as e:
                 logger.error(f"[AKShare新闻] 无法导入get_stock_news_em: {e}")
                 return news_items

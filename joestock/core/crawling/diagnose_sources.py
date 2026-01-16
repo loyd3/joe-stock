@@ -380,7 +380,7 @@ def diagnose_akshare_source(source_config: Dict, stock_code: str, stock_name: st
     # 检查AKShare是否可用
     print(f"\n1. 检查AKShare库...")
     try:
-        from joestock.tradingagents.dataflows.akshare_utils import get_stock_news_em
+        from joestock.aianalysis.core.dataflow.akshare_utils import get_stock_news_em
         print(f"✅ AKShare工具导入成功")
     except ImportError as e:
         print(f"❌ AKShare工具导入失败: {e}")
@@ -422,7 +422,7 @@ def diagnose_akshare_source(source_config: Dict, stock_code: str, stock_name: st
     # 测试API调用
     print(f"\n3. 测试AKShare API调用...")
     try:
-        from joestock.tradingagents.dataflows.akshare_utils import get_stock_news_em
+        from joestock.aianalysis.core.dataflow.akshare_utils import get_stock_news_em
         
         print(f"   调用 get_stock_news_em('{clean_code}', max_news=5)...")
         news_df = get_stock_news_em(clean_code, max_news=5)
