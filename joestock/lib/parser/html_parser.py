@@ -1,7 +1,15 @@
 from typing import Optional, List, Union, Dict, Any
 from bs4 import BeautifulSoup, Tag, ResultSet
 import re
-import htmlmin
+try:
+    import htmlmin2 as htmlmin
+except ImportError:
+    # 如果 htmlmin2 不可用，尝试使用 htmlmin（可能不兼容 Python 3.13）
+    try:
+        import htmlmin
+    except ImportError:
+        # 如果都不可用，使用简单的正则表达式实现
+        htmlmin = None
 from functools import lru_cache
 
 
@@ -50,7 +58,23 @@ class ParseHtml:
         """
         if not html or not isinstance(html, str):
             raise ValueError("HTML content must be a non-empty string")
-        return htmlmin.minify(html, remove_empty_space=True)
+        
+        if htmlmin is None:
+            # 简单的 HTML 压缩实现（如果 htmlmin 不可用）
+            # 移除注释
+            html = re.sub(r'<!--.*?-->', '', html, flags=re.DOTALL)
+            # 移除多余空白
+            html = re.sub(r'\s+', ' ', html)
+            # 移除标签之间的空白
+            html = re.sub(r'>\s+<', '><', html)
+            return html.strip()
+        
+        # 使用 htmlmin 或 htmlmin2
+        try:
+            return htmlmin.minify(html, remove_empty_space=True)
+        except TypeError:
+            # htmlmin2 可能使用不同的参数名
+            return htmlmin.minify(html)
 
     def to_string(self, minify: bool = False) -> str:
         """
