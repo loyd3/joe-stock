@@ -306,6 +306,12 @@
           <el-tab-pane label="新闻记录" name="news">
             <div class="tab-content">
               <el-form :inline="true" class="filter-form">
+                <el-form-item>
+                  <el-radio-group v-model="newsFilters.news_type" @change="loadProfileNews">
+                    <el-radio-button label="news">新闻</el-radio-button>
+                    <el-radio-button label="social">社媒</el-radio-button>
+                  </el-radio-group>
+                </el-form-item>
                 <el-form-item label="日期范围">
                   <el-date-picker
                     v-model="newsFilters.dateRange"
@@ -655,7 +661,8 @@ const dataFilters = reactive({
 })
 
 const newsFilters = reactive({
-  dateRange: null as [string, string] | null
+  dateRange: null as [string, string] | null,
+  news_type: 'news'
 })
 
 const analysisForm = reactive({
@@ -829,7 +836,8 @@ const loadProfileNews = async () => {
     const params: any = {
       code: currentProfile.value.code,
       page: 1,
-      page_size: 50
+      page_size: 50,
+      news_type: newsFilters.news_type
     }
     
     if (newsFilters.dateRange && newsFilters.dateRange.length === 2) {

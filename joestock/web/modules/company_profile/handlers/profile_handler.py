@@ -676,6 +676,7 @@ class CompanyProfileNewsHandler(webBase.BaseHandler, ABC):
             end_date = self.get_argument("end_date", default=None, strip=False)
             page = int(self.get_argument("page", default="1", strip=False))
             page_size = int(self.get_argument("page_size", default="50", strip=False))
+            news_type = self.get_argument("news_type", default=None, strip=False)
             
             if not code and not profile_id:
                 self.set_status(400)
@@ -705,6 +706,10 @@ class CompanyProfileNewsHandler(webBase.BaseHandler, ABC):
             if end_date:
                 where_conditions.append("news_date <= %s")
                 params.append(end_date)
+            
+            if news_type:
+                where_conditions.append("news_type = %s")
+                params.append(news_type)
             
             where_clause = " AND ".join(where_conditions)
             
@@ -1108,6 +1113,9 @@ class CompanyProfileAnalysisHandler(webBase.BaseHandler, ABC):
                         analysis_id
                     )
                     
+                    # 将分析报告保存到新闻/社媒记录
+                    yield self._save_reports_to_news(profile_id, code, formatted_result.get('reports', {}))
+                    
                     try:
                         if sync_to_profile:
                             opts = sync_options or {}
@@ -1208,6 +1216,46 @@ class CompanyProfileAnalysisHandler(webBase.BaseHandler, ABC):
             db = mdb.DB()
             db.execute("UPDATE company_profile_analysis SET status = 'failed' WHERE id = %s", analysis_id)
     
+    @gen.coroutine
+    def _save_reports_to_news(self, profile_id: int, code: str, reports: Dict[str, Any]):
+        """将AI分析报告保存为新闻/社媒记录"""
+        try:
+            db = mdb.DB()
+            today = date.today()
+            
+            # 保存新闻报告
+            if reports.get('news_report'):
+                news_content = reports['news_report'].get('content') or reports['news_report'].get('raw')
+                if news_content and isinstance(news_content, str):
+                    # 检查是否已存在
+                    title = f"AI新闻分析报告 - {today}"
+                    check_sql = "SELECT id FROM company_profile_news WHERE profile_id=%s AND news_date=%s AND title=%s"
+                    if not db.query(check_sql, profile_id, today, title):
+                        insert_sql = """
+                            INSERT INTO company_profile_news 
+                            (profile_id, code, news_date, title, content, summary, source, news_type, sentiment, importance)
+                            VALUES (%s, %s, %s, %s, %s, %s, 'AI Analysis', 'news', 'neutral', 80)
+                        """
+                        summary = news_content[:200] + '...' if len(news_content) > 200 else news_content
+                        db.execute(insert_sql, profile_id, code, today, title, news_content, summary)
+
+            # 保存社媒报告
+            if reports.get('social_report'):
+                social_content = reports['social_report'].get('content') or reports['social_report'].get('raw')
+                if social_content and isinstance(social_content, str):
+                    title = f"AI社媒分析报告 - {today}"
+                    check_sql = "SELECT id FROM company_profile_news WHERE profile_id=%s AND news_date=%s AND title=%s"
+                    if not db.query(check_sql, profile_id, today, title):
+                        insert_sql = """
+                            INSERT INTO company_profile_news 
+                            (profile_id, code, news_date, title, content, summary, source, news_type, sentiment, importance)
+                            VALUES (%s, %s, %s, %s, %s, %s, 'AI Analysis', 'social', 'neutral', 80)
+                        """
+                        summary = social_content[:200] + '...' if len(social_content) > 200 else social_content
+                        db.execute(insert_sql, profile_id, code, today, title, social_content, summary)
+        except Exception as e:
+            logging.error(f"保存分析报告到新闻失败: {e}")
+
     def _derive_risk_level(self, text: str) -> str:
         try:
             if not text:
