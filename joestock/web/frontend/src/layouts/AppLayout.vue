@@ -113,7 +113,7 @@ const toggleSidebar = () => {
 
 <style scoped>
 .app-shell__content {
-  min-height: calc(100vh - 120px);
+  height: calc(100vh - 120px);
   background: #f5f7fb;
 }
 

@@ -583,6 +583,29 @@ TABLE_CN_STOCK_AI_ANALYSIS = {'name': 'cn_stock_ai_analysis', 'cn': 'AI股票分
                               }}
 
 
+# 聊天对话表
+TABLE_CHAT_CONVERSATION = {'name': 'chat_conversation', 'cn': '聊天对话',
+                         'columns': {
+                             'id': {'type': NVARCHAR(100), 'cn': '对话ID', 'size': 100},
+                             'user_id': {'type': SmallInteger, 'cn': '用户ID', 'size': 80},
+                             'title': {'type': NVARCHAR(200), 'cn': '对话标题', 'size': 150},
+                             'created_at': {'type': DATETIME, 'cn': '创建时间', 'size': 150},
+                             'updated_at': {'type': DATETIME, 'cn': '更新时间', 'size': 150},
+                             'is_active': {'type': BIT, 'cn': '是否活跃', 'size': 60}
+                         }}
+
+# 聊天消息表
+TABLE_CHAT_MESSAGE = {'name': 'chat_message', 'cn': '聊天消息',
+                     'columns': {
+                         'id': {'type': NVARCHAR(100), 'cn': '消息ID', 'size': 100},
+                         'conversation_id': {'type': NVARCHAR(100), 'cn': '对话ID', 'size': 100},
+                         'user_id': {'type': SmallInteger, 'cn': '用户ID', 'size': 80},
+                         'role': {'type': NVARCHAR(20), 'cn': '角色', 'size': 80},
+                         'content': {'type': TEXT, 'cn': '消息内容', 'size': 0},
+                         'timestamp': {'type': DATETIME, 'cn': '时间戳', 'size': 150},
+                         'created_at': {'type': DATETIME, 'cn': '创建时间', 'size': 150}
+                     }}
+
 def get_field_type_name(col_type):
     if col_type == DATE:
         return "datetime"

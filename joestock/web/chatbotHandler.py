@@ -107,49 +107,25 @@ class ChatbotHandler(webBase.BaseHandler, ABC):
             llm_provider = os.getenv('LLM_PROVIDER', config.get('llm_provider', 'deepseek'))
             api_key = None
             
-            # 优先从数据库读取 API Key（与 aiAnalysisHandler 保持一致）
+            # 使用系统的 AIConfigManager 获取 API Key（与系统其他部分保持一致）
             try:
                 from joestock.web.user_utils import get_user_id_from_session
+                from joestock.lib.ai.config_manager import AIConfigManager
                 user_id = get_user_id_from_session(self)
                 
-                provider_config_map = {
-                    'dashscope': 'api_key_dashscope',
-                    'alibaba': 'api_key_dashscope',
-                    'openai': 'api_key_openai',
-                    'anthropic': 'api_key_anthropic',
-                    'google': 'api_key_google',
-                    'deepseek': 'api_key_deepseek',
-                }
-                api_key_config_key = provider_config_map.get(llm_provider.lower(), f"api_key_{llm_provider.lower()}")
+                # 使用 AIConfigManager 获取 API Key
+                api_key = AIConfigManager.get_config(
+                    provider=llm_provider.lower(),
+                    config_key='api_key',
+                    user_id=user_id,
+                    fallback_to_env=True
+                )
                 
-                # 从数据库读取
-                if user_id:
-                    api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND user_id = %s AND is_active = 1"
-                    api_key_result = self.db.query(api_key_sql, api_key_config_key, user_id)
-                else:
-                    api_key_sql = "SELECT config_value FROM ai_config WHERE config_key = %s AND user_id IS NULL AND is_active = 1"
-                    api_key_result = self.db.query(api_key_sql, api_key_config_key)
-                
-                if api_key_result and len(api_key_result) > 0 and api_key_result[0].get('config_value'):
-                    api_key = api_key_result[0]['config_value'].strip()
+                logging.info(f"✅ 成功使用 AIConfigManager 获取 {llm_provider} API Key")
             except Exception as e:
-                logging.warning(f"⚠️ 从数据库读取 API Key 失败: {e}，尝试从环境变量读取")
-            
-            # 如果数据库中没有，尝试从环境变量读取
-            if not api_key:
-                env_map = {
-                    'dashscope': 'DASHSCOPE_API_KEY',
-                    'alibaba': 'DASHSCOPE_API_KEY',
-                    'openai': 'OPENAI_API_KEY',
-                    'anthropic': 'ANTHROPIC_API_KEY',
-                    'google': 'GOOGLE_API_KEY',
-                    'deepseek': 'DEEPSEEK_API_KEY',
-                }
-                env_key = env_map.get(llm_provider.lower())
-                if env_key:
-                    api_key = os.environ.get(env_key)
+                logging.warning(f"⚠️ 使用 AIConfigManager 获取 API Key 失败: {e}，尝试从默认配置读取")
                 
-                # 如果环境变量也没有，尝试从默认配置读取
+                # 如果 AIConfigManager 失败，尝试从默认配置读取
                 if not api_key and config:
                     if llm_provider.lower() == 'openai':
                         api_key = config.get('openai_api_key')
@@ -250,9 +226,86 @@ class ChatbotHandler(webBase.BaseHandler, ABC):
                 response = llm.invoke(langchain_messages)
                 assistant_content = response.content if hasattr(response, 'content') else str(response)
                 
+                # 保存对话和消息到数据库
+                try:
+                    from joestock.web.user_utils import get_user_id_from_session
+                    user_id = get_user_id_from_session(self)
+                    
+                    # 生成对话 ID（如果没有）
+                    conversation_id = request_data.get('conversation_id')
+                    if not conversation_id:
+                        conversation_id = f"conv_{datetime.now().timestamp()}_{user_id or 'guest'}"
+                    
+                    # 保存对话到数据库
+                    now = datetime.now()
+                    
+                    # 检查对话是否已存在
+                    check_conversation_sql = "SELECT id FROM chat_conversation WHERE id = %s"
+                    conversation_exists = self.db.query(check_conversation_sql, conversation_id)
+                    
+                    if not conversation_exists or len(conversation_exists) == 0:
+                        # 创建新对话
+                        insert_conversation_sql = """
+                        INSERT INTO chat_conversation (id, user_id, title, created_at, updated_at, is_active)
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                        """
+                        # 使用第一条用户消息作为标题
+                        conversation_title = message[:50] + '...' if len(message) > 50 else message
+                        self.db.execute(insert_conversation_sql, 
+                                      conversation_id, 
+                                      user_id, 
+                                      conversation_title, 
+                                      now, 
+                                      now, 
+                                      1)
+                    else:
+                        # 更新对话时间
+                        update_conversation_sql = """
+                        UPDATE chat_conversation 
+                        SET updated_at = %s 
+                        WHERE id = %s
+                        """
+                        self.db.execute(update_conversation_sql, now, conversation_id)
+                    
+                    # 保存用户消息
+                    user_message_id = f"msg_{datetime.now().timestamp()}_user"
+                    insert_user_message_sql = """
+                    INSERT INTO chat_message (id, conversation_id, user_id, role, content, timestamp, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """
+                    self.db.execute(insert_user_message_sql, 
+                                  user_message_id, 
+                                  conversation_id, 
+                                  user_id, 
+                                  'user', 
+                                  message, 
+                                  now, 
+                                  now)
+                    
+                    # 保存助手消息
+                    assistant_message_id = f"msg_{datetime.now().timestamp()}_assistant"
+                    insert_assistant_message_sql = """
+                    INSERT INTO chat_message (id, conversation_id, user_id, role, content, timestamp, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """
+                    self.db.execute(insert_assistant_message_sql, 
+                                  assistant_message_id, 
+                                  conversation_id, 
+                                  user_id, 
+                                  'assistant', 
+                                  assistant_content, 
+                                  now, 
+                                  now)
+                    
+                    logging.info(f"✅ 对话已保存到数据库: {conversation_id}")
+                except Exception as db_error:
+                    logging.warning(f"⚠️ 保存对话到数据库失败: {db_error}")
+                    # 数据库保存失败不影响消息发送
+                
                 self.write({
                     'status': 'success',
-                    'content': assistant_content
+                    'content': assistant_content,
+                    'conversation_id': conversation_id
                 })
                 
             except ImportError as e:

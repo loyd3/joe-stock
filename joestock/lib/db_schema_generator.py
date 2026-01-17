@@ -226,6 +226,20 @@ def generate_all_tables_sql():
             indexes={"idx_date": "`date`", "idx_code": "`code`"}
         ))
     
+    # 18. 聊天对话表
+    sql_statements.append(generate_create_table_sql(
+        tbs.TABLE_CHAT_CONVERSATION,
+        primary_keys="`id`",
+        indexes={"idx_user_id": "`user_id`", "idx_updated_at": "`updated_at`"}
+    ))
+    
+    # 19. 聊天消息表
+    sql_statements.append(generate_create_table_sql(
+        tbs.TABLE_CHAT_MESSAGE,
+        primary_keys="`id`",
+        indexes={"idx_conversation_id": "`conversation_id`", "idx_timestamp": "`timestamp`"}
+    ))
+    
     return "\n\n".join(sql_statements)
 
 

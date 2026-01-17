@@ -1,5 +1,5 @@
 <template>
-  <div class="ai-chatbot">
+  <div class="ai-chatbot" :class="{ 'chatbot-open': isOpen }">
     <!-- 右下角聊天图标 -->
     <div 
       class="chat-icon" 
@@ -27,8 +27,7 @@
               <el-icon :size="18"><Document /></el-icon>
             </el-button>
             <div class="chat-header__title">
-              <el-icon :size="20"><ChatDotRound /></el-icon>
-              <span>AI 助手</span>
+              <span>{{ currentConversationTitle }}</span>
             </div>
           </div>
           <div class="chat-header__right">
@@ -70,8 +69,28 @@
                 :class="{ 'conversation-item--active': conversation.id === currentConversationId }"
                 @click="switchConversation(conversation.id)"
               >
-                <div class="conversation-item__content">
-                  <div class="conversation-item__title">{{ conversation.title }}</div>
+                <div class="conversation-item__content" @click.stop>
+                  <div v-if="!editingConversationId || editingConversationId !== conversation.id" class="conversation-item__title">
+                    {{ conversation.title }}
+                    <el-button 
+                      text 
+                      size="small"
+                      class="conversation-item__edit"
+                      @click.stop="startEditTitle(conversation.id)"
+                    >
+                      <el-icon :size="14"><Edit /></el-icon>
+                    </el-button>
+                  </div>
+                  <div v-else class="conversation-item__title-edit">
+                    <el-input 
+                      v-model="editingTitle" 
+                      size="small"
+                      @blur="saveEditTitle"
+                      @keyup.enter="saveEditTitle"
+                      @keyup.esc="cancelEditTitle"
+                      ref="titleInputRef"
+                    />
+                  </div>
                   <div class="conversation-item__time">{{ formatConversationTime(conversation.updatedAt) }}</div>
                 </div>
                 <el-button 
@@ -166,7 +185,7 @@
 
 <script setup lang="ts">
 import { ref, nextTick, watch, computed } from 'vue';
-import { ChatDotRound, Close, User, Service, Loading, Plus, Document, Delete } from '@element-plus/icons-vue';
+import { ChatDotRound, Close, User, Service, Loading, Plus, Document, Delete, Edit } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { sendChatMessage } from '@/api/modules/chatbot';
 
@@ -189,6 +208,9 @@ const inputMessage = ref('');
 const isLoading = ref(false);
 const chatBodyRef = ref<HTMLElement | null>(null);
 const showConversationList = ref(false);
+const editingConversationId = ref<string | null>(null);
+const editingTitle = ref('');
+const titleInputRef = ref<InstanceType<any> | null>(null);
 
 // 对话管理
 const conversations = ref<Conversation[]>([]);
@@ -201,12 +223,21 @@ const currentMessages = computed(() => {
   return conversation?.messages || [];
 });
 
+// 当前对话的标题
+const currentConversationTitle = computed(() => {
+  if (!currentConversationId.value) return 'AI 助手';
+  const conversation = conversations.value.find(c => c.id === currentConversationId.value);
+  return conversation?.title || 'AI 助手';
+});
+
 // 创建新对话
 const createNewConversation = () => {
   const newId = `conv_${Date.now()}`;
+  // 为默认对话标题添加序号
+  const conversationCount = conversations.value.length + 1;
   const newConversation: Conversation = {
     id: newId,
-    title: '新对话',
+    title: `新对话 ${conversationCount}`,
     messages: [{
       role: 'assistant',
       content: '您好！我是 AI 股票分析助手，可以帮您分析股票、解答投资问题。有什么可以帮您的吗？',
@@ -257,6 +288,41 @@ const deleteConversation = async (conversationId: string) => {
   } catch {
     // 用户取消
   }
+};
+
+// 开始编辑对话标题
+const startEditTitle = (conversationId: string) => {
+  editingConversationId.value = conversationId;
+  const conversation = conversations.value.find(c => c.id === conversationId);
+  if (conversation) {
+    editingTitle.value = conversation.title;
+  }
+  nextTick(() => {
+    if (titleInputRef.value) {
+      titleInputRef.value.focus();
+    }
+  });
+};
+
+// 保存编辑后的对话标题
+const saveEditTitle = () => {
+  if (editingConversationId.value) {
+    const conversation = conversations.value.find(c => c.id === editingConversationId.value);
+    if (conversation && editingTitle.value.trim()) {
+      conversation.title = editingTitle.value.trim();
+      conversation.updatedAt = Date.now();
+      // 按更新时间排序
+      conversations.value.sort((a, b) => b.updatedAt - a.updatedAt);
+    }
+  }
+  editingConversationId.value = null;
+  editingTitle.value = '';
+};
+
+// 取消编辑对话标题
+const cancelEditTitle = () => {
+  editingConversationId.value = null;
+  editingTitle.value = '';
 };
 
 // 更新对话标题（根据第一条用户消息）
@@ -453,11 +519,23 @@ watch(() => currentConversationId.value, () => {
   position: fixed;
   bottom: 24px;
   right: 24px;
-  z-index: 2000; // 确保在所有内容之上
+  z-index: 9999; // 提高 z-index 确保在所有内容之上
   pointer-events: none; // 允许点击穿透，但子元素可以接收事件
+  transform: none !important; // 确保不受父元素 transform 影响
+  filter: none !important; // 确保不受父元素 filter 影响
+  perspective: none !important; // 确保不受父元素 perspective 影响
+  transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1); // 添加过渡效果
   
   > * {
     pointer-events: auto; // 恢复子元素的点击事件
+  }
+  
+  &.chatbot-open {
+    right: 444px; // 当聊天面板打开时，向右移动 420px（面板宽度）+ 24px（原始边距）
+    
+    @media (max-width: 768px) {
+      right: 24px; // 小屏幕上保持在右侧
+    }
   }
 }
 
@@ -622,6 +700,10 @@ watch(() => currentConversationId.value, () => {
     .conversation-item__delete {
       opacity: 1;
     }
+    
+    .conversation-item__edit {
+      opacity: 1;
+    }
   }
 
   &--active {
@@ -641,11 +723,37 @@ watch(() => currentConversationId.value, () => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    &:hover {
+      color: var(--el-color-primary);
+    }
+  }
+
+  &__title-edit {
+    margin-bottom: 4px;
+    width: 100%;
   }
 
   &__time {
     font-size: var(--el-font-size-extra-small);
     color: var(--el-text-color-secondary);
+  }
+
+  &__edit {
+    opacity: 0;
+    transition: opacity 0.2s;
+    color: var(--el-color-primary);
+    font-size: 12px;
+    padding: 2px 4px;
+    margin-left: auto;
+    
+    &:hover {
+      color: var(--el-color-primary-light-3);
+      background: rgba(96, 125, 139, 0.1);
+    }
   }
 
   &__delete {
