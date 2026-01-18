@@ -138,7 +138,7 @@ Adhere strictly to these instructions, and ensure your output is detailed, accur
             return
             
         situation = self._extract_current_situation(current_state)
-        trader_decision = current_state.get("trader_investment_plan", "")
+        trader_decision = current_state.get("investment_plan", "")
 
         result = self._reflect_on_component(
             "TRADER", trader_decision, situation, returns_losses

@@ -49,7 +49,7 @@ class DataService:
         self,
         stock_code: str,
         stock_name: Optional[str] = None,
-        days: int = 7,
+        days: int = 30,
         max_news: int = 50,
         sources: Optional[List[str]] = None,
         use_ai: bool = True,
@@ -82,6 +82,18 @@ class DataService:
         """
         failure_reasons = []  # 记录失败原因
         try:
+            # 如果没有提供股票名称，尝试自动获取（提高搜索效果）
+            if not stock_name:
+                try:
+                    stock_info = self.get_china_stock_info(stock_code)
+                    if stock_info and stock_info.get('name'):
+                        stock_name = stock_info['name']
+                        logger.info(f"📰 [新闻获取] 自动获取股票名称: {stock_code} -> {stock_name}")
+                    else:
+                        logger.debug(f"📰 [新闻获取] 无法自动获取股票名称: {stock_code}，将仅使用股票代码搜索")
+                except Exception as name_error:
+                    logger.debug(f"📰 [新闻获取] 获取股票名称失败: {stock_code}, 错误: {name_error}，将仅使用股票代码搜索")
+            
             # 计算日期范围
             end_date = datetime.now().date()
             start_date = end_date - timedelta(days=days)
@@ -162,7 +174,8 @@ class DataService:
                 logger.error(f"❌ [新闻获取] 失败原因分析: {stock_code}")
                 for i, reason in enumerate(failure_reasons, 1):
                     logger.error(f"   {i}. {reason}")
-                logger.error(f"❌ [新闻获取] 建议检查: 1) 股票代码是否正确 2) 数据库是否有数据 3) 爬虫配置是否正确 4) 网络连接是否正常")
+                logger.error(f"❌ [新闻获取] 建议检查: 1) 股票代码是否正确 2) 数据库是否有数据 3) 爬虫配置是否正确 4) 网络连接是否正常 5) 是否提供了股票名称（当前: {stock_name if stock_name else '未提供'}）")
+                logger.error(f"❌ [新闻获取] 搜索参数详情: 代码={stock_code}, 名称={stock_name if stock_name else '未提供'}, 时间范围={start_date} 至 {end_date}, 数据源={sources if sources else '所有启用源'}")
             elif len(result) < min_required:
                 logger.warning(f"⚠️ [新闻获取] 获取到的新闻数量不足: {stock_code}, {len(result)}/{max_news}（需要至少 {min_required} 条）")
                 logger.warning(f"⚠️ [新闻获取] 部分失败原因: {stock_code}")
@@ -630,7 +643,7 @@ class DataService:
         self,
         stock_code: str,
         stock_name: Optional[str] = None,
-        days: int = 7,
+        days: int = 30,
         max_news: int = 50,
         max_social: int = 50,
         include_stock_data: bool = True,

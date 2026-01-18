@@ -410,11 +410,18 @@ const dataResearchModule: ModuleConfig = {
       name: 'company-profile',
       component: () => import('@/views/CompanyProfileView.vue'),
       meta: { title: '公司档案', icon: 'fa fa-folder-open', requiresAuth: true }
+    },
+    {
+      path: '/stock-tracking',
+      name: 'stock-tracking',
+      component: () => import('@/views/StockTrackingView.vue'),
+      meta: { title: '股票追踪', icon: 'fa fa-eye', requiresAuth: true }
     }
   ],
   menuItems: [
     { path: '/data-research', name: '数据研究', icon: 'fa fa-database', order: 1 },
-    { parentName: '数据研究', parentPath: '/data-research', path: '/company-profile', name: '公司档案', icon: 'fa fa-folder-open', order: 1 }
+    { parentName: '数据研究', parentPath: '/data-research', path: '/company-profile', name: '公司档案', icon: 'fa fa-folder-open', order: 1 },
+    { parentName: '数据研究', parentPath: '/data-research', path: '/stock-tracking', name: '股票追踪', icon: 'fa fa-eye', order: 2 }
   ],
   apiModule: 'company-profile'
 };

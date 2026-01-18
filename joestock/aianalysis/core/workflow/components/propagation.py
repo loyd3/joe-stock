@@ -61,8 +61,7 @@ class Propagator:
             "news_report": "",
             "quantitative_report": "",
             "investment_plan": "",
-            "trader_investment_plan": "",
-            "final_trade_decision": "",
+            "decision_analysis": "",  # 统一的决策分析字段
         }
         
         # 将配置添加到state中

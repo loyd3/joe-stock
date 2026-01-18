@@ -603,15 +603,15 @@ if __name__ == "__main__":
     try:
         # 运行示例
         # example_basic_usage()
-        # example_advanced_usage()
+        example_advanced_usage()
         # example_without_ai()
         # example_batch_crawl()
         
         # 社交媒体爬取示例（推荐运行这个查看详细信息）
-        example_social_media_crawl()
-        example_social_media_with_sources()
-        example_combined_crawl()
-        example_social_media_analysis()
+        # example_social_media_crawl()
+        # example_social_media_with_sources()
+        # example_combined_crawl()
+        # example_social_media_analysis()
         
         print("\n" + "=" * 60)
         print("所有示例运行完成！")

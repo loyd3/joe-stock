@@ -267,7 +267,7 @@ class Toolkit:
         self,
         ticker: Annotated[str, "股票代码或公司名称"],
         curr_date: Annotated[str, "当前日期，格式 yyyy-mm-dd"],
-        days: Annotated[int, "获取最近N天的新闻"] = 7,
+        days: Annotated[int, "获取最近N天的新闻"] = 30,
     ) -> str:
         """
         获取股票新闻（统一接口）
@@ -367,7 +367,7 @@ class Toolkit:
         def get_stock_news_unified(
             ticker: Annotated[str, "股票代码或公司名称"],
             curr_date: Annotated[str, "当前日期，格式 yyyy-mm-dd"],
-            days: Annotated[int, "获取最近N天的新闻"] = 7,
+            days: Annotated[int, "获取最近N天的新闻"] = 30,
         ) -> str:
             """获取股票新闻（统一接口）"""
             return toolkit_instance.get_stock_news_unified(

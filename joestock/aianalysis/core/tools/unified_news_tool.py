@@ -179,29 +179,39 @@ class UnifiedNewsAnalyzer:
         
         all_news_sources = []
         
-        # 0. 优先使用 StockNewsSocialCrawler 爬取新闻（新增）
+        # 0. 优先使用 StockNewsSocialCrawler 爬取新闻（AI增强版）
         try:
-            logger.info(f"[统一新闻工具] 🔧 使用 StockNewsSocialCrawler 爬取新闻...")
+            logger.info(f"[统一新闻工具] 🔧 使用 StockNewsSocialCrawler（AI增强）爬取新闻...")
             from joestock.core.crawling.stock_news_social_crawler import StockNewsSocialCrawler
             
-            # 创建爬取器（使用AI智能解析）
-            crawler = StockNewsSocialCrawler(use_ai=True, ai_provider="deepseek")
+            # 创建爬取器（强制启用AI智能解析，使用deepseek）
+            # 确保AI功能开启，以获得情绪分析、关键点提取等AI增强功能
+            crawler = StockNewsSocialCrawler(
+                use_ai=True, 
+                ai_provider="deepseek"  # 使用deepseek作为AI提供商
+            )
             
-            # 爬取新闻（最近7天，最多max_news条）
+            # 爬取新闻（最近30天，扩大时间范围以获取更多新闻）
+            # 增加max_news数量，因为后续会用AI进行筛选和排序
             news_items = crawler.crawl_stock_news(
                 stock_code=stock_code,
                 stock_name=company_name,
-                days=7,
-                max_news=max_news,
+                days=30,  # 扩大时间范围到一个月，获取更多历史新闻
+                max_news=max_news * 3,  # 获取更多新闻，供AI筛选和排序
                 sources=None  # 使用所有启用的源
             )
             
             if news_items and len(news_items) > 0:
-                # 格式化新闻数据
-                formatted_news = self._format_crawler_news(news_items, stock_code, company_name)
+                # 使用AI增强新闻分析和格式化
+                formatted_news = self._format_crawler_news_with_ai(
+                    news_items, 
+                    stock_code, 
+                    company_name,
+                    max_news=max_news
+                )
                 if formatted_news and len(formatted_news.strip()) > 100:
-                    all_news_sources.append(('StockNewsSocialCrawler', formatted_news))
-                    logger.info(f"[统一新闻工具] ✅ StockNewsSocialCrawler 获取成功: {len(news_items)} 条新闻，{len(formatted_news)} 字符")
+                    all_news_sources.append(('StockNewsSocialCrawler-AI增强', formatted_news))
+                    logger.info(f"[统一新闻工具] ✅ StockNewsSocialCrawler（AI增强）获取成功: {len(news_items)} 条原始新闻，处理后 {len(formatted_news)} 字符")
                 else:
                     logger.warning(f"[统一新闻工具] ⚠️ StockNewsSocialCrawler 格式化后内容过短")
             else:
@@ -209,16 +219,7 @@ class UnifiedNewsAnalyzer:
         except Exception as e:
             logger.warning(f"[统一新闻工具] ⚠️ StockNewsSocialCrawler 获取失败: {e}，继续尝试其他新闻源", exc_info=True)
         
-        # 1. 优先尝试从TrendRadar获取（最新热点）
-        try:
-            trendradar_result = self._get_trendradar_news(stock_code, max_news, company_name)
-            if trendradar_result and len(trendradar_result.strip()) > 100:
-                all_news_sources.append(('TrendRadar', trendradar_result))
-            logger.info(f"[统一新闻工具] ✅ TrendRadar新闻获取成功: {len(trendradar_result)} 字符")
-        except Exception as e:
-            logger.warning(f"[统一新闻工具] ⚠️ TrendRadar获取失败: {e}")
-        
-        # 2. 使用国内新闻源（并行获取多个源）
+        # 1. 使用国内新闻源（并行获取多个源）
         try:
             # 获取新闻源配置
             news_sources = self._get_news_sources_config()
@@ -243,7 +244,7 @@ class UnifiedNewsAnalyzer:
             logger.error(f"[统一新闻工具] ❌ 国内新闻获取失败: {e}", exc_info=True)
             # 即使失败也继续尝试其他新闻源
         
-        # 3. 尝试使用百度新闻作为补充（使用代码和公司名搜索，尝试多种查询方式）
+        # 2. 尝试使用百度新闻作为补充（使用代码和公司名搜索，尝试多种查询方式）
         try:
             from joestock.aianalysis.core.dataflow.interface import get_baidu_news
             from datetime import datetime, timedelta
@@ -302,6 +303,36 @@ class UnifiedNewsAnalyzer:
         except Exception as e:
             logger.warning(f"[统一新闻工具] ⚠️ 百度新闻获取过程失败: {e}")
         
+        # 3. 尝试使用Google新闻作为补充（如果可用）
+        try:
+            from joestock.aianalysis.core.dataflow.interface import get_google_news
+            from datetime import datetime, timedelta
+            
+            curr_date = datetime.now().strftime('%Y-%m-%d')
+            
+            # 构建搜索查询
+            clean_code = stock_code.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
+                           .replace('.XSHE', '').replace('.XSHG', '')
+            
+            search_query = f"{clean_code}"
+            if company_name and company_name != stock_code:
+                clean_company_name = company_name.replace('股份有限公司', '').replace('有限公司', '')\
+                                                 .replace('股份', '').replace('集团', '').strip()
+                if clean_company_name:
+                    search_query = f"{clean_code} {clean_company_name}"
+            
+            logger.info(f"[统一新闻工具] 🔍 尝试Google新闻搜索: {search_query}")
+            google_news = get_google_news(search_query, curr_date, look_back_days=30)  # 扩大时间范围到30天
+            
+            if google_news and len(google_news.strip()) > 100:
+                # 过滤无关新闻
+                filtered_news = self._filter_irrelevant_news(google_news, stock_code, company_name)
+                if filtered_news:
+                    all_news_sources.append(('Google新闻', filtered_news))
+                    logger.info(f"[统一新闻工具] ✅ Google新闻获取成功: {len(filtered_news)} 字符")
+        except Exception as e:
+            logger.debug(f"[统一新闻工具] ⚠️ Google新闻获取失败（可能不可用）: {e}")
+        
         # 4. 合并和去重所有新闻源的结果
         if all_news_sources:
             # 合并所有新闻源
@@ -315,10 +346,10 @@ class UnifiedNewsAnalyzer:
             error_msg = f"""❌ 无法获取A股 {stock_code} 的新闻数据
 
 **尝试的新闻源：**
-- StockNewsSocialCrawler（智能爬取器，支持多个新闻源）
-- TrendRadar热点数据
+- StockNewsSocialCrawler（智能爬取器，支持多个新闻源，时间范围：30天）
 - 国内新闻源（财联社、新浪财经、同花顺、雪球、和讯网等）
-- 百度新闻搜索
+- 百度新闻搜索（时间范围：30天）
+- Google新闻（时间范围：30天，如果可用）
 
 **可能的原因：**
 1. 该股票近期没有相关新闻
@@ -683,92 +714,6 @@ class UnifiedNewsAnalyzer:
         
         return None
     
-    def _get_trendradar_news(self, stock_code: str, max_news: int, company_name: str = "") -> str:
-        """
-        从TrendRadar获取新闻
-        
-        Args:
-            stock_code: 股票代码
-            max_news: 最大新闻数量
-            
-        Returns:
-            str: 格式化的新闻内容，如果TrendRadar不可用则返回空字符串
-        """
-        try:
-            from joestock.aianalysis.core.dataflow.trendradar_data_service import get_trendradar_service
-            
-            trendradar_service = get_trendradar_service()
-            if not trendradar_service.is_available():
-                logger.debug(f"[统一新闻工具] TrendRadar服务不可用，跳过")
-                return ""
-            
-            # 获取股票名称（用于搜索）
-            if not company_name:
-                stock_name = self._get_stock_name(stock_code)
-            else:
-                stock_name = company_name
-            
-            logger.info(f"[统一新闻工具] 🔍 TrendRadar搜索: 代码={stock_code}, 名称={stock_name}")
-            
-            # 从TrendRadar搜索相关新闻（使用代码和公司名）
-            news_list = trendradar_service.get_news_for_stock(
-                stock_code=stock_code,
-                stock_name=stock_name,
-                days=7,
-                limit=max_news
-            )
-            
-            # 如果提供了公司名称，对结果进行二次过滤
-            if company_name and news_list:
-                filtered_news = []
-                company_keywords = [stock_code, company_name]
-                clean_code = stock_code.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
-                           .replace('.XSHE', '').replace('.XSHG', '').strip()
-                if clean_code:
-                    company_keywords.append(clean_code)
-                
-                for news in news_list:
-                    title = news.get('title', '')
-                    # 检查标题是否包含关键词
-                    title_lower = title.lower()
-                    is_relevant = any(keyword.lower() in title_lower for keyword in company_keywords if keyword and len(keyword) > 1)
-                    if is_relevant:
-                        filtered_news.append(news)
-                
-                if filtered_news:
-                    news_list = filtered_news
-                    logger.info(f"[统一新闻工具] ✅ TrendRadar新闻过滤: {len(news_list)} 条相关新闻")
-                else:
-                    logger.warning(f"[统一新闻工具] ⚠️ TrendRadar新闻过滤后为空，使用原始结果")
-            
-            if not news_list:
-                logger.debug(f"[统一新闻工具] TrendRadar未找到 {stock_code} 相关新闻")
-                return ""
-            
-            # 格式化新闻内容
-            result_lines = [f"📰 TrendRadar热点新闻（共 {len(news_list)} 条）:\n"]
-            for i, news in enumerate(news_list, 1):
-                title = news.get('title', '')
-                platform = news.get('platform_name', news.get('platform', '未知平台'))
-                rank = news.get('rank', 0)
-                date = news.get('date', '')
-                url = news.get('url', '')
-                
-                result_lines.append(f"\n{i}. 【{platform}】排名#{rank}")
-                result_lines.append(f"   {title}")
-                if date:
-                    result_lines.append(f"   日期: {date}")
-                if url:
-                    result_lines.append(f"   链接: {url}")
-            
-            result = "\n".join(result_lines)
-            logger.info(f"[统一新闻工具] ✅ TrendRadar获取到 {len(news_list)} 条新闻")
-            return result
-            
-        except Exception as e:
-            logger.warning(f"[统一新闻工具] TrendRadar获取新闻失败: {e}")
-            return ""
-    
     def _get_stock_name(self, stock_code: str) -> str:
         """获取股票名称"""
         try:
@@ -857,8 +802,8 @@ class UnifiedNewsAnalyzer:
             # 导入国内新闻工具
             from joestock.aianalysis.core.dataflow import get_china_stock_news
             
-            # 调用国内新闻获取函数（港股也可以使用国内新闻源，传入公司名称用于过滤）
-            result = get_china_stock_news(clean_code, max_news=max_news, sources=news_sources, company_name=company_name)
+            # 调用国内新闻获取函数（港股也可以使用国内新闻源，传入公司名称用于过滤，扩大数量）
+            result = get_china_stock_news(clean_code, max_news=max_news * 2, sources=news_sources, company_name=company_name)
             
             if result and len(result.strip()) > 100:
                 logger.info(f"[统一新闻工具] ✅ 港股国内新闻获取成功: {len(result)} 字符")
@@ -949,7 +894,7 @@ class UnifiedNewsAnalyzer:
             from datetime import datetime, timedelta
             
             curr_date = datetime.now().strftime('%Y-%m-%d')
-            start_date = (datetime.now() - timedelta(days=7)).strftime('%Y-%m-%d')
+            start_date = (datetime.now() - timedelta(days=30)).strftime('%Y-%m-%d')  # 扩大时间范围到30天
             
             finnhub_news = get_finnhub_news(stock_code, start_date, curr_date)
             if finnhub_news and len(finnhub_news.strip()) > 100:
@@ -1119,6 +1064,229 @@ class UnifiedNewsAnalyzer:
         
         return "\n".join(result_lines)
     
+    def _format_crawler_news_with_ai(self, news_items: list, stock_code: str, company_name: str = "", max_news: int = 10) -> str:
+        """
+        使用AI增强格式化 StockNewsSocialCrawler 爬取的新闻数据
+        
+        Args:
+            news_items: 新闻列表
+            stock_code: 股票代码
+            company_name: 公司名称
+            max_news: 最大新闻数量（AI筛选后）
+            
+        Returns:
+            str: AI增强的格式化新闻内容
+        """
+        if not news_items:
+            return ""
+        
+        # 1. 使用AI进行新闻重要性评分和排序
+        scored_news = self._score_news_with_ai(news_items, stock_code, company_name)
+        
+        # 2. 按评分排序，取前max_news条
+        sorted_news = sorted(scored_news, key=lambda x: x.get('ai_score', 0), reverse=True)[:max_news]
+        
+        result_lines = []
+        result_lines.append(f"📰 StockNewsSocialCrawler AI增强新闻分析（共 {len(sorted_news)} 条，从 {len(news_items)} 条中筛选）:\n")
+        
+        # 3. 统计信息
+        sentiment_stats = {}
+        for news in sorted_news:
+            sentiment = news.get('sentiment', {})
+            if isinstance(sentiment, dict):
+                sent_type = sentiment.get('sentiment', 'neutral')
+                sentiment_stats[sent_type] = sentiment_stats.get(sent_type, 0) + 1
+        
+        if sentiment_stats:
+            result_lines.append(f"📊 情绪分布: {sentiment_stats}\n")
+        
+        # 4. 格式化每条新闻（包含AI分析结果）
+        for i, news in enumerate(sorted_news, 1):
+            title = news.get('title', '无标题')
+            content = news.get('content', '')
+            url = news.get('url', '')
+            source = news.get('source', '未知来源')
+            publish_time = news.get('publish_time', '')
+            sentiment = news.get('sentiment', {})
+            key_points = news.get('key_points', [])
+            ai_score = news.get('ai_score', 0)
+            ai_summary = news.get('ai_summary', '')
+            
+            result_lines.append(f"\n### {i}. {title}")
+            
+            # AI评分
+            if ai_score > 0:
+                result_lines.append(f"**AI重要性评分**: {ai_score:.2f}/10.0")
+            
+            result_lines.append(f"**来源**: {source}")
+            if publish_time:
+                result_lines.append(f"**发布时间**: {publish_time}")
+            if url:
+                result_lines.append(f"**链接**: {url}")
+            
+            # 情绪分析
+            if sentiment and isinstance(sentiment, dict):
+                sentiment_type = sentiment.get('sentiment', '')
+                score = sentiment.get('score', 0)
+                confidence = sentiment.get('confidence', 0)
+                if sentiment_type:
+                    result_lines.append(f"**情绪**: {sentiment_type} (得分: {score:.2f}, 置信度: {confidence:.2f})")
+                keywords = sentiment.get('keywords', [])
+                if keywords:
+                    result_lines.append(f"**关键词**: {', '.join(keywords[:5])}")
+            
+            # AI摘要
+            if ai_summary:
+                result_lines.append(f"\n**AI摘要**: {ai_summary}")
+            
+            # 关键点
+            if key_points and isinstance(key_points, list):
+                result_lines.append(f"\n**关键点**:")
+                for point in key_points[:3]:
+                    result_lines.append(f"  - {point}")
+            
+            # 内容
+            if content:
+                content_preview = content[:300] if ai_summary else (content[:500] if len(content) > 500 else content)
+                result_lines.append(f"\n**内容**: {content_preview}")
+                if len(content) > (300 if ai_summary else 500):
+                    result_lines.append("...(内容已截断)")
+            
+            result_lines.append("")
+        
+        return "\n".join(result_lines)
+    
+    def _score_news_with_ai(self, news_items: list, stock_code: str, company_name: str = "") -> list:
+        """
+        使用AI对新闻进行重要性评分
+        
+        Args:
+            news_items: 新闻列表
+            stock_code: 股票代码
+            company_name: 公司名称
+            
+        Returns:
+            带AI评分的新闻列表
+        """
+        if not news_items:
+            return []
+        
+        try:
+            # 尝试使用AI进行评分
+            from joestock.lib.spider.intelligent.ai_parser import AIContentParser
+            
+            ai_parser = AIContentParser(provider="deepseek")
+            if not ai_parser or not hasattr(ai_parser, 'client'):
+                logger.debug("[统一新闻工具] AI解析器不可用，使用基础评分")
+                for news in news_items:
+                    news['ai_score'] = self._calculate_basic_score(news)
+                return news_items
+            
+            # 批量处理新闻（每次处理5条）
+            batch_size = 5
+            scored_news = []
+            
+            for i in range(0, len(news_items), batch_size):
+                batch = news_items[i:i+batch_size]
+                try:
+                    news_texts = []
+                    for idx, news in enumerate(batch):
+                        title = news.get('title', '')
+                        content = news.get('content', '')[:200]
+                        news_texts.append(f"{idx+1}. 标题: {title}\n   内容: {content}...")
+                    
+                    prompt = f"""请对以下关于股票 {stock_code} ({company_name}) 的新闻进行重要性评分（0-10分）。
+
+评分标准：
+- 10分：重大利好/利空，直接影响股价
+- 8-9分：重要新闻，可能影响股价
+- 6-7分：一般新闻，可能有一定影响
+- 4-5分：次要新闻，影响较小
+- 0-3分：无关或低价值新闻
+
+新闻列表：
+{chr(10).join(news_texts)}
+
+返回JSON格式：
+{{
+  "scores": [分数1, 分数2, ...],
+  "summaries": ["摘要1", "摘要2", ...]
+}}"""
+                    
+                    messages = [
+                        {"role": "system", "content": "你是专业的股票新闻分析师。"},
+                        {"role": "user", "content": prompt}
+                    ]
+                    
+                    response = ai_parser.client.chat_completion(messages=messages)
+                    
+                    # 解析响应
+                    if isinstance(response, dict):
+                        if "choices" in response:
+                            content = response["choices"][0]["message"]["content"]
+                        elif "output" in response and "choices" in response["output"]:
+                            content = response["output"]["choices"][0]["message"]["content"]
+                        else:
+                            content = str(response)
+                    else:
+                        content = str(response)
+                    
+                    # 提取JSON
+                    import json
+                    json_match = re.search(r'\{[^}]+\}', content, re.DOTALL)
+                    if json_match:
+                        result = json.loads(json_match.group())
+                        scores = result.get('scores', [])
+                        summaries = result.get('summaries', [])
+                        
+                        for idx, news in enumerate(batch):
+                            news['ai_score'] = float(scores[idx]) if idx < len(scores) else self._calculate_basic_score(news)
+                            if idx < len(summaries):
+                                news['ai_summary'] = summaries[idx]
+                            scored_news.append(news)
+                    else:
+                        for news in batch:
+                            news['ai_score'] = self._calculate_basic_score(news)
+                            scored_news.append(news)
+                    
+                except Exception as e:
+                    logger.debug(f"[统一新闻工具] AI评分批次失败: {e}")
+                    for news in batch:
+                        news['ai_score'] = self._calculate_basic_score(news)
+                        scored_news.append(news)
+            
+            return scored_news
+            
+        except Exception as e:
+            logger.debug(f"[统一新闻工具] AI评分不可用: {e}，使用基础评分")
+            for news in news_items:
+                news['ai_score'] = self._calculate_basic_score(news)
+            return news_items
+    
+    def _calculate_basic_score(self, news: dict) -> float:
+        """计算基础新闻评分（不使用AI）"""
+        score = 5.0
+        
+        source = news.get('source', '').lower()
+        if 'akshare' in source or '东方财富' in source:
+            score += 1.0
+        elif '百度' in source:
+            score += 0.5
+        
+        sentiment = news.get('sentiment', {})
+        if isinstance(sentiment, dict) and sentiment.get('sentiment'):
+            score += 0.5
+        
+        title = news.get('title', '').lower()
+        important_keywords = ['公告', '业绩', '合同', '重大', '重要', '利好', '利空']
+        if any(kw in title for kw in important_keywords):
+            score += 1.0
+        
+        if len(news.get('content', '')) > 500:
+            score += 0.5
+        
+        return min(10.0, max(0.0, score))
+    
     def _parse_news_time(self, time_str: str) -> datetime:
         """
         解析新闻时间字符串为 datetime 对象
@@ -1232,11 +1400,10 @@ def create_unified_social_tool(toolkit):
     # 设置工具属性
     get_social_sentiment_unified.name = "get_social_sentiment_unified"
     get_social_sentiment_unified.description = """
-统一社交媒体情绪获取工具 - 优先使用TrendRadar热点数据
+统一社交媒体情绪获取工具
 
 功能:
-- 优先使用TrendRadar热点新闻数据（反映社交媒体关注度）
-- 备用中国社交媒体工具（get_chinese_social_sentiment）
+- 使用中国社交媒体工具（get_chinese_social_sentiment）
 - 自动识别股票类型并获取相应数据
 - 返回格式化的社交媒体情绪内容
 - 包含平台分布、热点关注等信息

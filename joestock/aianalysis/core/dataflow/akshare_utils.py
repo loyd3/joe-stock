@@ -672,15 +672,16 @@ def get_stock_news_em(symbol: str, max_news: int = 10) -> pd.DataFrame:
             error_type = type(exception[0]).__name__
             error_msg = str(exception[0])
             
-            logger.error(f"[东方财富新闻] ❌ API调用异常: {error_type}: {error_msg}，总耗时: {elapsed_time:.2f}秒")
-            
-            # 如果是JSON解析错误，提供更详细的建议
-            if "Expecting value" in error_msg or "JSON" in error_msg:
-                logger.error(f"[东方财富新闻] 💡 建议:")
-                logger.error(f"[东方财富新闻]   1. 检查股票代码是否正确: {clean_symbol}")
-                logger.error(f"[东方财富新闻]   2. 检查网络连接是否正常")
-                logger.error(f"[东方财富新闻]   3. 尝试更新AKShare: pip install akshare --upgrade")
-                logger.error(f"[东方财富新闻]   4. 可能是东方财富API接口变更，请稍后重试")
+            # JSON解析错误通常是API返回空响应或非JSON数据，降级为警告而不是错误
+            if "JSON" in error_msg or "Expecting value" in error_msg or "JSONDecodeError" in error_type:
+                logger.warning(f"[东方财富新闻] ⚠️ API返回非JSON数据: {error_msg}，总耗时: {elapsed_time:.2f}秒")
+                logger.warning(f"[东方财富新闻] 💡 可能原因：该股票无新闻、API接口临时变更、网络问题等")
+                logger.debug(f"[东方财富新闻] 将返回空结果，调用者可继续尝试其他新闻源")
+                # 返回空DataFrame，让调用者继续尝试其他新闻源
+                return pd.DataFrame()
+            else:
+                logger.error(f"[东方财富新闻] ❌ API调用异常: {error_type}: {error_msg}，总耗时: {elapsed_time:.2f}秒")
+                logger.debug(f"[东方财富新闻] 将返回空结果，调用者可继续尝试其他新闻源")
             
             if error_details[0]:
                 logger.debug(f"[东方财富新闻] 完整错误堆栈:\n{error_details[0]}")

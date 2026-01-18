@@ -166,7 +166,7 @@ def create_news_analyst(llm, toolkit: Toolkit):
                                 try:
                                     tool_args['days'] = int(tool_args['days'])
                                 except (ValueError, TypeError):
-                                    tool_args['days'] = 7
+                                    tool_args['days'] = 30
                             
                             logger.info(f"📰 [新闻分析师] 调用工具: {tool_name}, 参数: {tool_args}")
                             

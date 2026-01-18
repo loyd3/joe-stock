@@ -17,6 +17,10 @@ from .handlers.profile_handler import (
     CompanyProfileAnalysisHandler,
     CompanyProfileSnapshotHandler
 )
+from .handlers.stock_tracking_handler import (
+    StockTrackingHandler,
+    StockTrackingAnalysisHandler
+)
 
 
 class DataResearchModule(BaseModule):
@@ -52,4 +56,7 @@ class DataResearchModule(BaseModule):
             ModuleRoute(r"/joestock/api/company-profile/news", CompanyProfileNewsHandler),
             ModuleRoute(r"/joestock/api/company-profile/analysis", CompanyProfileAnalysisHandler),
             ModuleRoute(r"/joestock/api/company-profile/snapshot", CompanyProfileSnapshotHandler),
+            # 股票追踪相关路由
+            ModuleRoute(r"/joestock/api/stock-tracking", StockTrackingHandler),
+            ModuleRoute(r"/joestock/api/stock-tracking/analysis", StockTrackingAnalysisHandler),
         ]

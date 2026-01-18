@@ -77,44 +77,29 @@
     {
       "name": "百度新闻",
       "type": "web",
-      "enabled": true,
+      "enabled": false,
       "base_url": "https://www.baidu.com",
       "search_url_template": "https://www.baidu.com/s?rtt=1&bsst=1&cl=2&tn=news&rsv_dl=ns_pc&word={keyword}",
       "selectors": {
-        "list": [".result-op", ".c-container", "div.result", "div[class*='result']", "div[data-log]"],
-        "title": ["h3 a", "h3 a[target='_blank']", "a[class*='title']", ".t a", "h3", ".c-title-text"],
-        "time": [".c-color-gray2", ".news-time", "[class*='time']", "[class*='date']", ".c-time"],
-        "content": [".c-abstract", ".c-span9", ".c-color-text", ".c-abstract-text", "[class*='abstract']", "[class*='summary']"],
-        "source": [".c-color-gray", ".c-author", ".news-source", "[class*='source']", "[class*='author']"],
+        "list": ["div.result", "div.c-container", "div.result-op", "div[class*='result']", "div[data-log]", "div[class*='news']"],
+        "title": ["h3 a", "h3 a[target='_blank']", ".c-title a", "a[class*='title']", ".t a", "h3", ".c-title-text", "a[href*='link']"],
+        "time": [".c-author", ".c-color-gray2", ".c-row span", ".news-time", "[class*='time']", "[class*='date']", ".c-time", ".c-gap-top-small span"],
+        "content": [".c-abstract", ".c-span9", ".c-color-text", ".c-abstract-text", "[class*='abstract']", "[class*='summary']", ".c-row"],
+        "source": [".c-author", ".c-color-gray", ".news-source", "[class*='source']", "[class*='author']", ".c-row span"],
         "base_url": "https://www.baidu.com"
       },
-      "note": "使用多种选择器以提高兼容性，支持百度搜索新闻页面的不同结构"
-    },
-    {
-      "name": "Google News",
-      "type": "web",
-      "enabled": false,
-      "base_url": "https://www.google.com",
-      "search_url_template": "https://www.google.com/search?q={keyword}&tbm=nws",
-      "selectors": {
-        "list": ".SoaBEf",
-        "title": "h3",
-        "time": ".OSrXXb",
-        "content": ".Y3v8qd",
-        "base_url": "https://www.google.com"
-      },
-      "note": "需要代理或特殊访问方式，暂时禁用"
+      "note": "已更新选择器以匹配2024年最新页面结构。优先使用div.result作为容器，h3 a作为标题链接，.c-author作为来源和时间"
     },
     {
       "name": "AKShare新闻",
       "type": "api",
       "api_type": "akshare",
-      "enabled": false,
+      "enabled": true,
       "api_url": "https://api.akshare.com",
       "params_template": {
         "symbol": "{keyword}"
       },
-      "note": "使用AKShare库直接调用，不需要HTTP请求"
+      "note": "使用AKShare库直接调用，不需要HTTP请求。这是最可靠的新闻源，推荐使用。"
     },
     {
       "name": "证券时报",

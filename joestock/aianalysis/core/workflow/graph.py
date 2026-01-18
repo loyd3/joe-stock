@@ -157,7 +157,6 @@ class AnalysisWorkflow:
         self.log_states_dict = {}
         
         logger.info(f"✅ AnalysisWorkflow 初始化成功: analysts={self.analysts}")
-        logger.info("⚠️ 部分功能（研究员、交易员、风险管理）正在迁移中，详见 MIGRATION_STATUS.md")
     
     def propagate(self, company_name: str, trade_date: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """
@@ -207,14 +206,18 @@ class AnalysisWorkflow:
             self._log_state(trade_date, final_state)
             
             # 处理信号并返回决策
-            final_decision_text = final_state.get("final_trade_decision", "")
+            # 优先使用统一的决策分析，如果没有则尝试从旧字段获取
+            final_decision_text = final_state.get("decision_analysis", "")
             if not final_decision_text:
-                # 如果没有最终决策，尝试从其他字段获取
-                final_decision_text = (
-                    final_state.get("trader_investment_plan", "") or
-                    final_state.get("investment_plan", "") or
-                    "基于综合分析，建议持有"
-                )
+                # 兼容旧数据：尝试从旧字段构建
+                final_trade_decision = final_state.get("final_trade_decision", "")
+                investment_plan = final_state.get("investment_plan", "")
+                if final_trade_decision:
+                    final_decision_text = final_trade_decision
+                elif investment_plan:
+                    final_decision_text = investment_plan
+                else:
+                    final_decision_text = "基于综合分析，建议持有"
             
             decision = self.process_signal(final_decision_text, company_name)
             
@@ -292,7 +295,7 @@ class AnalysisWorkflow:
                 "fundamentals_report": final_state.get("fundamentals_report", ""),
                 "quantitative_report": final_state.get("quantitative_report", ""),
                 "investment_plan": final_state.get("investment_plan", ""),
-                "final_trade_decision": final_state.get("final_trade_decision", ""),
+                "decision_analysis": final_state.get("decision_analysis", ""),
             }
             
             # 保存到文件

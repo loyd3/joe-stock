@@ -602,9 +602,11 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                             'sentiment_report': cached_data.get('sentiment_report'),
                             'news_report': cached_data.get('news_report'),
                             'risk_assessment': cached_data.get('risk_assessment'),
-                            'investment_plan': cached_data.get('investment_plan'),
-                            'trader_investment_plan': cached_data.get('trader_investment_plan'),
-                            'final_trade_decision': cached_data.get('final_trade_decision')
+                            'investment_plan': self._merge_investment_plans(
+                                cached_data.get('investment_plan'),
+                                cached_data.get('trader_investment_plan')
+                            ),
+                            'decision_analysis': cached_data.get('final_trade_decision') or ''
                         }
                     }
                     logging.info(f"从分字段重建缓存的分析结果: code={code}, date={date}")
@@ -647,11 +649,13 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             # 准备插入数据
             decision = result.get('decision', {})
             state = result.get('state', {})
-            analysis_result_json = json.dumps(result, ensure_ascii=False, default=str)
-            stock_data_json = json.dumps(stock_data_info, ensure_ascii=False, default=str)
             
             # 获取原始 state（格式化后的 state 包含 raw_state）
             raw_state = state.get('raw_state', state)  # 如果没有 raw_state，使用 state 本身
+            
+            # 序列化分析结果（稍后会在提取字段时更新 decision_analysis）
+            analysis_result_json = json.dumps(result, ensure_ascii=False, default=str)
+            stock_data_json = json.dumps(stock_data_info, ensure_ascii=False, default=str)
             
             # 提取各个报告字段（优先从格式化后的 reports 中提取，否则从 raw_state 提取）
             def get_report_content(key, use_formatted=True):
@@ -743,22 +747,57 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 if fundamentals_report:
                     logging.info(f"📊 [报告提取] 从 raw_state 中提取 fundamentals_report，长度: {len(fundamentals_report)}")
             
-            # 提取投资计划
+            # 提取投资计划（合并分析师计划和交易员计划）
             investment_plan = get_plan_content('investment_plan')
             trader_investment_plan = get_plan_content('trader_investment_plan')
-            final_trade_decision = get_plan_content('final_trade_decision')
             
-            # 如果 final_trade_decision 在 plans 中作为 final_decision
-            if not final_trade_decision and 'plans' in state and 'final_decision' in state['plans']:
-                plan_obj = state['plans']['final_decision']
-                if isinstance(plan_obj, dict):
-                    final_trade_decision = plan_obj.get('content') or plan_obj.get('raw')
+            # 合并投资计划和交易员计划
+            if trader_investment_plan and investment_plan:
+                # 如果两个计划都存在，合并它们
+                investment_plan = f"{investment_plan}\n\n--- 交易员决策 ---\n\n{trader_investment_plan}"
+            elif trader_investment_plan and not investment_plan:
+                # 如果只有交易员计划，使用它作为投资计划
+                investment_plan = trader_investment_plan
+            
+            # 提取决策分析（合并研究团队辩论、风险管理团队辩论和最终决策）
+            # 优先从 state 或 raw_state 中获取（可能已经在前面步骤中构建）
+            decision_analysis = state.get('decision_analysis', '') or raw_state.get('decision_analysis', '')
+            
+            # 如果没有统一的决策分析，尝试从旧字段构建（向后兼容）
+            if not decision_analysis:
+                investment_debate_state = raw_state.get('investment_debate_state', {}) or state.get('investment_debate_state', {})
+                risk_debate_state = raw_state.get('risk_debate_state', {}) or state.get('risk_debate_state', {})
+                final_trade_decision = raw_state.get('final_trade_decision', '') or state.get('final_trade_decision', '')
+                
+                # 如果 final_trade_decision 在 plans 中作为 final_decision
+                if not final_trade_decision and 'plans' in state and 'final_decision' in state['plans']:
+                    plan_obj = state['plans']['final_decision']
+                    if isinstance(plan_obj, dict):
+                        final_trade_decision = plan_obj.get('content') or plan_obj.get('raw')
+                    else:
+                        final_trade_decision = plan_obj
+                    if final_trade_decision and isinstance(final_trade_decision, dict):
+                        final_trade_decision = json.dumps(final_trade_decision, ensure_ascii=False, default=str)
+                    elif final_trade_decision:
+                        final_trade_decision = str(final_trade_decision)
+                
+                # 合并决策分析
+                decision_analysis = self._merge_decision_analysis(
+                    investment_debate_state,
+                    risk_debate_state,
+                    final_trade_decision
+                )
+            
+            # 确保 decision_analysis 被包含在 result 的 state 中（用于保存到 analysis_result JSON）
+            if decision_analysis:
+                if 'raw_state' in state:
+                    state['raw_state']['decision_analysis'] = decision_analysis
                 else:
-                    final_trade_decision = plan_obj
-                if final_trade_decision and isinstance(final_trade_decision, dict):
-                    final_trade_decision = json.dumps(final_trade_decision, ensure_ascii=False, default=str)
-                elif final_trade_decision:
-                    final_trade_decision = str(final_trade_decision)
+                    state['decision_analysis'] = decision_analysis
+                # 更新 result 中的 state
+                result['state'] = state
+                # 重新序列化分析结果（包含更新后的 decision_analysis）
+                analysis_result_json = json.dumps(result, ensure_ascii=False, default=str)
             
             # 处理目标价格
             target_price = decision.get('target_price')
@@ -791,7 +830,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         decision_confidence = %s, decision_risk_score = %s, decision_target_price = %s,
                         decision_reasoning = %s, market_report = %s, fundamentals_report = %s,
                         quantitative_report = %s, sentiment_report = %s, news_report = %s, risk_assessment = %s,
-                        investment_plan = %s, trader_investment_plan = %s, final_trade_decision = %s,
+                        investment_plan = %s, trader_investment_plan = NULL, final_trade_decision = %s,
                         analysis_result = %s, stock_data = %s, updated_at = NOW()
                         WHERE code = %s AND date = %s"""
                     db.execute(update_sql, 
@@ -801,7 +840,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         decision.get('risk_score'), target_price,
                         decision.get('reasoning', ''), market_report, fundamentals_report,
                         quantitative_report, sentiment_report, news_report, risk_assessment,
-                        investment_plan, trader_investment_plan, final_trade_decision,
+                        investment_plan, decision_analysis or '',
                         analysis_result_json, stock_data_json,
                         code, date)
                 else:
@@ -812,7 +851,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         decision_confidence = %s, decision_risk_score = %s, decision_target_price = %s,
                         decision_reasoning = %s, market_report = %s, fundamentals_report = %s,
                         sentiment_report = %s, news_report = %s, risk_assessment = %s,
-                        investment_plan = %s, trader_investment_plan = %s, final_trade_decision = %s,
+                        investment_plan = %s, trader_investment_plan = NULL, final_trade_decision = %s,
                         analysis_result = %s, stock_data = %s, updated_at = NOW()
                         WHERE code = %s AND date = %s"""
                     db.execute(update_sql, 
@@ -822,7 +861,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         decision.get('risk_score'), target_price,
                         decision.get('reasoning', ''), market_report, fundamentals_report,
                         sentiment_report, news_report, risk_assessment,
-                        investment_plan, trader_investment_plan, final_trade_decision,
+                        investment_plan, decision_analysis or '',
                         analysis_result_json, stock_data_json,
                         code, date)
                 logging.info(f"更新AI分析结果: code={code}, date={date}")
@@ -843,7 +882,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                          decision_reasoning, market_report, fundamentals_report, quantitative_report,
                          sentiment_report, news_report, risk_assessment, investment_plan, trader_investment_plan,
                          final_trade_decision, analysis_result, stock_data, created_at, updated_at)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())"""
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NULL, %s, %s, %s, NOW(), NOW())"""
                     db.execute(insert_sql,
                         code, name or '', date, market_type or '', llm_provider or '', llm_model or '',
                         research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
@@ -851,7 +890,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         decision.get('risk_score'), target_price,
                         decision.get('reasoning', ''), market_report, fundamentals_report,
                         quantitative_report, sentiment_report, news_report, risk_assessment,
-                        investment_plan, trader_investment_plan, final_trade_decision,
+                        investment_plan, decision_analysis or '',
                         analysis_result_json, stock_data_json)
                 else:
                     # 没有 quantitative_report 字段，使用原有插入语句
@@ -861,7 +900,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                          decision_reasoning, market_report, fundamentals_report, sentiment_report,
                          news_report, risk_assessment, investment_plan, trader_investment_plan,
                          final_trade_decision, analysis_result, stock_data, created_at, updated_at)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW(), NOW())"""
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NULL, %s, %s, %s, NOW(), NOW())"""
                     db.execute(insert_sql,
                         code, name or '', date, market_type or '', llm_provider or '', llm_model or '',
                         research_depth or 0, ','.join(analysts) if isinstance(analysts, list) else (analysts or ''),
@@ -869,7 +908,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         decision.get('risk_score'), target_price,
                         decision.get('reasoning', ''), market_report, fundamentals_report,
                         sentiment_report, news_report, risk_assessment,
-                        investment_plan, trader_investment_plan, final_trade_decision,
+                        investment_plan, decision_analysis or '',
                         analysis_result_json, stock_data_json)
                 logging.info(f"保存AI分析结果: code={code}, date={date}")
             
@@ -883,7 +922,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                     'analysis_type': 'comprehensive',
                     'analysis_scope': 'full',
                     'key_findings': fundamentals_report or market_report or '',
-                    'investment_recommendation': final_trade_decision or investment_plan or '',
+                    'investment_recommendation': decision_analysis or investment_plan or '',
                     'risk_assessment': risk_assessment or '',
                     'confidence_score': float(decision.get('confidence', 0.5)),
                     'decision': decision,
@@ -1233,6 +1272,52 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         
         return result
     
+    def _merge_investment_plans(self, investment_plan, trader_investment_plan):
+        """合并投资计划和交易员计划"""
+        if trader_investment_plan and investment_plan:
+            # 如果两个计划都存在，合并它们
+            return f"{investment_plan}\n\n--- 交易员决策 ---\n\n{trader_investment_plan}"
+        elif trader_investment_plan and not investment_plan:
+            # 如果只有交易员计划，使用它作为投资计划
+            return trader_investment_plan
+        else:
+            # 只有投资计划或都没有
+            return investment_plan or ""
+    
+    def _merge_decision_analysis(self, investment_debate_state, risk_debate_state, final_trade_decision):
+        """合并决策分析（研究团队辩论、风险管理团队辩论和最终决策）"""
+        parts = []
+        
+        # 研究团队辩论
+        if investment_debate_state and isinstance(investment_debate_state, dict):
+            debate_part = "## 研究团队辩论\n\n"
+            if investment_debate_state.get('bull_history'):
+                debate_part += f"### 看涨观点\n\n{self._format_debate_history(investment_debate_state.get('bull_history'))}\n\n"
+            if investment_debate_state.get('bear_history'):
+                debate_part += f"### 看跌观点\n\n{self._format_debate_history(investment_debate_state.get('bear_history'))}\n\n"
+            if investment_debate_state.get('judge_decision'):
+                debate_part += f"### 研究经理决策\n\n{str(investment_debate_state.get('judge_decision'))}\n\n"
+            parts.append(debate_part)
+        
+        # 风险管理团队辩论
+        if risk_debate_state and isinstance(risk_debate_state, dict):
+            risk_part = "## 风险管理团队辩论\n\n"
+            if risk_debate_state.get('risky_history'):
+                risk_part += f"### 激进观点\n\n{self._format_debate_history(risk_debate_state.get('risky_history'))}\n\n"
+            if risk_debate_state.get('safe_history'):
+                risk_part += f"### 保守观点\n\n{self._format_debate_history(risk_debate_state.get('safe_history'))}\n\n"
+            if risk_debate_state.get('neutral_history'):
+                risk_part += f"### 中性观点\n\n{self._format_debate_history(risk_debate_state.get('neutral_history'))}\n\n"
+            parts.append(risk_part)
+        
+        # 最终决策
+        if final_trade_decision:
+            parts.append(f"## 最终投资决策\n\n{str(final_trade_decision)}")
+        
+        if parts:
+            return "\n\n".join(parts)
+        return ""
+    
     def _format_state(self, state):
         """格式化状态信息，返回结构化的数据和内容供前端渲染"""
         formatted = {
@@ -1334,71 +1419,64 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         "raw": risk_debate
                     }
         
-        # 2. 提取投资计划
-        if 'investment_plan' in state and state['investment_plan']:
-            plan = state['investment_plan']
+        # 2. 提取投资计划（合并分析师计划和交易员计划）
+        investment_plan = state.get('investment_plan', '')
+        trader_plan = state.get('trader_investment_plan', '')
+        merged_plan = self._merge_investment_plans(investment_plan, trader_plan)
+        
+        if merged_plan:
             formatted["plans"]["investment_plan"] = {
                 "title": "投资计划",
-                "content": str(plan) if not isinstance(plan, dict) else json.dumps(plan, ensure_ascii=False, indent=2),
-                "raw": plan
+                "content": str(merged_plan) if not isinstance(merged_plan, dict) else json.dumps(merged_plan, ensure_ascii=False, indent=2),
+                "raw": merged_plan
             }
         
-        if 'trader_investment_plan' in state and state['trader_investment_plan']:
-            trader_plan = state['trader_investment_plan']
-            formatted["plans"]["trader_plan"] = {
-                "title": "交易团队计划",
-                "content": str(trader_plan) if not isinstance(trader_plan, dict) else json.dumps(trader_plan, ensure_ascii=False, indent=2),
-                "raw": trader_plan
-            }
+        # 3. 提取统一的决策分析（合并研究团队辩论、风险管理团队辩论和最终决策）
+        decision_analysis = state.get('decision_analysis', '')
         
-        # 3. 提取辩论内容
-        if 'investment_debate_state' in state and state['investment_debate_state']:
-            debate = state['investment_debate_state']
-            debate_content = {}
+        # 如果没有统一的决策分析，尝试从旧字段构建（向后兼容）
+        if not decision_analysis:
+            parts = []
             
-            if isinstance(debate, dict):
-                if debate.get('bull_history'):
-                    debate_content['bull'] = self._format_debate_history(debate.get('bull_history'))
-                if debate.get('bear_history'):
-                    debate_content['bear'] = self._format_debate_history(debate.get('bear_history'))
-                if debate.get('judge_decision'):
-                    debate_content['judge'] = str(debate.get('judge_decision'))
+            # 研究团队辩论
+            if 'investment_debate_state' in state and state['investment_debate_state']:
+                debate = state['investment_debate_state']
+                if isinstance(debate, dict):
+                    debate_part = "## 研究团队辩论\n\n"
+                    if debate.get('bull_history'):
+                        debate_part += f"### 看涨观点\n\n{self._format_debate_history(debate.get('bull_history'))}\n\n"
+                    if debate.get('bear_history'):
+                        debate_part += f"### 看跌观点\n\n{self._format_debate_history(debate.get('bear_history'))}\n\n"
+                    if debate.get('judge_decision'):
+                        debate_part += f"### 研究经理决策\n\n{str(debate.get('judge_decision'))}\n\n"
+                    parts.append(debate_part)
             
-            if debate_content:
-                formatted["debates"]["investment_debate"] = {
-                    "title": "研究团队辩论",
-                    "content": debate_content,
-                    "raw": debate
-                }
+            # 风险管理团队辩论
+            if 'risk_debate_state' in state and state['risk_debate_state']:
+                risk_debate = state['risk_debate_state']
+                if isinstance(risk_debate, dict):
+                    risk_part = "## 风险管理团队辩论\n\n"
+                    if risk_debate.get('risky_history'):
+                        risk_part += f"### 激进观点\n\n{self._format_debate_history(risk_debate.get('risky_history'))}\n\n"
+                    if risk_debate.get('safe_history'):
+                        risk_part += f"### 保守观点\n\n{self._format_debate_history(risk_debate.get('safe_history'))}\n\n"
+                    if risk_debate.get('neutral_history'):
+                        risk_part += f"### 中性观点\n\n{self._format_debate_history(risk_debate.get('neutral_history'))}\n\n"
+                    parts.append(risk_part)
+            
+            # 最终决策
+            if 'final_trade_decision' in state and state['final_trade_decision']:
+                final_decision = state['final_trade_decision']
+                parts.append(f"## 最终投资决策\n\n{str(final_decision)}")
+            
+            if parts:
+                decision_analysis = "\n\n".join(parts)
         
-        if 'risk_debate_state' in state and state['risk_debate_state']:
-            risk_debate = state['risk_debate_state']
-            risk_content = {}
-            
-            if isinstance(risk_debate, dict):
-                if risk_debate.get('risky_history'):
-                    risk_content['risky'] = self._format_debate_history(risk_debate.get('risky_history'))
-                if risk_debate.get('safe_history'):
-                    risk_content['safe'] = self._format_debate_history(risk_debate.get('safe_history'))
-                if risk_debate.get('neutral_history'):
-                    risk_content['neutral'] = self._format_debate_history(risk_debate.get('neutral_history'))
-                if risk_debate.get('judge_decision'):
-                    risk_content['judge'] = str(risk_debate.get('judge_decision'))
-            
-            if risk_content:
-                formatted["debates"]["risk_debate"] = {
-                    "title": "风险管理团队辩论",
-                    "content": risk_content,
-                    "raw": risk_debate
-                }
-        
-        # 4. 提取最终决策
-        if 'final_trade_decision' in state and state['final_trade_decision']:
-            final_decision = state['final_trade_decision']
-            formatted["plans"]["final_decision"] = {
-                "title": "最终投资决策",
-                "content": str(final_decision) if not isinstance(final_decision, dict) else json.dumps(final_decision, ensure_ascii=False, indent=2),
-                "raw": final_decision
+        if decision_analysis:
+            formatted["plans"]["decision_analysis"] = {
+                "title": "决策分析",
+                "content": str(decision_analysis) if not isinstance(decision_analysis, dict) else json.dumps(decision_analysis, ensure_ascii=False, indent=2),
+                "raw": decision_analysis
             }
         
         # 5. 提取结构化数据（价格、指标等）
@@ -1621,9 +1699,11 @@ class GetExistingAnalysisHandler(webBase.BaseHandler, ABC):
                                     'risk_assessment': cached_data.get('risk_assessment')
                                 },
                                 'plans': {
-                                    'investment_plan': cached_data.get('investment_plan'),
-                                    'trader_plan': cached_data.get('trader_investment_plan'),
-                                    'final_decision': cached_data.get('final_trade_decision')
+                                    'investment_plan': self._merge_investment_plans(
+                                        cached_data.get('investment_plan'),
+                                        cached_data.get('trader_investment_plan')
+                                    ),
+                                    'decision_analysis': cached_data.get('final_trade_decision') or ''
                                 },
                                 'debates': {},
                                 # 兼容旧格式
@@ -1632,9 +1712,11 @@ class GetExistingAnalysisHandler(webBase.BaseHandler, ABC):
                                 'sentiment_report': cached_data.get('sentiment_report'),
                                 'news_report': cached_data.get('news_report'),
                                 'risk_assessment': cached_data.get('risk_assessment'),
-                                'investment_plan': cached_data.get('investment_plan'),
-                                'trader_investment_plan': cached_data.get('trader_investment_plan'),
-                                'final_trade_decision': cached_data.get('final_trade_decision')
+                                'investment_plan': self._merge_investment_plans(
+                                    cached_data.get('investment_plan'),
+                                    cached_data.get('trader_investment_plan')
+                                ),
+                                'decision_analysis': cached_data.get('final_trade_decision') or ''
                             }
                         }
                         

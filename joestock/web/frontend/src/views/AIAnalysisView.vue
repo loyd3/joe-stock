@@ -698,9 +698,20 @@ const analysisReports = computed(() => {
     }
   }
   
-  // 2. 提取投资计划（plans）
+  // 2. 提取投资计划和决策分析（plans）
   if (state.plans) {
-    Object.assign(reports, state.plans);
+    // 优先提取统一的决策分析
+    if (state.plans.decision_analysis) {
+      reports.decision_analysis = state.plans.decision_analysis;
+    }
+    // 提取投资计划
+    if (state.plans.investment_plan) {
+      reports.investment_plan = state.plans.investment_plan;
+    }
+    // 兼容旧格式：如果有 final_decision，也作为决策分析
+    if (state.plans.final_decision && !reports.decision_analysis) {
+      reports.decision_analysis = state.plans.final_decision;
+    }
   }
   
   // 3. 提取辩论内容（debates）- 优先使用已格式化的
@@ -708,18 +719,52 @@ const analysisReports = computed(() => {
     Object.assign(reports, state.debates);
   }
   
-  // 4. 处理原始辩论状态（如果存在且尚未格式化）
-  if (state.investment_debate_state && !reports.investment_debate) {
-    const parsed = parseDebateState(state.investment_debate_state, 'investment');
-    if (parsed) {
-      reports.investment_debate = parsed;
-    }
+  // 4. 处理统一的决策分析（合并研究团队辩论、风险管理团队辩论和最终决策）
+  if (state.decision_analysis && !reports.decision_analysis) {
+    reports.decision_analysis = state.decision_analysis;
   }
   
-  if (state.risk_debate_state && !reports.risk_debate) {
-    const parsed = parseDebateState(state.risk_debate_state, 'risk');
-    if (parsed) {
-      reports.risk_debate = parsed;
+  // 兼容旧格式：如果没有统一的决策分析，尝试从旧字段构建
+  if (!reports.decision_analysis) {
+    const parts: string[] = [];
+    
+    // 研究团队辩论
+    if (state.investment_debate_state && !reports.investment_debate) {
+      const parsed = parseDebateState(state.investment_debate_state, 'investment');
+      if (parsed) {
+        reports.investment_debate = parsed;
+        // 构建研究团队辩论部分
+        let debatePart = '## 研究团队辩论\n\n';
+        if (parsed.bull) debatePart += `### 看涨观点\n\n${parsed.bull}\n\n`;
+        if (parsed.bear) debatePart += `### 看跌观点\n\n${parsed.bear}\n\n`;
+        if (parsed.judge) debatePart += `### 研究经理决策\n\n${parsed.judge}\n\n`;
+        parts.push(debatePart);
+      }
+    }
+    
+    // 风险管理团队辩论
+    if (state.risk_debate_state && !reports.risk_debate) {
+      const parsed = parseDebateState(state.risk_debate_state, 'risk');
+      if (parsed) {
+        reports.risk_debate = parsed;
+        // 构建风险管理团队辩论部分
+        let riskPart = '## 风险管理团队辩论\n\n';
+        if (parsed.risky) riskPart += `### 激进观点\n\n${parsed.risky}\n\n`;
+        if (parsed.safe) riskPart += `### 保守观点\n\n${parsed.safe}\n\n`;
+        if (parsed.neutral) riskPart += `### 中性观点\n\n${parsed.neutral}\n\n`;
+        if (parsed.judge) riskPart += `### 风险经理决策\n\n${parsed.judge}\n\n`;
+        parts.push(riskPart);
+      }
+    }
+    
+    // 最终决策
+    if (state.final_trade_decision && !reports.final_decision) {
+      reports.final_decision = state.final_trade_decision;
+      parts.push(`## 最终投资决策\n\n${state.final_trade_decision}`);
+    }
+    
+    if (parts.length > 0) {
+      reports.decision_analysis = parts.join('\n\n');
     }
   }
   
@@ -774,26 +819,51 @@ const analysisReports = computed(() => {
       reports.investment_plan = rawState.investment_plan;
     }
     
-    // 处理原始辩论状态
-    if (rawState.investment_debate_state && !reports.investment_debate) {
-      const parsed = parseDebateState(rawState.investment_debate_state, 'investment');
-      if (parsed) {
-        reports.investment_debate = parsed;
-      }
+    // 处理统一的决策分析（优先使用新字段）
+    if (rawState.decision_analysis && !reports.decision_analysis) {
+      reports.decision_analysis = rawState.decision_analysis;
     }
     
-    if (rawState.risk_debate_state && !reports.risk_debate) {
-      const parsed = parseDebateState(rawState.risk_debate_state, 'risk');
-      if (parsed) {
-        reports.risk_debate = parsed;
+    // 兼容旧格式：如果没有统一的决策分析，尝试从旧字段构建
+    if (!reports.decision_analysis) {
+      const parts: string[] = [];
+      
+      // 研究团队辩论
+      if (rawState.investment_debate_state && !reports.investment_debate) {
+        const parsed = parseDebateState(rawState.investment_debate_state, 'investment');
+        if (parsed) {
+          reports.investment_debate = parsed;
+          let debatePart = '## 研究团队辩论\n\n';
+          if (parsed.bull) debatePart += `### 看涨观点\n\n${parsed.bull}\n\n`;
+          if (parsed.bear) debatePart += `### 看跌观点\n\n${parsed.bear}\n\n`;
+          if (parsed.judge) debatePart += `### 研究经理决策\n\n${parsed.judge}\n\n`;
+          parts.push(debatePart);
+        }
       }
-    }
-    
-    if (rawState.trader_investment_plan && !reports.trader_plan) {
-      reports.trader_plan = rawState.trader_investment_plan;
-    }
-    if (rawState.final_trade_decision && !reports.final_decision) {
-      reports.final_decision = rawState.final_trade_decision;
+      
+      // 风险管理团队辩论
+      if (rawState.risk_debate_state && !reports.risk_debate) {
+        const parsed = parseDebateState(rawState.risk_debate_state, 'risk');
+        if (parsed) {
+          reports.risk_debate = parsed;
+          let riskPart = '## 风险管理团队辩论\n\n';
+          if (parsed.risky) riskPart += `### 激进观点\n\n${parsed.risky}\n\n`;
+          if (parsed.safe) riskPart += `### 保守观点\n\n${parsed.safe}\n\n`;
+          if (parsed.neutral) riskPart += `### 中性观点\n\n${parsed.neutral}\n\n`;
+          if (parsed.judge) riskPart += `### 风险经理决策\n\n${parsed.judge}\n\n`;
+          parts.push(riskPart);
+        }
+      }
+      
+      // 最终决策
+      if (rawState.final_trade_decision && !reports.final_decision) {
+        reports.final_decision = rawState.final_trade_decision;
+        parts.push(`## 最终投资决策\n\n${rawState.final_trade_decision}`);
+      }
+      
+      if (parts.length > 0) {
+        reports.decision_analysis = parts.join('\n\n');
+      }
     }
   }
   
@@ -816,10 +886,7 @@ const getReportTitle = (key: string, report?: any): string => {
     news_report: '📰 新闻事件分析',
     risk_assessment: '⚠️ 风险评估报告',
     investment_plan: '📋 投资计划',
-    investment_debate: '🔍 研究团队辩论',
-    risk_debate: '⚖️ 风险管理团队',
-    trader_plan: '💼 交易团队计划',
-    final_decision: '🎯 最终投资决策'
+    decision_analysis: '🎯 决策分析'
   };
   return titles[key] || key;
 };

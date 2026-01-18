@@ -133,17 +133,32 @@ def create_trader(llm, memory: Optional[Any] = None):
             logger.debug(f"💰 [交易员] 交易员回复前500字符: {result.content[:500] if hasattr(result, 'content') else 'N/A'}...")
             logger.debug(f"💰 [交易员] ===== 交易员节点结束 =====")
             
+            # 合并交易员计划到投资计划中
+            trader_plan = result.content if hasattr(result, 'content') else str(result)
+            current_plan = state.get("investment_plan", "")
+            
+            # 如果已有投资计划，将交易员计划追加到后面
+            if current_plan:
+                merged_plan = f"{current_plan}\n\n--- 交易员决策 ---\n\n{trader_plan}"
+            else:
+                merged_plan = trader_plan
+            
             return {
                 "messages": [result] if hasattr(result, 'content') else [],
-                "trader_investment_plan": result.content if hasattr(result, 'content') else str(result),
+                "investment_plan": merged_plan,
                 "sender": name,
             }
         except Exception as e:
             logger.error(f"❌ [交易员] LLM调用失败: {e}", exc_info=True)
             error_plan = f"交易员决策失败: {str(e)}。请检查LLM配置。"
+            current_plan = state.get("investment_plan", "")
+            if current_plan:
+                merged_plan = f"{current_plan}\n\n--- 交易员决策（失败）---\n\n{error_plan}"
+            else:
+                merged_plan = error_plan
             return {
                 "messages": [],
-                "trader_investment_plan": error_plan,
+                "investment_plan": merged_plan,
                 "sender": name,
             }
     

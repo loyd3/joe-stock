@@ -154,9 +154,34 @@ def create_risk_manager(llm, memory: Optional[Any] = None):
         
         logger.info(f"📋 [风险管理经理] 最终决策生成完成，内容长度: {len(response_content)} 字符")
         
+        # 构建风险管理团队辩论和最终决策部分
+        risk_debate_section = f"""
+## 风险管理团队辩论
+
+### 激进观点
+{risk_debate_state.get('risky_history', '暂无')}
+
+### 保守观点
+{risk_debate_state.get('safe_history', '暂无')}
+
+### 中性观点
+{risk_debate_state.get('neutral_history', '暂无')}
+
+## 最终投资决策
+
+{response_content}
+"""
+        
+        # 更新决策分析（追加到现有内容）
+        current_analysis = state.get("decision_analysis", "")
+        if current_analysis:
+            decision_analysis = f"{current_analysis}\n\n{risk_debate_section}"
+        else:
+            decision_analysis = risk_debate_section
+        
         return {
             "risk_debate_state": new_risk_debate_state,
-            "final_trade_decision": response_content,
+            "decision_analysis": decision_analysis,
         }
     
     return risk_manager_node

@@ -102,9 +102,30 @@ def create_research_manager(llm, memory: Optional[Any] = None):
         
         logger.info(f"✅ [研究经理] 决策完成，长度: {len(decision)}")
         
+        # 构建研究团队辩论部分
+        research_debate_section = f"""## 研究团队辩论
+
+### 看涨观点
+{investment_debate_state.get('bull_history', '暂无')}
+
+### 看跌观点
+{investment_debate_state.get('bear_history', '暂无')}
+
+### 研究经理决策
+{decision}
+"""
+        
+        # 更新决策分析（如果已有内容则追加，否则创建）
+        current_analysis = state.get("decision_analysis", "")
+        if current_analysis:
+            decision_analysis = f"{current_analysis}\n\n{research_debate_section}"
+        else:
+            decision_analysis = research_debate_section
+        
         return {
             "investment_debate_state": new_investment_debate_state,
             "investment_plan": decision,
+            "decision_analysis": decision_analysis,
         }
     
     return research_manager_node

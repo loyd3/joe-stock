@@ -17,6 +17,10 @@ from typing import Dict, Optional, List, Tuple, Any
 import logging
 logger = logging.getLogger(__name__)
 
+# 抑制ChromaDB的telemetry错误（这些错误不影响功能，只是日志噪音）
+chromadb_logger = logging.getLogger('chromadb.telemetry.product.posthog')
+chromadb_logger.setLevel(logging.CRITICAL)  # 只显示CRITICAL级别，忽略ERROR
+
 # 导入 aianalysis 的配置管理器
 from joestock.lib.ai.config_manager import AIConfigManager
 
@@ -40,13 +44,26 @@ class ChromaDBManager:
     def __init__(self):
         if not self._initialized:
             try:
-                # 使用标准配置（简化版本，不区分Windows版本）
-                settings = Settings(
-                    allow_reset=True,
-                    anonymized_telemetry=False,
-                    is_persistent=False
-                )
-                self._client = chromadb.Client(settings)
+                # 使用标准配置，禁用telemetry以避免错误
+                # 注意：某些ChromaDB版本可能有telemetry相关的bug，但不影响功能
+                try:
+                    settings = Settings(
+                        allow_reset=True,
+                        anonymized_telemetry=False,
+                        is_persistent=False
+                    )
+                    self._client = chromadb.Client(settings)
+                except Exception as settings_error:
+                    # 如果Settings初始化失败，尝试使用最简配置
+                    logger.debug(f"[ChromaDB] Settings配置失败: {settings_error}，使用默认配置")
+                    try:
+                        self._client = chromadb.Client()
+                    except Exception as simple_error:
+                        # 如果最简配置也失败，尝试使用环境变量禁用telemetry
+                        import os
+                        os.environ['ANONYMIZED_TELEMETRY'] = 'False'
+                        self._client = chromadb.Client()
+                
                 logger.info(f"📚 [ChromaDB] 初始化完成")
                 self._initialized = True
             except Exception as e:
@@ -165,8 +182,12 @@ class FinancialSituationMemory:
                     dashscope.api_key = dashscope_key
                     self.embedding = "text-embedding-v3"
                     self.client = None
-                    logger.info(f"💡 DeepSeek使用阿里百炼嵌入服务")
-                except Exception:
+                    logger.info(f"✅ DeepSeek使用阿里百炼嵌入服务，记忆功能已启用")
+                except ImportError as e:
+                    logger.warning(f"⚠️ DashScope包未安装: {e}，尝试其他嵌入服务")
+                    dashscope_key = None
+                except Exception as e:
+                    logger.warning(f"⚠️ DashScope初始化失败: {e}，尝试其他嵌入服务")
                     dashscope_key = None
             
             # 降级到OpenAI嵌入
@@ -178,12 +199,23 @@ class FinancialSituationMemory:
                     fallback_to_env=True
                 )
                 if openai_key:
-                    backend_url = self.config.get("backend_url", "https://api.openai.com/v1")
-                    self.client = OpenAI(api_key=openai_key, base_url=backend_url)
-                    logger.warning(f"⚠️ DeepSeek回退到OpenAI嵌入服务")
+                    try:
+                        backend_url = self.config.get("backend_url", "https://api.openai.com/v1")
+                        self.client = OpenAI(api_key=openai_key, base_url=backend_url)
+                        logger.info(f"✅ DeepSeek使用OpenAI嵌入服务，记忆功能已启用")
+                    except Exception as e:
+                        logger.warning(f"⚠️ OpenAI客户端初始化失败: {e}")
+                        self.client = "DISABLED"
+                        logger.warning(f"⚠️ 未找到可用的嵌入服务，记忆功能已禁用")
+                        logger.info(f"💡 提示：可以在配置页面设置API密钥，或设置环境变量：")
+                        logger.info(f"   - DASHSCOPE_API_KEY（推荐，阿里百炼嵌入服务）")
+                        logger.info(f"   - OPENAI_API_KEY（备用选项）")
                 else:
                     self.client = "DISABLED"
-                    logger.warning(f"⚠️ 未找到可用的嵌入服务，记忆功能已禁用")
+                    logger.warning(f"⚠️ 未找到可用的嵌入服务（需要DASHSCOPE_API_KEY或OPENAI_API_KEY），记忆功能已禁用")
+                    logger.info(f"💡 提示：可以在配置页面设置API密钥，或设置环境变量：")
+                    logger.info(f"   - DASHSCOPE_API_KEY（推荐，阿里百炼嵌入服务）")
+                    logger.info(f"   - OPENAI_API_KEY（备用选项）")
         
         elif self.llm_provider == "google":
             # Google AI使用阿里百炼嵌入（如果可用）
@@ -266,7 +298,14 @@ class FinancialSituationMemory:
         """获取文本的嵌入向量"""
         # 检查记忆功能是否被禁用
         if self.client == "DISABLED":
-            logger.debug(f"⚠️ 记忆功能已禁用，返回空向量")
+            # 只在第一次调用时输出警告，避免日志过多
+            if not hasattr(self, '_embedding_disabled_warned'):
+                logger.warning(f"⚠️ 记忆功能已禁用（未找到可用的嵌入服务），返回空向量")
+                logger.info(f"💡 要启用记忆功能，请配置以下API密钥之一：")
+                logger.info(f"   - DASHSCOPE_API_KEY（推荐，阿里百炼嵌入服务）")
+                logger.info(f"   - OPENAI_API_KEY（备用选项）")
+                logger.info(f"   可在配置页面或环境变量中设置")
+                self._embedding_disabled_warned = True
             return [0.0] * 1024
 
         # 验证输入文本

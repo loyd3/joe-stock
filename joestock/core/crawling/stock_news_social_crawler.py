@@ -277,29 +277,49 @@ class StockNewsSocialCrawler:
         
         all_news = []
         
-        # 优化：生成多种关键词组合，尽可能获取更多新闻
+        # 优化：生成多种关键词组合，针对中文搜索环境优化
         search_terms = []
         
-        # 1. 添加股票代码（基础关键词）
-        if stock_code:
-            search_terms.append(stock_code)
+        # 清理股票代码（移除市场后缀，中文搜索通常不需要）
+        clean_code = stock_code.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
+                              .replace('.XSHE', '').replace('.XSHG', '').strip() if stock_code else ''
         
-        # 2. 添加公司名称（如果有）
+        # 1. 优先使用公司名称（中文搜索中，公司名通常比代码更有效）
         if stock_name:
             search_terms.append(stock_name)
         
-        # 3. 添加组合关键词：公司名+股票代码（提高搜索精度）
-        if stock_name and stock_code:
-            # 多种组合方式
-            search_terms.append(f"{stock_name} {stock_code}")
-            search_terms.append(f"{stock_name}({stock_code})")
-            # 对于A股，添加带市场后缀的组合
-            if len(stock_code) == 6 and stock_code.isdigit():
-                # 判断是上海还是深圳
-                if stock_code.startswith(('60', '68', '30')):
-                    search_terms.append(f"{stock_name} {stock_code}.SH")
-                elif stock_code.startswith(('00', '30')):
-                    search_terms.append(f"{stock_name} {stock_code}.SZ")
+        # 2. 添加股票代码（作为备用，某些新闻可能只提到代码）
+        if clean_code:
+            search_terms.append(clean_code)
+        
+        # 3. 添加组合关键词：公司名+股票代码（中文搜索常用格式）
+        if stock_name and clean_code:
+            # 中文搜索中最常用的格式（按优先级排序）
+            # 格式1: "公司名 股票代码" - 最常用，空格分隔
+            search_terms.append(f"{stock_name} {clean_code}")
+            
+            # 格式2: "公司名(股票代码)" - 中文新闻中常见格式
+            search_terms.append(f"{stock_name}({clean_code})")
+            
+            # 格式3: "公司名：股票代码" - 中文新闻标题常用格式
+            search_terms.append(f"{stock_name}：{clean_code}")
+            
+            # 格式4: "股票代码 公司名" - 某些新闻可能先写代码
+            search_terms.append(f"{clean_code} {stock_name}")
+            
+            # 格式5: 带"股票"关键词的组合（提高搜索精度，但仅添加一个避免过度）
+            # 只在公司名较短时添加，避免关键词过长
+            if len(stock_name) <= 6:  # 公司名较短时才添加"股票"关键词
+                search_terms.append(f"{stock_name}股票 {clean_code}")
+        
+        # 4. 对于A股，仅在必要时添加市场后缀（中文搜索中很少需要）
+        # 注释掉市场后缀，因为中文新闻搜索中很少使用
+        # if len(clean_code) == 6 and clean_code.isdigit() and stock_name:
+        #     # 判断是上海还是深圳（仅作为最后备用）
+        #     if clean_code.startswith(('60', '68')):
+        #         search_terms.append(f"{stock_name} {clean_code}.SH")
+        #     elif clean_code.startswith(('00', '30')):
+        #         search_terms.append(f"{stock_name} {clean_code}.SZ")
         
         # 4. 去重，保持顺序（优先使用更精确的关键词）
         seen = set()
@@ -311,13 +331,58 @@ class StockNewsSocialCrawler:
         
         search_terms = unique_search_terms
         
+        # 5. 限制关键词数量，优先保留最有效的组合（避免过多关键词导致效率降低）
+        # 对于中文搜索，通常5-7个关键词组合已经足够
+        max_keywords = 7
+        if len(search_terms) > max_keywords:
+            # 保留前max_keywords个（已经按优先级排序）
+            search_terms = search_terms[:max_keywords]
+            logger.debug(f"🔍 [新闻搜索] 关键词数量超过限制，保留前 {max_keywords} 个")
+        
+        # 确保至少有一个搜索关键词
+        if not search_terms:
+            if clean_code:
+                search_terms = [clean_code]
+                logger.warning(f"⚠️ 搜索关键词为空，使用股票代码作为关键词: {clean_code}")
+            elif stock_code:
+                search_terms = [stock_code]
+                logger.warning(f"⚠️ 搜索关键词为空，使用股票代码作为关键词: {stock_code}")
+            else:
+                logger.error("❌ 无法生成搜索关键词：股票代码和名称都为空")
+                return []
+        
         if len(search_terms) > 1:
-            logger.info(f"🔍 [新闻搜索] 生成 {len(search_terms)} 个搜索关键词组合: {search_terms}")
+            logger.info(f"🔍 [新闻搜索] 生成 {len(search_terms)} 个搜索关键词组合（中文优化）: {search_terms}")
         else:
             logger.info(f"🔍 [新闻搜索] 使用搜索关键词: {search_terms}")
         
         # 确定使用的数据源
         active_sources = sources or [s['name'] for s in self.news_sources if s.get('enabled', True)]
+        
+        # 特殊处理：如果没有任何启用的数据源，自动启用AKShare新闻源（最可靠）
+        if not active_sources:
+            logger.warning("⚠️ 没有启用的新闻数据源，自动启用AKShare新闻源作为备用")
+            for source_config in self.news_sources:
+                if source_config.get('name') == 'AKShare新闻' or source_config.get('api_type') == 'akshare':
+                    source_config['enabled'] = True
+                    active_sources = ['AKShare新闻']
+                    logger.info("✅ 已自动启用AKShare新闻源")
+                    break
+        
+        # 如果仍然没有启用的源，尝试启用所有API类型的源
+        if not active_sources:
+            logger.warning("⚠️ 仍然没有启用的数据源，尝试启用所有API类型的新闻源")
+            for source_config in self.news_sources:
+                if source_config.get('type') == 'api':
+                    source_config['enabled'] = True
+                    active_sources.append(source_config.get('name', ''))
+                    logger.info(f"✅ 已自动启用API新闻源: {source_config.get('name', '')}")
+        
+        if not active_sources:
+            logger.error("❌ 无法找到任何可用的新闻数据源，请检查配置文件")
+            return []
+        
+        logger.info(f"📰 将使用以下新闻数据源: {', '.join(active_sources)}")
         
         # 计算日期范围
         end_date = datetime.now()
@@ -332,18 +397,21 @@ class StockNewsSocialCrawler:
             if source_name not in active_sources:
                 continue
             
-            if not source_config.get('enabled', True):
+            # 对于AKShare新闻源，即使配置中disabled也允许使用（作为备用）
+            is_akshare = source_name == 'AKShare新闻' or source_config.get('api_type') == 'akshare'
+            if not source_config.get('enabled', True) and not is_akshare:
                 logger.debug(f"数据源 {source_name} 已禁用，跳过")
                 continue
             
             try:
-                logger.info(f"从 {source_name} 爬取新闻...")
+                logger.info(f"📰 从 {source_name} 爬取新闻...")
+                max_news_per_source = max(10, max_news // max(len(active_sources), 1) + 1)  # 确保至少10条
                 news_items = self._crawl_from_news_source(
                     source_config, 
                     search_terms, 
                     start_date, 
                     end_date,
-                    max_news_per_source=max_news // max(len(active_sources), 1) + 1
+                    max_news_per_source=max_news_per_source
                 )
                 
                 if news_items:
@@ -351,7 +419,7 @@ class StockNewsSocialCrawler:
                     successful_sources += 1
                     logger.info(f"✅ 从 {source_name} 获取到 {len(news_items)} 条新闻")
                 else:
-                    logger.warning(f"⚠️ 从 {source_name} 未获取到新闻")
+                    logger.warning(f"⚠️ 从 {source_name} 未获取到新闻（可能原因：网站结构变化、反爬虫、无相关新闻等）")
                     failed_sources.append(source_name)
                 
                 # 随机延迟，避免被封（根据数据源配置调整延迟时间）
@@ -363,6 +431,7 @@ class StockNewsSocialCrawler:
             except Exception as e:
                 logger.error(f"❌ 从 {source_name} 爬取新闻失败: {e}", exc_info=True)
                 failed_sources.append(source_name)
+                # 继续尝试其他数据源，不中断整个流程
                 continue
         
         # 输出统计信息
@@ -372,16 +441,43 @@ class StockNewsSocialCrawler:
             logger.warning(f"⚠️ {len(failed_sources)} 个数据源失败: {', '.join(failed_sources)}")
         
         # 去重和排序
+        original_count = len(all_news)
         all_news = self._deduplicate_news(all_news)
+        dedup_count = len(all_news)
+        if original_count != dedup_count:
+            logger.info(f"📊 去重前: {original_count} 条，去重后: {dedup_count} 条")
+        
         all_news = sorted(all_news, key=lambda x: x.get('publish_time', ''), reverse=True)
         
         # 过滤乱码新闻
+        before_filter = len(all_news)
         all_news = filter_garbled_news(all_news)
+        after_filter = len(all_news)
+        if before_filter != after_filter:
+            logger.info(f"📊 过滤乱码前: {before_filter} 条，过滤后: {after_filter} 条")
         
         # 限制数量
         all_news = all_news[:max_news]
         
-        logger.info(f"爬取完成，共获取 {len(all_news)} 条新闻（已过滤乱码）")
+        # 输出最终统计
+        if len(all_news) > 0:
+            logger.info(f"✅ 爬取完成，共获取 {len(all_news)} 条有效新闻")
+            # 按来源统计
+            from collections import Counter
+            source_counts = Counter([n.get('source', 'unknown') for n in all_news])
+            logger.info(f"📊 新闻来源分布: {dict(source_counts)}")
+        else:
+            logger.warning(f"⚠️ 爬取完成，但未获取到任何新闻")
+            logger.warning(f"💡 可能的原因：")
+            logger.warning(f"   1. 该股票在最近 {days} 天内没有相关新闻")
+            logger.warning(f"   2. 所有数据源都失败或被反爬虫拦截")
+            logger.warning(f"   3. 搜索关键词不正确（当前关键词: {search_terms}）")
+            logger.warning(f"   4. 网站结构变化导致解析失败")
+            logger.warning(f"💡 建议：")
+            logger.warning(f"   - 尝试增加搜索天数（days参数）")
+            logger.warning(f"   - 检查股票代码是否正确（当前: {stock_code}）")
+            logger.warning(f"   - 尝试使用AKShare新闻源（最可靠）")
+        
         return all_news
     
     def _crawl_from_news_source(
@@ -416,16 +512,16 @@ class StockNewsSocialCrawler:
             # AKShare只接受股票代码，需要从多个关键词中找到股票代码
             stock_code_term = None
             
-            # 优化：遍历所有关键词，找到股票代码
+            # 优化：遍历所有关键词，找到股票代码（优先使用纯数字代码）
             for term in search_terms:
                 # 清理关键词，移除市场后缀
                 clean_term = term.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
                                .replace('.XSHE', '').replace('.XSHG', '').strip()
                 
-                # 检查是否为6位数字的股票代码
+                # 检查是否为6位数字的股票代码（最优先）
                 if clean_term.isdigit() and len(clean_term) == 6:
                     stock_code_term = clean_term
-                    logger.debug(f"[AKShare新闻] 从关键词 '{term}' 中提取股票代码: {stock_code_term}")
+                    logger.info(f"[AKShare新闻] ✅ 从关键词 '{term}' 中提取股票代码: {stock_code_term}")
                     break
                 # 如果关键词包含股票代码（如 "公司名 000001"），尝试提取
                 elif len(clean_term) > 6:
@@ -433,26 +529,48 @@ class StockNewsSocialCrawler:
                     code_match = re.search(r'\b(\d{6})\b', clean_term)
                     if code_match:
                         stock_code_term = code_match.group(1)
-                        logger.debug(f"[AKShare新闻] 从组合关键词 '{term}' 中提取股票代码: {stock_code_term}")
+                        logger.info(f"[AKShare新闻] ✅ 从组合关键词 '{term}' 中提取股票代码: {stock_code_term}")
                         break
             
             # 如果还没找到，尝试从第一个关键词获取（可能是公司名）
             if not stock_code_term and search_terms:
                 first_term = search_terms[0]
+                logger.debug(f"[AKShare新闻] 尝试从公司名 '{first_term}' 获取股票代码...")
                 actual_code = self._get_stock_code_from_name(first_term)
                 if actual_code:
                     stock_code_term = actual_code
-                    logger.debug(f"[AKShare新闻] 从公司名 '{first_term}' 获取股票代码: {stock_code_term}")
+                    logger.info(f"[AKShare新闻] ✅ 从公司名 '{first_term}' 获取股票代码: {stock_code_term}")
+            
+            # 如果仍然没找到，尝试从所有关键词中查找（更宽松的匹配）
+            if not stock_code_term:
+                for term in search_terms:
+                    clean_term = term.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
+                                   .replace('.XSHE', '').replace('.XSHG', '').strip()
+                    # 尝试匹配任何6位数字
+                    code_match = re.search(r'(\d{6})', clean_term)
+                    if code_match:
+                        potential_code = code_match.group(1)
+                        # 验证是否是有效的A股代码格式
+                        if potential_code.startswith(('0', '3', '6')):
+                            stock_code_term = potential_code
+                            logger.info(f"[AKShare新闻] ✅ 从关键词 '{term}' 中提取潜在股票代码: {stock_code_term}")
+                            break
             
             if stock_code_term:
                 try:
-                    logger.info(f"[AKShare新闻] 使用股票代码 {stock_code_term} 获取新闻")
+                    logger.info(f"[AKShare新闻] 🚀 使用股票代码 {stock_code_term} 获取新闻（最多 {max_news_per_source} 条）")
                     items = self._crawl_api_news(source_config, stock_code_term, start_date, end_date, max_news_per_source)
-                    news_items.extend(items)
+                    if items:
+                        news_items.extend(items)
+                        logger.info(f"[AKShare新闻] ✅ 成功获取 {len(items)} 条新闻")
+                    else:
+                        logger.warning(f"[AKShare新闻] ⚠️ 未获取到新闻（可能原因：该股票近期无新闻、API限制等）")
                 except Exception as e:
-                    logger.error(f"从 {source_name} 获取新闻失败: {e}")
+                    logger.error(f"[AKShare新闻] ❌ 获取新闻失败: {e}", exc_info=True)
             else:
-                logger.warning(f"[AKShare新闻] 无法从关键词列表中找到有效的股票代码: {search_terms}")
+                logger.error(f"[AKShare新闻] ❌ 无法从关键词列表中找到有效的股票代码")
+                logger.debug(f"[AKShare新闻] 关键词列表: {search_terms}")
+                logger.debug(f"[AKShare新闻] 提示：请确保传入有效的6位A股代码（如000001、600519等）")
         else:
             # 其他数据源，遍历所有搜索词，尽可能获取更多新闻
             # 优化策略：对每个关键词都尝试搜索，不因一个失败就停止
@@ -537,9 +655,11 @@ class StockNewsSocialCrawler:
             retry_delay = source_config.get('retry_delay', 1.0)  # 默认1秒，避免指数退避过长
             
             html_content = None
+            last_error = None
             
             for attempt in range(max_retries):
                 try:
+                    logger.debug(f"[{source_name}] 请求尝试 {attempt+1}/{max_retries}: {search_url[:80]}...")
                     response = self.http_client.request(
                         method='GET',
                         url=search_url,
@@ -547,9 +667,10 @@ class StockNewsSocialCrawler:
                         timeout=timeout
                     )
                     if response is None:
-                        logger.warning(f"[{attempt+1}/{max_retries}] 请求返回None: {search_url}")
+                        last_error = "请求返回None"
+                        logger.warning(f"[{source_name}] [{attempt+1}/{max_retries}] {last_error}")
                         if attempt < max_retries - 1:
-                            time.sleep(retry_delay)  # 使用配置的延迟，而不是指数退避
+                            time.sleep(retry_delay)
                             continue
                         return news_items
                     
@@ -558,8 +679,15 @@ class StockNewsSocialCrawler:
                         if response.status_code == 404:
                             logger.warning(f"[{source_name}] 页面不存在 (404): {search_url}")
                             return news_items  # 404不需要重试
+                        elif response.status_code == 403:
+                            logger.warning(f"[{source_name}] 访问被拒绝 (403): {search_url}，可能被反爬虫拦截")
+                            if attempt < max_retries - 1:
+                                time.sleep(retry_delay * 2)  # 403时延迟更久
+                                continue
+                            return news_items
                         elif response.status_code != 200:
-                            logger.warning(f"[{attempt+1}/{max_retries}] 请求失败: {search_url}, status={response.status_code}")
+                            last_error = f"HTTP状态码: {response.status_code}"
+                            logger.warning(f"[{source_name}] [{attempt+1}/{max_retries}] 请求失败: {last_error}")
                             if attempt < max_retries - 1:
                                 time.sleep(retry_delay)
                                 continue
@@ -568,42 +696,70 @@ class StockNewsSocialCrawler:
                     # 获取HTML内容
                     html_content = response.text if hasattr(response, 'text') else str(response)
                     if not html_content or len(html_content) < 100:
-                        logger.warning(f"[{attempt+1}/{max_retries}] 响应内容过短: {search_url}, length={len(html_content) if html_content else 0}")
+                        last_error = f"响应内容过短: {len(html_content) if html_content else 0} 字符"
+                        logger.warning(f"[{source_name}] [{attempt+1}/{max_retries}] {last_error}")
                         if attempt < max_retries - 1:
                             time.sleep(retry_delay)
                             continue
                         return news_items
                     
+                    # 检查是否包含错误提示（如"访问过于频繁"等）
+                    html_lower = html_content.lower()
+                    if any(keyword in html_lower for keyword in ['访问过于频繁', 'rate limit', 'too many requests', '验证码', 'captcha']):
+                        last_error = "检测到反爬虫限制"
+                        logger.warning(f"[{source_name}] [{attempt+1}/{max_retries}] {last_error}")
+                        if attempt < max_retries - 1:
+                            time.sleep(retry_delay * 3)  # 反爬虫时延迟更久
+                            continue
+                        return news_items
+                    
                     # 成功获取内容，跳出重试循环
+                    logger.debug(f"[{source_name}] ✅ 成功获取HTML内容: {len(html_content)} 字符")
                     break
                     
                 except Exception as e:
-                    logger.warning(f"[{attempt+1}/{max_retries}] 请求异常: {search_url}, error={e}")
+                    last_error = f"请求异常: {str(e)}"
+                    logger.warning(f"[{source_name}] [{attempt+1}/{max_retries}] {last_error}")
                     if attempt < max_retries - 1:
                         time.sleep(retry_delay)
                         continue
-                    logger.error(f"请求最终失败: {search_url}, error={e}", exc_info=True)
+                    logger.error(f"[{source_name}] ❌ 请求最终失败: {last_error}", exc_info=True)
                     return news_items
             
             if not html_content:
-                logger.warning(f"无法获取HTML内容: {search_url}")
+                logger.error(f"[{source_name}] ❌ 无法获取HTML内容: {search_url}")
+                if last_error:
+                    logger.error(f"[{source_name}] 最后错误: {last_error}")
                 return news_items
             
             # 使用智能解析提取内容
-            extracted = self.extractor.extract_from_html(html_content, url=search_url)
-            
-            # 如果智能解析成功，使用解析结果
-            if extracted and not extracted.get('error'):
-                # 从解析结果中提取新闻列表
-                news_items = self._extract_news_from_parsed_content(extracted, source_name, selectors)
-                logger.debug(f"[{source_name}] 智能解析找到 {len(news_items)} 条新闻")
-            else:
-                # 降级到规则解析
-                logger.debug(f"[{source_name}] 智能解析失败，使用规则解析")
-                if extracted and extracted.get('error'):
-                    logger.debug(f"[{source_name}] 智能解析错误: {extracted.get('error')}")
+            try:
+                extracted = self.extractor.extract_from_html(html_content, url=search_url)
+                
+                # 如果智能解析成功，使用解析结果
+                if extracted and not extracted.get('error'):
+                    # 从解析结果中提取新闻列表
+                    news_items = self._extract_news_from_parsed_content(extracted, source_name, selectors)
+                    if news_items:
+                        logger.info(f"[{source_name}] ✅ 智能解析找到 {len(news_items)} 条新闻")
+                    else:
+                        logger.debug(f"[{source_name}] 智能解析成功但未提取到新闻，尝试规则解析")
+                        news_items = self._extract_news_with_selectors(html_content, selectors, source_name)
+                        if news_items:
+                            logger.info(f"[{source_name}] ✅ 规则解析找到 {len(news_items)} 条新闻")
+                else:
+                    # 降级到规则解析
+                    logger.debug(f"[{source_name}] 智能解析失败，使用规则解析")
+                    if extracted and extracted.get('error'):
+                        logger.debug(f"[{source_name}] 智能解析错误: {extracted.get('error')}")
+                    news_items = self._extract_news_with_selectors(html_content, selectors, source_name)
+                    if news_items:
+                        logger.info(f"[{source_name}] ✅ 规则解析找到 {len(news_items)} 条新闻")
+            except Exception as e:
+                logger.warning(f"[{source_name}] 智能解析异常，降级到规则解析: {e}")
                 news_items = self._extract_news_with_selectors(html_content, selectors, source_name)
-                logger.debug(f"[{source_name}] 规则解析找到 {len(news_items)} 条新闻")
+                if news_items:
+                    logger.info(f"[{source_name}] ✅ 规则解析找到 {len(news_items)} 条新闻")
             
             # 智能解析每条新闻的详情
             for item in news_items[:max_news]:
@@ -865,15 +1021,30 @@ class StockNewsSocialCrawler:
             
             # 获取新闻
             try:
+                logger.debug(f"[AKShare新闻] 调用 get_stock_news_em('{clean_code}', max_news={max_news})")
                 news_df = get_stock_news_em(clean_code, max_news=max_news)
+                logger.debug(f"[AKShare新闻] API返回类型: {type(news_df)}, 是否为空: {news_df is None or (hasattr(news_df, 'empty') and news_df.empty)}")
+            except ImportError as e:
+                logger.warning(f"[AKShare新闻] ⚠️ 无法导入get_stock_news_em函数: {e}")
+                logger.warning(f"[AKShare新闻] 请确保已安装AKShare库并正确配置，将尝试其他新闻源")
+                return news_items  # 返回空列表，让调用者继续尝试其他源
             except Exception as e:
-                logger.error(f"[AKShare新闻] API调用异常: {e}", exc_info=True)
+                # JSON解析错误或其他异常，记录但不中断流程
+                error_msg = str(e)
+                if "JSON" in error_msg or "Expecting value" in error_msg:
+                    logger.warning(f"[AKShare新闻] ⚠️ API返回非JSON数据（可能原因：API接口变更、网络问题、该股票无新闻等）")
+                    logger.debug(f"[AKShare新闻] 错误详情: {e}")
+                else:
+                    logger.warning(f"[AKShare新闻] ⚠️ API调用异常: {e}")
+                    logger.debug(f"[AKShare新闻] 可能原因：网络问题、API限制、股票代码无效等")
+                # 不返回空列表，而是返回已获取的新闻（如果有），让调用者继续尝试其他源
                 return news_items
             
+            # 处理返回结果
             if news_df is None:
-                logger.warning(f"[AKShare新闻] API返回None")
-                return news_items
-            elif not news_df.empty:
+                logger.debug(f"[AKShare新闻] API返回None（该股票可能没有新闻）")
+                return news_items  # 返回空列表，让调用者继续尝试其他源
+            elif hasattr(news_df, 'empty') and not news_df.empty:
                 for _, row in news_df.iterrows():
                     title = str(row.get('标题', ''))
                     content = str(row.get('内容', ''))
@@ -899,9 +1070,11 @@ class StockNewsSocialCrawler:
                     }
                     news_items.append(news_item)
                 
-                logger.info(f"[AKShare新闻] 成功获取 {len(news_items)} 条新闻")
+                logger.info(f"[AKShare新闻] ✅ 成功获取 {len(news_items)} 条新闻")
+            elif hasattr(news_df, 'empty') and news_df.empty:
+                logger.warning(f"[AKShare新闻] ⚠️ API返回空DataFrame（该股票可能没有新闻）")
             else:
-                logger.warning(f"[AKShare新闻] 返回空数据")
+                logger.warning(f"[AKShare新闻] ⚠️ API返回了意外的数据类型: {type(news_df)}")
                 
         except ImportError as e:
             logger.error(f"[AKShare新闻] 无法导入AKShare工具: {e}")
@@ -1144,7 +1317,20 @@ class StockNewsSocialCrawler:
                 # 如果所有选择器都失败，尝试默认查找
                 if not news_elements:
                     logger.debug(f"[{source_name}] 所有列表选择器都失败，尝试默认查找")
-                    news_elements = soup.find_all(['div', 'li'], class_=lambda x: x and ('news' in str(x).lower() or 'item' in str(x).lower() or 'result' in str(x).lower()))
+                    # 对于百度新闻，尝试更宽松的查找
+                    if source_name == "百度新闻":
+                        # 尝试查找包含h3标题的div容器
+                        h3_elements = soup.find_all('h3')
+                        for h3 in h3_elements:
+                            parent = h3.find_parent('div')
+                            if parent and parent not in news_elements:
+                                # 检查是否包含链接
+                                if h3.find('a'):
+                                    news_elements.append(parent)
+                        if news_elements:
+                            logger.debug(f"[{source_name}] 通过h3标题找到 {len(news_elements)} 个可能的新闻元素")
+                    else:
+                        news_elements = soup.find_all(['div', 'li'], class_=lambda x: x and ('news' in str(x).lower() or 'item' in str(x).lower() or 'result' in str(x).lower()))
             else:
                 # 默认查找
                 news_elements = soup.find_all(['div', 'li'], class_=lambda x: x and ('news' in str(x).lower() or 'item' in str(x).lower()))
@@ -1153,11 +1339,36 @@ class StockNewsSocialCrawler:
                 logger.warning(f"[{source_name}] 未找到匹配的新闻元素，选择器可能已过时")
                 logger.debug(f"[{source_name}] 使用的列表选择器: {list_selector}")
                 logger.debug(f"[{source_name}] HTML内容长度: {len(html_content)}")
+                
+                # 对于百度新闻，尝试更激进的查找策略
+                if source_name == "百度新闻":
+                    logger.debug(f"[{source_name}] 尝试百度新闻备用查找策略...")
+                    # 策略1: 查找所有包含h3和a标签的div
+                    h3_links = soup.find_all('h3')
+                    for h3 in h3_links:
+                        if h3.find('a'):
+                            parent = h3.find_parent('div')
+                            if parent and parent not in news_elements:
+                                news_elements.append(parent)
+                    if news_elements:
+                        logger.info(f"[{source_name}] ✅ 通过备用策略找到 {len(news_elements)} 个新闻元素")
+                    else:
+                        # 策略2: 查找所有包含链接的div容器
+                        all_links = soup.find_all('a', href=True)
+                        for link in all_links[:50]:  # 限制数量避免过多
+                            if '/link?url=' in link.get('href', '') or 'http' in link.get('href', ''):
+                                parent = link.find_parent('div')
+                                if parent and parent not in news_elements:
+                                    news_elements.append(parent)
+                        if news_elements:
+                            logger.info(f"[{source_name}] ✅ 通过链接查找找到 {len(news_elements)} 个新闻元素")
+                
                 # 尝试查找可能的新闻容器
-                possible_containers = soup.find_all(['div', 'li', 'article'], 
-                    class_=lambda x: x and ('news' in str(x).lower() or 'item' in str(x).lower() or 'list' in str(x).lower()))
-                if len(possible_containers) > 0:
-                    logger.debug(f"[{source_name}] 找到 {len(possible_containers)} 个可能的新闻容器（但选择器不匹配）")
+                if not news_elements:
+                    possible_containers = soup.find_all(['div', 'li', 'article'], 
+                        class_=lambda x: x and ('news' in str(x).lower() or 'item' in str(x).lower() or 'list' in str(x).lower()))
+                    if len(possible_containers) > 0:
+                        logger.debug(f"[{source_name}] 找到 {len(possible_containers)} 个可能的新闻容器（但选择器不匹配）")
             
             for elem in news_elements:
                 try:
@@ -1198,15 +1409,23 @@ class StockNewsSocialCrawler:
                                 url = link_elem['href']
                     
                     # 处理百度跳转链接（如果是百度新闻）
-                    if source_name == "百度新闻" and url and '/link?url=' in url:
-                        try:
-                            from urllib.parse import urlparse, parse_qs, unquote
-                            parsed = urlparse(url)
-                            params = parse_qs(parsed.query)
-                            if 'url' in params:
-                                url = unquote(params['url'][0])
-                        except Exception:
-                            pass
+                    if source_name == "百度新闻" and url:
+                        # 处理多种百度跳转链接格式
+                        if '/link?url=' in url or '/link?' in url:
+                            try:
+                                from urllib.parse import urlparse, parse_qs, unquote
+                                parsed = urlparse(url)
+                                params = parse_qs(parsed.query)
+                                if 'url' in params:
+                                    url = unquote(params['url'][0])
+                                elif 'wd' in params:
+                                    # 某些情况下链接在wd参数中
+                                    url = unquote(params['wd'][0])
+                            except Exception as e:
+                                logger.debug(f"[{source_name}] 解析百度跳转链接失败: {e}")
+                        # 处理相对路径
+                        elif url.startswith('/'):
+                            url = 'https://www.baidu.com' + url
                     
                     # 处理相对URL：转换为绝对URL
                     if url:
@@ -1227,6 +1446,27 @@ class StockNewsSocialCrawler:
                             publish_time = time_elem.get_text(strip=True)
                             if publish_time:
                                 break
+                    
+                    # 对于百度新闻，如果时间选择器失败，尝试从来源信息中提取
+                    if not publish_time and source_name == "百度新闻":
+                        # 百度新闻的来源和时间通常在同一个元素中，格式如"来源 时间"
+                        source_elem = elem.select_one('.c-author, .c-color-gray, .c-row span')
+                        if source_elem:
+                            source_text = source_elem.get_text(strip=True)
+                            # 尝试提取时间部分（通常包含数字和日期格式）
+                            import re
+                            time_patterns = [
+                                r'\d{4}[-年]\d{1,2}[-月]\d{1,2}[日]?\s*\d{1,2}:\d{2}',
+                                r'\d{1,2}[-月]\d{1,2}[日]?\s*\d{1,2}:\d{2}',
+                                r'\d{1,2}小时前',
+                                r'\d{1,2}天前',
+                                r'\d{4}-\d{2}-\d{2}',
+                            ]
+                            for pattern in time_patterns:
+                                match = re.search(pattern, source_text)
+                                if match:
+                                    publish_time = match.group()
+                                    break
                     
                     # 提取摘要（支持多个选择器）
                     content = ''
