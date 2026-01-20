@@ -65,7 +65,7 @@
         <el-table-column type="selection" width="55" />
         <el-table-column prop="code" label="股票代码" width="120" fixed="left">
           <template #default="{ row }">
-            <el-link type="primary" :underline="false" @click="viewAnalysis(row)">
+            <el-link type="primary" :underline="false" @click="viewDetail(row)">
               {{ row.code }}
             </el-link>
           </template>
@@ -104,19 +104,22 @@
           <template #default="{ row }">
             <div v-if="row.last_analysis_date">
               <div>日期: {{ row.last_analysis_date }}</div>
-              <el-button size="small" type="primary" @click="viewAnalysis(row)">查看</el-button>
+              <el-button size="small" type="primary" @click="viewDetail(row)">查看详情</el-button>
             </div>
             <el-button v-else size="small" type="success" @click="runAnalysis(row)">开始分析</el-button>
           </template>
         </el-table-column>
         <el-table-column prop="priority" label="优先级" width="100" sortable />
         <el-table-column prop="updated_at" label="更新时间" width="180" />
-        <el-table-column label="操作" width="250" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
+            <el-button size="small" type="primary" @click="viewDetail(row)">
+              查看详情
+            </el-button>
             <el-button size="small" @click="runAnalysis(row)" :loading="analyzingStocks[row.id]">
               分析
             </el-button>
-            <el-button size="small" type="primary" @click="editTracking(row)">编辑</el-button>
+            <el-button size="small" @click="editTracking(row)">编辑</el-button>
             <el-button size="small" type="danger" @click="deleteTracking(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -258,9 +261,12 @@
 
 <script setup lang="ts">
 import { ref, onMounted, reactive } from 'vue';
+import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Loading } from '@element-plus/icons-vue';
-import http from '@/utils/http';
+import http from '@/api/http';
+
+const router = useRouter();
 
 // 数据
 const loading = ref(false);
@@ -492,6 +498,14 @@ const batchAnalyze = async () => {
   } finally {
     batchAnalyzing.value = false;
   }
+};
+
+// 查看详情页面
+const viewDetail = (row: any) => {
+  router.push({
+    path: '/stock-tracking/detail',
+    query: { code: row.code }
+  });
 };
 
 // 查看分析结果

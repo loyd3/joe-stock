@@ -14,6 +14,11 @@ import json
 from decimal import Decimal
 import datetime
 
+try:
+    import pandas as pd
+except ImportError:
+    pd = None
+
 import joestock.web.base as webBase
 import joestock.lib.database as mdb
 
@@ -203,41 +208,210 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
     
     @gen.coroutine
     def _get_kline_info(self, code, days=360):
-        """获取股票K线数据"""
+        """
+        获取股票K线数据（数据库优先策略）
+        
+        1. 先从数据库获取K线数据
+        2. 检查数据是否充足（至少需要 days * 0.7 条记录）
+        3. 如果数据不足或没有，从网络抓取
+        4. 将从网络获取的数据保存到数据库
+        """
         try:
-            logging.error(f"_get_kline_info 开始: code={code}, days={days}")
-            sql = """
-                SELECT date, open_price, high_price, low_price, new_price, 
-                       volume, deal_amount, change_rate, ups_downs
-                FROM cn_stock_spot
-                WHERE code = %s
-                ORDER BY date DESC
-                LIMIT %s
-            """
-            logging.error(f"执行SQL查询K线数据: {sql}, code={code}, days={days}")
-            rows = self.db.query(sql, code, days)
-            logging.error(f"数据库查询返回: type={type(rows)}, length={len(rows) if rows is not None else 0}")
-            if rows and len(rows) > 0:
-                logging.error(f"从数据库获取K线数据成功: code={code}, rows={rows}")
-                # 转换为K线数据格式，并反转顺序（从早到晚）
-                kline_data = []
-                for row in reversed(rows):
-                    kline_data.append({
-                        'date': row.get('date'),
-                        'open': row.get('open_price'),
-                        'high': row.get('high_price'),
-                        'low': row.get('low_price'),
-                        'close': row.get('new_price'),
-                        'volume': row.get('volume'),
-                        'amount': row.get('deal_amount'),
-                        'change_rate': row.get('change_rate'),
-                        'ups_downs': row.get('ups_downs')
-                    })
-                logging.info(f"获取股票K线数据成功: code={code}, 记录数={len(kline_data)}")
-                return kline_data
+            from datetime import datetime, timedelta
+            from joestock.core.data_fetcher.data_fetcher_service import DataFetcherService
+            
+            logging.info(f"[K线数据] 开始获取K线数据: code={code}, days={days}")
+            
+            # 计算所需的最小记录数（至少需要70%的数据）
+            min_required = int(days * 0.7)
+            end_date = datetime.now().date()
+            start_date = end_date - timedelta(days=days + 30)  # 多取一些以应对节假日
+            
+            # 1. 优先从数据库获取
+            try:
+                sql = """
+                    SELECT date, open_price, high_price, low_price, new_price, 
+                           volume, deal_amount, change_rate, ups_downs
+                    FROM cn_stock_spot
+                    WHERE code = %s
+                    ORDER BY date DESC
+                    LIMIT %s
+                """
+                rows = self.db.query(sql, code, days)
+                logging.info(f"[K线数据] 数据库查询完成: code={code}, 获取到 {len(rows) if rows else 0} 条")
+                
+                if rows and len(rows) >= min_required:
+                    # 数据库数据充足，直接返回
+                    kline_data = []
+                    for row in reversed(rows):
+                        kline_data.append({
+                            'date': row.get('date'),
+                            'open': row.get('open_price'),
+                            'high': row.get('high_price'),
+                            'low': row.get('low_price'),
+                            'close': row.get('new_price'),
+                            'volume': row.get('volume'),
+                            'amount': row.get('deal_amount'),
+                            'change_rate': row.get('change_rate'),
+                            'ups_downs': row.get('ups_downs')
+                        })
+                    logging.info(f"✅ [K线数据] 数据库数据充足: code={code}, {len(kline_data)} 条（满足需求 {min_required} 条）")
+                    return kline_data[:days] if len(kline_data) > days else kline_data
+                else:
+                    logging.info(f"⚠️ [K线数据] 数据库数据不足: code={code}, {len(rows) if rows else 0}/{days}（需要至少 {min_required} 条），将从网络补充")
+            except Exception as db_error:
+                logging.warning(f"⚠️ [K线数据] 数据库查询异常: code={code}, 错误: {db_error}")
+                rows = None
+            
+            # 辅助函数：安全转换数值
+            def safe_float(val):
+                """安全地将值转换为float，处理NaN和None"""
+                if val is None:
+                    return None
+                if pd is not None:
+                    try:
+                        if hasattr(pd, 'isna') and pd.isna(val):
+                            return None
+                    except Exception:
+                        pass
+                try:
+                    return float(val)
+                except (ValueError, TypeError):
+                    return None
+            
+            def safe_int(val):
+                """安全地将值转换为int，处理NaN和None"""
+                if val is None:
+                    return None
+                if pd is not None:
+                    try:
+                        if hasattr(pd, 'isna') and pd.isna(val):
+                            return None
+                    except Exception:
+                        pass
+                try:
+                    return int(val)
+                except (ValueError, TypeError):
+                    return None
+            
+            # 2. 数据不足或没有，从网络抓取
+            try:
+                logging.info(f"[K线数据] 开始从网络获取: code={code}, {start_date.strftime('%Y-%m-%d')} 到 {end_date.strftime('%Y-%m-%d')}")
+                
+                # 使用 DataFetcherService 获取历史数据
+                fetcher = DataFetcherService()
+                history_data = fetcher.get_stock_history(
+                    code=code,
+                    start_date=start_date.strftime('%Y-%m-%d'),
+                    end_date=end_date.strftime('%Y-%m-%d'),
+                    use_cache=False,  # 已经查过数据库了，这里直接网络获取
+                    save_to_db=True  # 保存到数据库
+                )
+                
+                if history_data is not None and not history_data.empty:
+                    # 转换为K线数据格式
+                    kline_data = []
+                    # 确保按日期排序（从早到晚）
+                    if hasattr(history_data, 'sort_values'):
+                        history_data = history_data.sort_values('date')
+                    
+                    # 遍历数据（兼容DataFrame和列表）
+                    if hasattr(history_data, 'iterrows'):
+                        # DataFrame格式
+                        for _, row in history_data.iterrows():
+                            date_val = row.get('date')
+                            # 处理日期格式
+                            if isinstance(date_val, str):
+                                date_str = date_val
+                            elif hasattr(date_val, 'strftime'):
+                                date_str = date_val.strftime('%Y-%m-%d')
+                            else:
+                                date_str = str(date_val)
+                            
+                            kline_data.append({
+                                'date': date_str,
+                                'open': safe_float(row.get('open_price')),
+                                'high': safe_float(row.get('high_price')),
+                                'low': safe_float(row.get('low_price')),
+                                'close': safe_float(row.get('new_price')),
+                                'volume': safe_int(row.get('volume')),
+                                'amount': safe_int(row.get('deal_amount')),
+                                'change_rate': safe_float(row.get('change_rate')),
+                                'ups_downs': safe_float(row.get('ups_downs'))
+                            })
+                    else:
+                        # 列表格式
+                        for row in history_data:
+                            if isinstance(row, dict):
+                                date_val = row.get('date')
+                                # 处理日期格式
+                                if isinstance(date_val, str):
+                                    date_str = date_val
+                                elif hasattr(date_val, 'strftime'):
+                                    date_str = date_val.strftime('%Y-%m-%d')
+                                else:
+                                    date_str = str(date_val)
+                                
+                                kline_data.append({
+                                    'date': date_str,
+                                    'open': safe_float(row.get('open_price')),
+                                    'high': safe_float(row.get('high_price')),
+                                    'low': safe_float(row.get('low_price')),
+                                    'close': safe_float(row.get('new_price')),
+                                    'volume': safe_int(row.get('volume')),
+                                    'amount': safe_int(row.get('deal_amount')),
+                                    'change_rate': safe_float(row.get('change_rate')),
+                                    'ups_downs': safe_float(row.get('ups_downs'))
+                                })
+                    
+                    # 只返回最近days天的数据
+                    result = kline_data[-days:] if len(kline_data) > days else kline_data
+                    logging.info(f"✅ [K线数据] 从网络获取成功: code={code}, 共 {len(result)} 条记录")
+                    return result
+                else:
+                    logging.warning(f"⚠️ [K线数据] 网络获取失败: code={code}")
+                    # 如果网络获取失败，但数据库有数据，返回数据库数据
+                    if rows and len(rows) > 0:
+                        kline_data = []
+                        for row in reversed(rows):
+                            kline_data.append({
+                                'date': row.get('date'),
+                                'open': row.get('open_price'),
+                                'high': row.get('high_price'),
+                                'low': row.get('low_price'),
+                                'close': row.get('new_price'),
+                                'volume': row.get('volume'),
+                                'amount': row.get('deal_amount'),
+                                'change_rate': row.get('change_rate'),
+                                'ups_downs': row.get('ups_downs')
+                            })
+                        logging.info(f"⚠️ [K线数据] 返回数据库中的部分数据: code={code}, {len(kline_data)} 条")
+                        return kline_data
+            except Exception as network_error:
+                logging.error(f"❌ [K线数据] 网络获取异常: code={code}, 错误: {network_error}", exc_info=True)
+                # 如果网络获取失败，但数据库有数据，返回数据库数据
+                if rows and len(rows) > 0:
+                    kline_data = []
+                    for row in reversed(rows):
+                        kline_data.append({
+                            'date': row.get('date'),
+                            'open': row.get('open_price'),
+                            'high': row.get('high_price'),
+                            'low': row.get('low_price'),
+                            'close': row.get('new_price'),
+                            'volume': row.get('volume'),
+                            'amount': row.get('deal_amount'),
+                            'change_rate': row.get('change_rate'),
+                            'ups_downs': row.get('ups_downs')
+                        })
+                    logging.info(f"⚠️ [K线数据] 网络获取失败，返回数据库中的部分数据: code={code}, {len(kline_data)} 条")
+                    return kline_data
+            
+            logging.warning(f"❌ [K线数据] 未能获取到K线数据: code={code}")
             return None
+            
         except Exception as e:
-            logging.error(f"获取股票K线数据失败: code={code}, error={e}", exc_info=True)
+            logging.error(f"❌ [K线数据] 获取股票K线数据失败: code={code}, error={e}", exc_info=True)
             return None
     
     @gen.coroutine

@@ -406,6 +406,20 @@ const dataResearchModule: ModuleConfig = {
       name: 'company-profile',
       component: () => import('@/views/CompanyProfileView.vue'),
       meta: { title: '公司档案', icon: 'fa fa-folder-open', requiresAuth: true }
+    },
+    {
+      // 股票追踪页面
+      path: '/stock-tracking',
+      name: 'stock-tracking',
+      component: () => import('@/views/StockTrackingView.vue'),
+      meta: { title: '股票追踪', icon: 'fa fa-eye', requiresAuth: true }
+    },
+    {
+      // 股票追踪详情页面
+      path: '/stock-tracking/detail',
+      name: 'stock-tracking-detail',
+      component: () => import('@/views/StockTrackingDetailView.vue'),
+      meta: { title: '股票追踪详情', icon: 'fa fa-eye', requiresAuth: true }
     }
   ],
   menuItems: [
@@ -414,6 +428,12 @@ const dataResearchModule: ModuleConfig = {
       name: '公司档案',
       icon: 'fa fa-folder-open',
       order: 1
+    },
+    {
+      path: '/stock-tracking',
+      name: '股票追踪',
+      icon: 'fa fa-eye',
+      order: 2
     }
   ],
   apiModule: 'company-profile'

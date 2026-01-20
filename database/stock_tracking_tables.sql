@@ -63,3 +63,27 @@ CREATE TABLE IF NOT EXISTS `stock_tracking_analysis` (
   INDEX `idx_buy_signal` (`buy_signal`) USING BTREE,
   INDEX `idx_sell_signal` (`sell_signal`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='股票追踪分析结果表';
+
+-- ============================================
+-- 股票追踪菜单项
+-- ============================================
+
+-- 注意：菜单ID从115开始，如果115-117已被占用，请手动调整ID或删除对应的INSERT语句
+
+-- 1. 数据研究主菜单（如果不存在）
+INSERT IGNORE INTO stock.system_menu (id, type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by, created_at, updated_at)
+VALUES (115, '主页面', '数据研究', null, 'fa fa-database', null, '/data-research', 2, null, 1, 0, null, null, NOW(), NOW());
+
+-- 2. 公司档案子菜单（如果不存在）
+INSERT IGNORE INTO stock.system_menu (id, type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by, created_at, updated_at)
+SELECT 116, '数据研究', '公司档案', '/joestock/api/company-profile', 'fa fa-folder-open', null, '/company-profile', 1, 
+  (SELECT id FROM stock.system_menu WHERE name = '数据研究' AND parent_id IS NULL AND type = '主页面' LIMIT 1),
+  1, 0, null, null, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM stock.system_menu WHERE name = '公司档案' AND spa_path = '/company-profile');
+
+-- 3. 股票追踪子菜单
+INSERT IGNORE INTO stock.system_menu (id, type, name, url, icon, table_name, spa_path, `order`, parent_id, is_enabled, is_realtime, order_columns, order_by, created_at, updated_at)
+SELECT 117, '数据研究', '股票追踪', '/joestock/api/stock-tracking', 'fa fa-eye', null, '/stock-tracking', 2,
+  (SELECT id FROM stock.system_menu WHERE name = '数据研究' AND parent_id IS NULL AND type = '主页面' LIMIT 1),
+  1, 0, null, null, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM stock.system_menu WHERE name = '股票追踪' AND spa_path = '/stock-tracking');

@@ -33,11 +33,32 @@ class MyEncoder(json.JSONEncoder):
 def get_user_id_from_session(handler):
     """从session获取用户ID"""
     try:
-        user_id = handler.get_secure_cookie("user_id")
-        if user_id:
-            return int(user_id)
-    except Exception:
-        pass
+        from joestock.web.user_utils import get_user_id_from_session
+        return get_user_id_from_session(handler)
+    except ImportError:
+        # 如果导入失败，使用备用方法
+        try:
+            session_token = handler.get_cookie('session_token')
+            if not session_token:
+                return None
+            
+            import pymysql
+            import joestock.lib.database as mdb
+            db = pymysql.connect(**mdb.MYSQL_CONN_DBAPI)
+            try:
+                cursor = db.cursor(pymysql.cursors.DictCursor)
+                cursor.execute(
+                    "SELECT user_id FROM user_session WHERE session_token = %s AND expires_at > NOW()",
+                    (session_token,)
+                )
+                result = cursor.fetchone()
+                cursor.close()
+                if result:
+                    return result['user_id']
+            finally:
+                db.close()
+        except Exception as e:
+            logging.error(f"获取用户会话失败: {e}")
     return None
 
 
