@@ -11,16 +11,25 @@ import json
 
 logger = logging.getLogger(__name__)
 
-# 尝试导入 Supermemory 存储
+# 使用通用模块检查可用性
 try:
+    from joestock.lib.storage._supermemory_common import (
+        is_supermemory_sdk_available,
+        is_supermemory_enabled,
+        safe_get_store,
+        require_supermemory_enabled,
+        handle_supermemory_error
+    )
     from joestock.lib.storage.supermemory_store import get_supermemory_store
     from joestock.lib.storage.hybrid_store import HybridStore
-    SUPERMEMORY_AVAILABLE = True
+    SUPERMEMORY_AVAILABLE = is_supermemory_sdk_available()
 except ImportError:
     SUPERMEMORY_AVAILABLE = False
-    logger.warning("⚠️ Supermemory 存储不可用")
+    logger.debug("Supermemory 存储不可用")
 
 
+@require_supermemory_enabled
+@handle_supermemory_error(default_return=False)
 def save_analysis_with_supermemory(
     code: str,
     name: str,
@@ -54,34 +63,31 @@ def save_analysis_with_supermemory(
     if not SUPERMEMORY_AVAILABLE:
         return False
     
-    try:
-        store = get_supermemory_store()
-        if not store:
-            return False
-        
-        # 构建分析内容
-        analysis_content = _format_analysis_content(analysis_result, name)
-        
-        # 保存到 Supermemory
-        memory_id = store.save_stock_analysis(
-            symbol=code,
-            analysis_content=analysis_content,
-            analysis_type="ai_analysis",
-            llm_provider=llm_provider,
-            llm_model=llm_model,
-            metadata={
-                "stock_name": name,
-                **kwargs
-            }
-        )
-        
-        return memory_id is not None
-        
-    except Exception as e:
-        logger.error(f"保存分析结果到 Supermemory 失败: {code} - {str(e)}")
+    store = get_supermemory_store()
+    if not store:
         return False
+    
+    # 构建分析内容
+    analysis_content = _format_analysis_content(analysis_result, name)
+    
+    # 保存到 Supermemory
+    memory_id = store.save_stock_analysis(
+        symbol=code,
+        analysis_content=analysis_content,
+        analysis_type="ai_analysis",
+        llm_provider=llm_provider,
+        llm_model=llm_model,
+        metadata={
+            "stock_name": name,
+            **kwargs
+        }
+    )
+    
+    return memory_id is not None
 
 
+@require_supermemory_enabled
+@handle_supermemory_error(default_return=0)
 def save_news_with_supermemory(
     stock_code: str,
     news_list: List[Dict[str, Any]],
@@ -112,53 +118,50 @@ def save_news_with_supermemory(
     if not news_list:
         return 0
     
-    try:
-        store = get_supermemory_store()
-        if not store:
-            return 0
-        
-        saved_count = 0
-        for news in news_list:
-            try:
-                # 构建新闻内容
-                news_content = {
-                    "title": news.get('title', ''),
-                    "content": news.get('content', ''),
-                    "url": news.get('url', ''),
-                    "source": news.get('source', news_source),
-                    "publish_time": str(news.get('publish_time', '')),
-                    "sentiment": news.get('sentiment', ''),
+    store = get_supermemory_store()
+    if not store:
+        return 0
+    
+    saved_count = 0
+    for news in news_list:
+        try:
+            # 构建新闻内容
+            news_content = {
+                "title": news.get('title', ''),
+                "content": news.get('content', ''),
+                "url": news.get('url', ''),
+                "source": news.get('source', news_source),
+                "publish_time": str(news.get('publish_time', '')),
+                "sentiment": news.get('sentiment', ''),
+                "importance": news.get('importance', 0)
+            }
+            
+            # 保存到 Supermemory
+            memory_id = store.save_news(
+                symbol=stock_code,
+                news_content=news_content,
+                news_source=news_source,
+                metadata={
+                    "sentiment": news.get('sentiment'),
                     "importance": news.get('importance', 0)
                 }
+            )
+            
+            if memory_id:
+                saved_count += 1
                 
-                # 保存到 Supermemory
-                memory_id = store.save_news(
-                    symbol=stock_code,
-                    news_content=news_content,
-                    news_source=news_source,
-                    metadata={
-                        "sentiment": news.get('sentiment'),
-                        "importance": news.get('importance', 0)
-                    }
-                )
-                
-                if memory_id:
-                    saved_count += 1
-                    
-            except Exception as e:
-                logger.debug(f"保存单条新闻到 Supermemory 失败: {str(e)}")
-                continue
-        
-        if saved_count > 0:
-            logger.info(f"已保存 {saved_count} 条新闻到 Supermemory: {stock_code}")
-        
-        return saved_count
-        
-    except Exception as e:
-        logger.error(f"保存新闻到 Supermemory 失败: {stock_code} - {str(e)}")
-        return 0
+        except Exception as e:
+            logger.debug(f"保存单条新闻到 Supermemory 失败: {str(e)}")
+            continue
+    
+    if saved_count > 0:
+        logger.info(f"已保存 {saved_count} 条新闻到 Supermemory: {stock_code}")
+    
+    return saved_count
 
 
+@require_supermemory_enabled
+@handle_supermemory_error(default_return=False)
 def save_stock_data_with_supermemory(
     code: str,
     data: Any,
@@ -188,25 +191,22 @@ def save_stock_data_with_supermemory(
     if not SUPERMEMORY_AVAILABLE:
         return False
     
-    try:
-        store = get_supermemory_store()
-        if not store:
-            return False
-        
-        memory_id = store.save_stock_data(
-            symbol=code,
-            data=data,
-            data_type=data_type,
-            metadata=metadata
-        )
-        
-        return memory_id is not None
-        
-    except Exception as e:
-        logger.error(f"保存股票数据到 Supermemory 失败: {code} ({data_type}) - {str(e)}")
+    store = get_supermemory_store()
+    if not store:
         return False
+    
+    memory_id = store.save_stock_data(
+        symbol=code,
+        data=data,
+        data_type=data_type,
+        metadata=metadata
+    )
+    
+    return memory_id is not None
 
 
+@require_supermemory_enabled
+@handle_supermemory_error(default_return="")
 def get_stock_context_for_ai(
     code: str,
     query: Optional[str] = None,
@@ -237,22 +237,17 @@ def get_stock_context_for_ai(
     if not SUPERMEMORY_AVAILABLE:
         return ""
     
-    try:
-        store = get_supermemory_store()
-        if not store:
-            return ""
-        
-        context = store.get_stock_context(
-            symbol=code,
-            query=query or f"{code} 股票的技术指标、基本面和投资建议",
-            limit=limit
-        )
-        
-        return context
-        
-    except Exception as e:
-        logger.error(f"获取股票上下文失败: {code} - {str(e)}")
+    store = get_supermemory_store()
+    if not store:
         return ""
+    
+    context = store.get_stock_context(
+        symbol=code,
+        query=query or f"{code} 股票的技术指标、基本面和投资建议",
+        limit=limit
+    )
+    
+    return context
 
 
 def _format_analysis_content(analysis_result: Dict[str, Any], stock_name: str) -> str:
@@ -326,6 +321,8 @@ def _format_analysis_content(analysis_result: Dict[str, Any], stock_name: str) -
     return "\n".join(parts)
 
 
+@require_supermemory_enabled
+@handle_supermemory_error(default_return=[])
 def search_memories_for_stock(
     code: str,
     query: str,
@@ -345,19 +342,14 @@ def search_memories_for_stock(
     if not SUPERMEMORY_AVAILABLE:
         return []
     
-    try:
-        store = get_supermemory_store()
-        if not store:
-            return []
-        
-        results = store.search_memories(
-            query=query,
-            symbol=code,
-            limit=limit
-        )
-        
-        return results
-        
-    except Exception as e:
-        logger.error(f"搜索记忆失败: {code} - {str(e)}")
+    store = get_supermemory_store()
+    if not store:
         return []
+    
+    results = store.search_memories(
+        query=query,
+        symbol=code,
+        limit=limit
+    )
+    
+    return results

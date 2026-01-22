@@ -69,6 +69,12 @@ def get_connection(retry_count=3, retry_delay=1):
     
     Returns:
         pymysql.connection: 数据库连接对象，失败返回None
+    
+    Note:
+        建议使用上下文管理器确保连接正确关闭：
+        >>> with get_connection() as conn:
+        ...     # 使用连接
+        ...     pass
     """
     import time
     for attempt in range(retry_count):
@@ -84,6 +90,38 @@ def get_connection(retry_count=3, retry_delay=1):
             else:
                 logging.error(f"数据库连接失败（已重试 {retry_count} 次）: {str(e)}", exc_info=True)
     return None
+
+
+class DatabaseConnection:
+    """
+    数据库连接上下文管理器
+    确保连接在使用后正确关闭
+    
+    Example:
+        >>> with DatabaseConnection() as conn:
+        ...     cursor = conn.cursor()
+        ...     cursor.execute("SELECT 1")
+        ...     result = cursor.fetchone()
+    """
+    
+    def __init__(self, retry_count=3, retry_delay=1):
+        self.retry_count = retry_count
+        self.retry_delay = retry_delay
+        self.conn = None
+    
+    def __enter__(self):
+        self.conn = get_connection(self.retry_count, self.retry_delay)
+        if self.conn is None:
+            raise ConnectionError("无法获取数据库连接")
+        return self.conn
+    
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if self.conn:
+            try:
+                self.conn.close()
+            except Exception as e:
+                logging.warning(f"关闭数据库连接时出错: {e}")
+        return False  # 不抑制异常
 
 
 # 定义通用方法函数，插入数据库表，并创建数据库主键，保证重跑数据的时候索引唯一。
@@ -213,7 +251,12 @@ def update_db_from_df(data, table_name, where):
         # 处理其他类型（数字等）
         return value
     
-    with get_connection() as conn:
+    conn = get_connection()
+    if conn is None:
+        logging.error(f"无法获取数据库连接，更新表 {table_name} 失败")
+        return
+    
+    try:
         with conn.cursor() as db:
             try:
                 for row in data.values:
@@ -245,27 +288,46 @@ def update_db_from_df(data, table_name, where):
                                 sql = f'''{sql}`{col}` = {formatted_value}, '''
                     sql = f'{sql[:-2]}{sql_where}'
                     db.execute(sql)
+                conn.commit()
             except Exception as e:
                 logging.error(f"database.update_db_from_df处理异常：{sql}{e}")
+                conn.rollback()
+    finally:
+        conn.close()
 
 
 # 检查表是否存在
 def checkTableIsExist(tableName):
+    """
+    检查表是否存在
+    
+    Args:
+        tableName: 表名
+    
+    Returns:
+        bool: 表是否存在
+    """
+    conn = get_connection()
+    if conn is None:
+        logging.error(f"无法获取数据库连接，检查表 {tableName} 失败")
+        return False
+    
     try:
-        with get_connection() as conn:
-            with conn.cursor() as db:
-                # 指定数据库名称，确保在当前数据库中查找
-                db.execute("""
-                    SELECT COUNT(*)
-                    FROM information_schema.tables
-                    WHERE table_schema = DATABASE()
-                    AND table_name = %s
-                """, (tableName,))
-                result = db.fetchone()
-                if result and result[0] == 1:
-                    return True
+        with conn.cursor() as db:
+            # 指定数据库名称，确保在当前数据库中查找
+            db.execute("""
+                SELECT COUNT(*)
+                FROM information_schema.tables
+                WHERE table_schema = DATABASE()
+                AND table_name = %s
+            """, (tableName,))
+            result = db.fetchone()
+            if result and result[0] == 1:
+                return True
     except Exception as e:
-        logging.error(f"checkTableIsExist 检查表 {tableName} 时出错: {e}")
+        logging.error(f"checkTableIsExist 检查表 {tableName} 时出错: {e}", exc_info=True)
+    finally:
+        conn.close()
     return False
 
 
@@ -302,19 +364,51 @@ def executeSql(sql, params=()):
 
 # 查询数据
 def executeSqlFetch(sql, params=()):
-    with get_connection() as conn:
+    """
+    执行查询SQL并返回结果
+    
+    Args:
+        sql: SQL语句
+        params: 参数元组
+    
+    Returns:
+        list: 查询结果列表，失败返回None
+    """
+    conn = get_connection()
+    if conn is None:
+        logging.error(f"无法获取数据库连接，执行SQL失败: {sql[:100]}...")
+        return None
+    
+    try:
         with conn.cursor() as db:
             try:
                 db.execute(sql, params)
                 return db.fetchall()
             except Exception as e:
-                logging.error(f"database.executeSqlFetch处理异常：{sql}{e}")
-    return None
+                logging.error(f"database.executeSqlFetch处理异常：{sql[:100]}... - {str(e)}", exc_info=True)
+                return None
+    finally:
+        conn.close()
 
 
 # 计算数量
 def executeSqlCount(sql, params=()):
-    with get_connection() as conn:
+    """
+    执行查询SQL并返回数量
+    
+    Args:
+        sql: SQL语句（通常包含COUNT）
+        params: 参数元组
+    
+    Returns:
+        int: 查询结果数量，失败返回0
+    """
+    conn = get_connection()
+    if conn is None:
+        logging.error(f"无法获取数据库连接，执行SQL失败: {sql[:100]}...")
+        return 0
+    
+    try:
         with conn.cursor() as db:
             try:
                 db.execute(sql, params)
@@ -324,8 +418,10 @@ def executeSqlCount(sql, params=()):
                 else:
                     return 0
             except Exception as e:
-                logging.error(f"database.select_count计算数量处理异常：{e}")
-    return 0
+                logging.error(f"database.executeSqlCount计算数量处理异常：{sql[:100]}... - {str(e)}", exc_info=True)
+                return 0
+    finally:
+        conn.close()
 
 
 # 兼容旧的torndb.DB接口的类

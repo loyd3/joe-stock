@@ -423,26 +423,31 @@ def get_supermemory_store() -> Optional[SupermemoryStore]:
     """
     global _global_supermemory_store
     
-    # 检查是否启用 Supermemory
+    # 使用通用模块检查是否启用
     try:
-        from joestock.lib.storage.supermemory_config import SupermemoryConfig
-        if not SupermemoryConfig.is_enabled():
+        from joestock.lib.storage._supermemory_common import is_supermemory_enabled, get_local_service_config
+        if not is_supermemory_enabled():
             return None
+        
+        # 获取本地服务配置
+        use_local, local_base_url = get_local_service_config()
     except ImportError:
-        pass  # 如果配置模块不存在，继续检查
+        # 如果通用模块不可用，回退到原有逻辑
+        try:
+            from joestock.lib.storage.supermemory_config import SupermemoryConfig
+            if not SupermemoryConfig.is_enabled():
+                return None
+            use_local = SupermemoryConfig.use_local_service()
+            local_base_url = SupermemoryConfig.get_local_base_url() if use_local else None
+        except ImportError:
+            # 如果配置模块也不可用，从环境变量读取
+            if os.getenv("SUPERMEMORY_ENABLED", "false").lower() != "true":
+                return None
+            use_local = os.getenv("SUPERMEMORY_USE_LOCAL", "false").lower() == "true"
+            local_base_url = os.getenv("SUPERMEMORY_LOCAL_URL") or os.getenv("SUPERMEMORY_BASE_URL") or "http://localhost:8787" if use_local else None
     
     if _global_supermemory_store is None:
         try:
-            # 检查是否使用本地服务
-            try:
-                from joestock.lib.storage.supermemory_config import SupermemoryConfig
-                use_local = SupermemoryConfig.use_local_service()
-                local_base_url = SupermemoryConfig.get_local_base_url() if use_local else None
-            except ImportError:
-                # 如果配置模块不存在，从环境变量读取
-                use_local = os.getenv("SUPERMEMORY_USE_LOCAL", "false").lower() == "true"
-                local_base_url = os.getenv("SUPERMEMORY_LOCAL_URL") or os.getenv("SUPERMEMORY_BASE_URL") or "http://localhost:8787" if use_local else None
-            
             _global_supermemory_store = SupermemoryStore(
                 use_local_service=use_local,
                 base_url=local_base_url if use_local else None

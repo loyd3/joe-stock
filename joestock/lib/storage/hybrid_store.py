@@ -31,10 +31,15 @@ class HybridStore:
         # 如果未指定，从配置读取
         if use_supermemory is None:
             try:
-                from joestock.lib.storage.supermemory_config import SupermemoryConfig
-                use_supermemory = SupermemoryConfig.is_enabled()
+                from joestock.lib.storage._supermemory_common import is_supermemory_enabled
+                use_supermemory = is_supermemory_enabled()
             except ImportError:
-                use_supermemory = False
+                # 回退到原有逻辑
+                try:
+                    from joestock.lib.storage.supermemory_config import SupermemoryConfig
+                    use_supermemory = SupermemoryConfig.is_enabled()
+                except ImportError:
+                    use_supermemory = False
         
         self.use_supermemory = use_supermemory
         self.supermemory_store = get_supermemory_store() if use_supermemory else None
