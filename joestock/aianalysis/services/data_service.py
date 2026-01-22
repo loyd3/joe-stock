@@ -927,6 +927,19 @@ class DataService:
             if saved_count > 0:
                 logger.info(f"已保存 {saved_count} 条新闻到数据库")
             
+            # 尝试保存到 Supermemory
+            try:
+                from joestock.lib.storage.supermemory_integration_helper import save_news_with_supermemory
+                supermemory_count = save_news_with_supermemory(
+                    stock_code=stock_code,
+                    news_list=news_list,
+                    news_source="database"
+                )
+                if supermemory_count > 0:
+                    logger.info(f"已保存 {supermemory_count} 条新闻到 Supermemory: {stock_code}")
+            except Exception as sm_error:
+                logger.debug(f"保存新闻到 Supermemory 失败（非关键）: {sm_error}")
+            
         except Exception as e:
             logger.warning(f"保存新闻到数据库失败: {e}")
     

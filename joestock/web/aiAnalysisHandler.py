@@ -346,6 +346,20 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
         if not analysts:
             analysts = ['market', 'social', 'news', 'fundamentals']
         
+        # 尝试从 Supermemory 获取股票上下文（用于增强AI分析）
+        stock_context = ""
+        try:
+            from joestock.lib.storage.supermemory_integration_helper import get_stock_context_for_ai
+            stock_context = get_stock_context_for_ai(
+                code=code,
+                query=f"{code} 股票的技术指标、基本面和投资建议",
+                limit=5
+            )
+            if stock_context:
+                logging.info(f"✅ 从 Supermemory 获取到 {code} 的上下文信息（{len(stock_context)} 字符）")
+        except Exception as ctx_error:
+            logging.debug(f"获取股票上下文失败（非关键）: {ctx_error}")
+        
         # 如果没有指定日期，使用今天
         if not date:
             date = datetime.now().strftime('%Y-%m-%d')
@@ -631,8 +645,25 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
     
     def _save_analysis_to_db(self, code, name, date, market_type, llm_provider, llm_model, 
                              research_depth, analysts, result):
-        """保存分析结果到数据库"""
+        """保存分析结果到数据库和 Supermemory"""
         try:
+            # 尝试保存到 Supermemory
+            try:
+                from joestock.lib.storage.supermemory_integration_helper import save_analysis_with_supermemory
+                save_analysis_with_supermemory(
+                    code=code,
+                    name=name,
+                    analysis_result=result,
+                    llm_provider=llm_provider,
+                    llm_model=llm_model,
+                    date=date,
+                    market_type=market_type,
+                    research_depth=research_depth
+                )
+            except Exception as sm_error:
+                logging.debug(f"保存分析结果到 Supermemory 失败（非关键）: {sm_error}")
+            
+            # 保存到数据库（原有逻辑）
             db = mdb.DB()
             # 获取股票数据信息（从数据库获取）
             stock_data_info = {}
@@ -1128,6 +1159,28 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                     "code": code,
                     "date": date
                 }
+            
+            # 3.5. 从 Supermemory 获取股票上下文（用于增强AI分析）
+            stock_context = ""
+            try:
+                from joestock.lib.storage.supermemory_integration_helper import get_stock_context_for_ai
+                stock_context = get_stock_context_for_ai(
+                    code=code,
+                    query=f"{code} 股票的技术指标、基本面和投资建议",
+                    limit=5
+                )
+                if stock_context and len(stock_context) > 50:  # 确保有实际内容
+                    logging.info(f"✅ 从 Supermemory 获取到 {code} 的上下文信息（{len(stock_context)} 字符）")
+                    # 将上下文添加到配置中，供分析工作流使用
+                    if 'supermemory_context' not in config:
+                        config['supermemory_context'] = stock_context
+                    # 也可以添加到系统提示中
+                    if 'system_prompt_suffix' not in config:
+                        config['system_prompt_suffix'] = f"\n\n历史分析上下文：\n{stock_context}"
+                else:
+                    logging.debug(f"未获取到 {code} 的上下文信息或内容过短")
+            except Exception as ctx_error:
+                logging.debug(f"获取股票上下文失败（非关键）: {ctx_error}")
             
             # 4. 初始化交易图
             try:

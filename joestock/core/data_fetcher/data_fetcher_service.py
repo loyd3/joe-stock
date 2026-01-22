@@ -433,6 +433,31 @@ class DataFetcherService:
                     saved_count += len(params_list)
             
             logger.info(f"已保存 {saved_count} 条记录到数据库")
+            
+            # 尝试保存到 Supermemory（按股票代码分组）
+            try:
+                from joestock.lib.storage.supermemory_integration_helper import save_stock_data_with_supermemory
+                if code:
+                    # 单个股票，直接保存
+                    save_stock_data_with_supermemory(
+                        code=code,
+                        data=data,
+                        data_type="stock_data",
+                        date=date_str
+                    )
+                else:
+                    # 多个股票，按代码分组保存
+                    for stock_code in data['code'].unique():
+                        stock_data = data[data['code'] == stock_code]
+                        save_stock_data_with_supermemory(
+                            code=stock_code,
+                            data=stock_data,
+                            data_type="stock_data",
+                            date=date_str
+                        )
+            except Exception as sm_error:
+                logger.debug(f"保存股票数据到 Supermemory 失败（非关键）: {sm_error}")
+            
             return saved_count
             
         except Exception as e:
@@ -460,6 +485,17 @@ class DataFetcherService:
                 date_data = data[data['date'] == date_str]
                 count = self._save_to_database(date_data, date_str)
                 saved_count += count
+            
+            # 尝试保存到 Supermemory
+            try:
+                from joestock.lib.storage.supermemory_integration_helper import save_stock_data_with_supermemory
+                save_stock_data_with_supermemory(
+                    code=code,
+                    data=data,
+                    data_type="stock_history"
+                )
+            except Exception as sm_error:
+                logger.debug(f"保存历史数据到 Supermemory 失败（非关键）: {sm_error}")
             
             return saved_count
             
