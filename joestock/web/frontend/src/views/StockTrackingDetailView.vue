@@ -75,6 +75,31 @@
       </div>
     </el-card>
 
+    <!-- 趋势图 -->
+    <el-card shadow="hover" class="trend-card">
+      <template #header>
+        <div class="chart-header">
+          <span>价格趋势与技术指标</span>
+          <div class="header-actions">
+            <el-radio-group v-model="trendType" size="small" @change="updateTrendChart">
+              <el-radio-button label="price">价格趋势</el-radio-button>
+              <el-radio-button label="volume">成交量趋势</el-radio-button>
+              <el-radio-button label="indicators">技术指标</el-radio-button>
+            </el-radio-group>
+          </div>
+        </div>
+      </template>
+      <div v-loading="trendLoading" class="chart-container">
+        <v-chart
+          v-if="trendOption && Object.keys(trendOption).length > 0"
+          class="trend-chart"
+          :option="trendOption"
+          :autoload="true"
+        />
+        <el-empty v-else description="暂无趋势数据" />
+      </div>
+    </el-card>
+
     <!-- 买卖点信号列表 -->
     <el-card shadow="hover" class="signals-card">
       <template #header>
@@ -212,6 +237,9 @@ const buySignals = ref<Signal[]>([]);
 const sellSignals = ref<Signal[]>([]);
 const aiAnalysisResult = ref<any>(null);
 const aiAnalyzing = ref(false);
+const trendType = ref('price');
+const trendLoading = ref(false);
+const indicatorsData = ref<any[]>([]);
 
 // 所有信号
 const allSignals = computed(() => {
@@ -219,6 +247,263 @@ const allSignals = computed(() => {
     new Date(b.date).getTime() - new Date(a.date).getTime()
   );
 });
+
+// 趋势图配置
+const trendOption = computed(() => {
+  if (!klineData.value || klineData.value.length === 0) {
+    return {};
+  }
+
+  const dates = klineData.value.map(d => d.date);
+  
+  if (trendType.value === 'price') {
+    // 价格趋势图
+    const closes = klineData.value.map(d => d.close);
+    const ma5 = calculateMA(5, closes);
+    const ma10 = calculateMA(10, closes);
+    const ma20 = calculateMA(20, closes);
+    const ma60 = calculateMA(60, closes);
+    
+    return {
+      title: {
+        text: '价格趋势图',
+        left: 'center'
+      },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'cross' }
+      },
+      legend: {
+        data: ['收盘价', 'MA5', 'MA10', 'MA20', 'MA60'],
+        top: 30
+      },
+      grid: {
+        left: '10%',
+        right: '10%',
+        bottom: '15%'
+      },
+      xAxis: {
+        type: 'category',
+        data: dates,
+        boundaryGap: false
+      },
+      yAxis: {
+        type: 'value',
+        scale: true
+      },
+      dataZoom: [
+        { type: 'inside', start: 50, end: 100 },
+        { show: true, type: 'slider', top: '90%', start: 50, end: 100 }
+      ],
+      series: [
+        {
+          name: '收盘价',
+          type: 'line',
+          data: closes,
+          smooth: true,
+          lineStyle: { width: 2, color: '#409EFF' },
+          itemStyle: { color: '#409EFF' }
+        },
+        {
+          name: 'MA5',
+          type: 'line',
+          data: ma5,
+          smooth: true,
+          lineStyle: { width: 1, color: '#FF9800' }
+        },
+        {
+          name: 'MA10',
+          type: 'line',
+          data: ma10,
+          smooth: true,
+          lineStyle: { width: 1, color: '#9C27B0' }
+        },
+        {
+          name: 'MA20',
+          type: 'line',
+          data: ma20,
+          smooth: true,
+          lineStyle: { width: 1, color: '#4CAF50' }
+        },
+        {
+          name: 'MA60',
+          type: 'line',
+          data: ma60,
+          smooth: true,
+          lineStyle: { width: 1, color: '#F44336' }
+        }
+      ]
+    };
+  } else if (trendType.value === 'volume') {
+    // 成交量趋势图
+    const volumes = klineData.value.map(d => d.volume);
+    const amounts = klineData.value.map(d => d.amount || 0);
+    
+    return {
+      title: {
+        text: '成交量趋势图',
+        left: 'center'
+      },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'cross' }
+      },
+      legend: {
+        data: ['成交量', '成交额'],
+        top: 30
+      },
+      grid: {
+        left: '10%',
+        right: '10%',
+        bottom: '15%'
+      },
+      xAxis: {
+        type: 'category',
+        data: dates,
+        boundaryGap: false
+      },
+      yAxis: [
+        {
+          type: 'value',
+          name: '成交量',
+          position: 'left'
+        },
+        {
+          type: 'value',
+          name: '成交额',
+          position: 'right'
+        }
+      ],
+      dataZoom: [
+        { type: 'inside', start: 50, end: 100 },
+        { show: true, type: 'slider', top: '90%', start: 50, end: 100 }
+      ],
+      series: [
+        {
+          name: '成交量',
+          type: 'bar',
+          yAxisIndex: 0,
+          data: volumes,
+          itemStyle: {
+            color: (params: any) => {
+              const index = params.dataIndex;
+              const item = klineData.value[index];
+              return item.close >= item.open ? '#ef5350' : '#26a69a';
+            }
+          }
+        },
+        {
+          name: '成交额',
+          type: 'line',
+          yAxisIndex: 1,
+          data: amounts,
+          smooth: true,
+          lineStyle: { width: 2, color: '#FF9800' }
+        }
+      ]
+    };
+  } else if (trendType.value === 'indicators') {
+    // 技术指标趋势图
+    if (!indicatorsData.value || indicatorsData.value.length === 0) {
+      return {};
+    }
+    
+    const indicatorsMap = new Map<string, any>();
+    indicatorsData.value.forEach(ind => {
+      if (ind.date) {
+        indicatorsMap.set(ind.date, ind);
+      }
+    });
+    
+    const rsiData: number[] = [];
+    const macdData: number[] = [];
+    const kdjKData: number[] = [];
+    const kdjDData: number[] = [];
+    
+    dates.forEach(date => {
+      const ind = indicatorsMap.get(date);
+      rsiData.push(ind?.rsi || ind?.rsi_6 || 0);
+      macdData.push(ind?.macd || 0);
+      kdjKData.push(ind?.kdjk || 0);
+      kdjDData.push(ind?.kdjd || 0);
+    });
+    
+    return {
+      title: {
+        text: '技术指标趋势图',
+        left: 'center'
+      },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'cross' }
+      },
+      legend: {
+        data: ['RSI', 'MACD', 'KDJ-K', 'KDJ-D'],
+        top: 30
+      },
+      grid: {
+        left: '10%',
+        right: '10%',
+        bottom: '15%'
+      },
+      xAxis: {
+        type: 'category',
+        data: dates,
+        boundaryGap: false
+      },
+      yAxis: {
+        type: 'value',
+        scale: true
+      },
+      dataZoom: [
+        { type: 'inside', start: 50, end: 100 },
+        { show: true, type: 'slider', top: '90%', start: 50, end: 100 }
+      ],
+      series: [
+        {
+          name: 'RSI',
+          type: 'line',
+          data: rsiData,
+          smooth: true,
+          lineStyle: { width: 2, color: '#409EFF' },
+          markLine: {
+            data: [
+              { yAxis: 70, name: '超买线' },
+              { yAxis: 30, name: '超卖线' }
+            ]
+          }
+        },
+        {
+          name: 'MACD',
+          type: 'line',
+          data: macdData,
+          smooth: true,
+          lineStyle: { width: 2, color: '#FF9800' }
+        },
+        {
+          name: 'KDJ-K',
+          type: 'line',
+          data: kdjKData,
+          smooth: true,
+          lineStyle: { width: 1, color: '#9C27B0' }
+        },
+        {
+          name: 'KDJ-D',
+          type: 'line',
+          data: kdjDData,
+          smooth: true,
+          lineStyle: { width: 1, color: '#4CAF50' }
+        }
+      ]
+    };
+  }
+  
+  return {};
+});
+
+const updateTrendChart = () => {
+  // 趋势图类型切换时，computed会自动更新
+};
 
 // K线图配置
 const klineOption = computed(() => {
@@ -450,9 +735,12 @@ const loadKlineData = async () => {
 
     // 生成买卖点信号（使用技术指标数据）
     if (indicatorsRes && (indicatorsRes as any).status === 'success' && (indicatorsRes as any).data?.indicatorsInfo) {
-      generateSignalsWithIndicators((indicatorsRes as any).data.indicatorsInfo);
+      const indicatorsInfo = (indicatorsRes as any).data.indicatorsInfo;
+      indicatorsData.value = Array.isArray(indicatorsInfo) ? indicatorsInfo : [];
+      generateSignalsWithIndicators(indicatorsInfo);
     } else {
       // 如果没有技术指标数据，使用基础方法
+      indicatorsData.value = [];
       generateSignals();
     }
   } catch (error: any) {
@@ -951,14 +1239,22 @@ const getRiskType = (risk?: string) => {
 };
 
 const goBack = () => {
-  router.push('/stock-tracking');
+  // 返回到收藏页面或上一页
+  if (window.history.length > 1) {
+    router.back();
+  } else {
+    router.push('/favorites');
+  }
 };
 
 onMounted(() => {
+  // 支持路径参数和查询参数
   stockCode.value = (route.params.code as string) || (route.query.code as string) || '';
   if (stockCode.value) {
     loadStockInfo();
     loadKlineData();
+  } else {
+    ElMessage.warning('请提供股票代码');
   }
 });
 </script>
@@ -1014,6 +1310,20 @@ onMounted(() => {
       width: 100%;
 
       .kline-chart {
+        height: 100%;
+        width: 100%;
+      }
+    }
+  }
+
+  .trend-card {
+    margin-bottom: 20px;
+
+    .chart-container {
+      height: 500px;
+      width: 100%;
+
+      .trend-chart {
         height: 100%;
         width: 100%;
       }

@@ -54,6 +54,15 @@
             </div>
             <div class="stock-actions">
               <el-button
+                :type="stock.is_tracking ? 'success' : 'info'"
+                size="small"
+                :loading="stock.trackingLoading"
+                @click="toggleTracking(stock)"
+              >
+                <i :class="stock.is_tracking ? 'fa fa-eye' : 'fa fa-eye-slash'" style="margin-right: 5px;"></i>
+                {{ stock.is_tracking ? '追踪中' : '开启追踪' }}
+              </el-button>
+              <el-button
                 type="danger"
                 size="small"
                 text
@@ -91,6 +100,75 @@
               {{ formatDateTime(stock.collect_time) }}
             </el-descriptions-item>
           </el-descriptions>
+
+          <!-- 追踪分析信息 -->
+          <el-card
+            v-if="stock.is_tracking && stock.tracking_analysis"
+            shadow="never"
+            class="tracking-analysis-card"
+          >
+            <template #header>
+              <div class="analysis-header">
+                <i class="fa fa-eye"></i>
+                <span>追踪分析结果</span>
+                <el-tag
+                  :type="getTrackingDecisionType(stock.tracking_analysis.decision)"
+                  size="small"
+                >
+                  {{ getTrackingDecisionText(stock.tracking_analysis.decision) }}
+                </el-tag>
+                <el-tag v-if="stock.tracking_analysis.confidence" type="info" size="small">
+                  置信度: {{ stock.tracking_analysis.confidence }}%
+                </el-tag>
+                <el-tag v-if="stock.tracking_analysis.risk_level" :type="getRiskType(stock.tracking_analysis.risk_level)" size="small">
+                  {{ getRiskText(stock.tracking_analysis.risk_level) }}
+                </el-tag>
+              </div>
+            </template>
+            <div class="analysis-content">
+              <!-- 买卖建议价格 -->
+              <el-descriptions :column="2" border size="small" style="margin-bottom: 12px;">
+                <el-descriptions-item v-if="stock.tracking_analysis.buy_price" label="建议买入价">
+                  <span style="color: #67C23A; font-weight: bold">
+                    ¥{{ formatNumber(stock.tracking_analysis.buy_price) }}
+                  </span>
+                </el-descriptions-item>
+                <el-descriptions-item v-if="stock.tracking_analysis.sell_price" label="建议卖出价">
+                  <span style="color: #F56C6C; font-weight: bold">
+                    ¥{{ formatNumber(stock.tracking_analysis.sell_price) }}
+                  </span>
+                </el-descriptions-item>
+                <el-descriptions-item v-if="stock.tracking_analysis.target_price" label="目标价">
+                  <span style="color: #409EFF; font-weight: bold">
+                    ¥{{ formatNumber(stock.tracking_analysis.target_price) }}
+                  </span>
+                </el-descriptions-item>
+                <el-descriptions-item v-if="stock.tracking_analysis.stop_loss_price" label="止损价">
+                  <span style="color: #E6A23C; font-weight: bold">
+                    ¥{{ formatNumber(stock.tracking_analysis.stop_loss_price) }}
+                  </span>
+                </el-descriptions-item>
+              </el-descriptions>
+              
+              <!-- 分析理由 -->
+              <div v-if="stock.tracking_analysis.reasoning" class="reasoning-section">
+                <h4>分析理由：</h4>
+                <p class="analysis-reasoning">{{ stock.tracking_analysis.reasoning }}</p>
+              </div>
+              
+              <div class="analysis-meta">
+                <span>分析日期: {{ stock.tracking_analysis.analysis_date || '-' }}</span>
+                <el-button
+                  type="primary"
+                  size="small"
+                  text
+                  @click="viewTrackingDetail(stock)"
+                >
+                  查看详细追踪 <i class="fa fa-arrow-right"></i>
+                </el-button>
+              </div>
+            </div>
+          </el-card>
 
           <!-- AI分析信息 -->
           <el-card
@@ -138,6 +216,9 @@
               <el-button :disabled="!stock.has_analysis" @click="viewAnalysis(stock)">
                 <i class="fa fa-magic"></i> AI分析
               </el-button>
+              <el-button v-if="stock.is_tracking" @click="viewTrackingDetail(stock)">
+                <i class="fa fa-eye"></i> 追踪详情
+              </el-button>
             </el-button-group>
           </div>
         </div>
@@ -160,6 +241,24 @@ interface StockAnalysis {
   created_at: string;
 }
 
+interface TrackingAnalysis {
+  id: number;
+  analysis_date: string;
+  current_price: number;
+  buy_signal: boolean;
+  sell_signal: boolean;
+  hold_signal: boolean;
+  buy_price: number | null;
+  sell_price: number | null;
+  target_price: number | null;
+  stop_loss_price: number | null;
+  confidence: number | null;
+  risk_level: string;
+  decision: string;
+  reasoning: string;
+  created_at: string;
+}
+
 interface FavoriteStock {
   code: string;
   name: string;
@@ -171,6 +270,10 @@ interface FavoriteStock {
   deal_amount: number;
   has_analysis: boolean;
   analysis: StockAnalysis | null;
+  is_tracking: boolean;
+  tracking_id: number | null;
+  tracking_analysis: TrackingAnalysis | null;
+  trackingLoading: boolean;
 }
 
 const router = useRouter();
@@ -233,22 +336,57 @@ const getActionTagType = (action: string): 'success' | 'danger' | 'info' => {
 const fetchFavorites = async () => {
   loading.value = true;
   try {
-    const response = await http.get('/api/favorites');
-    // 处理不同的响应格式
-    if (response && typeof response === 'object') {
-      const responseData = response as any;
+    // 并行获取收藏列表和追踪列表
+    const [favoritesRes, trackingRes] = await Promise.all([
+      http.get('/api/favorites'),
+      http.get('/api/stock-tracking')
+    ]);
+    
+    // 处理收藏列表
+    let favoritesList: any[] = [];
+    if (favoritesRes && typeof favoritesRes === 'object') {
+      const responseData = favoritesRes as any;
       if (responseData.status === 'success') {
-        favorites.value = responseData.data || [];
+        favoritesList = responseData.data || [];
       } else if (Array.isArray(responseData.data)) {
-        favorites.value = responseData.data;
-      } else if (Array.isArray(response)) {
-        favorites.value = response;
-      } else {
-        favorites.value = [];
+        favoritesList = responseData.data;
+      } else if (Array.isArray(favoritesRes)) {
+        favoritesList = favoritesRes;
       }
-    } else {
-      favorites.value = [];
     }
+    
+    // 处理追踪列表
+    let trackingList: any[] = [];
+    if (trackingRes && typeof trackingRes === 'object') {
+      const trackingData = trackingRes as any;
+      if (trackingData.status === 'success') {
+        trackingList = trackingData.data || [];
+      } else if (Array.isArray(trackingData.data)) {
+        trackingList = trackingData.data;
+      } else if (Array.isArray(trackingRes)) {
+        trackingList = trackingRes;
+      }
+    }
+    
+    // 建立追踪映射（按code）
+    const trackingMap = new Map<string, any>();
+    trackingList.forEach((track: any) => {
+      if (track.code && track.is_active) {
+        trackingMap.set(track.code, track);
+      }
+    });
+    
+    // 合并数据
+    favorites.value = favoritesList.map((fav: any) => {
+      const tracking = trackingMap.get(fav.code);
+      return {
+        ...fav,
+        is_tracking: !!tracking,
+        tracking_id: tracking?.id || null,
+        tracking_analysis: tracking?.latest_analysis || null,
+        trackingLoading: false
+      };
+    });
   } catch (error: any) {
     console.error('获取收藏列表失败:', error);
     const errorMsg = error.response?.data?.message || error.message || '获取收藏列表失败';
@@ -311,6 +449,110 @@ const viewAnalysis = (stock: FavoriteStock) => {
 
 const viewStock = (stock: FavoriteStock) => {
   viewKline(stock);
+};
+
+const toggleTracking = async (stock: FavoriteStock) => {
+  if (!stock.code) return;
+  
+  stock.trackingLoading = true;
+  try {
+    if (stock.is_tracking) {
+      // 关闭追踪
+      await http.delete('/api/stock-tracking', {
+        params: { code: stock.code }
+      });
+      stock.is_tracking = false;
+      stock.tracking_id = null;
+      stock.tracking_analysis = null;
+      ElMessage.success('已关闭追踪');
+    } else {
+      // 开启追踪
+      await http.post('/api/stock-tracking', {
+        code: stock.code,
+        name: stock.name,
+        market_type: 'A股',
+        tracking_type: 'manual',
+        is_active: true,
+        priority: 0
+      });
+      stock.is_tracking = true;
+      ElMessage.success('已开启追踪');
+      // 重新获取追踪信息
+      await fetchTrackingInfo(stock);
+    }
+  } catch (error: any) {
+    console.error('切换追踪状态失败:', error);
+    const errorMsg = error.response?.data?.message || error.message || '操作失败';
+    ElMessage.error(errorMsg);
+  } finally {
+    stock.trackingLoading = false;
+  }
+};
+
+const fetchTrackingInfo = async (stock: FavoriteStock) => {
+  if (!stock.code) return;
+  
+  try {
+    const response = await http.get('/api/stock-tracking', {
+      params: { code: stock.code }
+    });
+    
+    if (response && typeof response === 'object') {
+      const responseData = response as any;
+      if (responseData.status === 'success' && responseData.data && responseData.data.length > 0) {
+        const tracking = responseData.data[0];
+        stock.tracking_id = tracking.id;
+        stock.tracking_analysis = tracking.latest_analysis || null;
+      }
+    }
+  } catch (error: any) {
+    console.error('获取追踪信息失败:', error);
+  }
+};
+
+const viewTrackingDetail = (stock: FavoriteStock) => {
+  router.push({
+    path: `/stock-tracking/${stock.code}`,
+    query: {
+      name: stock.name
+    }
+  });
+};
+
+const getTrackingDecisionType = (decision: string): 'success' | 'danger' | 'warning' | 'info' => {
+  if (!decision) return 'info';
+  const d = decision.toLowerCase();
+  if (d.includes('buy') || d.includes('买入')) return 'success';
+  if (d.includes('sell') || d.includes('卖出')) return 'danger';
+  if (d.includes('hold') || d.includes('持有')) return 'warning';
+  return 'info';
+};
+
+const getTrackingDecisionText = (decision: string): string => {
+  if (!decision) return '持有';
+  const d = decision.toLowerCase();
+  if (d.includes('buy') || d.includes('买入')) return '买入';
+  if (d.includes('sell') || d.includes('卖出')) return '卖出';
+  if (d.includes('hold') || d.includes('持有')) return '持有';
+  return decision;
+};
+
+const getRiskType = (risk: string): 'success' | 'warning' | 'danger' | 'info' => {
+  if (!risk) return 'info';
+  const r = risk.toLowerCase();
+  if (r === 'low' || r === '低') return 'success';
+  if (r === 'medium' || r === '中') return 'warning';
+  if (r === 'high' || r === '高') return 'danger';
+  return 'info';
+};
+
+const getRiskText = (risk: string): string => {
+  if (!risk) return '';
+  const r = risk.toLowerCase();
+  if (r === 'low') return '低风险';
+  if (r === 'medium') return '中风险';
+  if (r === 'high') return '高风险';
+  return risk;
 };
 
 onMounted(() => {
@@ -407,10 +649,27 @@ onMounted(() => {
   font-weight: 600;
 }
 
+.tracking-analysis-card {
+  margin-top: 8px;
+  background: linear-gradient(135deg, #e8f5e9 0%, #ffffff 100%);
+  border-left: 4px solid #4caf50;
+}
+
 .analysis-card {
   margin-top: 8px;
   background: linear-gradient(135deg, #f5f7fa 0%, #ffffff 100%);
   border-left: 4px solid #667eea;
+}
+
+.reasoning-section {
+  margin-top: 12px;
+}
+
+.reasoning-section h4 {
+  margin: 0 0 8px 0;
+  color: #409EFF;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .analysis-header {

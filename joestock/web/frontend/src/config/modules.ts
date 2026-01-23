@@ -116,6 +116,12 @@ const stockDataModule: ModuleConfig = {
       component: () => import('@/views/IndicatorsView.vue'),
       meta: { title: '技术指标' }
     },
+    {
+      path: '/stock-tracking/:code?',
+      name: 'stock-tracking-detail',
+      component: () => import('@/views/StockTrackingDetailView.vue'),
+      meta: { title: '股票追踪详情', icon: 'fa fa-eye' }
+    },
     // {
     //   path: '/stock-data/integration',
     //   name: 'stock-data-integration',
