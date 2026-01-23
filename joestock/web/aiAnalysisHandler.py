@@ -1662,6 +1662,18 @@ class GetAIAnalysisStatusHandler(webBase.BaseHandler, ABC):
 class GetExistingAnalysisHandler(webBase.BaseHandler, ABC):
     """获取已有的分析结果 Handler"""
     
+    def _merge_investment_plans(self, investment_plan, trader_investment_plan):
+        """合并投资计划和交易员计划"""
+        if trader_investment_plan and investment_plan:
+            # 如果两个计划都存在，合并它们
+            return f"{investment_plan}\n\n--- 交易员决策 ---\n\n{trader_investment_plan}"
+        elif trader_investment_plan and not investment_plan:
+            # 如果只有交易员计划，使用它作为投资计划
+            return trader_investment_plan
+        else:
+            # 只有投资计划或都没有
+            return investment_plan or ""
+    
     @gen.coroutine
     def get(self):
         """从数据库获取已有的分析结果"""
