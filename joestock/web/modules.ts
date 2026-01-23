@@ -389,42 +389,6 @@ const tradeModule: ModuleConfig = {
   apiModule: 'trade'
 };
 
-/**
- * 数据研究（父模块）配置，包含公司档案子菜单
- */
-const dataResearchModule: ModuleConfig = {
-  id: 'data-research',
-  name: '数据研究',
-  icon: 'fa fa-database',
-  path: '/data-research',
-  description: '数据驱动的研究与工具集合（公司档案、智能分析等）',
-  routes: [
-    {
-      path: '/data-research',
-      name: 'data-research',
-      component: () => import('@/views/CompanyProfileView.vue'),
-      meta: { title: '数据研究', icon: 'fa fa-database', requiresAuth: true }
-    },
-    {
-      path: '/company-profile',
-      name: 'company-profile',
-      component: () => import('@/views/CompanyProfileView.vue'),
-      meta: { title: '公司档案', icon: 'fa fa-folder-open', requiresAuth: true }
-    },
-    {
-      path: '/stock-tracking',
-      name: 'stock-tracking',
-      component: () => import('@/views/StockTrackingView.vue'),
-      meta: { title: '股票追踪', icon: 'fa fa-eye', requiresAuth: true }
-    }
-  ],
-  menuItems: [
-    { path: '/data-research', name: '数据研究', icon: 'fa fa-database', order: 1 },
-    { parentName: '数据研究', parentPath: '/data-research', path: '/company-profile', name: '公司档案', icon: 'fa fa-folder-open', order: 1 },
-    { parentName: '数据研究', parentPath: '/data-research', path: '/stock-tracking', name: '股票追踪', icon: 'fa fa-eye', order: 2 }
-  ],
-  apiModule: 'company-profile'
-};
 
 /**
  * 所有模块配置
@@ -435,8 +399,7 @@ export const modules: ModuleConfig[] = [
   hotspotModule,
   systemManagementModule,
   userModule,
-  tradeModule,
-  dataResearchModule
+  tradeModule
 ];
 
 /**

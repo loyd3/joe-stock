@@ -197,17 +197,6 @@
             <i class="fa fa-arrow-down"></i> 
             <span>查看结果</span>
           </el-button>
-          <el-button
-            v-if="analysisResult && analysisResult.status === 'success'"
-            type="success"
-            size="large"
-            class="secondary-action"
-            :loading="creatingProfile"
-            @click="createProfileFromAnalysis"
-          >
-            <i class="fa fa-folder-open"></i>
-            <span>一键建档</span>
-          </el-button>
         </el-form-item>
       </el-form>
       
@@ -428,7 +417,6 @@ const saving = ref(false);
 const error = ref('');
 const analysisResult = ref<any>(null);
 const activeTab = ref('');
-const creatingProfile = ref(false);
 
 // 超时处理相关变量
 const timeRemaining = ref<number>(1800); // 默认30分钟（1800秒）
@@ -540,68 +528,6 @@ onMounted(async () => {
     await loadExistingAnalysis();
   }
 });
-
-// 从分析结果创建档案并把分析结果存为档案数据
-const createProfileFromAnalysis = async () => {
-  if (!query.code) {
-    ElMessage.warning('股票代码不能为空');
-    return;
-  }
-
-  try {
-    await ElMessageBox.confirm(
-      `确定为 ${query.name || query.code} 创建档案并保存当前AI分析结果吗？`,
-      '确认一键建档',
-      { confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning' }
-    );
-  } catch {
-    return;
-  }
-
-  creatingProfile.value = true;
-  try {
-    const resp: any = await http.post('/api/company-profile', {
-      code: query.code,
-      name: query.name || '',
-      background: true
-    });
-
-    if (!resp || resp.status !== 'success' || !resp.data) {
-      ElMessage.error((resp && resp.message) || '创建档案失败');
-      return;
-    }
-
-    const profileId = resp.data.id;
-
-    // 保存AI分析结果到档案数据（后台标志）
-    if (analysisResult.value) {
-      try {
-        const date = query.date || (analysisResult.value.date || new Date().toISOString().split('T')[0]);
-        http.post('/api/company-profile/data', {
-          code: query.code,
-          profile_id: profileId,
-          date,
-          data_type: 'ai_analysis',
-          data_category: 'AI分析',
-          data_key: 'ai_result',
-          data_value: analysisResult.value,
-          data_source: 'ai',
-          background: true
-        });
-      } catch (e) {
-        // ignore
-      }
-    }
-
-    ElMessage.success('一键建档已触发（后台执行），稍后可在公司档案中查看结果');
-    router.push({ path: '/company-profile', query: { code: query.code } });
-  } catch (e: any) {
-    console.error('创建档案失败', e);
-    ElMessage.error('一键建档失败: ' + (e?.message || '未知错误'));
-  } finally {
-    creatingProfile.value = false;
-  }
-};
 
 // 解析原始的辩论状态对象
 const parseDebateState = (debateState: any, type: 'investment' | 'risk'): any => {

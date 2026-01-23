@@ -382,62 +382,6 @@ const tradeModule: ModuleConfig = {
   apiModule: 'trade'
 };
 
-/**
- * 数据研究（父菜单）模块配置
- * 公司档案作为其子菜单
- */
-const dataResearchModule: ModuleConfig = {
-  id: 'data-research',
-  name: '数据研究',
-  icon: 'fa fa-database',
-  path: '/data-research',
-  description: '数据驱动的研究与工具集合（公司档案、智能分析等）',
-  routes: [
-    {
-      // 父页面：暂时复用 CompanyProfileView 作为数据研究的概览页面
-      path: '/data-research',
-      name: 'data-research',
-      component: () => import('@/views/CompanyProfileView.vue'),
-      meta: { title: '数据研究', icon: 'fa fa-database', requiresAuth: true }
-    },
-    {
-      // 公司档案子页面仍保留原始路径，作为独立视图
-      path: '/company-profile',
-      name: 'company-profile',
-      component: () => import('@/views/CompanyProfileView.vue'),
-      meta: { title: '公司档案', icon: 'fa fa-folder-open', requiresAuth: true }
-    },
-    {
-      // 股票追踪页面
-      path: '/stock-tracking',
-      name: 'stock-tracking',
-      component: () => import('@/views/StockTrackingView.vue'),
-      meta: { title: '股票追踪', icon: 'fa fa-eye', requiresAuth: true }
-    },
-    {
-      // 股票追踪详情页面
-      path: '/stock-tracking/detail',
-      name: 'stock-tracking-detail',
-      component: () => import('@/views/StockTrackingDetailView.vue'),
-      meta: { title: '股票追踪详情', icon: 'fa fa-eye', requiresAuth: true }
-    }
-  ],
-  menuItems: [
-    {
-      path: '/company-profile',
-      name: '公司档案',
-      icon: 'fa fa-folder-open',
-      order: 1
-    },
-    {
-      path: '/stock-tracking',
-      name: '股票追踪',
-      icon: 'fa fa-eye',
-      order: 2
-    }
-  ],
-  apiModule: 'company-profile'
-};
 
 /**
  * 所有模块配置
@@ -448,8 +392,7 @@ export const modules: ModuleConfig[] = [
   hotspotModule,
   systemManagementModule,
   userModule,
-  tradeModule,
-  dataResearchModule
+  tradeModule
 ];
 
 /**
