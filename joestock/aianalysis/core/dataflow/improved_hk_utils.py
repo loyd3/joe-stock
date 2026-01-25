@@ -5,10 +5,7 @@
 """
 
 import time
-import json
-import os
 from typing import Dict, Any, Optional
-from datetime import datetime, timedelta
 
 # 导入统一日志系统
 from joestock.aianalysis.utils.logging_init import get_logger
@@ -19,8 +16,6 @@ class ImprovedHKStockProvider:
     """改进的港股数据提供器"""
     
     def __init__(self):
-        self.cache_file = "hk_stock_cache.json"
-        self.cache_ttl = 3600 * 24  # 24小时缓存
         self.rate_limit_wait = 5  # 速率限制等待时间
         self.last_request_time = 0
         
@@ -82,36 +77,6 @@ class ImprovedHKStockProvider:
             '0902.HK': '华能国际', '0902': '华能国际', '00902': '华能国际',
             '0991.HK': '大唐发电', '0991': '大唐发电', '00991': '大唐发电'
         }
-        
-        self._load_cache()
-    
-    def _load_cache(self):
-        """加载缓存"""
-        try:
-            if os.path.exists(self.cache_file):
-                with open(self.cache_file, 'r', encoding='utf-8') as f:
-                    self.cache = json.load(f)
-            else:
-                self.cache = {}
-        except Exception as e:
-            logger.debug(f"📊 [港股缓存] 加载缓存失败: {e}")
-            self.cache = {}
-    
-    def _save_cache(self):
-        """保存缓存"""
-        try:
-            with open(self.cache_file, 'w', encoding='utf-8') as f:
-                json.dump(self.cache, f, ensure_ascii=False, indent=2)
-        except Exception as e:
-            logger.debug(f"📊 [港股缓存] 保存缓存失败: {e}")
-    
-    def _is_cache_valid(self, key: str) -> bool:
-        """检查缓存是否有效"""
-        if key not in self.cache:
-            return False
-        
-        cache_time = self.cache[key].get('timestamp', 0)
-        return (time.time() - cache_time) < self.cache_ttl
     
     def _normalize_hk_symbol(self, symbol: str) -> str:
         """标准化港股代码"""
@@ -141,13 +106,6 @@ class ImprovedHKStockProvider:
             str: 公司名称
         """
         try:
-            # 检查缓存
-            cache_key = f"name_{symbol}"
-            if self._is_cache_valid(cache_key):
-                cached_name = self.cache[cache_key]['data']
-                logger.debug(f"📊 [港股缓存] 从缓存获取公司名称: {symbol} -> {cached_name}")
-                return cached_name
-            
             # 方案1：使用内置映射
             normalized_symbol = self._normalize_hk_symbol(symbol)
             
@@ -155,15 +113,6 @@ class ImprovedHKStockProvider:
             for format_symbol in [symbol, normalized_symbol, f"{normalized_symbol}.HK"]:
                 if format_symbol in self.hk_stock_names:
                     company_name = self.hk_stock_names[format_symbol]
-                    
-                    # 缓存结果
-                    self.cache[cache_key] = {
-                        'data': company_name,
-                        'timestamp': time.time(),
-                        'source': 'builtin_mapping'
-                    }
-                    self._save_cache()
-                    
                     logger.debug(f"📊 [港股映射] 获取公司名称: {symbol} -> {company_name}")
                     return company_name
             
@@ -187,14 +136,6 @@ class ImprovedHKStockProvider:
                     if akshare_info and isinstance(akshare_info, dict) and 'name' in akshare_info:
                         akshare_name = akshare_info['name']
                         if not akshare_name.startswith('港股'):
-                            # 缓存AKShare结果
-                            self.cache[cache_key] = {
-                                'data': akshare_name,
-                                'timestamp': time.time(),
-                                'source': 'akshare_api'
-                            }
-                            self._save_cache()
-
                             logger.debug(f"📊 [港股AKShare] 获取公司名称: {symbol} -> {akshare_name}")
                             return akshare_name
                 except Exception as e:
@@ -207,14 +148,6 @@ class ImprovedHKStockProvider:
                 if hk_info and isinstance(hk_info, dict) and 'name' in hk_info:
                     api_name = hk_info['name']
                     if not api_name.startswith('港股'):
-                        # 缓存API结果
-                        self.cache[cache_key] = {
-                            'data': api_name,
-                            'timestamp': time.time(),
-                            'source': 'unified_api'
-                        }
-                        self._save_cache()
-
                         logger.debug(f"📊 [港股统一API] 获取公司名称: {symbol} -> {api_name}")
                         return api_name
 
@@ -224,15 +157,6 @@ class ImprovedHKStockProvider:
             # 方案3：生成友好的默认名称
             clean_symbol = self._normalize_hk_symbol(symbol)
             default_name = f"港股{clean_symbol}"
-            
-            # 缓存默认结果（较短的TTL）
-            self.cache[cache_key] = {
-                'data': default_name,
-                'timestamp': time.time() - self.cache_ttl + 3600,  # 1小时后过期
-                'source': 'default'
-            }
-            self._save_cache()
-            
             logger.debug(f"📊 [港股默认] 使用默认名称: {symbol} -> {default_name}")
             return default_name
             

@@ -103,13 +103,10 @@ python init_job.py
 
 # Windows
 python main.py
-# 或
-start.bat
 
 # Linux/Mac
 python3 main.py
-# 或
-./start.sh
+
 
 # 常用选项：
 python main.py --port 8080        # 指定端口启动

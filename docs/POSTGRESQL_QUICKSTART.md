@@ -112,7 +112,7 @@ SELECT version();
 
 ## 📚 详细文档
 
-完整安装指南请查看：[PostgreSQL 安装与配置指南](docs/POSTGRESQL_SETUP_FOR_SUPERMEMORY.md)
+完整安装指南请查看：[PostgreSQL 安装与配置指南](POSTGRESQL_SETUP_FOR_SUPERMEMORY.md)
 
 ---
 
