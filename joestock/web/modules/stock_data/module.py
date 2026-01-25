@@ -53,8 +53,7 @@ class StockDataModule(BaseModule):
             ModuleRoute(r"/joestock/api/data/simple", dataTableHandler.GetStockDataSimpleHandler),
             ModuleRoute(r"/joestock/data", dataTableHandler.GetStockHtmlHandler),
             
-            # 技术指标相关
-            ModuleRoute(r"/joestock/data/indicators", dataIndicatorsHandler.GetDataIndicatorsHandler),
+            # 收藏功能相关（保留，因为其他页面使用）
             ModuleRoute(r"/joestock/control/attention", dataIndicatorsHandler.SaveCollectHandler),
             ModuleRoute(r"/joestock/api/favorites", dataIndicatorsHandler.GetFavoritesHandler),
             

@@ -9,13 +9,10 @@
             {{ stockInfo?.name || stockCode }} ({{ stockCode }})
           </h1>
           <p class="banner-subtitle">
-            股票追踪详情 - 查看K线图、买卖点信号和AI分析建议
+            股票追踪详情 - K线图与技术指标买卖点信号
           </p>
         </div>
         <div class="banner-actions">
-          <el-button type="primary" @click="runAIAnalysis" :loading="aiAnalyzing">
-            <i class="fa fa-magic"></i> AI分析
-          </el-button>
           <el-button @click="goBack">
             <i class="fa fa-arrow-left"></i> 返回
           </el-button>
@@ -51,14 +48,14 @@
         <div class="chart-header">
           <span>K线图与买卖点信号</span>
           <div class="header-actions">
-            <el-select v-model="klineDays" size="small" style="width: 120px; margin-right: 10px" @change="loadKlineData">
+            <el-select v-model="klineDays" size="small" style="width: 120px; margin-right: 10px" @change="loadData">
               <el-option label="30天" :value="30" />
               <el-option label="60天" :value="60" />
               <el-option label="90天" :value="90" />
               <el-option label="180天" :value="180" />
               <el-option label="360天" :value="360" />
             </el-select>
-            <el-button size="small" @click="loadKlineData">
+            <el-button size="small" @click="loadData">
               <i class="fa fa-refresh"></i> 刷新
             </el-button>
           </div>
@@ -132,70 +129,6 @@
       </el-table>
     </el-card>
 
-    <!-- AI分析结果 -->
-    <el-card v-if="aiAnalysisResult" shadow="hover" class="ai-analysis-card">
-      <template #header>
-        <div class="chart-header">
-          <span><i class="fa fa-magic"></i> AI分析建议</span>
-          <el-tag :type="getAIDecisionType(aiAnalysisResult.decision?.action)" size="large">
-            {{ getAIDecisionText(aiAnalysisResult.decision?.action) }}
-          </el-tag>
-        </div>
-      </template>
-      <div class="ai-analysis-content">
-        <el-descriptions :column="2" border>
-          <el-descriptions-item label="置信度">
-            {{ aiAnalysisResult.decision?.confidence }}%
-          </el-descriptions-item>
-          <el-descriptions-item label="风险等级">
-            <el-tag :type="getRiskType(aiAnalysisResult.decision?.risk_level)" size="small">
-              {{ aiAnalysisResult.decision?.risk_level }}
-            </el-tag>
-          </el-descriptions-item>
-          <el-descriptions-item label="建议买入价" v-if="aiAnalysisResult.decision?.buy_price">
-            <span style="color: #67C23A; font-weight: bold">
-              ¥{{ aiAnalysisResult.decision.buy_price }}
-            </span>
-          </el-descriptions-item>
-          <el-descriptions-item label="建议卖出价" v-if="aiAnalysisResult.decision?.sell_price">
-            <span style="color: #F56C6C; font-weight: bold">
-              ¥{{ aiAnalysisResult.decision.sell_price }}
-            </span>
-          </el-descriptions-item>
-          <el-descriptions-item label="目标价" v-if="aiAnalysisResult.decision?.target_price">
-            <span style="color: #409EFF; font-weight: bold">
-              ¥{{ aiAnalysisResult.decision.target_price }}
-            </span>
-          </el-descriptions-item>
-          <el-descriptions-item label="止损价" v-if="aiAnalysisResult.decision?.stop_loss_price">
-            <span style="color: #E6A23C; font-weight: bold">
-              ¥{{ aiAnalysisResult.decision.stop_loss_price }}
-            </span>
-          </el-descriptions-item>
-        </el-descriptions>
-        <el-divider />
-        <div v-if="aiAnalysisResult.decision?.reasoning" class="reasoning-section">
-          <h4>分析理由：</h4>
-          <div class="reasoning-text">{{ aiAnalysisResult.decision.reasoning }}</div>
-        </div>
-        <div v-if="aiAnalysisResult.reports" class="reports-section">
-          <el-collapse>
-            <el-collapse-item title="市场分析" name="market" v-if="aiAnalysisResult.reports.market_report">
-              <div class="report-text">{{ aiAnalysisResult.reports.market_report }}</div>
-            </el-collapse-item>
-            <el-collapse-item title="基本面分析" name="fundamentals" v-if="aiAnalysisResult.reports.fundamentals_report">
-              <div class="report-text">{{ aiAnalysisResult.reports.fundamentals_report }}</div>
-            </el-collapse-item>
-            <el-collapse-item title="情绪分析" name="sentiment" v-if="aiAnalysisResult.reports.sentiment_report">
-              <div class="report-text">{{ aiAnalysisResult.reports.sentiment_report }}</div>
-            </el-collapse-item>
-            <el-collapse-item title="新闻分析" name="news" v-if="aiAnalysisResult.reports.news_report">
-              <div class="report-text">{{ aiAnalysisResult.reports.news_report }}</div>
-            </el-collapse-item>
-          </el-collapse>
-        </div>
-      </div>
-    </el-card>
   </div>
 </template>
 
@@ -204,7 +137,7 @@ import { ref, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import VChart from 'vue-echarts';
-import http, { aiAnalysisHttp } from '@/api/http';
+import http from '@/api/http';
 
 interface Signal {
   date: string;
@@ -235,8 +168,6 @@ const klineLoading = ref(false);
 const klineDays = ref(180);
 const buySignals = ref<Signal[]>([]);
 const sellSignals = ref<Signal[]>([]);
-const aiAnalysisResult = ref<any>(null);
-const aiAnalyzing = ref(false);
 const trendType = ref('price');
 const trendLoading = ref(false);
 const indicatorsData = ref<any[]>([]);
@@ -528,18 +459,20 @@ const klineOption = computed(() => {
   buySignals.value.forEach(signal => {
     const index = dates.indexOf(signal.date);
     if (index >= 0) {
+      const strLabel = signal.strength >= 1 ? `买(${signal.strength})` : '买';
       buyMarkers.push({
         coord: [index, signal.price],
         value: signal.price,
-        itemStyle: { color: '#67C23A' },
+        itemStyle: { color: '#67C23A', borderColor: '#67C23A', borderWidth: 1 },
         symbol: 'triangle',
-        symbolSize: 15,
+        symbolSize: 18,
         label: {
           show: true,
           position: 'bottom',
-          formatter: '买入',
+          formatter: strLabel,
           color: '#67C23A',
-          fontSize: 10
+          fontSize: 11,
+          fontWeight: 'bold'
         }
       });
     }
@@ -548,19 +481,21 @@ const klineOption = computed(() => {
   sellSignals.value.forEach(signal => {
     const index = dates.indexOf(signal.date);
     if (index >= 0) {
+      const strLabel = signal.strength >= 1 ? `卖(${signal.strength})` : '卖';
       sellMarkers.push({
         coord: [index, signal.price],
         value: signal.price,
-        itemStyle: { color: '#F56C6C' },
+        itemStyle: { color: '#F56C6C', borderColor: '#F56C6C', borderWidth: 1 },
         symbol: 'triangle',
         symbolRotate: 180,
-        symbolSize: 15,
+        symbolSize: 18,
         label: {
           show: true,
           position: 'top',
-          formatter: '卖出',
+          formatter: strLabel,
           color: '#F56C6C',
-          fontSize: 10
+          fontSize: 11,
+          fontWeight: 'bold'
         }
       });
     }
@@ -692,67 +627,64 @@ function calculateMA(period: number, data: number[]): number[] {
   return result;
 }
 
-// 加载股票基本信息
-const loadStockInfo = async () => {
-  if (!stockCode.value) return;
-  try {
-    const res: any = await http.get('/api/stock-detail/save', {
-      params: { code: stockCode.value, type: 'basic' }
-    });
-    if (res && res.status === 'success' && res.data) {
-      stockInfo.value = res.data.basicInfo || res.data;
-    }
-  } catch (error: any) {
-    console.error('加载股票信息失败:', error);
-  }
-};
-
-// 加载K线数据和技术指标
-const loadKlineData = async () => {
+// 统一加载：基本信息 + K线 + 技术指标（单次请求，数据更全）
+const loadData = async () => {
   if (!stockCode.value) return;
   klineLoading.value = true;
+  trendLoading.value = true;
   try {
-    // 并行加载K线数据和技术指标
-    const [klineRes, indicatorsRes] = await Promise.all([
-      http.get('/api/stock-detail/save', {
-        params: {
-          code: stockCode.value,
-          type: 'kline',
-          days: klineDays.value
-        }
-      }),
-      http.get('/api/stock-detail/save', {
-        params: {
-          code: stockCode.value,
-          type: 'indicators'
-        }
-      })
-    ]);
+    const res: any = await http.get('/api/stock-detail/save', {
+      params: {
+        code: stockCode.value,
+        type: 'all',
+        days: klineDays.value
+      }
+    });
 
-    if (klineRes && (klineRes as any).status === 'success' && (klineRes as any).data?.klineInfo) {
-      klineData.value = (klineRes as any).data.klineInfo;
+    if (!res || res.status !== 'success' || !res.data) {
+      ElMessage.error('加载数据失败');
+      return;
     }
 
-    // 生成买卖点信号（使用技术指标数据）
-    if (indicatorsRes && (indicatorsRes as any).status === 'success' && (indicatorsRes as any).data?.indicatorsInfo) {
-      const indicatorsInfo = (indicatorsRes as any).data.indicatorsInfo;
-      indicatorsData.value = Array.isArray(indicatorsInfo) ? indicatorsInfo : [];
-      generateSignalsWithIndicators(indicatorsInfo);
+    const d = res.data;
+
+    // 基本信息
+    if (d.basicInfo) {
+      stockInfo.value = d.basicInfo;
+    }
+
+    // K线（必选）
+    const kline = d.klineInfo;
+    if (kline && Array.isArray(kline) && kline.length > 0) {
+      klineData.value = kline;
     } else {
-      // 如果没有技术指标数据，使用基础方法
-      indicatorsData.value = [];
+      klineData.value = [];
+      ElMessage.warning('暂无K线数据');
+    }
+
+    // 技术指标序列（用于信号计算，与K线天数一致）
+    const series = d.indicatorsInfoSeries ?? d.indicatorsInfo;
+    const indList = Array.isArray(series) ? series : (series ? [series] : []);
+    indicatorsData.value = indList;
+
+    // 生成买卖点信号：优先用指标序列，否则用 K 线自算指标
+    if (indList.length >= 60) {
+      generateSignalsWithIndicators(indList);
+    } else {
       generateSignals();
     }
   } catch (error: any) {
-    ElMessage.error('加载K线数据失败: ' + (error.message || '未知错误'));
+    ElMessage.error('加载数据失败: ' + (error?.message || '未知错误'));
   } finally {
     klineLoading.value = false;
+    trendLoading.value = false;
   }
 };
 
-// 使用技术指标数据生成买卖点信号（更准确）
-const generateSignalsWithIndicators = (indicatorsData: any[]) => {
-  if (!klineData.value || klineData.value.length < 60 || !indicatorsData || indicatorsData.length === 0) {
+
+// 使用技术指标序列生成买卖点信号（更准确、更全）
+const generateSignalsWithIndicators = (indicatorsSeries: any[]) => {
+  if (!klineData.value || klineData.value.length < 60 || !indicatorsSeries || indicatorsSeries.length === 0) {
     generateSignals(); // 回退到基础方法
     return;
   }
@@ -762,9 +694,9 @@ const generateSignalsWithIndicators = (indicatorsData: any[]) => {
 
   // 将指标数据按日期建立索引
   const indicatorsMap = new Map<string, any>();
-  indicatorsData.forEach(ind => {
-    if (ind.date) {
-      indicatorsMap.set(ind.date, ind);
+  indicatorsSeries.forEach((ind: any) => {
+    if (ind && ind.date) {
+      indicatorsMap.set(String(ind.date), ind);
     }
   });
 
@@ -780,61 +712,52 @@ const generateSignalsWithIndicators = (indicatorsData: any[]) => {
     const data = klineData.value[i];
     const date = data.date;
     const price = data.close;
-    const indicators = indicatorsMap.get(date);
+    const prevData = klineData.value[i - 1];
+    const indicators = indicatorsMap.get(String(date));
+    const prevIndicators = prevData ? indicatorsMap.get(String(prevData.date)) : null;
 
     if (!indicators) continue;
+
+    const rsi = indicators.rsi ?? indicators.rsi_6 ?? indicators.rsi_12;
+    const wr = indicators.wr_14 ?? indicators.wr_10 ?? indicators.wr_6;
 
     // 买入信号
     const buyReasons: string[] = [];
     let buyStrength = 0;
 
-    // 1. 均线多头排列
     if (i >= 60 && ma5[i] > ma10[i] && ma10[i] > ma20[i] && ma20[i] > ma60[i]) {
       buyReasons.push('均线多头排列');
       buyStrength += 1;
     }
-
-    // 2. 价格突破均线
-    if (price > ma20[i] && klineData.value[i-1].close <= ma20[i-1]) {
+    if (price > ma20[i] && prevData && prevData.close <= ma20[i - 1]) {
       buyReasons.push('突破20日均线');
       buyStrength += 1;
     }
-
-    // 3. RSI超卖
-    const rsi = indicators.rsi || indicators.rsi_6;
-    if (rsi && rsi < 30 && rsi > 20) {
+    if (rsi != null && rsi < 30 && rsi > 20) {
       buyReasons.push('RSI超卖');
       buyStrength += 1;
     }
-
-    // 4. MACD金叉
-    if (indicators.macd && indicators.macds) {
-      const prevIndicators = indicatorsMap.get(klineData.value[i-1]?.date);
-      if (prevIndicators && indicators.macd > indicators.macds && prevIndicators.macd <= prevIndicators.macds) {
-        buyReasons.push('MACD金叉');
-        buyStrength += 2;
-      }
+    if (indicators.macd != null && indicators.macds != null && prevIndicators &&
+        indicators.macd > indicators.macds && prevIndicators.macd <= prevIndicators.macds) {
+      buyReasons.push('MACD金叉');
+      buyStrength += 2;
     }
-
-    // 5. KDJ低位金叉
-    if (indicators.kdjk && indicators.kdjd) {
-      const prevIndicators = indicatorsMap.get(klineData.value[i-1]?.date);
-      if (prevIndicators && indicators.kdjk < 30 && indicators.kdjd < 30 && 
-          indicators.kdjk > indicators.kdjd && prevIndicators.kdjk <= prevIndicators.kdjd) {
-        buyReasons.push('KDJ低位金叉');
-        buyStrength += 1;
-      }
+    if (indicators.kdjk != null && indicators.kdjd != null && prevIndicators &&
+        indicators.kdjk < 30 && indicators.kdjd < 30 &&
+        indicators.kdjk > indicators.kdjd && prevIndicators.kdjk <= prevIndicators.kdjd) {
+      buyReasons.push('KDJ低位金叉');
+      buyStrength += 1;
     }
-
-    // 6. 布林带下轨支撑
-    if (indicators.boll && indicators.boll_lb && price <= indicators.boll_lb * 1.02) {
+    if (indicators.boll_lb != null && price <= indicators.boll_lb * 1.02) {
       buyReasons.push('触及布林带下轨');
       buyStrength += 1;
     }
-
-    // 7. CCI超卖
-    if (indicators.cci && indicators.cci < -100) {
+    if (indicators.cci != null && indicators.cci < -100) {
       buyReasons.push('CCI超卖');
+      buyStrength += 1;
+    }
+    if (wr != null && wr > 80) {
+      buyReasons.push('WR超卖');
       buyStrength += 1;
     }
 
@@ -853,52 +776,39 @@ const generateSignalsWithIndicators = (indicatorsData: any[]) => {
     const sellReasons: string[] = [];
     let sellStrength = 0;
 
-    // 1. 均线空头排列
     if (i >= 60 && ma5[i] < ma10[i] && ma10[i] < ma20[i] && ma20[i] < ma60[i]) {
       sellReasons.push('均线空头排列');
       sellStrength += 1;
     }
-
-    // 2. 价格跌破均线
-    if (price < ma20[i] && klineData.value[i-1].close >= ma20[i-1]) {
+    if (price < ma20[i] && prevData && prevData.close >= ma20[i - 1]) {
       sellReasons.push('跌破20日均线');
       sellStrength += 1;
     }
-
-    // 3. RSI超买
-    if (rsi && rsi > 70 && rsi < 80) {
+    if (rsi != null && rsi > 70 && rsi < 80) {
       sellReasons.push('RSI超买');
       sellStrength += 1;
     }
-
-    // 4. MACD死叉
-    if (indicators.macd && indicators.macds) {
-      const prevIndicators = indicatorsMap.get(klineData.value[i-1]?.date);
-      if (prevIndicators && indicators.macd < indicators.macds && prevIndicators.macd >= prevIndicators.macds) {
-        sellReasons.push('MACD死叉');
-        sellStrength += 2;
-      }
+    if (indicators.macd != null && indicators.macds != null && prevIndicators &&
+        indicators.macd < indicators.macds && prevIndicators.macd >= prevIndicators.macds) {
+      sellReasons.push('MACD死叉');
+      sellStrength += 2;
     }
-
-    // 5. KDJ高位死叉
-    if (indicators.kdjk && indicators.kdjd) {
-      const prevIndicators = indicatorsMap.get(klineData.value[i-1]?.date);
-      if (prevIndicators && indicators.kdjk > 70 && indicators.kdjd > 70 && 
-          indicators.kdjk < indicators.kdjd && prevIndicators.kdjk >= prevIndicators.kdjd) {
-        sellReasons.push('KDJ高位死叉');
-        sellStrength += 1;
-      }
+    if (indicators.kdjk != null && indicators.kdjd != null && prevIndicators &&
+        indicators.kdjk > 70 && indicators.kdjd > 70 &&
+        indicators.kdjk < indicators.kdjd && prevIndicators.kdjk >= prevIndicators.kdjd) {
+      sellReasons.push('KDJ高位死叉');
+      sellStrength += 1;
     }
-
-    // 6. 布林带上轨压力
-    if (indicators.boll && indicators.boll_ub && price >= indicators.boll_ub * 0.98) {
+    if (indicators.boll_ub != null && price >= indicators.boll_ub * 0.98) {
       sellReasons.push('触及布林带上轨');
       sellStrength += 1;
     }
-
-    // 7. CCI超买
-    if (indicators.cci && indicators.cci > 100) {
+    if (indicators.cci != null && indicators.cci > 100) {
       sellReasons.push('CCI超买');
+      sellStrength += 1;
+    }
+    if (wr != null && wr < 20) {
+      sellReasons.push('WR超买');
       sellStrength += 1;
     }
 
@@ -1137,39 +1047,6 @@ function calculateKDJ(highs: number[], lows: number[], closes: number[]): { k: n
   return { k, d, j };
 }
 
-// 运行AI分析
-const runAIAnalysis = async () => {
-  if (!stockCode.value) {
-    ElMessage.warning('股票代码不能为空');
-    return;
-  }
-
-  aiAnalyzing.value = true;
-  try {
-    const res: any = await aiAnalysisHttp.get('/api/ai/analysis', {
-      params: {
-        code: stockCode.value,
-        market_type: 'A股',
-        llm_provider: 'deepseek',
-        research_depth: 2,
-        analysts: 'market,fundamentals,news,social',
-        format: 'json'
-      }
-    });
-
-    if (res && res.status === 'success') {
-      aiAnalysisResult.value = res;
-      ElMessage.success('AI分析完成');
-    } else {
-      ElMessage.error(res?.message || 'AI分析失败');
-    }
-  } catch (error: any) {
-    ElMessage.error('AI分析失败: ' + (error.message || '未知错误'));
-  } finally {
-    aiAnalyzing.value = false;
-  }
-};
-
 // 格式化函数
 const formatPrice = (price?: number) => {
   if (price === null || price === undefined) return '-';
@@ -1216,28 +1093,6 @@ const getChangeRateClass = (rate?: number) => {
   return rate >= 0 ? 'price-up' : 'price-down';
 };
 
-const getAIDecisionType = (action?: string) => {
-  if (!action) return 'info';
-  if (action.includes('买入') || action.includes('buy')) return 'success';
-  if (action.includes('卖出') || action.includes('sell')) return 'danger';
-  return 'info';
-};
-
-const getAIDecisionText = (action?: string) => {
-  if (!action) return '持有';
-  if (action.includes('买入') || action.includes('buy')) return '买入';
-  if (action.includes('卖出') || action.includes('sell')) return '卖出';
-  return '持有';
-};
-
-const getRiskType = (risk?: string) => {
-  if (!risk) return 'info';
-  if (risk === 'low') return 'success';
-  if (risk === 'medium') return 'warning';
-  if (risk === 'high') return 'danger';
-  return 'info';
-};
-
 const goBack = () => {
   // 返回到收藏页面或上一页
   if (window.history.length > 1) {
@@ -1248,11 +1103,9 @@ const goBack = () => {
 };
 
 onMounted(() => {
-  // 支持路径参数和查询参数
   stockCode.value = (route.params.code as string) || (route.query.code as string) || '';
   if (stockCode.value) {
-    loadStockInfo();
-    loadKlineData();
+    loadData();
   } else {
     ElMessage.warning('请提供股票代码');
   }
@@ -1332,40 +1185,6 @@ onMounted(() => {
 
   .signals-card {
     margin-bottom: 20px;
-  }
-
-  .ai-analysis-card {
-    margin-bottom: 20px;
-
-    .ai-analysis-content {
-      .reasoning-section {
-        margin-top: 20px;
-
-        h4 {
-          margin: 0 0 10px 0;
-          color: #409EFF;
-        }
-
-        .reasoning-text {
-          white-space: pre-wrap;
-          line-height: 1.6;
-          color: #606266;
-          padding: 10px;
-          background: #f5f7fa;
-          border-radius: 4px;
-        }
-      }
-
-      .reports-section {
-        margin-top: 20px;
-
-        .report-text {
-          white-space: pre-wrap;
-          line-height: 1.6;
-          color: #606266;
-        }
-      }
-    }
   }
 
   .price-up {

@@ -427,9 +427,8 @@ const removeFavorite = async (code: string) => {
 
 const viewKline = (stock: FavoriteStock) => {
   router.push({
-    path: '/indicators',
+    path: '/stock-data/detail/' + stock.code,
     query: {
-      code: stock.code,
       name: stock.name,
       date: stock.latest_date
     }

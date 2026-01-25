@@ -456,7 +456,7 @@ def start_web_service(port=9988, host='localhost', auto_kill=False):
         logger.info(f"   主页:       {main_url}")
         logger.info(f"   功能介绍:   {base_url}/joestock/introduction")
         logger.info(f"   数据管理:   {management_url}")
-        logger.info(f"   指标页面:   {base_url}/joestock/indicators?code=示例代码")
+        logger.info(f"   股票详情:   {base_url}/stock-data/detail/示例代码")
         logger.info("")
         logger.info("💡 提示：")
         logger.info("   - 按 Ctrl+C 停止服务")

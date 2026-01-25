@@ -55,12 +55,6 @@ const stockDataModule: ModuleConfig = {
       component: () => import('@/views/DataTableView.vue'),
       meta: { title: '数据表' }
     },
-    {
-      path: '/indicators',
-      name: 'indicators',
-      component: () => import('@/views/IndicatorsView.vue'),
-      meta: { title: '技术指标' }
-    },
     // 新的模块化路由
     {
       path: '/stock-data/basic',
@@ -109,12 +103,6 @@ const stockDataModule: ModuleConfig = {
       name: 'stock-data-table',
       component: () => import('@/views/DataTableView.vue'),
       meta: { title: '数据表' }
-    },
-    {
-      path: '/stock-data/indicators',
-      name: 'stock-data-indicators',
-      component: () => import('@/views/IndicatorsView.vue'),
-      meta: { title: '技术指标' }
     },
     // {
     //   path: '/stock-data/integration',
