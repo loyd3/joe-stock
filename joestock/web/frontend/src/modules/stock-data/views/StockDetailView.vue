@@ -16,13 +16,6 @@
     <el-card shadow="hover" class="action-card">
       <div class="action-buttons">
         <el-button
-          type="info"
-          :disabled="!stockCode"
-          @click="openBaiduGushitong"
-        >
-          <i class="fa fa-external-link"></i> 百度股市通（新窗口）
-        </el-button>
-        <el-button
           type="primary"
           :disabled="!stockCode"
           @click="goToAIAnalysis"
@@ -37,14 +30,6 @@
         >
           <i class="fa" :class="isFavorite ? 'fa-star' : 'fa-star-o'"></i>
           {{ isFavorite ? '已收藏' : '收藏' }}
-        </el-button>
-        <el-button
-          type="primary"
-          :disabled="!stockCode"
-          :loading="refreshLoading"
-          @click="refreshStockData"
-        >
-          <i class="fa fa-refresh"></i> 刷新数据
         </el-button>
       </div>
     </el-card>
@@ -166,27 +151,6 @@ const toggleFavorite = async () => {
   }
 };
 
-// 刷新股票数据（仅触发后端任务，不在本页做额外请求）
-const refreshStockData = async () => {
-  if (!stockCode.value) return;
-
-  refreshLoading.value = true;
-  try {
-    const response = await http.post('/api/task/execute', {
-      task_type: 'all',
-    });
-
-    if (response && (response as any).status === 'success') {
-      ElMessage.success('数据刷新任务已提交，请稍后在其他页面查看最新数据');
-    } else {
-      ElMessage.error((response as any)?.message || '数据刷新失败');
-    }
-  } catch (error: any) {
-    ElMessage.error('刷新数据失败: ' + (error.message || '未知错误'));
-  } finally {
-    refreshLoading.value = false;
-  }
-};
 
 // 跳转到 AI 分析（仅路由跳转）
 const goToAIAnalysis = () => {
@@ -204,12 +168,6 @@ const goToAIAnalysis = () => {
   });
 };
 
-// 打开百度股市通（新窗口）
-const openBaiduGushitong = () => {
-  if (!stockCode.value) return;
-  const url = `https://gushitong.baidu.com/stock/ab-${stockCode.value}`;
-  window.open(url, '_blank');
-};
 
 
 </script>

@@ -28,7 +28,6 @@
 - 🔄 **策略回测验证**：对选出的股票进行回测，验证策略成功率
 - 🤖 **自动交易支持**：内置自动打新股策略，支持自定义交易策略
 - 🌐 **现代化 Web 界面**：基于 Vue 3 + Element Plus + Vite 构建，支持 PC、平板、手机
-- 🐳 **Docker 支持**：提供优化的 Docker 镜像（仅 170M），一键部署
 - ⚡ **高性能**：多线程处理，单日数据处理仅需约 4 分钟
 
 ### 🛠️ 技术栈
@@ -52,7 +51,6 @@
 ### 📦 项目信息
 
 - **项目地址**：https://github.com/myhhub/stock
-- **Docker 镜像**：https://hub.docker.com/r/mayanghua/joestock（镜像优化构建仅 170M）
 - **许可证**：Apache License 2.0
 - **作者**：joe
 - **版本**：2.1
@@ -144,7 +142,6 @@ joe-stock/
 ├── docs/                       # 项目文档
 ├── examples/                   # 示例代码
 ├── tests/                      # 测试代码
-├── docker/                     # Docker配置
 ├── supervisor/                 # Supervisor配置
 ├── .env.example                # 环境变量示例
 ├── requirements.txt            # 生产依赖
@@ -404,9 +401,7 @@ K线形态作业 klinepattern_data_daily_job.py
 
 # 安装说明
 
-本系统支持Windows、Linux、MacOS，同时本系统创建了Docker镜像，按自己需要选择安装方式。
-
-下面按分常规安装方式、docker镜像安装方式进行一一说明。
+本系统支持Windows、Linux、MacOS。
 
 ## 一：常规安装方式
 
@@ -576,119 +571,6 @@ python basic_data_daily_job.py
 运行 run_trade.bat
 ```
 
-## 二：docker镜像安装方式
-
-没有docker环境，可以参考：[VirtualBox虚拟机安装Ubuntu](https://www.ljjyy.com/archives/2019/10/100590.html)，里面也介绍了python、docker等常用软件的安装，若想在Windows下安装docker自行百度。
-
-### 1.安装数据库镜像
-
-如果已经有Mysql、mariadb数据库可以跳过本步。
-
-运行下面命令：
-
-**特别提醒：执行命令的用户要有root权限，其他命令也如此。例如：ubuntu系统在命令前加上sudo** ，sudo docker......
-
-```
-docker run -d --name InStockDbService \
-    -v /data/mariadb/data:/var/lib/instockdb \
-    -e MYSQL_ROOT_PASSWORD=root \
-    library/mariadb:latest
-```
-
-### 2.安装本系统镜像
-
-a.若按上面【1.安装数据库镜像】装的数据库，运行下面命令：
-
-```
-docker run -dit --name joestock --link=InStockDbService \
-    -p 9988:9988 \
-    -e db_host=InStockDbService \
-    mayanghua/joestock:latest
-```
-
-b.已经有Mysql、mariadb数据库，运行下面命令：
-
-```
-docker run -dit --name joestock \
-    -p 9988:9988 \
-    -e db_host=localhost \
-    -e db_user=root \
-    -e db_password=root \
-    -e db_database=instockdb \
-    -e db_port=3306 \
-    mayanghua/joestock:latest
-```
-
-docker -e 参数说明：
-```
-db_host       # 数据库服务主机
-db_user       # 数据库访问用户
-db_password   # 数据库访问密码
-db_database   # 数据库名称
-db_port       # 数据库服务端口
-```
-按自己数据库实际情况配置参数。
-
-### 3. 系统运行
-
-启动容器后，会自动运行，首先会初始化数据、启动web服务。然后每小时执行“基础数据抓取”，每天17:30执行所有的数据抓取、处理、分析、识别、回测。
-
-打开浏览器，输入：http://localhost:9988/ ，即可使用本系统的可视化功能。
-
-### 4.历史数据
-
-历史数据抓取、处理、分析、识别、回测，运行下面命令：
-
-```
-docker exec -it joestock bash 
-cat joestock/joestock/bin/run_job.sh
-#查看run_job.sh注释,自己选择作业
-------整体作业，支持批量作业------
-当前时间作业 python execute_daily_job.py
-单个时间作业 python execute_daily_job.py 2022-03-01
-枚举时间作业 python execute_daily_job.py 2022-01-01,2021-02-08,2022-03-12
-区间时间作业 python execute_daily_job.py 2022-01-01 2022-03-01
-------单功能作业，支持批量作业，回测数据自动填补到当前
-基础数据实时作业 python basic_data_daily_job.py
-基础数据非实时作业 python basic_data_other_daily_job.py
-股票基本面数据非实时作业 python fundamentals_data_daily_job.py
-指标数据作业 python indicators_data_daily_job.py
-K线形态作业 klinepattern_data_daily_job.py
-策略数据作业 python strategy_data_daily_job.py
-回测数据 python backtest_data_daily_job.py
-第一种方法：
-python execute_daily_job.py 2023-03-01,2023-03-02
-第二种方法：
-修改run_job.sh，然后运行 bash joestock/joestock/bin/run_job.sh
-```
-
-### 5.查看日志
-
-运行下面命令：
-
-```
-docker exec -it joestock bash 
-cat joestock/joestock/log/stock_execute_job.log
-cat joestock/joestock/log/stock_web.log
-```
-
-### 6.docker常用命令
-
-```
-docker container stop joestock InStockDbService
-#停止容器
-docker container prune
-#回收容器
-docker rmi mayanghua/joestock:latest library/mariadb:latest
-#删除镜像
-```
-
-具体参见：[Docker基础之 二.镜像及容器的基本操作](https://www.ljjyy.com/archives/2018/06/100208.html)
-
-### 7.自动交易
-
-目前只支持windows。参考常规安装方式,只需安装python、依赖库，**不需安装mysql、talib等**。
-
 ## 开发指南
 
 ### 添加自定义策略
@@ -728,10 +610,6 @@ A: 参考 [策略开发指南](docs/STRATEGY_DEVELOPMENT.md)，系统提供了�
 ### Q: 支持哪些券商？
 
 A: 目前支持通用同花顺客户端和专用同花顺客户端。详情参考 [自动交易安装说明](#7安装自动交易可选)。
-
-### Q: Docker 镜像如何使用？
-
-A: 参考 [Docker 镜像安装方式](#二docker镜像安装方式) 部分。
 
 ### Q: 如何查看系统日志？
 
