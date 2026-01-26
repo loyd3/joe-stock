@@ -66,15 +66,18 @@ class ChatDashScopeOpenAI(ChatOpenAI):
             )
         
         # 获取 base_url（如果未提供）
+        # 注意：DashScope 必须使用 OpenAI 兼容模式 URL，不能使用旧的 API 路径
         if base_url == "https://dashscope.aliyuncs.com/compatible-mode/v1":
             config_base_url = AIConfigManager.get_config(
                 provider='dashscope',
                 config_key='base_url',
                 user_id=user_id,
-                fallback_to_default=True
+                fallback_to_default=False  # 不使用默认值，因为默认值可能是错误的旧路径
             )
-            if config_base_url:
+            # 只有当配置的 base_url 是 OpenAI 兼容模式 URL 时才使用
+            if config_base_url and 'compatible-mode' in config_base_url:
                 base_url = config_base_url
+            # 否则保持使用默认的兼容模式 URL
         
         # 设置默认参数
         kwargs.setdefault("api_key", api_key)

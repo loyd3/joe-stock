@@ -581,6 +581,42 @@ const llmTemplates: ConfigTemplate[] = [
       }
     ]
   },
+  {
+    id: 'ollama',
+    name: 'Ollama (本地模型)',
+    description: '使用本地 Ollama 服务，支持多种开源模型，无需 API 密钥',
+    icon: 'fa fa-server',
+    configs: [
+      {
+        key: 'llm_provider_default',
+        value: 'ollama',
+        type: 'string',
+        description: '默认 LLM 提供商',
+        category: 'llm'
+      },
+      {
+        key: 'llm_model_ollama',
+        value: 'llama2',
+        type: 'string',
+        description: 'Ollama 默认模型（如：llama2, qwen2.5, mistral 等）',
+        category: 'llm'
+      },
+      {
+        key: 'ollama_base_url',
+        value: 'http://localhost:11435',
+        type: 'string',
+        description: 'Ollama 服务地址（默认端口 11435）',
+        category: 'llm'
+      },
+      {
+        key: 'ollama_auto_start',
+        value: 'true',
+        type: 'boolean',
+        description: 'Ollama 自动启动服务',
+        category: 'llm'
+      }
+    ]
+  },
 ];
 
 // 数据源配置模板

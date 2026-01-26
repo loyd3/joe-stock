@@ -1432,6 +1432,9 @@ INSERT INTO `ai_config` (`config_key`, `config_value`, `config_type`, `descripti
 ('llm_model_anthropic', 'claude-3-opus-20240229', 'string', 'Anthropic 默认模型', 'llm', 1),
 ('llm_model_google', 'gemini-pro', 'string', 'Google AI 默认模型', 'llm', 1),
 ('llm_model_deepseek', 'deepseek-chat', 'string', 'DeepSeek 默认模型', 'llm', 1),
+('llm_model_ollama', 'llama2', 'string', 'Ollama 默认模型', 'llm', 1),
+('ollama_base_url', 'http://localhost:11435', 'string', 'Ollama 服务地址（默认端口 11435）', 'llm', 1),
+('ollama_auto_start', 'true', 'boolean', 'Ollama 自动启动服务', 'llm', 1),
 
 -- API 密钥配置（需要用户自行配置）
 ('api_key_dashscope', '', 'string', 'DashScope API 密钥', 'api_keys', 0),
@@ -2036,5 +2039,36 @@ FROM `spider_config` c
 LEFT JOIN `spider_search_keys` s ON c.`id` = s.`config_id`
 WHERE c.`is_active` = 1
 GROUP BY c.`id`;
+
+-- ============================================
+-- 聊天对话表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `chat_conversation` (
+  `id` VARCHAR(100) NOT NULL COMMENT '对话ID',
+  `user_id` INT NULL DEFAULT NULL COMMENT '用户ID',
+  `title` VARCHAR(200) NULL DEFAULT NULL COMMENT '对话标题',
+  `created_at` DATETIME NULL DEFAULT NULL COMMENT '创建时间',
+  `updated_at` DATETIME NULL DEFAULT NULL COMMENT '更新时间',
+  `is_active` TINYINT(1) NULL DEFAULT 1 COMMENT '是否活跃',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_user_id` (`user_id`) USING BTREE,
+  INDEX `idx_updated_at` (`updated_at`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='聊天对话表';
+
+-- ============================================
+-- 聊天消息表
+-- ============================================
+CREATE TABLE IF NOT EXISTS `chat_message` (
+  `id` VARCHAR(100) NOT NULL COMMENT '消息ID',
+  `conversation_id` VARCHAR(100) NULL DEFAULT NULL COMMENT '对话ID',
+  `user_id` INT NULL DEFAULT NULL COMMENT '用户ID',
+  `role` VARCHAR(20) NULL DEFAULT NULL COMMENT '角色(user/assistant)',
+  `content` TEXT NULL COMMENT '消息内容',
+  `timestamp` DATETIME NULL DEFAULT NULL COMMENT '时间戳',
+  `created_at` DATETIME NULL DEFAULT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_conversation_id` (`conversation_id`) USING BTREE,
+  INDEX `idx_timestamp` (`timestamp`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='聊天消息表';
 
 

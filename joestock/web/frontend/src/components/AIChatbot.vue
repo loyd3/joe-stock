@@ -32,9 +32,19 @@
           </div>
           <div class="chat-header__right">
             <el-button 
+              v-if="currentConversationId && currentMessages.length > 0"
+              text 
+              class="chat-header__clear"
+              @click="clearMessages"
+              title="清除消息"
+            >
+              <el-icon :size="18"><Delete /></el-icon>
+            </el-button>
+            <el-button 
               text 
               class="chat-header__new"
               @click="createNewConversation"
+              title="新对话"
             >
               <el-icon :size="18"><Plus /></el-icon>
             </el-button>
@@ -42,6 +52,7 @@
               text 
               class="chat-header__close"
               @click="toggleChat"
+              title="关闭"
             >
               <el-icon :size="18"><Close /></el-icon>
             </el-button>
@@ -71,7 +82,6 @@
               >
                 <div class="conversation-item__content" @click.stop>
                   <div v-if="!editingConversationId || editingConversationId !== conversation.id" class="conversation-item__title">
-                    {{ conversation.title }}
                     <el-button 
                       text 
                       size="small"
@@ -80,6 +90,8 @@
                     >
                       <el-icon :size="14"><Edit /></el-icon>
                     </el-button>
+                    {{ conversation.title }}
+                    
                   </div>
                   <div v-else class="conversation-item__title-edit">
                     <el-input 
@@ -128,22 +140,15 @@
               </el-icon>
             </div>
             <div class="chat-message__content">
-              <!-- eslint-disable-next-line vue/no-v-html -->
-              <div class="chat-message__text" v-html="formatMessage(message.content)"></div>
-              <div class="chat-message__time">{{ formatTime(message.timestamp) }}</div>
-            </div>
-          </div>
-          
-          <!-- 加载中提示 -->
-          <div v-if="isLoading" class="chat-message chat-message--assistant">
-            <div class="chat-message__avatar">
-              <el-icon :size="20"><Service /></el-icon>
-            </div>
-            <div class="chat-message__content">
-              <div class="chat-message__text">
+              <!-- 如果消息内容为空且正在加载，显示加载状态 -->
+              <div v-if="message.role === 'assistant' && !message.content && isLoading" class="chat-message__text">
                 <el-icon class="is-loading" :size="16"><Loading /></el-icon>
                 <span style="margin-left: 8px;">AI 正在思考中...</span>
               </div>
+              <!-- 否则显示消息内容 -->
+              <div v-else-if="message.content" class="chat-message__text" v-html="formatMessage(message.content)"></div>
+              <!-- 时间戳只在有内容或加载时显示 -->
+              <div v-if="message.content || (message.role === 'assistant' && isLoading)" class="chat-message__time">{{ formatTime(message.timestamp) }}</div>
             </div>
           </div>
         </div>
@@ -156,10 +161,46 @@
               :rows="3"
               :disabled="isLoading"
               resize="none"
-              placeholder="输入您的问题..."
-              @keydown.ctrl.enter="sendMessage"
-              @keydown.meta.enter="sendMessage"
+              placeholder="输入您的问题... (Enter 发送, Shift+Enter 换行, Ctrl/Cmd+K 新对话)"
+              @keydown="handleKeyDown"
             />
+          </div>
+          <div class="chat-footer-options">
+            <div class="chat-model-selector">
+              <span class="chat-option-label">模型：</span>
+              <el-select
+                v-model="selectedModel"
+                :disabled="isLoading"
+                size="small"
+                placeholder="选择模型"
+                style="flex: 1; min-width: 120px;"
+                popper-class="chat-model-selector-popper"
+              >
+                <el-option
+                  v-for="model in availableModels"
+                  :key="model.value"
+                  :label="model.label"
+                  :value="model.value"
+                  class="chat-model-option"
+                >
+                  <div class="chat-model-option-content">
+                    <span class="chat-model-option-label">{{ model.label }}</span>
+                    <el-tag size="small" type="info" effect="plain" class="chat-model-option-tag">
+                      {{ model.provider }}
+                    </el-tag>
+                  </div>
+                </el-option>
+              </el-select>
+            </div>
+            <div class="chat-web-search-toggle">
+              <el-switch
+                v-model="enableWebSearch"
+                active-text="联网搜索"
+                inactive-text=""
+                :disabled="isLoading"
+                size="small"
+              />
+            </div>
           </div>
           <div class="chat-actions">
             <el-button 
@@ -170,12 +211,6 @@
             >
               发送
             </el-button>
-            <el-button 
-              :disabled="isLoading || currentMessages.length === 0"
-              @click="createNewConversation"
-            >
-              新对话
-            </el-button>
           </div>
         </div>
       </div>
@@ -184,10 +219,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick, watch, computed } from 'vue';
+import { ref, nextTick, watch, computed, onUnmounted } from 'vue';
 import { ChatDotRound, Close, User, Service, Loading, Plus, Document, Delete, Edit } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { sendChatMessage } from '@/api/modules/chatbot';
+import { sendChatMessage, getConversations, getConversationMessages, clearConversationMessages, deleteConversation as deleteConversationApi } from '@/api/modules/chatbot';
 
 interface ChatMessage {
   role: 'user' | 'assistant';
@@ -211,6 +246,84 @@ const showConversationList = ref(false);
 const editingConversationId = ref<string | null>(null);
 const editingTitle = ref('');
 const titleInputRef = ref<InstanceType<any> | null>(null);
+const enableWebSearch = ref(false); // 网络搜索开关
+
+// 可用模型列表
+interface ModelOption {
+  label: string;
+  value: string;
+  provider: string;
+  providerKey: string; // 后端使用的提供商键名
+}
+
+const availableModels: ModelOption[] = [
+  { label: 'DeepSeek Chat', value: 'deepseek-chat', provider: 'DeepSeek', providerKey: 'deepseek' },
+  { label: 'DeepSeek Coder', value: 'deepseek-coder', provider: 'DeepSeek', providerKey: 'deepseek' },
+  { label: 'Qwen Turbo', value: 'qwen-turbo', provider: 'DashScope', providerKey: 'dashscope' },
+  { label: 'Qwen Plus', value: 'qwen-plus', provider: 'DashScope', providerKey: 'dashscope' },
+  { label: 'Qwen Max', value: 'qwen-max', provider: 'DashScope', providerKey: 'dashscope' },
+  { label: 'Claude 3 Haiku', value: 'claude-3-haiku-20240307', provider: 'Anthropic', providerKey: 'anthropic' },
+  // Ollama 本地模型（2025年最新流行的三个模型）
+  { label: 'Llama 3.1 (Ollama)', value: 'llama3.1', provider: 'Ollama', providerKey: 'ollama' },
+  { label: 'Qwen 2.5 (Ollama)', value: 'qwen2.5', provider: 'Ollama', providerKey: 'ollama' },
+  { label: 'DeepSeek-R1 (Ollama)', value: 'deepseek-r1', provider: 'Ollama', providerKey: 'ollama' },
+];
+
+const selectedModel = ref('deepseek-chat'); // 默认模型
+
+// 键盘快捷键处理
+const handleKeyDown = (event: Event) => {
+  const keyEvent = event as KeyboardEvent;
+  
+  // Enter 键：发送消息（不按 Shift）
+  if (keyEvent.key === 'Enter' && !keyEvent.shiftKey && !keyEvent.ctrlKey && !keyEvent.metaKey) {
+    keyEvent.preventDefault();
+    if (!isLoading.value && inputMessage.value.trim()) {
+      sendMessage();
+    }
+  }
+  // Ctrl/Cmd + K：创建新对话
+  else if ((keyEvent.ctrlKey || keyEvent.metaKey) && keyEvent.key === 'k') {
+    keyEvent.preventDefault();
+    if (!isLoading.value) {
+      createNewConversation();
+    }
+  }
+  // Ctrl/Cmd + Enter：发送消息（备用快捷键）
+  else if ((keyEvent.ctrlKey || keyEvent.metaKey) && keyEvent.key === 'Enter') {
+    keyEvent.preventDefault();
+    if (!isLoading.value && inputMessage.value.trim()) {
+      sendMessage();
+    }
+  }
+  // Shift + Enter：换行（默认行为，不需要处理）
+};
+
+// 全局键盘快捷键（当聊天框打开时）
+const handleGlobalKeyDown = (event: KeyboardEvent) => {
+  // Escape：关闭聊天框
+  if (event.key === 'Escape' && isOpen.value && !isLoading.value) {
+    // 只有在输入框没有焦点时才关闭，避免误操作
+    const activeElement = document.activeElement;
+    if (!activeElement || activeElement.tagName !== 'TEXTAREA') {
+      toggleChat();
+    }
+  }
+};
+
+// 监听全局键盘事件
+watch(isOpen, (newVal) => {
+  if (newVal) {
+    document.addEventListener('keydown', handleGlobalKeyDown);
+  } else {
+    document.removeEventListener('keydown', handleGlobalKeyDown);
+  }
+});
+
+// 组件卸载时移除监听
+onUnmounted(() => {
+  document.removeEventListener('keydown', handleGlobalKeyDown);
+});
 
 // 对话管理
 const conversations = ref<Conversation[]>([]);
@@ -255,22 +368,66 @@ const createNewConversation = () => {
 };
 
 // 切换对话
-const switchConversation = (conversationId: string) => {
+const switchConversation = async (conversationId: string) => {
   currentConversationId.value = conversationId;
   showConversationList.value = false;
+  
+  // 加载该对话的消息（如果还没有加载）
+  const conversation = conversations.value.find(c => c.id === conversationId);
+  if (conversation && conversation.messages.length === 0) {
+    await loadConversationMessages(conversationId);
+  }
+  
   nextTick(() => {
     scrollToBottom();
   });
 };
 
-// 删除对话
-const deleteConversation = async (conversationId: string) => {
+// 清除当前对话的消息
+const clearMessages = async () => {
+  if (!currentConversationId.value) return;
+  
   try {
-    await ElMessageBox.confirm('确定要删除这个对话吗？', '提示', {
+    await ElMessageBox.confirm('确定要清除当前对话的所有消息吗？清除后消息将无法恢复。', '清除消息', {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       type: 'warning'
     });
+    
+    await clearConversationMessages(currentConversationId.value);
+    
+    // 清除前端消息列表
+    const conversation = conversations.value.find(c => c.id === currentConversationId.value);
+    if (conversation) {
+      conversation.messages = [];
+      // 添加一条欢迎消息
+      conversation.messages.push({
+        role: 'assistant',
+        content: '您好！我是 AI 股票分析助手，可以帮您分析股票、解答投资问题。有什么可以帮您的吗？',
+        timestamp: Date.now()
+      });
+    }
+    
+    ElMessage.success('消息已清除');
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      console.error('清除消息失败:', error);
+      ElMessage.error('清除消息失败，请稍后重试');
+    }
+  }
+};
+
+// 删除对话
+const deleteConversation = async (conversationId: string) => {
+  try {
+    await ElMessageBox.confirm('确定要删除这个对话吗？删除后对话和所有消息将无法恢复。', '删除对话', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    });
+    
+    // 调用后端 API 删除对话
+    await deleteConversationApi(conversationId);
     
     const index = conversations.value.findIndex(c => c.id === conversationId);
     if (index > -1) {
@@ -280,13 +437,19 @@ const deleteConversation = async (conversationId: string) => {
       if (currentConversationId.value === conversationId) {
         if (conversations.value.length > 0) {
           currentConversationId.value = conversations.value[0].id;
+          await loadConversationMessages(conversations.value[0].id);
         } else {
           createNewConversation();
         }
       }
     }
-  } catch {
-    // 用户取消
+    
+    ElMessage.success('对话已删除');
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      console.error('删除对话失败:', error);
+      ElMessage.error('删除对话失败，请稍后重试');
+    }
   }
 };
 
@@ -338,16 +501,69 @@ const updateConversationTitle = (conversationId: string, firstUserMessage: strin
   }
 };
 
+// 加载对话列表
+const loadConversations = async () => {
+  try {
+    const response = await getConversations();
+    if (response.status === 'success' && response.data?.conversations) {
+      // 转换为本地格式
+      conversations.value = response.data.conversations.map(conv => ({
+        id: conv.id,
+        title: conv.title,
+        messages: [], // 消息稍后单独加载
+        createdAt: conv.createdAt,
+        updatedAt: conv.updatedAt
+      }));
+      
+      // 如果没有当前对话ID，使用最新的对话
+      if (!currentConversationId.value && conversations.value.length > 0) {
+        currentConversationId.value = conversations.value[0].id;
+        // 加载当前对话的消息
+        await loadConversationMessages(currentConversationId.value);
+      } else if (currentConversationId.value) {
+        // 加载当前对话的消息
+        await loadConversationMessages(currentConversationId.value);
+      }
+    }
+  } catch (error: any) {
+    console.error('加载对话列表失败:', error);
+    // 失败时不影响使用，可以创建新对话
+  }
+};
+
+// 加载对话消息
+const loadConversationMessages = async (conversationId: string) => {
+  try {
+    const response = await getConversationMessages(conversationId);
+    if (response.status === 'success' && response.data?.messages) {
+      const conversation = conversations.value.find(c => c.id === conversationId);
+      if (conversation) {
+        conversation.messages = response.data.messages;
+        nextTick(() => {
+          scrollToBottom();
+        });
+      }
+    }
+  } catch (error: any) {
+    console.error('加载对话消息失败:', error);
+  }
+};
+
 // 切换聊天框显示/隐藏
-const toggleChat = () => {
+const toggleChat = async () => {
   isOpen.value = !isOpen.value;
   if (isOpen.value) {
+    // 加载对话列表
+    await loadConversations();
+    
     // 如果没有对话，创建新对话
     if (conversations.value.length === 0) {
       createNewConversation();
     } else if (!currentConversationId.value) {
       currentConversationId.value = conversations.value[0].id;
+      await loadConversationMessages(currentConversationId.value);
     }
+    
     nextTick(() => {
       scrollToBottom();
       // 添加类名到主内容区域
@@ -413,36 +629,69 @@ const sendMessage = async () => {
   await nextTick();
   scrollToBottom();
 
-  // 发送到后端
+  // 发送到后端（流式传输）
   isLoading.value = true;
+  
+  // 创建助手消息占位符
+  const assistantMessage: ChatMessage = {
+    role: 'assistant',
+    content: '',
+    timestamp: Date.now()
+  };
+  conversation.messages.push(assistantMessage);
+  
+  // 滚动到底部
+  await nextTick();
+  scrollToBottom();
+  
   try {
-    const history = conversation.messages.slice(0, -1).map(msg => ({
+    const history = conversation.messages.slice(0, -2).map(msg => ({
       role: msg.role,
       content: msg.content
     }));
     
-    const response = await sendChatMessage({
-      message,
-      history
-    });
-
-    const assistantMessage: ChatMessage = {
-      role: 'assistant',
-      content: response.content || '抱歉，我无法回答这个问题。',
-      timestamp: Date.now()
-    };
-    conversation.messages.push(assistantMessage);
-    conversation.updatedAt = Date.now();
+    // 解析模型和提供商
+    const modelInfo = availableModels.find(m => m.value === selectedModel.value) || availableModels[0];
+    
+    // 使用流式传输
+    await sendChatMessage(
+      {
+        message,
+        history,
+        conversation_id: currentConversationId.value || undefined,
+        enable_web_search: enableWebSearch.value,
+        model: selectedModel.value,
+        provider: modelInfo.providerKey
+      },
+      // onChunk: 接收每个数据块
+      (chunk: string) => {
+        assistantMessage.content += chunk;
+        // 实时滚动到底部（使用立即滚动，避免平滑滚动在快速更新时的延迟）
+        nextTick(() => {
+          scrollToBottom(false);
+        });
+      },
+      // onComplete: 传输完成
+      (fullContent: string, conversationId?: string) => {
+        assistantMessage.content = fullContent;
+        // 更新对话ID（如果是新对话）
+        if (conversationId && conversationId !== currentConversationId.value) {
+          currentConversationId.value = conversationId;
+          conversation.id = conversationId;
+        }
+        conversation.updatedAt = Date.now();
+      },
+      // onError: 错误处理
+      (errorMsg: string) => {
+        assistantMessage.content = `抱歉，发生了错误：${errorMsg}`;
+        ElMessage.error('发送消息失败，请稍后重试');
+      }
+    );
   } catch (error: unknown) {
     console.error('发送消息失败:', error);
     const errorMessage = error as { message?: string };
     const errorContent = errorMessage?.message || '网络错误，请稍后重试';
-    const assistantMessage: ChatMessage = {
-      role: 'assistant',
-      content: `抱歉，发生了错误：${errorContent}`,
-      timestamp: Date.now()
-    };
-    conversation.messages.push(assistantMessage);
+    assistantMessage.content = `抱歉，发生了错误：${errorContent}`;
     ElMessage.error('发送消息失败，请稍后重试');
   } finally {
     isLoading.value = false;
@@ -451,26 +700,237 @@ const sendMessage = async () => {
   }
 };
 
-// 滚动到底部
-const scrollToBottom = () => {
+// 滚动到底部（使用平滑滚动）
+const scrollToBottom = (smooth = true) => {
   if (chatBodyRef.value) {
-    chatBodyRef.value.scrollTop = chatBodyRef.value.scrollHeight;
+    if (smooth) {
+      // 使用平滑滚动
+      chatBodyRef.value.scrollTo({
+        top: chatBodyRef.value.scrollHeight,
+        behavior: 'smooth'
+      });
+    } else {
+      // 立即滚动（用于快速更新）
+      chatBodyRef.value.scrollTop = chatBodyRef.value.scrollHeight;
+    }
   }
 };
 
-// 格式化消息内容（支持 Markdown 和换行）
+// HTML 转义函数
+const escapeHtml = (text: string): string => {
+  const map: Record<string, string> = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;'
+  };
+  return text.replace(/[&<>"']/g, (m) => map[m]);
+};
+
+// 格式化消息内容（完整 Markdown 支持）
 const formatMessage = (content: string) => {
   if (!content) return '';
-  // 转义 HTML
-  let formatted = content
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-  // 转换换行
-  formatted = formatted.replace(/\n/g, '<br>');
-  // 简单的代码块处理
-  formatted = formatted.replace(/`([^`]+)`/g, '<code>$1</code>');
-  return formatted;
+  
+  let html = content;
+  
+  // 先处理代码块（```code``` 或 ```language\ncode\n```），避免被其他规则影响
+  const codeBlockPlaceholder = '___CODE_BLOCK_PLACEHOLDER___';
+  const codeBlocks: string[] = [];
+  html = html.replace(/```(\w+)?\n([\s\S]*?)```/g, (_match: string, lang: string | undefined, code: string) => {
+    const language = lang || 'text';
+    const placeholder = `${codeBlockPlaceholder}${codeBlocks.length}___`;
+    codeBlocks.push(`<pre class="markdown-code-block"><code class="language-${language}">${escapeHtml(code.trim())}</code></pre>`);
+    return placeholder;
+  });
+  
+  // 行内代码（`code`），但要排除代码块中的内容
+  html = html.replace(/`([^`\n]+)`/g, '<code class="markdown-inline-code">$1</code>');
+  
+  // 标题（支持 1-6 级）
+  html = html.replace(/^###### (.*$)/gim, '<h6 class="markdown-h6">$1</h6>');
+  html = html.replace(/^##### (.*$)/gim, '<h5 class="markdown-h5">$1</h5>');
+  html = html.replace(/^#### (.*$)/gim, '<h4 class="markdown-h4">$1</h4>');
+  html = html.replace(/^### (.*$)/gim, '<h3 class="markdown-h3">$1</h3>');
+  html = html.replace(/^## (.*$)/gim, '<h2 class="markdown-h2">$1</h2>');
+  html = html.replace(/^# (.*$)/gim, '<h1 class="markdown-h1">$1</h1>');
+  
+  // 粗体（**text** 或 __text__）
+  html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/__(.*?)__/g, '<strong>$1</strong>');
+  
+  // 斜体（*text* 或 _text_），但要避免与粗体冲突
+  html = html.replace(/(?<!\*)\*(?!\*)([^*]+?)\*(?!\*)/g, '<em>$1</em>');
+  html = html.replace(/(?<!_)_(?!_)([^_]+?)_(?!_)/g, '<em>$1</em>');
+  
+  // 删除线（~~text~~）
+  html = html.replace(/~~(.*?)~~/g, '<del>$1</del>');
+  
+  // 链接（[text](url)）
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="markdown-link">$1</a>');
+  
+  // 图片（![alt](url)）
+  html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1" class="markdown-image" />');
+  
+  // 引用（> text，支持多行）
+  html = html.replace(/^>\s+(.+)$/gim, '<blockquote class="markdown-quote">$1</blockquote>');
+  
+  // 水平线（--- 或 ***）
+  html = html.replace(/^(\*{3,}|-{3,})$/gim, '<hr class="markdown-hr" />');
+  
+  // 无序列表（- 或 * 开头）
+  const processUnorderedList = (text: string): string => {
+    const lines = text.split('\n');
+    let inList = false;
+    let listItems: string[] = [];
+    let result: string[] = [];
+    
+    lines.forEach((line: string) => {
+      const listMatch = line.match(/^[\*\-\+]\s+(.+)$/);
+      if (listMatch) {
+        if (!inList) {
+          inList = true;
+        }
+        listItems.push(`<li>${listMatch[1]}</li>`);
+      } else {
+        if (inList && listItems.length > 0) {
+          result.push(`<ul class="markdown-list">${listItems.join('')}</ul>`);
+          listItems = [];
+          inList = false;
+        }
+        result.push(line);
+      }
+    });
+    
+    if (inList && listItems.length > 0) {
+      result.push(`<ul class="markdown-list">${listItems.join('')}</ul>`);
+    }
+    
+    return result.join('\n');
+  };
+  html = processUnorderedList(html);
+  
+  // 有序列表（数字. 开头）
+  const processOrderedList = (text: string): string => {
+    const lines = text.split('\n');
+    let inList = false;
+    let listItems: string[] = [];
+    let result: string[] = [];
+    
+    lines.forEach((line: string) => {
+      const listMatch = line.match(/^\d+\.\s+(.+)$/);
+      if (listMatch) {
+        if (!inList) {
+          inList = true;
+        }
+        listItems.push(`<li>${listMatch[1]}</li>`);
+      } else {
+        if (inList && listItems.length > 0) {
+          result.push(`<ol class="markdown-list">${listItems.join('')}</ol>`);
+          listItems = [];
+          inList = false;
+        }
+        result.push(line);
+      }
+    });
+    
+    if (inList && listItems.length > 0) {
+      result.push(`<ol class="markdown-list">${listItems.join('')}</ol>`);
+    }
+    
+    return result.join('\n');
+  };
+  html = processOrderedList(html);
+  
+  // 表格处理
+  const tableRegex = /(\|.+\|(?:\n\|[:\-\s\|]+\|)?(?:\n\|.+\|)+)/g;
+  html = html.replace(tableRegex, (match: string) => {
+    const lines = match.trim().split('\n').filter((line: string) => line.trim());
+    if (lines.length < 2) return match;
+    
+    const header = lines[0];
+    const separator = lines[1];
+    const rows = lines.slice(2);
+    
+    if (!separator.includes('-') && !separator.includes(':')) return match;
+    
+    const headerCells = header.split('|').filter((cell: string) => cell.trim()).map((cell: string) => cell.trim());
+    let tableHtml = '<table class="markdown-table"><thead><tr>';
+    headerCells.forEach((cell: string) => {
+      tableHtml += `<th>${cell}</th>`;
+    });
+    tableHtml += '</tr></thead><tbody>';
+    
+    rows.forEach((row: string) => {
+      const cells = row.split('|').filter((cell: string) => cell.trim()).map((cell: string) => cell.trim());
+      tableHtml += '<tr>';
+      cells.forEach((cell: string) => {
+        tableHtml += `<td>${cell}</td>`;
+      });
+      tableHtml += '</tr>';
+    });
+    
+    tableHtml += '</tbody></table>';
+    return tableHtml;
+  });
+  
+  // 段落处理（两个换行分隔段落）
+  const lines = html.split('\n');
+  let processedLines: string[] = [];
+  let currentParagraph: string[] = [];
+  
+  lines.forEach((line: string) => {
+    const trimmed = line.trim();
+    
+    // 如果是空行，结束当前段落
+    if (!trimmed) {
+      if (currentParagraph.length > 0) {
+        const paraText = currentParagraph.join(' ').trim();
+        if (paraText && !paraText.match(/^<(h[1-6]|p|div|ul|ol|table|blockquote|hr|pre)/)) {
+          processedLines.push(`<p class="markdown-paragraph">${paraText}</p>`);
+        } else if (paraText) {
+          processedLines.push(paraText);
+        }
+        currentParagraph = [];
+      }
+      return;
+    }
+    
+    // 如果已经是 HTML 标签，直接添加
+    if (trimmed.match(/^<(h[1-6]|p|div|ul|ol|table|blockquote|hr|pre|code)/)) {
+      if (currentParagraph.length > 0) {
+        const paraText = currentParagraph.join(' ').trim();
+        if (paraText) {
+          processedLines.push(`<p class="markdown-paragraph">${paraText}</p>`);
+        }
+        currentParagraph = [];
+      }
+      processedLines.push(trimmed);
+      return;
+    }
+    
+    // 否则添加到当前段落
+    currentParagraph.push(trimmed);
+  });
+  
+  // 处理最后一个段落
+  if (currentParagraph.length > 0) {
+    const paraText = currentParagraph.join(' ').trim();
+    if (paraText && !paraText.match(/^<(h[1-6]|p|div|ul|ol|table|blockquote|hr|pre)/)) {
+      processedLines.push(`<p class="markdown-paragraph">${paraText}</p>`);
+    } else if (paraText) {
+      processedLines.push(paraText);
+    }
+  }
+  
+  html = processedLines.join('\n');
+  
+  // 恢复代码块
+  codeBlocks.forEach((codeBlock, index) => {
+    html = html.replace(`${codeBlockPlaceholder}${index}___`, codeBlock);
+  });
+  
+  return html;
 };
 
 // 格式化时间
@@ -505,6 +965,22 @@ watch(() => currentMessages.value.length, () => {
     scrollToBottom();
   });
 });
+
+// 监听最后一条消息的内容变化（用于流式传输时实时滚动）
+watch(() => {
+  const messages = currentMessages.value;
+  if (messages.length > 0) {
+    const lastMessage = messages[messages.length - 1];
+    // 返回最后一条消息的内容和长度，用于触发滚动
+    return lastMessage ? `${lastMessage.role}-${lastMessage.content.length}` : '';
+  }
+  return '';
+}, () => {
+  // 当消息内容更新时，自动滚动到底部
+  nextTick(() => {
+    scrollToBottom();
+  });
+}, { flush: 'post' }); // 使用 post 确保在 DOM 更新后执行
 
 // 监听对话切换
 watch(() => currentConversationId.value, () => {
@@ -609,9 +1085,9 @@ watch(() => currentConversationId.value, () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--el-color-primary);
+  background: linear-gradient(135deg, #667eea, #764ba2) !important;
   color: white;
-  flex-shrink: 0;
+
 
   &__left {
     display: flex;
@@ -628,13 +1104,21 @@ watch(() => currentConversationId.value, () => {
 
   &__menu,
   &__new,
-  &__close {
+  &__close,
+  &__clear {
     color: white;
     border: none;
     
     &:hover {
-      background: rgba(255, 255, 255, 0.1);
-      color: white;
+      background: var(--el-fill-color-light);
+      color: var(--el-text-color-primary);
+    }
+  }
+
+  &__clear {
+    &:hover {
+      background: var(--el-color-danger-light-9);
+      color: var(--el-color-danger);
     }
   }
 
@@ -645,6 +1129,14 @@ watch(() => currentConversationId.value, () => {
     font-weight: 600;
     font-size: 16px;
     flex: 1;
+    color: white;
+  }
+}
+
+// 修改 chatbot 中所有 text 类型按钮的 hover 文字颜色为黑色
+.ai-chatbot {
+  :deep(.el-button.is-text:not(.is-disabled):hover) {
+    color: #000000 !important;
   }
 }
 
@@ -745,15 +1237,11 @@ watch(() => currentConversationId.value, () => {
   &__edit {
     opacity: 0;
     transition: opacity 0.2s;
-    color: var(--el-color-primary);
+    color: var(--el-color-primary-light-3);
+    background: rgba(96, 125, 139, 0.1);
     font-size: 12px;
     padding: 2px 4px;
-    margin-left: auto;
     
-    &:hover {
-      color: var(--el-color-primary-light-3);
-      background: rgba(96, 125, 139, 0.1);
-    }
   }
 
   &__delete {
@@ -818,6 +1306,44 @@ watch(() => currentConversationId.value, () => {
     .chat-message__time {
       color: rgba(255, 255, 255, 0.8);
     }
+
+    // 用户消息中的 markdown 样式（白色文字）
+    .chat-message__text {
+      :deep(.markdown-paragraph),
+      :deep(.markdown-h1),
+      :deep(.markdown-h2),
+      :deep(.markdown-h3),
+      :deep(.markdown-h4),
+      :deep(.markdown-h5),
+      :deep(.markdown-h6),
+      :deep(strong) {
+        color: rgba(255, 255, 255, 0.95);
+      }
+
+      :deep(.markdown-inline-code) {
+        background: rgba(255, 255, 255, 0.2);
+        color: rgba(255, 255, 255, 0.95);
+      }
+
+      :deep(.markdown-code-block) {
+        background: rgba(0, 0, 0, 0.2);
+        border-color: rgba(255, 255, 255, 0.3);
+
+        code {
+          color: rgba(255, 255, 255, 0.95);
+        }
+      }
+
+      :deep(.markdown-link) {
+        color: rgba(255, 255, 255, 0.9);
+        border-bottom-color: rgba(255, 255, 255, 0.5);
+
+        &:hover {
+          color: white;
+          border-bottom-color: white;
+        }
+      }
+    }
   }
 
   &--assistant {
@@ -856,10 +1382,161 @@ watch(() => currentConversationId.value, () => {
   }
 
   &__text {
-    line-height: 1.6;
+    line-height: 1.7;
     font-size: var(--el-font-size-base);
     white-space: pre-wrap; // 保留换行和空格
+    word-wrap: break-word;
+    word-break: break-word;
 
+    // Markdown 样式
+    :deep(.markdown-paragraph) {
+      margin: 0.75rem 0;
+      line-height: 1.7;
+    }
+
+    :deep(.markdown-h1) {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin: 1rem 0 0.75rem 0;
+      padding-bottom: 0.5rem;
+      border-bottom: 2px solid var(--el-border-color-lighter);
+    }
+
+    :deep(.markdown-h2) {
+      font-size: 1.3rem;
+      font-weight: 600;
+      margin: 1rem 0 0.5rem 0;
+    }
+
+    :deep(.markdown-h3) {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin: 0.75rem 0 0.5rem 0;
+    }
+
+    :deep(.markdown-h4),
+    :deep(.markdown-h5),
+    :deep(.markdown-h6) {
+      font-size: 1rem;
+      font-weight: 600;
+      margin: 0.5rem 0;
+    }
+
+    :deep(strong) {
+      font-weight: 600;
+      color: var(--el-text-color-primary);
+    }
+
+    :deep(em) {
+      font-style: italic;
+    }
+
+    :deep(del) {
+      text-decoration: line-through;
+      opacity: 0.7;
+    }
+
+    :deep(.markdown-inline-code) {
+      background: var(--el-fill-color-light);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+      font-size: 0.9em;
+      color: var(--el-color-primary);
+      font-weight: 500;
+    }
+
+    :deep(.markdown-code-block) {
+      background: #f5f7fa;
+      border: 1px solid var(--el-border-color-lighter);
+      border-radius: 6px;
+      padding: 12px;
+      margin: 1rem 0;
+      overflow-x: auto;
+      font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+      font-size: 0.9rem;
+      line-height: 1.6;
+
+      code {
+        background: transparent;
+        padding: 0;
+        border-radius: 0;
+        color: var(--el-text-color-primary);
+        display: block;
+        white-space: pre;
+      }
+    }
+
+    :deep(.markdown-list) {
+      margin: 0.75rem 0;
+      padding-left: 1.5rem;
+
+      li {
+        margin: 0.25rem 0;
+        line-height: 1.6;
+      }
+    }
+
+    :deep(.markdown-quote) {
+      border-left: 3px solid var(--el-color-primary);
+      padding-left: 1rem;
+      margin: 0.75rem 0;
+      color: var(--el-text-color-secondary);
+      font-style: italic;
+      background: var(--el-fill-color-lighter);
+      padding: 0.75rem 1rem;
+      border-radius: 4px;
+    }
+
+    :deep(.markdown-hr) {
+      border: none;
+      border-top: 1px solid var(--el-border-color-lighter);
+      margin: 1rem 0;
+    }
+
+    :deep(.markdown-link) {
+      color: var(--el-color-primary);
+      text-decoration: none;
+      border-bottom: 1px solid transparent;
+      transition: all 0.2s;
+
+      &:hover {
+        border-bottom-color: var(--el-color-primary);
+        text-decoration: underline;
+      }
+    }
+
+    :deep(.markdown-image) {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+      margin: 0.75rem 0;
+    }
+
+    :deep(.markdown-table) {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+
+      th,
+      td {
+        border: 1px solid var(--el-border-color-lighter);
+        padding: 8px 12px;
+        text-align: left;
+      }
+
+      th {
+        background: var(--el-fill-color-light);
+        font-weight: 600;
+      }
+
+      tr:nth-child(even) {
+        background: var(--el-fill-color-lighter);
+      }
+    }
+
+    // 兼容旧代码样式
     :deep(code) {
       background: var(--el-fill-color-light);
       padding: 2px 6px;
@@ -897,7 +1574,7 @@ watch(() => currentConversationId.value, () => {
 }
 
 .chat-input-wrapper {
-  margin-bottom: 12px;
+  margin-bottom: 6px;
   
   :deep(.el-textarea__inner) {
     border-radius: var(--el-border-radius-base);
@@ -908,6 +1585,131 @@ watch(() => currentConversationId.value, () => {
   
   :deep(.el-textarea) {
     width: 100%;
+  }
+}
+
+.chat-footer-options {
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.chat-model-selector {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--el-font-size-small);
+  color: var(--el-text-color-secondary);
+  padding: 6px 12px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  transition: all 0.2s;
+  
+  &:hover {
+    background: var(--el-fill-color-light);
+    border-color: var(--el-border-color);
+  }
+  
+  .chat-option-label {
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--el-text-color-regular);
+  }
+  
+  :deep(.el-select) {
+    flex: 1;
+    min-width: 0;
+    
+    .el-input__inner {
+      font-size: var(--el-font-size-small);
+      background: var(--el-bg-color);
+      border: 1px solid var(--el-border-color-lighter);
+      border-radius: 6px;
+      transition: all 0.2s;
+      
+      &:hover {
+        border-color: var(--el-border-color);
+      }
+      
+      &:focus {
+        border-color: var(--el-color-primary);
+        box-shadow: 0 0 0 2px var(--el-color-primary-light-9);
+      }
+    }
+    
+    .el-input__wrapper {
+      box-shadow: none;
+      
+      &.is-focus {
+        box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+      }
+    }
+  }
+  
+  :deep(.el-select__tags) {
+    max-width: 100%;
+  }
+}
+
+.chat-web-search-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--el-font-size-small);
+  color: var(--el-text-color-secondary);
+  
+  :deep(.el-switch) {
+    --el-switch-on-color: var(--el-color-primary);
+  }
+}
+
+.chat-web-search-hint {
+  font-size: var(--el-font-size-extra-small);
+  color: var(--el-text-color-placeholder);
+  margin-left: 4px;
+}
+
+// 模型选择器下拉框样式优化
+:deep(.chat-model-selector-popper) {
+  .chat-model-option {
+    padding: 10px 12px;
+    transition: all 0.2s;
+    
+    &:hover {
+      background: var(--el-fill-color-light);
+    }
+    
+    &.selected {
+      background: var(--el-color-primary-light-9);
+      color: var(--el-color-primary);
+    }
+  }
+  
+  .chat-model-option-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+  
+  .chat-model-option-label {
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+    flex: 1;
+    min-width: 0;
+  }
+  
+  .chat-model-option-tag {
+    flex-shrink: 0;
+    font-size: 11px;
+    padding: 2px 6px;
+    height: auto;
+    line-height: 1.4;
   }
 }
 

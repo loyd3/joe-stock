@@ -13,6 +13,13 @@ export const aiAnalysisHttp = axios.create({
   timeout: 1800000 // 30 分钟（1800 秒），AI 分析可能需要较长时间
 });
 
+// 为 Chatbot 创建专用的 HTTP 客户端，使用较长的超时时间（5 分钟）
+// 因为网络搜索和 LLM 响应可能需要较长时间
+export const chatbotHttp = axios.create({
+  baseURL: '/joestock',
+  timeout: 300000 // 5 分钟（300 秒），网络搜索 + LLM 响应可能需要较长时间
+});
+
 // 请求拦截器 - 添加token和缓存控制
 const requestInterceptor = (config: any) => {
   // 从cookie获取token
@@ -100,10 +107,12 @@ const errorInterceptor = async (error: any) => {
 // 添加请求拦截器
 http.interceptors.request.use(requestInterceptor, (error) => Promise.reject(error));
 aiAnalysisHttp.interceptors.request.use(requestInterceptor, (error) => Promise.reject(error));
+chatbotHttp.interceptors.request.use(requestInterceptor, (error) => Promise.reject(error));
 
 // 添加响应拦截器
 http.interceptors.response.use(responseInterceptor, errorInterceptor);
 aiAnalysisHttp.interceptors.response.use(responseInterceptor, errorInterceptor);
+chatbotHttp.interceptors.response.use(responseInterceptor, errorInterceptor);
 
 export default http;
 

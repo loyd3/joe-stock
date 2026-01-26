@@ -177,12 +177,56 @@ def search_multi_engine(
 def search_duckduckgo(query: str, num_results: int = 5, timeout: int = 10) -> Dict[str, Any]:
     """
     DuckDuckGo 搜索（改进版）
-    使用 DuckDuckGo Instant Answer API 和 HTML 解析
+    优先尝试使用 duckduckgo-search 库，如果不可用则回退到 HTML 解析
     """
     try:
         logger.info(f"🔍 [DuckDuckGo] 查询: {query}")
         
-        # 方法1：尝试使用 Instant Answer API（更快，但结果有限）
+        # 方法1：尝试使用 duckduckgo-search 库（最可靠）
+        try:
+            import duckduckgo_search
+            logger.info("尝试使用 duckduckgo_search 库进行搜索")
+            
+            # 尝试新版本 API (DDGS)
+            try:
+                from duckduckgo_search import DDGS
+                with DDGS() as ddgs:
+                    results = list(ddgs.text(query, max_results=num_results))
+                    if results:
+                        items = []
+                        for r in results[:num_results]:
+                            items.append({
+                                "title": r.get('title', '无标题')[:200],
+                                "link": r.get('href', ''),
+                                "snippet": r.get('body', '')[:300]
+                            })
+                        if items:
+                            logger.info(f"✅ [DuckDuckGo] 使用 duckduckgo_search (DDGS) 库找到 {len(items)} 条结果")
+                            return {"items": items}
+            except (ImportError, AttributeError):
+                # 尝试旧版本 API (ddg)
+                try:
+                    from duckduckgo_search import ddg
+                    results = ddg(query, max_results=num_results)
+                    if results:
+                        items = []
+                        for r in results[:num_results]:
+                            items.append({
+                                "title": r.get('title', '无标题')[:200],
+                                "link": r.get('href', ''),
+                                "snippet": r.get('body', '')[:300]
+                            })
+                        if items:
+                            logger.info(f"✅ [DuckDuckGo] 使用 duckduckgo_search (ddg) 库找到 {len(items)} 条结果")
+                            return {"items": items}
+                except (ImportError, AttributeError) as e2:
+                    logger.debug(f"duckduckgo_search 旧版本 API 也不可用: {e2}")
+        except ImportError:
+            logger.debug("duckduckgo_search 库未安装，使用备用方法")
+        except Exception as e:
+            logger.warning(f"duckduckgo_search 库搜索失败: {e}，尝试备用方法")
+        
+        # 方法2：尝试使用 Instant Answer API（更快，但结果有限）
         try:
             ia_url = "https://api.duckduckgo.com/"
             ia_params = {
@@ -203,19 +247,28 @@ def search_duckduckgo(query: str, num_results: int = 5, timeout: int = 10) -> Di
                     logger.info(f"✅ [DuckDuckGo] 从 Instant Answer 获取结果")
                     return {"items": items}
         except Exception as e:
-            logger.debug(f"DuckDuckGo Instant Answer 失败，使用HTML解析: {e}")
+            logger.debug(f"DuckDuckGo Instant Answer 失败: {e}")
         
-        # 方法2：使用 HTML 解析（备用）
-        url = "https://html.duckduckgo.com/html/"
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            'Accept-Language': 'en-US,en;q=0.5',
-        }
-        params = {'q': query}
-        
-        resp = requests.get(url, params=params, headers=headers, timeout=timeout)
-        resp.raise_for_status()
+        # 方法3：使用 HTML 解析（最后备用，但可能不稳定）
+        # 注意：DuckDuckGo HTML 接口可能不稳定，如果连接超时则跳过
+        try:
+            url = "https://html.duckduckgo.com/html/"
+            headers = {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.5',
+            }
+            params = {'q': query}
+            
+            # 使用较短的超时时间，避免长时间等待
+            resp = requests.get(url, params=params, headers=headers, timeout=min(timeout, 8))
+            resp.raise_for_status()
+        except requests.exceptions.Timeout:
+            logger.warning("DuckDuckGo HTML 解析连接超时，跳过此方法")
+            return {"error": "DuckDuckGo 连接超时", "items": []}
+        except requests.exceptions.RequestException as e:
+            logger.warning(f"DuckDuckGo HTML 解析请求失败: {e}")
+            return {"error": f"网络请求失败: {str(e)}", "items": []}
         
         from bs4 import BeautifulSoup
         soup = BeautifulSoup(resp.text, 'html.parser')

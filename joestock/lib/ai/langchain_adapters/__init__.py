@@ -11,6 +11,7 @@ from .deepseek_adapter import ChatDeepSeek
 from .dashscope_adapter import ChatDashScopeOpenAI
 from .google_adapter import ChatGoogleOpenAI
 from .openai_compatible_base import ChatCustomOpenAI, OpenAICompatibleBase
+from .ollama_adapter import ChatOllama
 
 __all__ = [
     'ChatDeepSeek',
@@ -18,5 +19,6 @@ __all__ = [
     'ChatGoogleOpenAI',
     'ChatCustomOpenAI',
     'OpenAICompatibleBase',
+    'ChatOllama',
 ]
 

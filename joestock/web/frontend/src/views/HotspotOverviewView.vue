@@ -377,6 +377,9 @@ onMounted(() => {
   .search-card {
     margin-bottom: 20px;
     border-radius: 8px;
+    border: 1px solid #dcdfe6;
+    background: linear-gradient(to bottom, #ffffff 0%, #fafbfc 100%);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 
     :deep(.el-card__body) {
       padding: 20px;
@@ -394,11 +397,22 @@ onMounted(() => {
   .trending-card {
     margin-bottom: 20px;
     border-radius: 8px;
+    border: 1px solid #dcdfe6;
+    background: linear-gradient(to bottom, #ffffff 0%, #fafbfc 100%);
 
     :deep(.el-card__header) {
-      background: #fff;
-      border-bottom: 1px solid #ebeef5;
+      background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+      border-bottom: 1.5px solid #dcdfe6;
       padding: 18px 20px;
+      
+      .card-header {
+        i {
+          background: linear-gradient(135deg, #ff6b6b 0%, #ffa726 100%);
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          background-clip: text;
+        }
+      }
     }
 
     .trending-topics {
@@ -409,9 +423,43 @@ onMounted(() => {
       .topic-tag {
         cursor: pointer;
         transition: all 0.3s;
+        font-weight: 500;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        color: #fff;
 
         &:hover {
-          transform: scale(1.05);
+          transform: scale(1.05) translateY(-2px);
+          box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+        }
+
+        // 为不同排名的标签添加渐变色
+        &:nth-child(1) {
+          background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%);
+          border: none;
+        }
+        &:nth-child(2) {
+          background: linear-gradient(135deg, #ffa726 0%, #fb8c00 100%);
+          border: none;
+        }
+        &:nth-child(3) {
+          background: linear-gradient(135deg, #ffd54f 0%, #ffc107 100%);
+          border: none;
+        }
+        &:nth-child(4),
+        &:nth-child(5) {
+          background: linear-gradient(135deg, #66bb6a 0%, #4caf50 100%);
+          border: none;
+        }
+        &:nth-child(6),
+        &:nth-child(7) {
+          background: linear-gradient(135deg, #42a5f5 0%, #2196f3 100%);
+          border: none;
+        }
+        &:nth-child(8),
+        &:nth-child(9),
+        &:nth-child(10) {
+          background: linear-gradient(135deg, #ab47bc 0%, #9c27b0 100%);
+          border: none;
         }
       }
     }
@@ -420,10 +468,12 @@ onMounted(() => {
   .list-card {
     border-radius: 8px;
     box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+    border: 1px solid #dcdfe6;
+    background: linear-gradient(to bottom, #ffffff 0%, #fafbfc 100%);
 
     :deep(.el-card__header) {
-      background: #fff;
-      border-bottom: 1px solid #ebeef5;
+      background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+      border-bottom: 1.5px solid #dcdfe6;
       padding: 18px 20px;
     }
 
@@ -437,11 +487,16 @@ onMounted(() => {
       align-items: center;
       font-weight: 600;
       font-size: 16px;
-      color: #303133;
+      color: #1d1d1d;
 
       i {
         margin-right: 8px;
         color: #409eff;
+        font-size: 18px;
+        background: linear-gradient(135deg, #409eff 0%, #66b3ff 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
       }
 
       .header-actions {
@@ -459,16 +514,76 @@ onMounted(() => {
         margin-bottom: 10px;
         background: #fff;
         border-radius: 8px;
-        border: 1px solid #ebeef5;
+        border: 1.5px solid #dcdfe6;
+        border-left: 4px solid #dcdfe6;
         transition: all 0.3s;
+        position: relative;
+
+        // 为不同排名的项添加左侧彩色边框
+        &:nth-child(1),
+        &:nth-child(2),
+        &:nth-child(3) {
+          border-left-color: #ff6b6b;
+          background: linear-gradient(to right, #fff5f5 0%, #fff 10%);
+        }
+        &:nth-child(4),
+        &:nth-child(5),
+        &:nth-child(6),
+        &:nth-child(7),
+        &:nth-child(8),
+        &:nth-child(9),
+        &:nth-child(10) {
+          border-left-color: #ffa726;
+          background: linear-gradient(to right, #fff8f0 0%, #fff 10%);
+        }
+        &:nth-child(11),
+        &:nth-child(12),
+        &:nth-child(13),
+        &:nth-child(14),
+        &:nth-child(15) {
+          border-left-color: #66bb6a;
+          background: linear-gradient(to right, #f1f8f4 0%, #fff 10%);
+        }
+        &:nth-child(16),
+        &:nth-child(17),
+        &:nth-child(18),
+        &:nth-child(19),
+        &:nth-child(20) {
+          border-left-color: #42a5f5;
+          background: linear-gradient(to right, #f0f7ff 0%, #fff 10%);
+        }
 
         &:hover {
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
           transform: translateY(-2px);
+          border-color: #c0c4cc;
+          border-left-width: 5px;
         }
 
         .hotspot-rank {
           flex-shrink: 0;
+          
+          :deep(.el-tag) {
+            font-weight: 600;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+            border: none;
+            min-width: 32px;
+            text-align: center;
+          }
+          
+          // 为不同排名添加渐变色
+          :deep(.el-tag--danger) {
+            background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%);
+            color: #fff;
+          }
+          :deep(.el-tag--warning) {
+            background: linear-gradient(135deg, #ffa726 0%, #fb8c00 100%);
+            color: #fff;
+          }
+          :deep(.el-tag--info) {
+            background: linear-gradient(135deg, #42a5f5 0%, #2196f3 100%);
+            color: #fff;
+          }
         }
 
         .hotspot-content {
@@ -477,16 +592,24 @@ onMounted(() => {
           .hotspot-title {
             font-size: 16px;
             font-weight: 500;
-            color: #303133;
+            color: #1d1d1d;
             margin-bottom: 8px;
-            line-height: 1.5;
+            line-height: 1.6;
 
             :deep(.el-link) {
               font-weight: 500;
+              color: #1d1d1d;
+              transition: all 0.2s;
               
               &:hover {
                 text-decoration: underline;
+                color: #409eff;
+                text-shadow: 0 0 8px rgba(64, 158, 255, 0.2);
               }
+            }
+
+            span {
+              color: #1d1d1d;
             }
           }
 
@@ -495,14 +618,23 @@ onMounted(() => {
             align-items: center;
             gap: 10px;
             font-size: 12px;
-            color: #909399;
+            color: #606266;
 
             .platform-tag {
               margin-right: 5px;
+              font-weight: 500;
+              background: linear-gradient(135deg, #409eff 0%, #66b3ff 100%);
+              border: none;
+              color: #fff;
+              box-shadow: 0 2px 4px rgba(64, 158, 255, 0.3);
             }
 
             .timestamp {
-              color: #909399;
+              color: #606266;
+              font-weight: 400;
+              padding: 2px 8px;
+              background: #f5f7fa;
+              border-radius: 4px;
             }
           }
         }
@@ -521,7 +653,7 @@ onMounted(() => {
 
   .empty-icon {
     font-size: 64px;
-    color: #c0c4cc;
+    color: #909399;
     margin-bottom: 20px;
   }
 

@@ -74,15 +74,15 @@ class AIConfigManager:
             'default_model': 'deepseek-chat',
         },
         'qwen': {
-            'base_url': 'https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation',
+            'base_url': 'https://dashscope.aliyuncs.com/compatible-mode/v1',
             'default_model': 'qwen-turbo',
         },
         'dashscope': {
-            'base_url': 'https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation',
+            'base_url': 'https://dashscope.aliyuncs.com/compatible-mode/v1',
             'default_model': 'qwen-turbo',
         },
         'ollama': {
-            'base_url': 'http://localhost:11434/api/generate',
+            'base_url': 'http://localhost:11435',
             'default_model': 'llama2',
         },
         'openai': {
