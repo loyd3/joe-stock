@@ -168,3 +168,4 @@ Thumbs.db
 /logs/
 /logs/
 /data/rag_chromadb/
+rag_chromadb/
