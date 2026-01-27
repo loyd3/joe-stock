@@ -16,7 +16,21 @@
 
     <!-- 右侧聊天框 -->
     <transition name="slide-left">
-      <div v-if="isOpen" class="chat-panel">
+      <div v-if="isOpen" class="chat-panel" :style="{ width: `${chatPanelWidth}px` }">
+        <!-- 拖动调整宽度的手柄 -->
+        <div 
+          class="chat-panel__resizer"
+          :class="{ 'chat-panel__resizer--dragging': isResizing }"
+          @mousedown="handleResizeStart"
+        >
+          <div class="chat-panel__resizer-handle">
+            <div class="chat-panel__resizer-dots">
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+          </div>
+        </div>
         <div class="chat-header">
           <div class="chat-header__left">
             <el-button 
@@ -247,6 +261,10 @@ const editingConversationId = ref<string | null>(null);
 const editingTitle = ref('');
 const titleInputRef = ref<InstanceType<any> | null>(null);
 const enableWebSearch = ref(false); // 网络搜索开关
+const chatPanelWidth = ref(420); // 聊天面板宽度，默认420px
+const isResizing = ref(false); // 是否正在调整大小
+const resizeStartX = ref(0); // 开始调整时的X坐标
+const resizeStartWidth = ref(420); // 开始调整时的宽度
 
 // 可用模型列表
 interface ModelOption {
@@ -323,6 +341,9 @@ watch(isOpen, (newVal) => {
 // 组件卸载时移除监听
 onUnmounted(() => {
   document.removeEventListener('keydown', handleGlobalKeyDown);
+  // 清理拖动事件监听
+  document.removeEventListener('mousemove', handleResizeMove);
+  document.removeEventListener('mouseup', handleResizeEnd);
 });
 
 // 对话管理
@@ -577,19 +598,61 @@ const toggleChat = async () => {
   emit('toggle', isOpen.value);
 };
 
-// 更新主内容区域的类名
+// 更新主内容区域的类名和宽度
 const updateMainContentClass = () => {
   nextTick(() => {
-    const contentEl = document.querySelector('.app-shell__content');
-    if (contentEl) {
+    const mainEl = document.querySelector('.app-shell__main');
+    const chatbotEl = document.querySelector('.ai-chatbot');
+    if (mainEl) {
       if (isOpen.value) {
-        contentEl.classList.add('chatbot-open');
+        mainEl.classList.add('chatbot-open');
+        (mainEl as HTMLElement).style.setProperty('--chatbot-width', `${chatPanelWidth.value}px`);
       } else {
-        contentEl.classList.remove('chatbot-open');
+        mainEl.classList.remove('chatbot-open');
+        (mainEl as HTMLElement).style.removeProperty('--chatbot-width');
       }
+    }
+    // 同时更新聊天机器人容器的CSS变量
+    if (chatbotEl) {
+      (chatbotEl as HTMLElement).style.setProperty('--chatbot-width', `${chatPanelWidth.value}px`);
     }
   });
 };
+
+// 处理拖动调整宽度
+const handleResizeStart = (e: MouseEvent) => {
+  e.preventDefault();
+  isResizing.value = true;
+  resizeStartX.value = e.clientX;
+  resizeStartWidth.value = chatPanelWidth.value;
+  
+  document.addEventListener('mousemove', handleResizeMove);
+  document.addEventListener('mouseup', handleResizeEnd);
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+};
+
+const handleResizeMove = (e: MouseEvent) => {
+  if (!isResizing.value) return;
+  
+  const deltaX = resizeStartX.value - e.clientX; // 向右拖动时deltaX为正
+  const newWidth = Math.max(300, Math.min(800, resizeStartWidth.value + deltaX)); // 限制在300-800px之间
+  chatPanelWidth.value = newWidth;
+  updateMainContentClass();
+};
+
+const handleResizeEnd = () => {
+  isResizing.value = false;
+  document.removeEventListener('mousemove', handleResizeMove);
+  document.removeEventListener('mouseup', handleResizeEnd);
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+};
+
+// 监听宽度变化，更新主内容区域
+watch(chatPanelWidth, () => {
+  updateMainContentClass();
+});
 
 // 定义 emit
 const emit = defineEmits<{
@@ -1007,7 +1070,8 @@ watch(() => currentConversationId.value, () => {
   }
   
   &.chatbot-open {
-    right: 444px; // 当聊天面板打开时，向右移动 420px（面板宽度）+ 24px（原始边距）
+    right: calc(var(--chatbot-width, 420px) + 24px); // 当聊天面板打开时，向右移动（面板宽度 + 24px边距）
+    transition: right 0.2s ease; // 添加过渡效果，使图标位置平滑变化
     
     @media (max-width: 768px) {
       right: 24px; // 小屏幕上保持在右侧
@@ -1015,16 +1079,13 @@ watch(() => currentConversationId.value, () => {
   }
 }
 
-// 全局样式：当chatbot打开时，主内容区域向左移动
-:global(.app-shell__content) {
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-:global(.app-shell__content.chatbot-open) {
-  transform: translateX(-420px);
+// 全局样式：当chatbot打开时，只影响中间内容区域的宽度
+:global(.app-shell__main.chatbot-open) {
+  margin-right: var(--chatbot-width, 420px);
+  transition: margin-right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   
   @media (max-width: 768px) {
-    transform: translateX(-100vw);
+    margin-right: 0;
   }
 }
 
@@ -1077,6 +1138,143 @@ watch(() => currentConversationId.value, () => {
   z-index: 2000;
   border-left: 1px solid var(--el-border-color-lighter);
   overflow: hidden;
+  transition: width 0.2s ease;
+  
+  &__resizer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 8px;
+    height: 100%;
+    cursor: col-resize;
+    background: linear-gradient(
+      to right,
+      rgba(102, 126, 234, 0.06) 0%,
+      rgba(102, 126, 234, 0.03) 50%,
+      transparent 100%
+    );
+    z-index: 10;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    border-left: 1px solid rgba(102, 126, 234, 0.1);
+    
+    // 添加拖动手柄图标（三个圆点）
+    &::before {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 3px;
+      height: 3px;
+      background: rgba(102, 126, 234, 0.4);
+      border-radius: 50%;
+      box-shadow: 
+        0 -6px 0 rgba(102, 126, 234, 0.4),
+        0 6px 0 rgba(102, 126, 234, 0.4);
+      opacity: 0.6;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    // 添加装饰性渐变线条
+    &::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 1px;
+      height: 40px;
+      background: linear-gradient(
+        to bottom,
+        transparent 0%,
+        rgba(102, 126, 234, 0.2) 20%,
+        rgba(102, 126, 234, 0.3) 50%,
+        rgba(102, 126, 234, 0.2) 80%,
+        transparent 100%
+      );
+      border-radius: 0.5px;
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    &:hover {
+      background: linear-gradient(
+        to right,
+        rgba(102, 126, 234, 0.15) 0%,
+        rgba(102, 126, 234, 0.1) 50%,
+        rgba(102, 126, 234, 0.05) 100%
+      );
+      border-left-color: var(--el-color-primary);
+      width: 10px;
+      box-shadow: 
+        2px 0 12px rgba(102, 126, 234, 0.2),
+        inset 0 0 20px rgba(102, 126, 234, 0.05);
+      
+      &::before {
+        opacity: 1;
+        background: var(--el-color-primary);
+        box-shadow: 
+          0 -8px 0 var(--el-color-primary),
+          0 8px 0 var(--el-color-primary);
+        width: 4px;
+        height: 4px;
+        transform: translate(-50%, -50%) scale(1.1);
+      }
+      
+      &::after {
+        opacity: 1;
+        background: linear-gradient(
+          to bottom,
+          transparent 0%,
+          rgba(102, 126, 234, 0.4) 20%,
+          var(--el-color-primary) 50%,
+          rgba(102, 126, 234, 0.4) 80%,
+          transparent 100%
+        );
+        height: 50px;
+        width: 2px;
+      }
+    }
+    
+    &:active {
+      background: linear-gradient(
+        to right,
+        rgba(102, 126, 234, 0.25) 0%,
+        rgba(102, 126, 234, 0.18) 50%,
+        rgba(102, 126, 234, 0.1) 100%
+      );
+      border-left-color: var(--el-color-primary);
+      width: 10px;
+      box-shadow: 
+        3px 0 16px rgba(102, 126, 234, 0.35),
+        inset 0 0 30px rgba(102, 126, 234, 0.1);
+      
+      &::before {
+        opacity: 1;
+        background: var(--el-color-primary);
+        box-shadow: 
+          0 -10px 0 var(--el-color-primary),
+          0 10px 0 var(--el-color-primary);
+        width: 5px;
+        height: 5px;
+        transform: translate(-50%, -50%) scale(1.3);
+      }
+      
+      &::after {
+        opacity: 1;
+        background: linear-gradient(
+          to bottom,
+          transparent 0%,
+          rgba(102, 126, 234, 0.5) 20%,
+          var(--el-color-primary) 50%,
+          rgba(102, 126, 234, 0.5) 80%,
+          transparent 100%
+        );
+        height: 60px;
+        width: 2.5px;
+      }
+    }
+  }
 }
 
 .chat-header {
@@ -1767,11 +1965,15 @@ watch(() => currentConversationId.value, () => {
   }
   
   .chat-panel {
-    width: 100vw;
+    width: 100vw !important;
     max-width: 100vw;
     right: 0;
     border-left: none;
     border-right: none;
+    
+    &__resizer {
+      display: none; // 小屏幕上隐藏拖动手柄
+    }
   }
   
   .chat-message {
