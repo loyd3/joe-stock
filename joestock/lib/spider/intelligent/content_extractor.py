@@ -337,11 +337,21 @@ class IntelligentContentExtractor:
                 content = parser.get_by_attr(meta_elem, 'content')
                 if content:
                     return content[:1000]
-        except:
+        except Exception:
             pass
-        
+
+        # 回退：无 meta description 时用正文首段作为描述（如 httpbin.org/html 等无 meta 的页面）
+        try:
+            body = parser.find('body')
+            if body:
+                text = parser.get_innertext(body, '\n').strip()
+                if text:
+                    first_para = (text.split('\n\n')[0].strip() if '\n\n' in text else text)
+                    return first_para[:500]
+        except Exception:
+            pass
         return None
-    
+
     def _extract_main_content(self, parser) -> Optional[str]:
         """提取主要内容"""
         # 尝试多种内容选择器
