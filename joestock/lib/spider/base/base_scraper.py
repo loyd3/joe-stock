@@ -151,4 +151,3 @@ class BaseScraper:
             page: 页面对象。
         """
         raise NotImplementedError("子类需实现 simulate_page_detail 方法")
-

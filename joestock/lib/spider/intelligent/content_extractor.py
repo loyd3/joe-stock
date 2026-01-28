@@ -2,14 +2,19 @@
 # -*- coding: utf-8 -*-
 """
 智能内容提取器
-类似 Firecrawl，使用 AI 智能解析 HTML 和 API 内容
+使用 AI 与规则结合解析 HTML 和 API 内容，支持多格式输出与强化内容过滤。
+输出格式：markdown、html、links、images、metadata，便于爬虫抓取与下游消费。
 """
 
 import logging
+import re
 from typing import Dict, Any, Optional, List
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urljoin
 
 logger = logging.getLogger(__name__)
+
+# 支持的输出格式
+EXTRACT_FORMATS = ("markdown", "html", "rawHtml", "links", "images", "metadata")
 
 
 class IntelligentContentExtractor:
@@ -94,6 +99,144 @@ class IntelligentContentExtractor:
         except Exception as e:
             logger.error(f"提取 API 内容失败: {e}", exc_info=True)
             return {"error": f"提取失败: {str(e)}"}
+    
+    def extract_with_formats(
+        self,
+        html: str,
+        url: Optional[str] = None,
+        formats: Optional[List[str]] = None,
+        status_code: int = 200,
+        only_main_content: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        按指定格式提取，用于强化抓取与内容过滤。
+        
+        Args:
+            html: HTML 内容
+            url: 页面 URL
+            formats: 输出格式列表，如 ["markdown","html","links","images","metadata"]
+            status_code: HTTP 状态码，用于 metadata
+            only_main_content: 为 True 时 markdown/html 仅包含主体内容（过滤导航/广告等）
+        
+        Returns:
+            {"success": True, "data": { markdown?, html?, metadata?, links?, images? }}
+            或 {"success": False, "error": "..."}
+        """
+        if not html:
+            return {"success": False, "error": "HTML 内容为空"}
+        formats = formats or ["markdown", "metadata"]
+        out: Dict[str, Any] = {}
+        try:
+            raw = self._extract_basic_info(html, url)
+            if "error" in raw:
+                return {"success": False, "error": raw["error"]}
+            meta = self._build_page_metadata(raw, url, status_code)
+            if "metadata" in formats:
+                out["metadata"] = meta
+            body_html = raw.get("content") or ""
+            full_html = html
+            if only_main_content and body_html:
+                content_html = f"<div class=\"main-content\">{self._escape_html_body(body_html)}</div>"
+            else:
+                content_html = full_html
+            for fmt in formats:
+                if fmt == "markdown":
+                    out["markdown"] = self._html_to_markdown(content_html or full_html, raw)
+                elif fmt == "html":
+                    out["html"] = content_html if only_main_content else self._snippet_html(full_html)
+                elif fmt == "rawHtml":
+                    out["rawHtml"] = full_html
+                elif fmt == "links":
+                    out["links"] = self._normalize_links(raw.get("links", []), url)
+                elif fmt == "images":
+                    out["images"] = self._normalize_images(raw.get("images", []), url)
+            return {"success": True, "data": out}
+        except Exception as e:
+            logger.error(f"extract_with_formats 失败: {e}", exc_info=True)
+            return {"success": False, "error": str(e)}
+    
+    def _build_page_metadata(
+        self, raw: Dict[str, Any], url: Optional[str], status_code: int
+    ) -> Dict[str, Any]:
+        """构建页面元数据（title、description、og 等），便于抓取过滤与下游消费"""
+        m = raw.get("metadata") or {}
+        meta = {
+            "title": raw.get("title") or m.get("og:title") or "",
+            "description": raw.get("description") or m.get("og:description") or "",
+            "keywords": m.get("keywords", ""),
+            "robots": m.get("robots", ""),
+            "ogTitle": m.get("og:title") or raw.get("title") or "",
+            "ogDescription": m.get("og:description") or raw.get("description") or "",
+            "ogUrl": m.get("og:url") or url or "",
+            "ogImage": m.get("og:image") or "",
+            "ogSiteName": m.get("og:site_name") or "",
+            "sourceURL": url or "",
+            "statusCode": status_code,
+        }
+        if isinstance(m.get("og:locale:alternate"), list):
+            meta["ogLocaleAlternate"] = m["og:locale:alternate"]
+        else:
+            meta["ogLocaleAlternate"] = []
+        return meta
+    
+    def _html_to_markdown(self, html: str, raw: Dict[str, Any]) -> str:
+        """将 HTML 转为 Markdown，优先使用 markdownify，否则用主体文本"""
+        try:
+            from markdownify import markdownify as md
+            return (md(html) or "")[:100_000]
+        except ImportError:
+            pass
+        # 回退：用已提取的 content 或从 html 取文本
+        text = raw.get("content")
+        if text:
+            return text[:100_000]
+        try:
+            from joestock.lib.parser.html_parser import ParseHtml
+            p = ParseHtml(html)
+            b = p.find("body")
+            if b:
+                return p.get_innertext(b, "\n")[:100_000]
+        except Exception:
+            pass
+        return re.sub(r"<[^>]+>", "", html)[:100_000]
+    
+    def _snippet_html(self, html: str, max_len: int = 500_000) -> str:
+        """返回可用的 HTML 片段"""
+        return html[:max_len] if html else ""
+    
+    def _escape_html_body(self, text: str) -> str:
+        """对纯文本做简单转义后放入 HTML"""
+        return (
+            text.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace('"', "&quot;")
+        )
+    
+    def _normalize_links(
+        self, links: List[Dict[str, str]], base_url: Optional[str]
+    ) -> List[Dict[str, str]]:
+        """归一化链接列表（补全相对 URL、限制字段长度）"""
+        result = []
+        for item in links[:100]:
+            u = item.get("url") or item.get("href") or ""
+            if base_url and u and not u.startswith(("http://", "https://")):
+                u = urljoin(base_url, u)
+            result.append({"url": u, "text": (item.get("text") or "")[:500]})
+        return result
+    
+    def _normalize_images(
+        self, images: List[Dict[str, str]], base_url: Optional[str]
+    ) -> List[str]:
+        """归一化图片为 URL 列表（补全相对 URL），便于过滤与去重"""
+        result = []
+        for img in images[:50]:
+            u = img.get("url") or img.get("src") or ""
+            if base_url and u and not u.startswith(("http://", "https://")):
+                u = urljoin(base_url, u)
+            if u:
+                result.append(u)
+        return result
     
     def _extract_basic_info(self, html: str, url: Optional[str] = None) -> Dict[str, Any]:
         """使用规则提取基础信息"""
@@ -361,4 +504,32 @@ def extract_from_url(url: str, use_ai: bool = True) -> Dict[str, Any]:
             return {"error": f"请求失败: {response.status_code if response else 'unknown'}"}
     except Exception as e:
         return {"error": f"提取失败: {str(e)}"}
+
+
+def scrape_with_formats(
+    html: str,
+    url: Optional[str] = None,
+    formats: Optional[List[str]] = None,
+    use_ai: bool = True,
+    status_code: int = 200,
+    only_main_content: bool = False,
+) -> Dict[str, Any]:
+    """
+    按格式从 HTML 提取内容，用于强化抓取与过滤。
+    
+    Args:
+        html: HTML 内容
+        url: 页面 URL
+        formats: 如 ["markdown","html","links","images","metadata"]
+        use_ai: 是否使用 AI 增强
+        status_code: 用于 metadata.statusCode
+        only_main_content: 是否仅主体内容
+    
+    Returns:
+        {"success": True, "data": {...}} 或 {"success": False, "error": "..."}
+    """
+    ext = IntelligentContentExtractor(use_ai=use_ai)
+    return ext.extract_with_formats(
+        html, url=url, formats=formats, status_code=status_code, only_main_content=only_main_content
+    )
 

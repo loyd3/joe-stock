@@ -246,4 +246,3 @@ def structure_content(content: Dict[str, Any], schema: Optional[Dict] = None) ->
         structured["structured_data"] = content["structured_data"]
     
     return structured
-

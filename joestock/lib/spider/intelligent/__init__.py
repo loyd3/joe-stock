@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 智能内容提取模块
-类似 Firecrawl 的功能，使用 AI 智能解析网页和 API 内容
+使用 AI 与规则结合解析网页和 API 内容，支持多格式输出与强化内容过滤
 """
 
 from joestock.lib.spider.intelligent.content_extractor import (

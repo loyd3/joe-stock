@@ -44,7 +44,32 @@ joestock/core/spider/
 - `joestock/lib/storage/` - 存储模块
 - `joestock/lib/utils/` - 工具函数
 
-## 新功能：智能内容提取（类似 Firecrawl）
+## 增强抓取与内容过滤（scrape_url / batch_scrape_urls / crawl_site）
+
+在原有智能解析基础上，强化抓取与内容过滤能力（多格式输出、主体内容过滤、元数据与链接归一化、TTL 缓存、限深爬取），全部使用 joe-stock 内置 HTTP 与智能提取，无第三方爬虫依赖。
+
+- **scrape_url(url, formats=...)**：单页抓取，支持 `markdown`、`html`、`links`、`images`、`metadata`
+- **batch_scrape_urls(urls, ...)**：批量抓取多 URL
+- **crawl_site(url, limit=...)**：从入口 URL 限深爬取（同域或全站链接）
+- **缓存**：`max_age`（毫秒）控制缓存有效期，默认约 2 天；`max_age=0` 强制刷新
+- **内容过滤**：`only_main_content=True` 时仅输出主体内容（过滤导航/广告等）
+
+```python
+from joestock.lib.spider import scrape_url, batch_scrape_urls, crawl_site
+
+# 单页抓取（返回 { success, data }，data 中含 markdown/metadata/links 等）
+r = scrape_url("https://example.com", formats=["markdown", "metadata"], max_age=0)
+
+# 批量抓取
+r = batch_scrape_urls(["https://a.com", "https://b.com"], formats=["markdown", "metadata"])
+
+# 限深爬取（先抓首页拿 links，再逐页抓取，最多 limit 页）
+r = crawl_site("https://example.com", limit=10, same_domain_only=True)
+```
+
+输出中的 `metadata` 包含 `title`、`description`、`sourceURL`、`statusCode`、`ogTitle`、`ogDescription` 等，便于过滤与下游消费。
+
+## 新功能：智能内容提取
 
 爬虫模块已集成 AI 智能解析功能，可以自动提取网页和 API 的关键内容。
 
@@ -167,4 +192,13 @@ class MyScraper(DataMiddle):
 2. 继承 `DataMiddle`、`BlogMiddle` 或 `BaseScraper`
 3. 实现必要的抽象方法
 4. 在数据库中创建对应的配置（使用 `SpiderConfigManager.save_config()`）
+
+## 测试
+
+爬虫与内容提取的测试位于 `joestock/lib/spider/tests/`：
+
+```bash
+# 在项目根目录执行
+python -m pytest joestock/lib/spider/tests/ -v
+```
 

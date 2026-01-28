@@ -251,7 +251,8 @@ class StockNewsSocialCrawler:
         stock_name: Optional[str] = None,
         days: int = 7,
         max_news: int = 50,
-        sources: Optional[List[str]] = None
+        sources: Optional[List[str]] = None,
+        progress_callback: Optional[Any] = None,
     ) -> List[Dict[str, Any]]:
         """
         爬取股票新闻
@@ -262,6 +263,7 @@ class StockNewsSocialCrawler:
             days: 爬取最近N天的新闻
             max_news: 最大新闻数量
             sources: 指定数据源列表（可选，默认使用所有配置的源）
+            progress_callback: 可选，进度回调 (phase, message, extra)，用于展示爬取过程
         
         Returns:
             新闻列表，每个新闻包含：
@@ -273,6 +275,12 @@ class StockNewsSocialCrawler:
             - sentiment: 情绪分析（如果启用AI）
             - key_points: 关键点（如果启用AI）
         """
+        def _progress(phase: str, message: str, extra: Any = None) -> None:
+            if progress_callback and callable(getattr(progress_callback, 'on_progress', None)):
+                progress_callback.on_progress(phase, message, extra)
+            elif callable(progress_callback):
+                progress_callback(phase, message, extra)
+
         logger.info(f"开始爬取股票新闻: code={stock_code}, name={stock_name}, days={days}, max_news={max_news}")
         
         all_news = []
@@ -355,7 +363,8 @@ class StockNewsSocialCrawler:
             logger.info(f"🔍 [新闻搜索] 生成 {len(search_terms)} 个搜索关键词组合（中文优化）: {search_terms}")
         else:
             logger.info(f"🔍 [新闻搜索] 使用搜索关键词: {search_terms}")
-        
+        _progress('keywords', '搜索关键词已生成', {'keywords': search_terms[:5], 'count': len(search_terms)})
+
         # 确定使用的数据源
         active_sources = sources or [s['name'] for s in self.news_sources if s.get('enabled', True)]
         
@@ -380,10 +389,12 @@ class StockNewsSocialCrawler:
         
         if not active_sources:
             logger.error("❌ 无法找到任何可用的新闻数据源，请检查配置文件")
+            _progress('sources', '无可用数据源', {'active_sources': []})
             return []
         
         logger.info(f"📰 将使用以下新闻数据源: {', '.join(active_sources)}")
-        
+        _progress('sources', '已确定数据源', {'active_sources': active_sources, 'count': len(active_sources)})
+
         # 计算日期范围
         end_date = datetime.now()
         start_date = end_date - timedelta(days=days)
@@ -405,6 +416,7 @@ class StockNewsSocialCrawler:
             
             try:
                 logger.info(f"📰 从 {source_name} 爬取新闻...")
+                _progress('crawl_source_start', f'开始抓取数据源: {source_name}', {'source': source_name})
                 max_news_per_source = max(10, max_news // max(len(active_sources), 1) + 1)  # 确保至少10条
                 news_items = self._crawl_from_news_source(
                     source_config, 
@@ -418,9 +430,11 @@ class StockNewsSocialCrawler:
                     all_news.extend(news_items)
                     successful_sources += 1
                     logger.info(f"✅ 从 {source_name} 获取到 {len(news_items)} 条新闻")
+                    _progress('crawl_source_end', f'完成: {source_name}', {'source': source_name, 'count': len(news_items)})
                 else:
                     logger.warning(f"⚠️ 从 {source_name} 未获取到新闻（可能原因：网站结构变化、反爬虫、无相关新闻等）")
                     failed_sources.append(source_name)
+                    _progress('crawl_source_end', f'未获取到: {source_name}', {'source': source_name, 'count': 0})
                 
                 # 随机延迟，避免被封（根据数据源配置调整延迟时间）
                 settings = self.config_data.get('settings', {}) if hasattr(self, 'config_data') else {}
@@ -446,19 +460,20 @@ class StockNewsSocialCrawler:
         dedup_count = len(all_news)
         if original_count != dedup_count:
             logger.info(f"📊 去重前: {original_count} 条，去重后: {dedup_count} 条")
-        
+        _progress('dedup', '去重与排序', {'before': original_count, 'after': dedup_count})
         all_news = sorted(all_news, key=lambda x: x.get('publish_time', ''), reverse=True)
-        
+
         # 过滤乱码新闻
         before_filter = len(all_news)
         all_news = filter_garbled_news(all_news)
         after_filter = len(all_news)
         if before_filter != after_filter:
             logger.info(f"📊 过滤乱码前: {before_filter} 条，过滤后: {after_filter} 条")
-        
+        _progress('filter', '过滤乱码与无效项', {'before': before_filter, 'after': after_filter})
+
         # 限制数量
         all_news = all_news[:max_news]
-        
+
         # 输出最终统计
         if len(all_news) > 0:
             logger.info(f"✅ 爬取完成，共获取 {len(all_news)} 条有效新闻")
