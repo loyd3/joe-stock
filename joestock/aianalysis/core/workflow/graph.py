@@ -100,11 +100,13 @@ class AnalysisWorkflow:
         self.propagator = Propagator()
         
         # 初始化反思和信号处理组件
+        user_id = self.config.get("user_id")
         quick_ai_service = AIService(
             provider=llm_provider,
             model=self.config.get("quick_think_llm") or default_quick_model,
             temperature=0.1,
-            max_tokens=2000
+            max_tokens=2000,
+            user_id=user_id
         )
         self.reflector = Reflector(quick_ai_service)
         self.signal_processor = SignalProcessor(quick_ai_service)
@@ -245,12 +247,14 @@ class AnalysisWorkflow:
         Returns:
             LangChain LLM 实例
         """
-        # 使用 AIService 获取 LangChain 适配器
+        # 使用 AIService 获取 LangChain 适配器（传入 user_id 以支持用户级 Ollama 等配置）
+        user_id = self.config.get("user_id")
         ai_service = AIService(
             provider=provider,
             model=model,
             temperature=temperature,
-            max_tokens=max_tokens
+            max_tokens=max_tokens,
+            user_id=user_id
         )
         return ai_service.get_langchain_adapter()
     

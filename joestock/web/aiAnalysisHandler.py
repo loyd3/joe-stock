@@ -290,6 +290,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             'dashscope': 'qwen-plus',
             'alibaba': 'qwen-plus',
             'deepseek': 'deepseek-chat',
+            'ollama': 'qwen3:30b',
             'openai': 'gpt-4',
             'anthropic': 'claude-3-opus-20240229',
             'google': 'gemini-pro',
@@ -305,6 +306,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 'dashscope': ['qwen-', 'qwen'],
                 'alibaba': ['qwen-', 'qwen'],
                 'deepseek': ['deepseek-', 'deepseek'],
+                'ollama': ['qwen3', 'qwen2', 'qwen2.5', 'llama', 'mistral', 'deepseek-r1'],
                 'openai': ['gpt-', 'gpt'],
                 'anthropic': ['claude-', 'claude'],
                 'google': ['gemini-', 'gemini', 'gemini-pro'],
@@ -481,7 +483,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 future = IOLoop.current().run_in_executor(
                     executor,
                     self._run_analysis,
-                    code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys
+                    code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys, user_id
                 )
                 if timeout_sec and timeout_sec > 0:
                     result = yield gen.with_timeout(IOLoop.current().time() + timeout_sec, future)
@@ -977,8 +979,8 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             self.write(tornado.escape.json_encode(error_response))
             self.finish()
     
-    def _run_analysis(self, code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys=None):
-        """执行股票分析（在线程中运行）"""
+    def _run_analysis(self, code, date, name, market_type, llm_provider, llm_model, research_depth, analysts, api_keys=None, user_id=None):
+        """执行股票分析（在线程中运行）。user_id 用于 Ollama 等用户级 AI 配置。"""
         try:
             start_time = time.time()
             phase_times = {}
@@ -1027,6 +1029,8 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             try:
                 config = DEFAULT_CONFIG.copy()
                 config["llm_provider"] = llm_provider
+                if user_id is not None:
+                    config["user_id"] = user_id
                 
                 # 性能优化：根据研究深度选择更快的模型
                 if research_depth <= 2:
@@ -1042,6 +1046,9 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         config["deep_think_llm"] = fast_model
                         config["quick_think_llm"] = fast_model
                         logging.info(f"🚀 [性能优化] 使用快速模型: {fast_model}")
+                    elif llm_provider.lower() == 'ollama':
+                        config["deep_think_llm"] = llm_model
+                        config["quick_think_llm"] = llm_model
                     else:
                         config["deep_think_llm"] = llm_model
                         config["quick_think_llm"] = llm_model
@@ -1082,7 +1089,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 # 辩论功能始终开启
                 config["enable_debates"] = True
                 
-                # 根据 LLM 提供商设置后端 URL
+                # 根据 LLM 提供商设置后端 URL（用于 memory/embedding 等）
                 if llm_provider == "dashscope":
                     config["backend_url"] = "https://dashscope.aliyuncs.com/api/v1"
                 elif llm_provider == "deepseek":
@@ -1091,6 +1098,14 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                     config["backend_url"] = "https://api.openai.com/v1"
                 elif llm_provider == "openai":
                     config["backend_url"] = "https://api.openai.com/v1"
+                elif llm_provider == "ollama":
+                    try:
+                        from joestock.lib.ai.config_manager import AIConfigManager
+                        config["backend_url"] = (
+                            AIConfigManager.get_config('ollama', 'base_url', user_id=config.get('user_id')) or 'http://localhost:11435'
+                        ).rstrip('/') + '/v1'
+                    except Exception:
+                        config["backend_url"] = "http://localhost:11435/v1"
             except Exception as e:
                 logging.error(f"配置创建失败: {e}", exc_info=True)
                 return {

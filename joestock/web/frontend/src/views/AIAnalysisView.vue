@@ -410,7 +410,7 @@ watch(() => query.llmProvider, (newProvider) => {
       'dashscope': ['qwen-', 'qwen'],
       'alibaba': ['qwen-', 'qwen'],
       'deepseek': ['deepseek-', 'deepseek'],
-      'ollama': ['llama', 'qwen2', 'qwen2.5', 'mistral', 'deepseek-r1', 'llama3']
+      'ollama': ['qwen3', 'qwen2', 'qwen2.5', 'llama', 'mistral', 'deepseek-r1']
     };
     const prefixes = modelPrefixes[newProvider] || [];
     const matches = prefixes.some(prefix => currentModel.toLowerCase().startsWith(prefix.toLowerCase()));
