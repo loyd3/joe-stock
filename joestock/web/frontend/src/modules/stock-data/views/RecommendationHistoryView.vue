@@ -488,7 +488,7 @@ const filters = reactive({
   recommendation: null as string | null,
   riskLevel: null as string | null,
   aiDecisionAction: null as string | null,
-  limit: 100
+  limit: 50
 });
 
 // 统计信息
@@ -587,7 +587,7 @@ const resetFilters = () => {
   filters.recommendation = null;
   filters.riskLevel = null;
   filters.aiDecisionAction = null;
-  filters.limit = 100;
+  filters.limit = 50;
   loadRecommendations();
 };
 

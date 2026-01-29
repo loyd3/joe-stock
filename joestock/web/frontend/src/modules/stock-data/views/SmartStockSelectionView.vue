@@ -915,7 +915,7 @@ const filters = reactive({
   dateRange: null as [string, string] | null,  // 日期范围，默认最近一周（在 onMounted 中初始化）
   marketType: 'A股' as string,
   minScore: 0,
-  maxRecommendations: 100,
+  maxRecommendations: 30,
   recommendationTypes: [] as string[],  // 空数组表示不过滤，包含所有类型
   enableAIAnalysis: false,  // 默认启用AI分析（快速模式）
   aiAnalysisScope: 'top' as 'top' | 'score' | 'all',  // 分析范围：前N只、分数≥X、全部
@@ -1375,7 +1375,7 @@ const resetFilters = () => {
   filters.dateRange = getLastWeekDateRange();  // 重置为最近一周
   filters.marketType = 'A股';
   filters.minScore = 0; 
-  filters.maxRecommendations = 100;
+  filters.maxRecommendations = 30;
   filters.recommendationTypes = [];  // 空数组表示不过滤
   filters.enableAIAnalysis = false;
   filters.aiAnalysisScope = 'top';
