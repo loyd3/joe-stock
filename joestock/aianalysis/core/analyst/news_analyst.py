@@ -45,7 +45,7 @@ def create_news_analyst(llm, toolkit: Toolkit):
         logger.info(f"📰 [新闻分析师] 分析参数: ticker={ticker}, date={current_date}")
         logger.info(f"📰 [新闻分析师] 准备获取新闻数据...")
         
-        # 准备工具 - 使用 Toolkit 的工具包装方法
+        # 准备工具 - 使用 Toolkit 的工具包装方法（国内新闻 + 百度新闻）
         tools = [toolkit.get_stock_news_unified_tool()]
         
         # 构建系统提示词
@@ -241,8 +241,43 @@ def create_news_analyst(llm, toolkit: Toolkit):
                 final_response = llm.invoke(prompt.format_messages(messages=messages))
                 report = final_response.content if hasattr(final_response, 'content') else str(final_response)
             else:
-                # 没有工具调用，直接使用响应
-                report = response.content if hasattr(response, 'content') else str(response)
+                # 没有工具调用时强制补救（与 joe-stock-prod tradingagents 一致）：先获取新闻再生成报告
+                logger.warning(f"📰 [新闻分析师] ⚠️ LLM 未调用工具，启动强制补救：先获取新闻再生成报告")
+                try:
+                    forced_news = toolkit.get_stock_news_unified(
+                        ticker=ticker,
+                        curr_date=current_date,
+                        days=30
+                    )
+                    if forced_news and len(forced_news.strip()) > 100 and not forced_news.startswith("❌"):
+                        forced_prompt = f"""你是一位专业的新闻分析师。请基于以下已获取的最新新闻数据，对股票 {ticker} 进行详细的新闻分析。
+
+=== 最新新闻数据 ===
+{forced_news}
+
+=== 分析要求 ===
+1. 分析新闻对股票价格的影响
+2. 识别重要新闻事件和趋势
+3. 评估新闻的时效性和重要性
+4. 提供具体的新闻摘要和影响分析
+5. 给出基于新闻的投资建议
+
+**输出格式：**
+## 📰 新闻概览
+## 📊 重要新闻分析
+## 💡 新闻影响评估
+## 💭 投资建议
+
+请使用中文，基于上述真实新闻数据撰写详细分析报告。"""
+                        final_response = llm.invoke([HumanMessage(content=forced_prompt)])
+                        report = final_response.content if hasattr(final_response, 'content') else str(final_response)
+                        logger.info(f"📰 [新闻分析师] ✅ 强制补救成功，报告长度: {len(report)} 字符")
+                    else:
+                        report = response.content if hasattr(response, 'content') else str(response)
+                        logger.warning(f"📰 [新闻分析师] ⚠️ 强制获取新闻失败或为空，使用原始响应")
+                except Exception as fallback_err:
+                    logger.error(f"📰 [新闻分析师] ❌ 强制补救失败: {fallback_err}", exc_info=True)
+                    report = response.content if hasattr(response, 'content') else str(response)
             
             # 分析报告质量
             if not report or len(report.strip()) < 50:

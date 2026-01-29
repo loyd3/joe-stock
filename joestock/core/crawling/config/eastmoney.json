@@ -7,7 +7,7 @@
     "Connection": "keep-alive"
   },
   "proxy": null,
-  "timeout": 10,
+  "timeout": 15,
   "max_retries": 2,
   "retry_delay": 2,
   "max_consecutive_failures": 2,

@@ -270,9 +270,9 @@ class Toolkit:
         days: Annotated[int, "获取最近N天的新闻"] = 30,
     ) -> str:
         """
-        获取股票新闻（统一接口）
+        获取股票新闻（统一接口，与 joe-stock-prod tradingagents 一致）
         
-        使用 aianalysis 的 DataService 获取新闻
+        数据源顺序：TrendRadar → 国内新闻源 → 百度新闻
         
         Args:
             ticker: 股票代码或公司名称
@@ -283,74 +283,47 @@ class Toolkit:
             格式化的新闻报告
         """
         try:
-            logger.info(f"📰 [Toolkit] 开始获取股票新闻: ticker={ticker}, curr_date={curr_date}, days={days}")
+            logger.info(f"📰 [Toolkit] 开始获取股票新闻（tradingagents 风格）: ticker={ticker}, curr_date={curr_date}, days={days}")
             
-            # 规范化股票代码
             normalized_ticker = self._normalize_stock_code(ticker)
             if normalized_ticker != ticker:
                 logger.debug(f"📰 [Toolkit] 股票代码规范化: {ticker} -> {normalized_ticker}")
             
-            # 使用 DataService 获取新闻
-            news_items = self.data_service.get_stock_news(
+            # 可选：获取公司名称以优化搜索（与 prod 一致）
+            company_name = ""
+            try:
+                from joestock.aianalysis.utils.stock_utils import StockUtils
+                market_info = StockUtils.get_market_info(normalized_ticker)
+                if market_info.get('is_china'):
+                    from joestock.aianalysis.core.dataflow.interface import get_china_stock_info_unified
+                    info = get_china_stock_info_unified(normalized_ticker)
+                    if isinstance(info, str) and "股票名称:" in info:
+                        company_name = info.split("股票名称:")[1].split("\n")[0].strip()
+                    elif isinstance(info, dict) and info.get('name'):
+                        company_name = info.get('name', '')
+            except Exception as name_err:
+                logger.debug(f"📰 [Toolkit] 获取公司名称失败: {name_err}，将仅用代码搜索")
+            
+            # 使用与 prod tradingagents 一致的统一新闻工具（TrendRadar + 国内新闻 + 百度新闻）
+            from joestock.aianalysis.core.tools.unified_news_tool import create_unified_news_tool
+            unified_news_fn = create_unified_news_tool(self)
+            max_news = min(50, max(10, days))
+            result = unified_news_fn(
                 stock_code=normalized_ticker,
-                days=days,
-                max_news=50
+                max_news=max_news,
+                model_info="",
+                company_name=company_name or ""
             )
             
-            # 详细分析结果
-            if not news_items:
-                logger.warning(f"⚠️ [Toolkit] 未获取到新闻: ticker={ticker} (normalized={normalized_ticker})")
-                logger.warning(f"⚠️ [Toolkit] 可能原因分析:")
-                logger.warning(f"   1. 股票代码或名称不正确: {ticker}")
-                logger.warning(f"   2. 数据库中没有该股票在最近 {days} 天的新闻数据")
-                logger.warning(f"   3. 爬虫未能成功获取新闻（网络问题、反爬虫限制、数据源配置问题）")
-                logger.warning(f"   4. 所有新闻都被过滤（社交媒体/论坛类型被排除）")
-                return f"未找到股票 {ticker} 的新闻。可能原因：1) 股票代码不正确 2) 该时间段内没有相关新闻 3) 数据源配置问题。"
+            if result and len(result.strip()) > 50 and not result.startswith("❌"):
+                logger.info(f"✅ [Toolkit] 获取新闻成功: ticker={ticker}, 结果长度 {len(result)} 字符")
+                return result
             
-            # 检查新闻质量
-            valid_news = [n for n in news_items if n.get('title') and n.get('title').strip()]
-            if len(valid_news) < len(news_items):
-                logger.warning(f"⚠️ [Toolkit] 部分新闻无效: ticker={ticker}, 有效: {len(valid_news)}/{len(news_items)}")
-            
-            # 统计新闻来源
-            sources = {}
-            for news in news_items:
-                source = news.get('source', '未知')
-                sources[source] = sources.get(source, 0) + 1
-            
-            logger.info(f"✅ [Toolkit] 获取新闻成功: ticker={ticker}, 共 {len(news_items)} 条，来源分布: {dict(sources)}")
-            
-            # 格式化新闻
-            news_report = f"# {ticker} 新闻报告（最近{days}天，共{len(news_items)}条）\n\n"
-            
-            # 添加来源统计
-            if sources:
-                news_report += "## 新闻来源统计\n"
-                for source, count in sorted(sources.items(), key=lambda x: x[1], reverse=True):
-                    news_report += f"- {source}: {count} 条\n"
-                news_report += "\n"
-            
-            for i, news in enumerate(news_items[:20], 1):  # 最多显示20条
-                title = news.get('title', '无标题')
-                source = news.get('source', '未知来源')
-                publish_time = news.get('publish_time', '未知时间')
-                url = news.get('url', '')
-                
-                news_report += f"## {i}. {title}\n"
-                news_report += f"- 来源: {source}\n"
-                news_report += f"- 时间: {publish_time}\n"
-                if url:
-                    news_report += f"- 链接: {url}\n"
-                news_report += "\n"
-            
-            return news_report
+            logger.warning(f"⚠️ [Toolkit] 统一新闻工具返回空或错误: ticker={ticker}")
+            return result if result else f"未找到股票 {ticker} 的新闻。可能原因：1) 股票代码不正确 2) 该时间段内没有相关新闻 3) 数据源配置问题。"
             
         except Exception as e:
             logger.error(f"❌ [Toolkit] 获取股票新闻失败: ticker={ticker}, 错误: {e}", exc_info=True)
-            logger.error(f"❌ [Toolkit] 失败原因分析:")
-            logger.error(f"   1. 异常类型: {type(e).__name__}")
-            logger.error(f"   2. 异常信息: {str(e)}")
-            logger.error(f"   3. 可能原因: DataService 初始化失败、数据库连接问题、爬虫模块问题")
             return f"股票新闻获取失败: {str(e)}。请检查日志获取详细信息。"
     
     def get_stock_news_unified_tool(self):

@@ -138,11 +138,16 @@ class CrawlingConfig:
         return self.config.get(key, default)
     
     def get_headers(self) -> Dict[str, str]:
-        """获取HTTP请求头"""
-        return self.config.get('headers', {
+        """获取HTTP请求头（东方财富等接口需 Referer/User-Agent，否则易被关闭连接）"""
+        default_headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Referer": "https://quote.eastmoney.com/",
             "Accept": "application/json, text/plain, */*",
-        })
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+            "Connection": "keep-alive",
+        }
+        h = self.config.get('headers', default_headers)
+        return dict(h) if isinstance(h, dict) else dict(default_headers)
     
     def get_proxy(self) -> Optional[str]:
         """获取代理配置（优先从环境变量，其次从配置文件）"""
@@ -198,13 +203,21 @@ class CrawlingConfig:
         return self.get(key, default)
 
 
+# 东方财富接口必需请求头，缺少时易被服务器关闭连接（RemoteDisconnected）
+EASTMONEY_REQUIRED_HEADERS = {
+    "Referer": "https://quote.eastmoney.com/",
+    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+    "Connection": "keep-alive",
+}
+
+
 class EastMoneyAPI:
     """东方财富API请求封装类"""
     
     def __init__(self, config_file: str = 'eastmoney.json'):
         """
         初始化东方财富API客户端
-        
+
         Args:
             config_file: 配置文件路径
         """
@@ -216,18 +229,24 @@ class EastMoneyAPI:
                 headers: Optional[Dict] = None, timeout: Optional[int] = None) -> Optional[Any]:
         """
         发送HTTP请求
-        
+
         Args:
             url: 请求URL
             params: URL参数
             headers: 请求头（会与配置中的headers合并）
             timeout: 超时时间（秒）
-            
+
         Returns:
             响应对象或None
         """
-        # 合并请求头
-        request_headers = self.config.get_headers().copy()
+        # 合并请求头，并强制带上东方财富必需头（避免 RemoteDisconnected）
+        request_headers = self.config.get_headers()
+        if not isinstance(request_headers, dict):
+            request_headers = {}
+        else:
+            request_headers = request_headers.copy()
+        for k, v in EASTMONEY_REQUIRED_HEADERS.items():
+            request_headers.setdefault(k, v)
         if headers:
             request_headers.update(headers)
         

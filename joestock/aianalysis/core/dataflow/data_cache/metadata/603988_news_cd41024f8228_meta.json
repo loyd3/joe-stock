@@ -1,0 +1,11 @@
+{
+  "symbol": "603988",
+  "data_type": "news",
+  "start_date": null,
+  "end_date": null,
+  "data_source": "unified_news_tool",
+  "file_path": "D:\\projects\\joe-stock\\joestock\\aianalysis\\core\\dataflow\\data_cache\\china_news\\603988_news_cd41024f8228.txt",
+  "file_format": "txt",
+  "content_length": 580,
+  "cached_at": "2026-01-29T10:39:55.238444"
+}

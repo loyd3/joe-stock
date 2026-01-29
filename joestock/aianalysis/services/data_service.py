@@ -3,28 +3,44 @@
 """
 统一数据获取服务
 
-整合项目中现有的数据获取功能：
+整合项目中现有的数据获取功能，与 tradingagents 一致：直接从网络/爬虫/数据源获取，不从数据库优先。
 - core/crawling/stock_news_social_crawler.py
 - core/data_fetcher/
-- tradingagents/dataflows/ (作为适配层)
-
-优化策略：优先从数据库获取，如果数据不足再通过爬虫获取
+- 新闻：爬虫或统一新闻工具；行情与基本面：data_fetcher 从网络获取
 """
 
 import logging
 import json
+import threading
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timedelta
 
 logger = logging.getLogger(__name__)
 
 
+def _save_news_to_db_background(service: "DataService", stock_code: str, new_news: List[Dict[str, Any]]) -> None:
+    """后台线程保存新闻到数据库，不阻塞主流程"""
+    try:
+        service._save_news_to_database(stock_code, new_news)
+        logger.info(f"💾 [新闻获取] 后台已保存 {len(new_news)} 条新新闻到数据库: {stock_code}")
+    except Exception as e:
+        logger.warning(f"⚠️ [新闻获取] 后台保存新闻失败: {stock_code}, 错误: {e}")
+
+
+def _save_social_to_db_background(service: "DataService", stock_code: str, new_posts: List[Dict[str, Any]]) -> None:
+    """后台线程保存社媒到数据库，不阻塞主流程"""
+    try:
+        service._save_social_media_to_database(stock_code, new_posts)
+        logger.info(f"💾 后台已保存 {len(new_posts)} 条新社交媒体信息到数据库: {stock_code}")
+    except Exception as e:
+        logger.warning(f"⚠️ 后台保存社媒失败: {stock_code}, 错误: {e}")
+
+
 class DataService:
     """
     统一数据获取服务
     
-    封装项目中现有的数据获取功能，提供统一的接口
-    优化策略：优先从数据库获取，如果数据不足再通过爬虫获取
+    封装项目中现有的数据获取功能，与 tradingagents 一致：直接从网络/爬虫获取，不从数据库读取。
     """
     
     def __init__(self):
@@ -53,14 +69,13 @@ class DataService:
         max_news: int = 50,
         sources: Optional[List[str]] = None,
         use_ai: bool = True,
-        ai_provider: str = "deepseek"
+        ai_provider: str = "deepseek",
+        save_to_db: bool = True
     ) -> List[Dict[str, Any]]:
         """
-        获取股票新闻（数据库优先策略）
+        获取股票新闻（与 tradingagents 一致：直接从爬虫获取，不从数据库读取）
         
-        1. 优先从数据库获取
-        2. 如果数据不足，通过爬虫获取
-        3. 爬取的数据保存到数据库
+        通过爬虫获取，可选后台保存到数据库。
         
         Args:
             stock_code: 股票代码
@@ -70,6 +85,7 @@ class DataService:
             sources: 指定数据源列表（可选）
             use_ai: 是否使用AI智能解析
             ai_provider: AI提供商
+            save_to_db: 是否将爬取的数据保存到数据库，默认 True（后台保存加快返回）
             
         Returns:
             新闻列表，每个新闻包含：
@@ -98,27 +114,9 @@ class DataService:
             end_date = datetime.now().date()
             start_date = end_date - timedelta(days=days)
             
-            logger.info(f"📰 [新闻获取] 开始获取新闻: code={stock_code}, name={stock_name}, days={days}, max={max_news}")
+            logger.info(f"📰 [新闻获取] 开始获取新闻: code={stock_code}, name={stock_name}, days={days}, max={max_news}（与 tradingagents 一致，直接从爬虫获取）")
             
-            # 1. 优先从数据库获取
-            try:
-                db_news = self._get_news_from_database(stock_code, start_date, end_date, max_news)
-                logger.info(f"📰 [新闻获取] 数据库查询完成: {stock_code}, 获取到 {len(db_news)} 条")
-            except Exception as db_error:
-                db_news = []
-                failure_reasons.append(f"数据库查询失败: {str(db_error)}")
-                logger.error(f"❌ [新闻获取] 数据库查询异常: {stock_code}, 错误: {db_error}", exc_info=True)
-            
-            # 检查数据是否充足（至少需要 max_news * 0.7 条，即70%）
             min_required = int(max_news * 0.7)
-            if len(db_news) >= min_required:
-                logger.info(f"✅ [新闻获取] 数据库数据充足: {stock_code}, {len(db_news)} 条（满足需求 {min_required} 条）")
-                return db_news[:max_news]
-            
-            # 2. 数据不足，通过爬虫获取
-            logger.info(f"⚠️ [新闻获取] 数据库数据不足: {stock_code}, {len(db_news)}/{max_news}（需要至少 {min_required} 条），将通过爬虫补充")
-            failure_reasons.append(f"数据库数据不足（{len(db_news)}/{max_news}，需要至少 {min_required} 条）")
-            
             crawled_news = []
             try:
                 from joestock.core.crawling.stock_news_social_crawler import StockNewsSocialCrawler
@@ -152,19 +150,19 @@ class DataService:
                 failure_reasons.append(f"爬虫执行失败: {str(crawl_error)}")
                 logger.error(f"❌ [新闻获取] 爬虫执行异常: {stock_code}, 错误: {crawl_error}", exc_info=True)
             
-            # 合并数据库和爬取的数据（去重）
-            all_news = self._merge_news(db_news, crawled_news)
+            all_news = crawled_news
             
-            # 3. 保存新爬取的数据到数据库
-            if crawled_news:
-                try:
-                    new_news = [n for n in crawled_news if not self._news_exists_in_list(n, db_news)]
-                    if new_news:
-                        self._save_news_to_database(stock_code, new_news)
-                        logger.info(f"💾 [新闻获取] 已保存 {len(new_news)} 条新新闻到数据库: {stock_code}")
-                except Exception as save_error:
-                    failure_reasons.append(f"保存到数据库失败: {str(save_error)}")
-                    logger.warning(f"⚠️ [新闻获取] 保存新闻到数据库失败: {stock_code}, 错误: {save_error}")
+            # 可选：保存到数据库（后台异步）
+            if save_to_db and crawled_news:
+                new_news = crawled_news
+                if new_news:
+                    t = threading.Thread(
+                        target=_save_news_to_db_background,
+                        args=(self, stock_code, new_news),
+                        daemon=True,
+                        name="save_news_db"
+                    )
+                    t.start()
             
             result = all_news[:max_news]
             
@@ -174,7 +172,7 @@ class DataService:
                 logger.error(f"❌ [新闻获取] 失败原因分析: {stock_code}")
                 for i, reason in enumerate(failure_reasons, 1):
                     logger.error(f"   {i}. {reason}")
-                logger.error(f"❌ [新闻获取] 建议检查: 1) 股票代码是否正确 2) 数据库是否有数据 3) 爬虫配置是否正确 4) 网络连接是否正常 5) 是否提供了股票名称（当前: {stock_name if stock_name else '未提供'}）")
+                logger.error(f"❌ [新闻获取] 建议检查: 1) 股票代码是否正确 2) 爬虫配置是否正确 3) 网络连接是否正常 4) 是否提供了股票名称（当前: {stock_name if stock_name else '未提供'}）")
                 logger.error(f"❌ [新闻获取] 搜索参数详情: 代码={stock_code}, 名称={stock_name if stock_name else '未提供'}, 时间范围={start_date} 至 {end_date}, 数据源={sources if sources else '所有启用源'}")
             elif len(result) < min_required:
                 logger.warning(f"⚠️ [新闻获取] 获取到的新闻数量不足: {stock_code}, {len(result)}/{max_news}（需要至少 {min_required} 条）")
@@ -182,7 +180,7 @@ class DataService:
                 for i, reason in enumerate(failure_reasons, 1):
                     logger.warning(f"   {i}. {reason}")
             else:
-                logger.info(f"✅ [新闻获取] 获取新闻成功: {stock_code}, 共 {len(result)} 条（数据库: {len(db_news)}, 爬取: {len(crawled_news)}）")
+                logger.info(f"✅ [新闻获取] 获取新闻成功: {stock_code}, 共 {len(result)} 条（爬取: {len(crawled_news)}）")
             
             return result
             
@@ -202,14 +200,13 @@ class DataService:
         max_posts: int = 50,
         sources: Optional[List[str]] = None,
         use_ai: bool = True,
-        ai_provider: str = "deepseek"
+        ai_provider: str = "deepseek",
+        save_to_db: bool = True
     ) -> List[Dict[str, Any]]:
         """
-        获取社交媒体信息（数据库优先策略）
+        获取社交媒体信息（与 tradingagents 一致：直接从爬虫获取，不从数据库读取）
         
-        1. 优先从数据库获取
-        2. 如果数据不足，通过爬虫获取
-        3. 爬取的数据保存到数据库
+        通过爬虫获取，可选后台保存到数据库。
         
         Args:
             stock_code: 股票代码
@@ -219,6 +216,7 @@ class DataService:
             sources: 指定数据源列表（可选）
             use_ai: 是否使用AI智能解析
             ai_provider: AI提供商
+            save_to_db: 是否将爬取的数据保存到数据库，社媒默认 True
             
         Returns:
             社交媒体信息列表，每个帖子包含：
@@ -237,18 +235,7 @@ class DataService:
             end_date = datetime.now().date()
             start_date = end_date - timedelta(days=days)
             
-            # 1. 优先从数据库获取
-            db_posts = self._get_social_media_from_database(stock_code, start_date, end_date, max_posts)
-            
-            # 检查数据是否充足（至少需要 max_posts * 0.7 条，即70%）
-            min_required = int(max_posts * 0.7)
-            if len(db_posts) >= min_required:
-                logger.info(f"✅ 数据服务从数据库获取社交媒体成功: {stock_code}, {len(db_posts)} 条（满足需求）")
-                return db_posts[:max_posts]
-            
-            # 2. 数据不足，通过爬虫获取
-            logger.info(f"⚠️ 数据库社交媒体数据不足（{len(db_posts)}/{max_posts}），将通过爬虫补充")
-            
+            logger.info(f"📱 [社媒获取] 开始获取社交媒体: {stock_code}（与 tradingagents 一致，直接从爬虫获取）")
             from joestock.core.crawling.stock_news_social_crawler import StockNewsSocialCrawler
             
             if self._news_crawler is None:
@@ -257,7 +244,6 @@ class DataService:
                     ai_provider=ai_provider
                 )
             
-            # 爬取社交媒体信息
             crawled_posts = self._news_crawler.crawl_social_media(
                 stock_code=stock_code,
                 stock_name=stock_name,
@@ -266,18 +252,17 @@ class DataService:
                 sources=sources
             )
             
-            # 合并数据库和爬取的数据（去重）
-            all_posts = self._merge_social_media(db_posts, crawled_posts)
+            if crawled_posts and save_to_db:
+                t = threading.Thread(
+                    target=_save_social_to_db_background,
+                    args=(self, stock_code, crawled_posts),
+                    daemon=True,
+                    name="save_social_db"
+                )
+                t.start()
             
-            # 3. 保存新爬取的数据到数据库
-            if crawled_posts:
-                new_posts = [p for p in crawled_posts if not self._social_media_exists_in_list(p, db_posts)]
-                if new_posts:
-                    self._save_social_media_to_database(stock_code, new_posts)
-                    logger.info(f"💾 已保存 {len(new_posts)} 条新社交媒体信息到数据库")
-            
-            result = all_posts[:max_posts]
-            logger.info(f"✅ 数据服务获取社交媒体成功: {stock_code}, 共 {len(result)} 条（数据库: {len(db_posts)}, 爬取: {len(crawled_posts)}）")
+            result = crawled_posts[:max_posts]
+            logger.info(f"✅ 数据服务获取社交媒体成功: {stock_code}, 共 {len(result)} 条（爬取: {len(crawled_posts)}）")
             return result
             
         except Exception as e:
@@ -292,17 +277,15 @@ class DataService:
         save_to_db: bool = True
     ) -> Optional[Any]:
         """
-        获取股票交易数据（数据库优先策略）
+        获取股票交易数据（与 tradingagents 一致：直接从网络获取，不从数据库读取）
         
-        1. 优先从数据库获取指定日期的数据
-        2. 如果数据库没有，从网络获取
-        3. 网络获取的数据自动保存到数据库
+        通过 data_fetcher 从网络获取，可选保存到数据库。
         
         Args:
             stock_code: 股票代码
             date: 日期（可选，默认最新）
-            use_cache: 是否使用缓存（优先从数据库获取）
-            save_to_db: 如果从网络获取，是否保存到数据库
+            use_cache: 是否使用缓存（aianalysis 默认 False，即不从 DB 读）
+            save_to_db: 获取后是否保存到数据库，默认 True
             
         Returns:
             股票数据（DataFrame 或其他格式）
@@ -313,13 +296,27 @@ class DataService:
             if self._data_fetcher is None:
                 self._data_fetcher = DataFetcherService()
             
-            # 使用 DataFetcherService，它已经实现了数据库优先策略
-            data = self._data_fetcher.get_stock_data(
-                code=stock_code,
-                date=date.date() if date else None,
-                use_cache=use_cache,
-                save_to_db=save_to_db
-            )
+            # 与 tradingagents 一致：优先从网络获取；网络失败时回退到数据库
+            data = None
+            try:
+                data = self._data_fetcher.get_stock_data(
+                    code=stock_code,
+                    date=date.date() if date else None,
+                    use_cache=False,
+                    save_to_db=save_to_db
+                )
+            except Exception as net_err:
+                logger.warning(f"⚠️ 从网络获取股票数据失败，尝试从数据库读取: {stock_code}, 错误: {net_err}")
+                try:
+                    data = self._data_fetcher.get_stock_data(
+                        code=stock_code,
+                        date=date.date() if date else None,
+                        use_cache=True,
+                        save_to_db=False
+                    )
+                except Exception as db_err:
+                    logger.error(f"❌ 数据库回退也失败: {db_err}", exc_info=True)
+                    raise net_err
             
             if data is not None:
                 logger.info(f"✅ 数据服务获取股票数据成功: {stock_code}, 日期: {date.date() if date else '最新'}")
@@ -342,19 +339,17 @@ class DataService:
         save_to_db: bool = True
     ) -> Optional[Any]:
         """
-        获取股票历史交易数据（数据库优先策略）
+        获取股票历史交易数据（与 tradingagents 一致：直接从网络获取，不从数据库读取）
         
-        1. 优先从数据库获取历史数据
-        2. 检查数据完整性，如果数据不足，从网络补充
-        3. 网络获取的数据自动保存到数据库
+        通过 data_fetcher 从网络获取，可选保存到数据库。
         
         Args:
             stock_code: 股票代码
             start_date: 开始日期 (YYYY-MM-DD)，如果为None且days不为None，则从days天前开始
             end_date: 结束日期 (YYYY-MM-DD)，如果为None则使用今天
             days: 获取最近N天的数据（如果start_date为None时使用）
-            use_cache: 是否使用缓存（优先从数据库获取）
-            save_to_db: 如果从网络获取，是否保存到数据库
+            use_cache: 是否使用缓存（aianalysis 中不从 DB 读，由 data_fetcher 直接拉取）
+            save_to_db: 获取后是否保存到数据库，默认 True
             
         Returns:
             历史交易数据（DataFrame），如果失败则返回None
@@ -378,16 +373,30 @@ class DataService:
                     start_date_obj = datetime.now() - timedelta(days=30)
                     start_date = start_date_obj.strftime('%Y-%m-%d')
             
-            logger.info(f"📊 数据服务获取股票历史数据: {stock_code}, {start_date} 到 {end_date}")
+            logger.info(f"📊 数据服务获取股票历史数据: {stock_code}, {start_date} 到 {end_date}（优先网络，失败则回退数据库）")
             
-            # 使用 DataFetcherService，它已经实现了数据库优先策略和数据完整性检查
-            history_data = self._data_fetcher.get_stock_history(
-                code=stock_code,
-                start_date=start_date,
-                end_date=end_date,
-                use_cache=use_cache,
-                save_to_db=save_to_db
-            )
+            history_data = None
+            try:
+                history_data = self._data_fetcher.get_stock_history(
+                    code=stock_code,
+                    start_date=start_date,
+                    end_date=end_date,
+                    use_cache=False,
+                    save_to_db=save_to_db
+                )
+            except Exception as net_err:
+                logger.warning(f"⚠️ 从网络获取历史数据失败，尝试从数据库读取: {stock_code}, 错误: {net_err}")
+                try:
+                    history_data = self._data_fetcher.get_stock_history(
+                        code=stock_code,
+                        start_date=start_date,
+                        end_date=end_date,
+                        use_cache=True,
+                        save_to_db=False
+                    )
+                except Exception as db_err:
+                    logger.error(f"❌ 数据库回退也失败: {db_err}", exc_info=True)
+                    raise net_err
             
             if history_data is not None and not history_data.empty:
                 logger.info(f"✅ 数据服务获取股票历史数据成功: {stock_code}, 共 {len(history_data)} 条记录")
@@ -405,7 +414,7 @@ class DataService:
         stock_code: str
     ) -> Optional[Dict[str, Any]]:
         """
-        获取中国股票基本信息（仅包含代码和名称）
+        获取中国股票基本信息（与 tradingagents 一致：直接从网络获取，不从数据库读取）
         
         Args:
             stock_code: 股票代码
@@ -414,66 +423,43 @@ class DataService:
             股票信息字典，包含 code 和 name
         """
         try:
-            # 方法1: 从数据库获取（最快）
-            try:
-                import joestock.lib.database as mdb
-                import joestock.core.tablestructure as tbs
-                
-                table_name = tbs.TABLE_CN_STOCK_SPOT['name']
-                db = mdb.DB()
-                
-                # 尝试获取最新的股票信息
-                sql = f"""
-                    SELECT code, name FROM `{table_name}` 
-                    WHERE code = %s 
-                    ORDER BY date DESC 
-                    LIMIT 1
-                """
-                result = db.query(sql, stock_code)
-                
-                if result and len(result) > 0:
-                    stock_info = {
-                        'code': stock_code,
-                        'name': result[0].get('name', ''),
-                        'stock_name': result[0].get('name', '')
-                    }
-                    if stock_info['name']:
-                        logger.info(f"✅ 数据服务从数据库获取中国股票信息成功: {stock_code} - {stock_info['name']}")
-                        return stock_info
-            except Exception as e:
-                logger.debug(f"从数据库获取股票信息失败: {e}")
+            from joestock.core.data_fetcher.data_fetcher_service import DataFetcherService
+            if self._data_fetcher is None:
+                self._data_fetcher = DataFetcherService()
             
-            # 方法2: 使用 data_fetcher 从网络获取
+            stock_data = None
             try:
-                from joestock.core.data_fetcher.data_fetcher_service import DataFetcherService
-                if self._data_fetcher is None:
-                    self._data_fetcher = DataFetcherService()
-                
-                # 获取股票数据（会尝试从数据库和网络获取）
                 stock_data = self._data_fetcher.get_stock_data(
                     code=stock_code,
                     date=None,
-                    use_cache=True,
-                    save_to_db=True  # 保存到数据库以便下次使用
+                    use_cache=False,
+                    save_to_db=True
                 )
-                
-                if stock_data is not None and not stock_data.empty:
-                    # 从 DataFrame 中提取信息
-                    first_row = stock_data.iloc[0]
-                    stock_info = {
-                        'code': stock_code,
-                        'name': first_row.get('name', '') if 'name' in first_row else '',
-                        'stock_name': first_row.get('name', '') if 'name' in first_row else ''
-                    }
-                    if stock_info['name']:
-                        logger.info(f"✅ 数据服务从网络获取中国股票信息成功: {stock_code} - {stock_info['name']}")
-                        return stock_info
-                    else:
-                        logger.warning(f"⚠️ 数据服务获取的股票数据缺少名称字段: {stock_code}")
-            except Exception as e:
-                logger.warning(f"⚠️ 使用 data_fetcher 获取股票信息失败: {e}")
+            except Exception as net_err:
+                logger.warning(f"⚠️ 从网络获取股票信息失败，尝试从数据库读取: {stock_code}, 错误: {net_err}")
+                try:
+                    stock_data = self._data_fetcher.get_stock_data(
+                        code=stock_code,
+                        date=None,
+                        use_cache=True,
+                        save_to_db=False
+                    )
+                except Exception as db_err:
+                    logger.error(f"❌ 数据库回退也失败: {db_err}", exc_info=True)
             
-            logger.warning(f"⚠️ 数据服务获取中国股票信息为空: {stock_code}")
+            if stock_data is not None and not stock_data.empty:
+                first_row = stock_data.iloc[0]
+                stock_info = {
+                    'code': stock_code,
+                    'name': first_row.get('name', '') if 'name' in first_row else '',
+                    'stock_name': first_row.get('name', '') if 'name' in first_row else ''
+                }
+                if stock_info['name']:
+                    logger.info(f"✅ 数据服务获取中国股票信息成功: {stock_code} - {stock_info['name']}")
+                    return stock_info
+                logger.warning(f"⚠️ 数据服务获取的股票数据缺少名称字段: {stock_code}")
+            else:
+                logger.warning(f"⚠️ 数据服务获取中国股票信息为空: {stock_code}")
             return None
                 
         except Exception as e:
@@ -486,7 +472,7 @@ class DataService:
         date: Optional[datetime] = None
     ) -> Optional[Dict[str, Any]]:
         """
-        获取中国股票完整财务数据（数据库优先策略）
+        获取中国股票完整财务数据（与 tradingagents 一致：直接从网络获取，不从数据库读取）
         
         包含价格、估值指标、财务指标、营收利润等完整数据
         
@@ -505,64 +491,37 @@ class DataService:
             - 市值数据：total_market_cap, free_cap, total_shares, free_shares
         """
         try:
-            import joestock.lib.database as mdb
-            import joestock.core.tablestructure as tbs
+            from joestock.core.data_fetcher.data_fetcher_service import DataFetcherService
+            if self._data_fetcher is None:
+                self._data_fetcher = DataFetcherService()
             
-            # 1. 优先从数据库获取
+            logger.info(f"📊 数据服务获取完整财务数据: {stock_code}（优先网络，失败则回退数据库）")
+            stock_data = None
             try:
-                table_name = tbs.TABLE_CN_STOCK_SPOT['name']
-                db = mdb.DB()
-                
-                if date:
-                    date_str = date.strftime('%Y-%m-%d') if isinstance(date, datetime) else str(date)
-                    sql = f"""
-                        SELECT * FROM `{table_name}` 
-                        WHERE code = %s AND date = %s
-                        LIMIT 1
-                    """
-                    result = db.query(sql, stock_code, date_str)
-                else:
-                    # 获取最新数据
-                    sql = f"""
-                        SELECT * FROM `{table_name}` 
-                        WHERE code = %s 
-                        ORDER BY date DESC 
-                        LIMIT 1
-                    """
-                    result = db.query(sql, stock_code)
-                
-                if result and len(result) > 0:
-                    row = result[0]
-                    fundamentals = self._format_fundamentals_data(row)
-                    logger.info(f"✅ 数据服务从数据库获取完整财务数据成功: {stock_code}")
-                    return fundamentals
-            except Exception as e:
-                logger.debug(f"从数据库获取财务数据失败: {e}")
-            
-            # 2. 数据库没有，从网络获取
-            logger.info(f"⚠️ 数据库中没有财务数据，将从网络获取: {stock_code}")
-            try:
-                from joestock.core.data_fetcher.data_fetcher_service import DataFetcherService
-                if self._data_fetcher is None:
-                    self._data_fetcher = DataFetcherService()
-                
-                # 获取股票数据（会尝试从数据库和网络获取，并自动保存）
                 stock_data = self._data_fetcher.get_stock_data(
                     code=stock_code,
                     date=date.date() if date else None,
-                    use_cache=True,
+                    use_cache=False,
                     save_to_db=True
                 )
-                
-                if stock_data is not None and not stock_data.empty:
-                    # 从 DataFrame 转换为字典
-                    first_row = stock_data.iloc[0]
-                    fundamentals = self._format_fundamentals_data(first_row.to_dict())
-                    logger.info(f"✅ 数据服务从网络获取完整财务数据成功: {stock_code}")
-                    return fundamentals
-            except Exception as e:
-                logger.warning(f"⚠️ 从网络获取财务数据失败: {e}")
+            except Exception as net_err:
+                logger.warning(f"⚠️ 从网络获取财务数据失败，尝试从数据库读取: {stock_code}, 错误: {net_err}")
+                try:
+                    stock_data = self._data_fetcher.get_stock_data(
+                        code=stock_code,
+                        date=date.date() if date else None,
+                        use_cache=True,
+                        save_to_db=False
+                    )
+                except Exception as db_err:
+                    logger.error(f"❌ 数据库回退也失败: {db_err}", exc_info=True)
+                    raise net_err
             
+            if stock_data is not None and not stock_data.empty:
+                first_row = stock_data.iloc[0]
+                fundamentals = self._format_fundamentals_data(first_row.to_dict())
+                logger.info(f"✅ 数据服务获取完整财务数据成功: {stock_code}")
+                return fundamentals
             logger.warning(f"⚠️ 数据服务获取完整财务数据为空: {stock_code}")
             return None
                 
@@ -704,13 +663,13 @@ class DataService:
             except Exception as e:
                 logger.warning(f"⚠️ 获取社交媒体失败: {e}")
             
-            # 3. 获取股票交易数据（数据库优先）
+            # 3. 获取股票交易数据（与 tradingagents 一致，直接从网络获取）
             if include_stock_data:
                 try:
                     stock_data = self.get_stock_data(
                         stock_code=stock_code,
                         date=None,  # 最新数据
-                        use_cache=True,
+                        use_cache=False,
                         save_to_db=True
                     )
                     result['stock_data'] = stock_data
@@ -721,13 +680,13 @@ class DataService:
                 except Exception as e:
                     logger.warning(f"⚠️ 获取股票交易数据失败: {e}")
             
-            # 4. 获取历史交易数据（可选，数据库优先）
+            # 4. 获取历史交易数据（可选，与 tradingagents 一致，直接从网络获取）
             if include_history:
                 try:
                     history_data = self.get_stock_history(
                         stock_code=stock_code,
                         days=history_days or days,
-                        use_cache=True,
+                        use_cache=False,
                         save_to_db=True
                     )
                     result['stock_history'] = history_data

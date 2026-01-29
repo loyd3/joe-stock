@@ -130,7 +130,7 @@ class UnifiedNewsAnalyzer:
             news_content: 新闻内容
         """
         try:
-            from joestock.aianalysis.core.dataflow import get_cache
+            from joestock.aianalysis.core.dataflow.cache_manager import get_cache
             cache = get_cache()
             
             # 从缓存键中提取股票代码
@@ -174,77 +174,24 @@ class UnifiedNewsAnalyzer:
             return "A股"
     
     def _get_a_share_news(self, stock_code: str, max_news: int, model_info: str = "", company_name: str = "") -> str:
-        """获取A股新闻（优化版：多数据源融合，时效性排序，智能过滤）"""
+        """获取A股新闻：国内新闻源 → 百度新闻"""
         logger.info(f"[统一新闻工具] 获取A股 {stock_code} 新闻，公司名称: {company_name}")
         
         all_news_sources = []
         
-        # 0. 优先使用 StockNewsSocialCrawler 爬取新闻（AI增强版）
+        # 1. 国内新闻源
         try:
-            logger.info(f"[统一新闻工具] 🔧 使用 StockNewsSocialCrawler（AI增强）爬取新闻...")
-            from joestock.core.crawling.stock_news_social_crawler import StockNewsSocialCrawler
-            
-            # 创建爬取器（强制启用AI智能解析，使用deepseek）
-            # 确保AI功能开启，以获得情绪分析、关键点提取等AI增强功能
-            crawler = StockNewsSocialCrawler(
-                use_ai=True, 
-                ai_provider="deepseek"  # 使用deepseek作为AI提供商
-            )
-            
-            # 爬取新闻（最近30天，扩大时间范围以获取更多新闻）
-            # 增加max_news数量，因为后续会用AI进行筛选和排序
-            news_items = crawler.crawl_stock_news(
-                stock_code=stock_code,
-                stock_name=company_name,
-                days=30,  # 扩大时间范围到一个月，获取更多历史新闻
-                max_news=max_news * 3,  # 获取更多新闻，供AI筛选和排序
-                sources=None  # 使用所有启用的源
-            )
-            
-            if news_items and len(news_items) > 0:
-                # 使用AI增强新闻分析和格式化
-                formatted_news = self._format_crawler_news_with_ai(
-                    news_items, 
-                    stock_code, 
-                    company_name,
-                    max_news=max_news
-                )
-                if formatted_news and len(formatted_news.strip()) > 100:
-                    all_news_sources.append(('StockNewsSocialCrawler-AI增强', formatted_news))
-                    logger.info(f"[统一新闻工具] ✅ StockNewsSocialCrawler（AI增强）获取成功: {len(news_items)} 条原始新闻，处理后 {len(formatted_news)} 字符")
-                else:
-                    logger.warning(f"[统一新闻工具] ⚠️ StockNewsSocialCrawler 格式化后内容过短")
-            else:
-                logger.warning(f"[统一新闻工具] ⚠️ StockNewsSocialCrawler 未获取到新闻")
-        except Exception as e:
-            logger.warning(f"[统一新闻工具] ⚠️ StockNewsSocialCrawler 获取失败: {e}，继续尝试其他新闻源", exc_info=True)
-        
-        # 1. 使用国内新闻源（并行获取多个源）
-        try:
-            # 获取新闻源配置
             news_sources = self._get_news_sources_config()
             logger.info(f"[统一新闻工具] 配置的新闻源: {news_sources}")
-            
-            # 导入国内新闻工具
             from joestock.aianalysis.core.dataflow.china_news_utils import get_china_stock_news
-            
-            # 调用国内新闻获取函数（传入公司名称用于过滤）
             result = get_china_stock_news(stock_code, max_news=max_news * 2, sources=news_sources, company_name=company_name)
-            
-            if result and len(result.strip()) > 100:
-                # 检查是否是错误消息
-                if not result.startswith("❌"):
-                    all_news_sources.append(('国内新闻源', result))
-                    logger.info(f"[统一新闻工具] ✅ 国内新闻获取成功: {len(result)} 字符")
-                else:
-                    logger.warning(f"[统一新闻工具] ⚠️ 国内新闻返回错误消息: {result[:100]}")
-            else:
-                logger.warning(f"[统一新闻工具] ⚠️ 国内新闻返回结果过短或为空: {len(result) if result else 0} 字符")
+            if result and len(result.strip()) > 100 and not result.startswith("❌"):
+                all_news_sources.append(('国内新闻源', result))
+                logger.info(f"[统一新闻工具] ✅ 国内新闻获取成功: {len(result)} 字符")
         except Exception as e:
             logger.error(f"[统一新闻工具] ❌ 国内新闻获取失败: {e}", exc_info=True)
-            # 即使失败也继续尝试其他新闻源
         
-        # 2. 尝试使用百度新闻作为补充（使用代码和公司名搜索，尝试多种查询方式）
+        # 3. 百度新闻作为补充（与 prod 一致，无 Google 新闻）
         try:
             from joestock.aianalysis.core.dataflow.interface import get_baidu_news
             from datetime import datetime, timedelta
@@ -303,37 +250,7 @@ class UnifiedNewsAnalyzer:
         except Exception as e:
             logger.warning(f"[统一新闻工具] ⚠️ 百度新闻获取过程失败: {e}")
         
-        # 3. 尝试使用Google新闻作为补充（如果可用）
-        try:
-            from joestock.aianalysis.core.dataflow.interface import get_google_news
-            from datetime import datetime, timedelta
-            
-            curr_date = datetime.now().strftime('%Y-%m-%d')
-            
-            # 构建搜索查询
-            clean_code = stock_code.replace('.SH', '').replace('.SZ', '').replace('.SS', '')\
-                           .replace('.XSHE', '').replace('.XSHG', '')
-            
-            search_query = f"{clean_code}"
-            if company_name and company_name != stock_code:
-                clean_company_name = company_name.replace('股份有限公司', '').replace('有限公司', '')\
-                                                 .replace('股份', '').replace('集团', '').strip()
-                if clean_company_name:
-                    search_query = f"{clean_code} {clean_company_name}"
-            
-            logger.info(f"[统一新闻工具] 🔍 尝试Google新闻搜索: {search_query}")
-            google_news = get_google_news(search_query, curr_date, look_back_days=30)  # 扩大时间范围到30天
-            
-            if google_news and len(google_news.strip()) > 100:
-                # 过滤无关新闻
-                filtered_news = self._filter_irrelevant_news(google_news, stock_code, company_name)
-                if filtered_news:
-                    all_news_sources.append(('Google新闻', filtered_news))
-                    logger.info(f"[统一新闻工具] ✅ Google新闻获取成功: {len(filtered_news)} 字符")
-        except Exception as e:
-            logger.debug(f"[统一新闻工具] ⚠️ Google新闻获取失败（可能不可用）: {e}")
-        
-        # 4. 合并和去重所有新闻源的结果
+        # 4. 合并和去重所有新闻源的结果（与 prod tradingagents 一致，无 Google 新闻）
         if all_news_sources:
             # 合并所有新闻源
             combined_result = self._merge_and_deduplicate_news(all_news_sources, max_news)
@@ -346,10 +263,8 @@ class UnifiedNewsAnalyzer:
             error_msg = f"""❌ 无法获取A股 {stock_code} 的新闻数据
 
 **尝试的新闻源：**
-- StockNewsSocialCrawler（智能爬取器，支持多个新闻源，时间范围：30天）
 - 国内新闻源（财联社、新浪财经、同花顺、雪球、和讯网等）
 - 百度新闻搜索（时间范围：30天）
-- Google新闻（时间范围：30天，如果可用）
 
 **可能的原因：**
 1. 该股票近期没有相关新闻
@@ -799,8 +714,7 @@ class UnifiedNewsAnalyzer:
             news_sources = self._get_news_sources_config()
             logger.info(f"[统一新闻工具] 配置的新闻源: {news_sources}")
             
-            # 导入国内新闻工具
-            from joestock.aianalysis.core.dataflow import get_china_stock_news
+            from joestock.aianalysis.core.dataflow.china_news_utils import get_china_stock_news
             
             # 调用国内新闻获取函数（港股也可以使用国内新闻源，传入公司名称用于过滤，扩大数量）
             result = get_china_stock_news(clean_code, max_news=max_news * 2, sources=news_sources, company_name=company_name)
@@ -813,7 +727,7 @@ class UnifiedNewsAnalyzer:
         
         # 尝试使用百度新闻作为补充（使用代码和公司名搜索）
         try:
-            from joestock.aianalysis.core.dataflow import get_baidu_news
+            from joestock.aianalysis.core.dataflow.interface import get_baidu_news
             from datetime import datetime
             
             # 构建搜索查询：同时包含代码和公司名
@@ -890,7 +804,7 @@ class UnifiedNewsAnalyzer:
         
         # 尝试使用Finnhub新闻
         try:
-            from joestock.aianalysis.core.dataflow import get_finnhub_news
+            from joestock.aianalysis.core.dataflow.interface import get_finnhub_news
             from datetime import datetime, timedelta
             
             curr_date = datetime.now().strftime('%Y-%m-%d')
