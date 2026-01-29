@@ -9,8 +9,8 @@ Ollama LangChain 适配器
 import logging
 from typing import Any, Dict, List, Optional, Sequence
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import BaseMessage, AIMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.messages import BaseMessage, AIMessage, AIMessageChunk
+from langchain_core.outputs import ChatGeneration, ChatResult, ChatGenerationChunk
 from langchain_core.callbacks import CallbackManagerForLLMRun
 
 # 使用 lib/ai 的配置管理
@@ -27,7 +27,7 @@ class ChatOllama(BaseChatModel):
     使用 lib/ai 的配置管理，支持本地 Ollama 服务
     """
     
-    model: str = "llama2"
+    model: str = "qwen3:30b"
     base_url: Optional[str] = None
     temperature: float = 0.7
     max_tokens: Optional[int] = None
@@ -35,7 +35,7 @@ class ChatOllama(BaseChatModel):
     
     def __init__(
         self,
-        model: str = "llama2",
+        model: str = "qwen3:30b",
         base_url: Optional[str] = None,
         temperature: float = 0.7,
         max_tokens: Optional[int] = None,
@@ -114,13 +114,14 @@ class ChatOllama(BaseChatModel):
                     'content': msg.content
                 })
         
-        # 调用 Ollama 客户端
+        # 调用 Ollama 客户端（非流式：stream=false，与 curl 格式一致）
         try:
             response = self._client.chat_completion(
                 messages=langchain_messages,
                 model=self.model,
                 temperature=self.temperature,
                 max_tokens=self.max_tokens,
+                stream=False,
                 **kwargs
             )
             
@@ -178,40 +179,40 @@ class ChatOllama(BaseChatModel):
                     'content': msg.content
                 })
         
-        # 调用 Ollama 客户端（流式）
+        # 调用 Ollama /api/generate（流式），格式与 curl 一致：{ "model", "prompt", "stream": true }
         try:
-            import requests
             import json
             
-            api_url = f"{self._client.base_url}/api/chat"
-            
-            payload = {
-                "model": self.model,
-                "messages": langchain_messages,
-                "stream": True
-            }
-            
+            prompt = self._client._messages_to_prompt(langchain_messages)
+            options = {}
             if self.temperature is not None:
-                payload["options"] = payload.get("options", {})
-                payload["options"]["temperature"] = self.temperature
-            
+                options["temperature"] = self.temperature
             if self.max_tokens is not None:
-                payload["options"] = payload.get("options", {})
-                payload["options"]["num_predict"] = self.max_tokens
+                options["num_predict"] = self.max_tokens
             
-            response = requests.post(api_url, json=payload, stream=True, timeout=300)
+            response = self._client._post_generate(
+                model=self.model,
+                prompt=prompt,
+                stream=True,
+                options=options if options else None,
+            )
+            if response.status_code == 404:
+                logger.error(
+                    "Ollama 返回 404，请确认：\n"
+                    "  (1) 本应用使用端口 11435，请先运行 start-ollama.bat 启动 Ollama；\n"
+                    "  (2) AI 配置中的 Ollama 地址应为 http://localhost:11435。"
+                )
             response.raise_for_status()
             
-            # 流式读取响应
             for line in response.iter_lines():
                 if line:
                     try:
                         obj = json.loads(line.decode("utf-8"))
-                        if "message" in obj and "content" in obj["message"]:
-                            content = obj["message"]["content"]
+                        if "response" in obj:
+                            content = obj["response"]
                             if content:
-                                yield AIMessage(content=content)
-                    except Exception as e:
+                                yield ChatGenerationChunk(message=AIMessageChunk(content=content))
+                    except Exception:
                         continue
                         
         except Exception as e:

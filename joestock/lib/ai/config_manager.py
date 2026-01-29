@@ -39,6 +39,7 @@ class AIConfigManager:
         'ollama': {
             'base_url': 'ollama_base_url',
             'default_model': 'llm_model_ollama',
+            'auto_start': 'ollama_auto_start',
         },
         'openai': {
             'api_key': 'api_key_openai',
@@ -83,7 +84,8 @@ class AIConfigManager:
         },
         'ollama': {
             'base_url': 'http://localhost:11435',
-            'default_model': 'llama2',
+            'default_model': 'qwen3:30b',
+            'auto_start': 'true',
         },
         'openai': {
             'base_url': 'https://api.openai.com/v1',
@@ -178,6 +180,47 @@ class AIConfigManager:
                 logger.debug(f"使用默认值 {provider}.{config_key} = {default_value}")
                 return default_value
         
+        return None
+    
+    # 全局配置键（与提供商无关，如默认 LLM 提供商）
+    GLOBAL_CONFIG_KEYS = ('llm_provider_default', 'llm_provider')
+    
+    @staticmethod
+    def get_default_llm_provider(user_id: Optional[int] = None) -> Optional[str]:
+        """
+        从数据库获取默认 LLM 提供商（AI 配置页「默认 LLM 提供商」）
+        对应配置模板中的 llm_provider_default / llm_provider
+        
+        Args:
+            user_id: 用户ID，None 时取全局配置
+            
+        Returns:
+            提供商名称（如 'ollama', 'deepseek', 'dashscope'），未配置时返回 None
+        """
+        try:
+            import joestock.lib.database as mdb
+            db = mdb.DB()
+            for key in AIConfigManager.GLOBAL_CONFIG_KEYS:
+                if user_id:
+                    sql = """
+                        SELECT config_value FROM ai_config
+                        WHERE config_key = %s AND user_id = %s AND is_active = 1
+                        ORDER BY updated_at DESC LIMIT 1
+                    """
+                    result = db.query(sql, key, user_id)
+                else:
+                    sql = """
+                        SELECT config_value FROM ai_config
+                        WHERE config_key = %s AND is_active = 1
+                        ORDER BY user_id DESC, updated_at DESC LIMIT 1
+                    """
+                    result = db.query(sql, key)
+                if result and result[0].get('config_value'):
+                    val = result[0]['config_value'].strip()
+                    if val:
+                        return val.lower()
+        except Exception as e:
+            logger.debug(f"获取默认 LLM 提供商失败: {e}")
         return None
     
     @staticmethod

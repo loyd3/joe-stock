@@ -282,8 +282,8 @@ const availableModels: ModelOption[] = [
   { label: 'Qwen Max', value: 'qwen-max', provider: 'DashScope', providerKey: 'dashscope' },
   { label: 'Claude 3 Haiku', value: 'claude-3-haiku-20240307', provider: 'Anthropic', providerKey: 'anthropic' },
   // Ollama 本地模型（2025年最新流行的三个模型）
-  { label: 'Llama 3.1 (Ollama)', value: 'llama3.1', provider: 'Ollama', providerKey: 'ollama' },
-  { label: 'Qwen 2.5 (Ollama)', value: 'qwen2.5', provider: 'Ollama', providerKey: 'ollama' },
+  { label: 'Llama 3.1 (Ollama)', value: 'llama3.1:8b', provider: 'Ollama', providerKey: 'ollama' },
+  { label: 'Qwen 3 (Ollama)', value: 'qwen3:30b', provider: 'Ollama', providerKey: 'ollama' },
   { label: 'DeepSeek-R1 (Ollama)', value: 'deepseek-r1', provider: 'Ollama', providerKey: 'ollama' },
 ];
 

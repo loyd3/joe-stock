@@ -186,7 +186,7 @@ class OllamaServiceManager:
         拉取指定的模型（如果不存在）
         
         Args:
-            model_name: 模型名称（如 'llama2', 'qwen2.5'）
+            model_name: 模型名称（如 'qwen3:30b', 'qwen2.5'）
             
         Returns:
             bool: 如果成功拉取或模型已存在返回 True
@@ -235,6 +235,41 @@ class OllamaServiceManager:
 
 # 全局服务管理器实例
 _global_manager: Optional[OllamaServiceManager] = None
+
+
+def try_start_ollama_at_startup() -> bool:
+    """
+    应用启动时按 AI 配置尝试自动启动 Ollama 服务。
+    仅当默认 LLM 提供商为 ollama 或数据库中显式设置了 ollama_auto_start 为 true 时尝试启动。
+    从 ai_config 读取配置（全局，user_id=None），失败时静默返回 False。
+    
+    Returns:
+        bool: 若已启动或已在运行返回 True，否则 False
+    """
+    try:
+        from joestock.lib.ai.config_manager import AIConfigManager
+        default_provider = AIConfigManager.get_default_llm_provider(user_id=None)
+        # 仅当用户显式配置了 Ollama 时才在启动时拉起服务（不采用默认值，避免未用 Ollama 时也启动）
+        auto_start_val = AIConfigManager.get_config('ollama', 'auto_start', user_id=None, fallback_to_env=False, fallback_to_default=False)
+        auto_start = auto_start_val and str(auto_start_val).lower() in ('true', '1', 'yes', 'on')
+        if default_provider != 'ollama' and not auto_start:
+            return False
+        base_url = AIConfigManager.get_config('ollama', 'base_url', user_id=None, fallback_to_env=False, fallback_to_default=True) or 'http://localhost:11435'
+        port = 11435
+        if 'localhost:' in base_url:
+            try:
+                port_str = base_url.split('localhost:')[1].split('/')[0]
+                port = int(port_str)
+            except Exception:
+                pass
+        manager = get_ollama_service_manager(port=port, auto_start=True)
+        if manager.is_service_running():
+            logger.info(f"✅ 启动时已就绪: Ollama 服务运行于 {manager.base_url}")
+            return True
+        return False
+    except Exception as e:
+        logger.debug(f"启动时自动启动 Ollama 跳过或失败: {e}")
+        return False
 
 
 def get_ollama_service_manager(port: int = 11435, auto_start: bool = True) -> OllamaServiceManager:

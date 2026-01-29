@@ -73,7 +73,7 @@ def example_direct_client():
     
     # Ollama 客户端（需要本地部署）
     try:
-        client = OllamaClient(model="llama2")
+        client = OllamaClient(model="qwen3:30b")
         result = client.infer("分析股票数据")
         print(f"Ollama 响应: {result}\n")
     except Exception as e:

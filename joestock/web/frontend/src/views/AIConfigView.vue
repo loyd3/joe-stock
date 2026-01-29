@@ -584,35 +584,35 @@ const llmTemplates: ConfigTemplate[] = [
   {
     id: 'ollama',
     name: 'Ollama (本地模型)',
-    description: '使用本地 Ollama 服务，支持多种开源模型，无需 API 密钥',
+    description: '使用本地 Ollama 服务，支持多种开源模型，无需 API 密钥。项目内 AI 对话、AI 分析等所有 Ollama 相关配置均由此处统一获取。',
     icon: 'fa fa-server',
     configs: [
       {
         key: 'llm_provider_default',
         value: 'ollama',
         type: 'string',
-        description: '默认 LLM 提供商',
+        description: '默认 LLM 提供商（设为 ollama 后，未指定提供商时将使用 Ollama）',
         category: 'llm'
       },
       {
         key: 'llm_model_ollama',
-        value: 'llama2',
+        value: 'qwen3:30b',
         type: 'string',
-        description: 'Ollama 默认模型（如：llama2, qwen2.5, mistral 等）',
+        description: 'Ollama 默认模型（如：qwen3:30b, qwen2.5, llama3.1 等）',
         category: 'llm'
       },
       {
         key: 'ollama_base_url',
         value: 'http://localhost:11435',
         type: 'string',
-        description: 'Ollama 服务地址（默认端口 11435）',
+        description: 'Ollama 服务地址（默认端口 11435，远程可填 http://主机:11435）',
         category: 'llm'
       },
       {
         key: 'ollama_auto_start',
         value: 'true',
         type: 'boolean',
-        description: 'Ollama 自动启动服务',
+        description: '是否自动尝试启动本地 Ollama 服务',
         category: 'llm'
       }
     ]

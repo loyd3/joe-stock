@@ -1432,7 +1432,7 @@ INSERT INTO `ai_config` (`config_key`, `config_value`, `config_type`, `descripti
 ('llm_model_anthropic', 'claude-3-opus-20240229', 'string', 'Anthropic 默认模型', 'llm', 1),
 ('llm_model_google', 'gemini-pro', 'string', 'Google AI 默认模型', 'llm', 1),
 ('llm_model_deepseek', 'deepseek-chat', 'string', 'DeepSeek 默认模型', 'llm', 1),
-('llm_model_ollama', 'llama2', 'string', 'Ollama 默认模型', 'llm', 1),
+('llm_model_ollama', 'qwen3:30b', 'string', 'Ollama 默认模型', 'llm', 1),
 ('ollama_base_url', 'http://localhost:11435', 'string', 'Ollama 服务地址（默认端口 11435）', 'llm', 1),
 ('ollama_auto_start', 'true', 'boolean', 'Ollama 自动启动服务', 'llm', 1),
 

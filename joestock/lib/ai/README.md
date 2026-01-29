@@ -104,7 +104,7 @@ response = client.chat_completion(
 )
 
 # Ollama（需要本地部署）
-client = OllamaClient(model="llama2")
+client = OllamaClient(model="qwen3:30b")
 result = client.infer("分析股票数据")
 ```
 
@@ -241,8 +241,8 @@ export BING_SEARCH_API_KEY="your_api_key" # Bing 搜索（可选）
 **ollama_config.json**:
 ```json
 {
-    "base_url": "http://localhost:11434/api/generate",
-    "model": "llama2"
+    "base_url": "http://localhost:11435/api/generate",
+    "model": "qwen3:30b"
 }
 ```
 
@@ -259,7 +259,7 @@ export BING_SEARCH_API_KEY="your_api_key" # Bing 搜索（可选）
 
 ```python
 client = DeepSeekClient(api_key="your_api_key")
-client = OllamaClient(base_url="http://localhost:11434", model="llama2")
+client = OllamaClient(base_url="http://localhost:11435", model="qwen3:30b")
 client = QwenClient(api_key="your_api_key")
 ```
 
@@ -273,7 +273,7 @@ pip install requests scikit-learn jieba numpy
 
 1. **API Key 安全**：不要将 API Key 提交到代码仓库，使用环境变量或配置文件（已加入 .gitignore）
 
-2. **Ollama 部署**：Ollama 需要本地部署，默认地址为 `http://localhost:11434`
+2. **Ollama 部署**：Ollama 需要本地部署，本应用默认监听 `http://localhost:11435`（可用 start-ollama.bat 启动）
 
 3. **Qwen API**：Qwen 使用阿里云 DashScope API，需要申请 API Key
 

@@ -67,10 +67,13 @@ class AnalysisWorkflow:
         # 初始化 AI 服务（使用配置中的 LLM provider）
         llm_provider = self.config.get("llm_provider", "deepseek").lower()
         
+        # 按提供商选择默认模型（Ollama 用 qwen3:30b，其他用 deepseek-chat）
+        default_quick_model = "qwen3:30b" if llm_provider == "ollama" else "deepseek-chat"
+        default_deep_model = "qwen3:30b" if llm_provider == "ollama" else "deepseek-chat"
         # 获取快速思考 LLM（用于分析师和工具调用）
         quick_llm = self._get_llm(
             provider=llm_provider,
-            model=self.config.get("quick_think_llm") or "deepseek-chat",
+            model=self.config.get("quick_think_llm") or default_quick_model,
             temperature=0.1,
             max_tokens=2000
         )
@@ -78,7 +81,7 @@ class AnalysisWorkflow:
         # 获取深度思考 LLM（用于复杂推理）
         deep_llm = self._get_llm(
             provider=llm_provider,
-            model=self.config.get("deep_think_llm") or "deepseek-chat",
+            model=self.config.get("deep_think_llm") or default_deep_model,
             temperature=0.1,
             max_tokens=2000
         )
@@ -99,7 +102,7 @@ class AnalysisWorkflow:
         # 初始化反思和信号处理组件
         quick_ai_service = AIService(
             provider=llm_provider,
-            model=self.config.get("quick_think_llm") or "deepseek-chat",
+            model=self.config.get("quick_think_llm") or default_quick_model,
             temperature=0.1,
             max_tokens=2000
         )

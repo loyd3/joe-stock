@@ -276,7 +276,7 @@ class FinancialSituationMemory:
                 self.client = "DISABLED"
                 logger.warning(f"⚠️ OpenRouter未找到DASHSCOPE_API_KEY，记忆功能已禁用")
         
-        elif self.config.get("backend_url") == "http://localhost:11434/v1":
+        elif self.config.get("backend_url") in ("http://localhost:11434/v1", "http://localhost:11435/v1"):
             self.embedding = "nomic-embed-text"
             self.client = OpenAI(base_url=self.config["backend_url"])
         else:

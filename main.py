@@ -439,6 +439,12 @@ def start_web_service(port=9988, host='localhost', auto_kill=False):
         tornado.options.options.logging = None
         
         app = ws.Application()
+        # 若 AI 配置中启用了 Ollama 自动启动，在 Web 服务监听前尝试启动 Ollama 服务
+        try:
+            from joestock.lib.ai.ollama.service_manager import try_start_ollama_at_startup
+            try_start_ollama_at_startup()
+        except Exception as e:
+            logger.debug("启动时尝试启动 Ollama 跳过: %s", e)
         http_server = tornado.httpserver.HTTPServer(app)
         http_server.listen(port, address=host)
         

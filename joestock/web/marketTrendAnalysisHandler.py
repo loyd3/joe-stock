@@ -368,9 +368,9 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
                     "date": date
                 }
             
-            # 2. 获取LLM配置
+            # 2. 获取LLM配置（Ollama 不需要 API 密钥，从 AI 配置页读取 base_url 与模型）
             api_keys = self._get_api_keys(llm_provider)
-            if not api_keys:
+            if not api_keys and llm_provider.lower() != 'ollama':
                 return {
                     "status": "error",
                     "message": f"未配置 {llm_provider} API密钥",
@@ -382,15 +382,29 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             config = DEFAULT_CONFIG.copy()
             config["llm_provider"] = llm_provider
             
-            # 设置模型
+            # 设置模型（Ollama 从 AI 配置页读取默认模型）
             if not llm_model:
                 provider_default_models = {
                     'dashscope': 'qwen-plus',
                     'deepseek': 'deepseek-chat',
                     'openai': 'gpt-4',
                     'google': 'gemini-pro',
+                    'ollama': 'qwen3:30b',
                 }
-                llm_model = provider_default_models.get(llm_provider.lower(), 'qwen-plus')
+                if llm_provider.lower() == 'ollama':
+                    try:
+                        from joestock.web.user_utils import get_user_id_from_session
+                        from joestock.lib.ai.config_manager import AIConfigManager
+                        uid = get_user_id_from_session(self)
+                        cfg_model = AIConfigManager.get_config('ollama', 'default_model', user_id=uid)
+                        if cfg_model:
+                            llm_model = cfg_model
+                        else:
+                            llm_model = provider_default_models.get(llm_provider.lower(), 'qwen3:30b')
+                    except Exception:
+                        llm_model = provider_default_models.get(llm_provider.lower(), 'qwen3:30b')
+                else:
+                    llm_model = provider_default_models.get(llm_provider.lower(), 'qwen-plus')
             
             config["deep_think_llm"] = llm_model
             config["quick_think_llm"] = llm_model
@@ -419,7 +433,7 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             # 辩论功能始终开启
             config["enable_debates"] = True
             
-            # 设置后端URL
+            # 设置后端URL（Ollama 从 AI 配置页读取 base_url）
             if llm_provider == "dashscope":
                 config["backend_url"] = "https://dashscope.aliyuncs.com/api/v1"
             elif llm_provider == "deepseek":
@@ -428,6 +442,14 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
                 config["backend_url"] = "https://api.openai.com/v1"
             elif llm_provider == "openai":
                 config["backend_url"] = "https://api.openai.com/v1"
+            elif llm_provider == "ollama":
+                try:
+                    from joestock.web.user_utils import get_user_id_from_session
+                    from joestock.lib.ai.config_manager import AIConfigManager
+                    uid = get_user_id_from_session(self)
+                    config["backend_url"] = AIConfigManager.get_config('ollama', 'base_url', user_id=uid) or "http://localhost:11435"
+                except Exception:
+                    config["backend_url"] = "http://localhost:11435"
             
             # 4. 初始化交易图（使用市场、新闻、社交媒体分析师）
             analysts = ['market', 'news', 'social']  # 市场分析使用这三个分析师

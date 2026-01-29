@@ -108,6 +108,12 @@
                     <span>DeepSeek</span>
                   </span>
                 </el-option>
+                <el-option label="Ollama (本地模型)" value="ollama">
+                  <span class="option-content">
+                    <i class="fa fa-server option-icon"></i>
+                    <span>Ollama (本地模型)</span>
+                  </span>
+                </el-option>
               </el-select>
             </el-form-item>
           </el-col>
@@ -380,6 +386,7 @@ const providerDefaultModels: Record<string, string> = {
   'dashscope': 'qwen-plus',
   'alibaba': 'qwen-plus',
   'deepseek': 'deepseek-chat',
+  'ollama': 'qwen3:30b',
 };
 
 const query = reactive({
@@ -402,7 +409,8 @@ watch(() => query.llmProvider, (newProvider) => {
     const modelPrefixes: Record<string, string[]> = {
       'dashscope': ['qwen-', 'qwen'],
       'alibaba': ['qwen-', 'qwen'],
-      'deepseek': ['deepseek-', 'deepseek']
+      'deepseek': ['deepseek-', 'deepseek'],
+      'ollama': ['llama', 'qwen2', 'qwen2.5', 'mistral', 'deepseek-r1', 'llama3']
     };
     const prefixes = modelPrefixes[newProvider] || [];
     const matches = prefixes.some(prefix => currentModel.toLowerCase().startsWith(prefix.toLowerCase()));

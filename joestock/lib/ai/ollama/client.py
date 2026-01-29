@@ -96,7 +96,7 @@ class OllamaClient(BaseAIClient):
                 return model
         except:
             pass
-        return "llama2"
+        return "qwen3:30b"
     
     def _get_default_base_url(self) -> str:
         return "http://localhost:11435"
@@ -105,30 +105,64 @@ class OllamaClient(BaseAIClient):
         """Ollama 不需要 API key，跳过验证"""
         pass
     
-    def infer(self, prompt: str, options: Optional[Dict[str, Any]] = None) -> str:
+    def _post_generate(
+        self,
+        model: str,
+        prompt: str,
+        stream: bool = False,
+        options: Optional[Dict[str, Any]] = None,
+    ):
+        """
+        按与 curl 一致的格式请求 Ollama /api/generate：
+
+          POST {base_url}/api/generate
+          Header: Content-Type: application/json
+          Body:  { "model": "...", "prompt": "...", "stream": false }
+
+        仅当传入 options 时在 Body 中增加 "options" 字段。
+        """
+        api_url = f"{self.base_url.rstrip('/')}/api/generate"
+        payload = {
+            "model": model,
+            "prompt": prompt,
+            "stream": stream,
+        }
+        if options:
+            payload["options"] = options
+        return requests.post(
+            api_url,
+            json=payload,
+            stream=stream,
+            timeout=300,
+            headers={"Content-Type": "application/json"},
+        )
+
+    def infer(self, prompt: str, options: Optional[Dict[str, Any]] = None, stream: bool = False) -> str:
         """
         调用本地 Ollama API 进行推理。
+        请求格式：POST /api/generate，Body: { "model", "prompt", "stream" }。
         
         Args:
             prompt: 输入文本
-            options: 其他可选参数（如 temperature, top_p 等）
+            options: 可选参数（如 temperature, num_predict 等，放入 options）
+            stream: 是否流式；False 时一次返回完整 response
             
         Returns:
             生成的文本
         """
-        # 构建完整的 API URL
-        api_url = f"{self.base_url}/api/generate"
-        
-        payload = {
-            "model": self.model,
-            "prompt": prompt,
-        }
-        if options:
-            payload.update(options)
-        
-        response = requests.post(api_url, json=payload, stream=True, timeout=300)
+        opts = dict(options) if options else {}
+        response = self._post_generate(
+            model=self.model,
+            prompt=prompt,
+            stream=stream,
+            options=opts if opts else None,
+        )
         response.raise_for_status()
-        
+
+        if not stream:
+            data = response.json()
+            return data.get("response", "")
+
         result = ""
         for line in response.iter_lines():
             if line:
@@ -136,65 +170,71 @@ class OllamaClient(BaseAIClient):
                     obj = json.loads(line.decode("utf-8"))
                     if "response" in obj:
                         result += obj["response"]
-                except Exception as e:
+                except Exception:
                     continue
         return result
     
+    def _messages_to_prompt(self, messages: List[Dict[str, str]]) -> str:
+        """将多轮消息转为 /api/generate 所需的单条 prompt 字符串。"""
+        parts = []
+        for m in messages:
+            role = (m.get("role") or "user").lower()
+            content = (m.get("content") or "").strip()
+            if not content:
+                continue
+            if role == "system":
+                parts.append(f"System: {content}")
+            elif role in ("assistant", "ai"):
+                parts.append(f"Assistant: {content}")
+            else:
+                parts.append(f"User: {content}")
+        return "\n".join(parts) + "\nAssistant:"
+
     def chat_completion(
         self,
         messages: List[Dict[str, str]],
         model: Optional[str] = None,
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        stream: bool = True,
         **kwargs
     ) -> Dict[str, Any]:
         """
         Send a chat completion request to Ollama.
-        
-        使用 Ollama 的 /api/chat 端点，支持多轮对话。
+        请求格式与 curl 一致：POST /api/generate，Body: { "model", "prompt", "stream" [, "options"] }。
         """
-        # 构建完整的 API URL
-        api_url = f"{self.base_url}/api/chat"
-        
-        # 准备请求数据
+        prompt = self._messages_to_prompt(messages)
         model_name = model or self.model
-        payload = {
-            "model": model_name,
-            "messages": messages,
-        }
-        
-        # 添加可选参数
+        options = {}
         if temperature is not None:
-            payload["options"] = payload.get("options", {})
-            payload["options"]["temperature"] = temperature
-        
+            options["temperature"] = temperature
         if max_tokens is not None:
-            payload["options"] = payload.get("options", {})
-            payload["options"]["num_predict"] = max_tokens
-        
+            options["num_predict"] = max_tokens
         if kwargs:
-            payload["options"] = payload.get("options", {})
-            payload["options"].update(kwargs)
-        
-        # 发送请求
-        response = requests.post(api_url, json=payload, stream=True, timeout=300)
+            options.update(kwargs)
+
+        response = self._post_generate(
+            model=model_name,
+            prompt=prompt,
+            stream=stream,
+            options=options if options else None,
+        )
         response.raise_for_status()
-        
-        # 流式读取响应
-        result_text = ""
-        for line in response.iter_lines():
-            if line:
-                try:
-                    obj = json.loads(line.decode("utf-8"))
-                    if "message" in obj and "content" in obj["message"]:
-                        result_text += obj["message"]["content"]
-                    elif "response" in obj:
-                        # 兼容旧格式
-                        result_text += obj["response"]
-                except Exception as e:
-                    continue
-        
-        # 返回标准格式
+
+        if not stream:
+            data = response.json()
+            result_text = data.get("response", "")
+        else:
+            result_text = ""
+            for line in response.iter_lines():
+                if line:
+                    try:
+                        obj = json.loads(line.decode("utf-8"))
+                        if "response" in obj:
+                            result_text += obj["response"]
+                    except Exception:
+                        continue
+
         return {
             "choices": [{
                 "message": {

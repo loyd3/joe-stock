@@ -341,32 +341,39 @@ class ChatbotHandler(webBase.BaseHandler, ABC):
             # 使用默认配置或从环境变量获取配置
             config = DEFAULT_CONFIG.copy() if DEFAULT_CONFIG else {}
             
-            # 从请求中获取 LLM 配置，如果没有则使用默认值
-            # 根据请求的模型推断提供商
-            if requested_provider:
-                llm_provider = requested_provider
-            elif requested_model:
-                # 根据模型名称推断提供商
-                if requested_model.startswith('deepseek'):
-                    llm_provider = 'deepseek'
-                elif requested_model.startswith('qwen'):
-                    llm_provider = 'dashscope'
-                elif requested_model.startswith('claude'):
-                    llm_provider = 'anthropic'
-                else:
-                    llm_provider = os.getenv('LLM_PROVIDER', config.get('llm_provider', 'deepseek'))
-            else:
-                llm_provider = os.getenv('LLM_PROVIDER', config.get('llm_provider', 'deepseek'))
-            
-            api_key = None
-            
-            # 获取用户ID
+            # 提前获取用户ID（用于从 AI 配置页读取默认提供商等）
             user_id = None
             try:
                 from joestock.web.user_utils import get_user_id_from_session
                 user_id = get_user_id_from_session(self)
             except Exception as e:
                 logging.debug(f"获取用户ID失败: {e}")
+            
+            # 从请求中获取 LLM 配置，如果没有则使用默认值
+            # 优先请求参数，其次 AI 配置页默认提供商（llm_provider_default），再环境变量与默认配置
+            try:
+                from joestock.lib.ai.config_manager import AIConfigManager
+                config_default_provider = AIConfigManager.get_default_llm_provider(user_id=user_id)
+            except Exception:
+                config_default_provider = None
+            if requested_provider:
+                llm_provider = requested_provider
+            elif requested_model:
+                # 根据模型名称推断提供商
+                if requested_model.startswith('deepseek'):
+                    llm_provider = 'deepseek'
+                elif requested_model.startswith('qwen') and not requested_model.startswith('qwen2'):
+                    llm_provider = 'dashscope'
+                elif requested_model.startswith('claude'):
+                    llm_provider = 'anthropic'
+                elif requested_model.startswith(('llama', 'qwen2', 'mistral', 'deepseek-r1')):
+                    llm_provider = 'ollama'
+                else:
+                    llm_provider = os.getenv('LLM_PROVIDER', config_default_provider or config.get('llm_provider', 'deepseek'))
+            else:
+                llm_provider = os.getenv('LLM_PROVIDER', config_default_provider or config.get('llm_provider', 'deepseek'))
+            
+            api_key = None
             
             # 优先使用 api_key_manager 获取 API Key（更可靠，带缓存）
             try:
@@ -401,8 +408,8 @@ class ChatbotHandler(webBase.BaseHandler, ABC):
                 except Exception as e2:
                     logging.warning(f"⚠️ 使用 AIConfigManager 获取 API Key 失败: {e2}")
             
-            # 如果还是没有获取到，尝试从 config 字典直接读取
-            if not api_key and config:
+            # 如果还是没有获取到，尝试从 config 字典直接读取（Ollama 不需要 API Key，跳过）
+            if not api_key and config and llm_provider.lower() != 'ollama':
                 provider_key_map = {
                     'deepseek': 'deepseek_api_key',
                     'anthropic': 'anthropic_api_key',
@@ -416,22 +423,23 @@ class ChatbotHandler(webBase.BaseHandler, ABC):
                     if api_key:
                         logging.info(f"✅ 从默认配置获取 {llm_provider} API Key")
             
-            # 最后尝试从环境变量直接读取
-            if not api_key:
-                env_var_map = {
-                    'deepseek': 'DEEPSEEK_API_KEY',
-                    'anthropic': 'ANTHROPIC_API_KEY',
-                    'dashscope': 'DASHSCOPE_API_KEY',
-                    'alibaba': 'DASHSCOPE_API_KEY',
-                    'qwen': 'DASHSCOPE_API_KEY',
-                }
+            env_var_map = {
+                'deepseek': 'DEEPSEEK_API_KEY',
+                'anthropic': 'ANTHROPIC_API_KEY',
+                'dashscope': 'DASHSCOPE_API_KEY',
+                'alibaba': 'DASHSCOPE_API_KEY',
+                'qwen': 'DASHSCOPE_API_KEY',
+            }
+            # 最后尝试从环境变量直接读取（Ollama 不需要 API Key）
+            if not api_key and llm_provider.lower() != 'ollama':
                 env_var = env_var_map.get(llm_provider.lower())
                 if env_var:
                     api_key = os.getenv(env_var)
                     if api_key:
                         logging.info(f"✅ 从环境变量获取 {llm_provider} API Key")
             
-            if not api_key:
+            # Ollama 本地模型不需要 API Key，其他提供商需要
+            if not api_key and llm_provider.lower() != 'ollama':
                 self.write({
                     'status': 'error',
                     'message': '未配置 API Key',
@@ -452,7 +460,7 @@ class ChatbotHandler(webBase.BaseHandler, ABC):
                     'dashscope': 'qwen-turbo',
                     'alibaba': 'qwen-turbo',
                     'qwen': 'qwen-turbo',
-                    'ollama': 'llama2',
+                    'ollama': 'qwen3:30b',
                 }
                 config['llm_model'] = model_map.get(llm_provider.lower(), 'deepseek-chat')
             
@@ -509,10 +517,17 @@ class ChatbotHandler(webBase.BaseHandler, ABC):
                     else:
                         raise ValueError("Anthropic 支持未安装，请安装 langchain_anthropic 或使用其他 LLM 提供商")
                 elif llm_provider.lower() == 'ollama':
-                    # Ollama 本地模型（不需要 API key）
+                    # Ollama 本地模型（不需要 API key），从 AI 配置管理读取 base_url 和模型
+                    try:
+                        from joestock.lib.ai.config_manager import AIConfigManager
+                        ollama_base_url = AIConfigManager.get_config('ollama', 'base_url', user_id=user_id) or config.get('base_url') or 'http://localhost:11435'
+                        ollama_model = config.get('llm_model') or AIConfigManager.get_config('ollama', 'default_model', user_id=user_id) or 'qwen3:30b'
+                    except Exception:
+                        ollama_base_url = config.get('base_url') or 'http://localhost:11435'
+                        ollama_model = config.get('llm_model', 'qwen3:30b')
                     llm = ChatOllama(
-                        model=config.get('llm_model', 'llama2'),
-                        base_url=config.get('base_url'),
+                        model=ollama_model,
+                        base_url=ollama_base_url,
                         temperature=0.7,
                         max_tokens=1000,
                         user_id=user_id

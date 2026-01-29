@@ -116,6 +116,19 @@ class AIService:
                         max_tokens=self.max_tokens,
                         user_id=self.user_id
                     )
+                elif self.provider.lower() == "ollama":
+                    # Ollama 本地模型，从 AI 配置管理读取 base_url 和模型
+                    from joestock.lib.ai.langchain_adapters.ollama_adapter import ChatOllama
+                    from joestock.lib.ai.config_manager import AIConfigManager
+                    base_url = AIConfigManager.get_config('ollama', 'base_url', user_id=self.user_id)
+                    model = self.model or AIConfigManager.get_config('ollama', 'default_model', user_id=self.user_id) or 'qwen3:30b'
+                    self._langchain_adapter = ChatOllama(
+                        model=model,
+                        base_url=base_url,
+                        temperature=self.temperature,
+                        max_tokens=self.max_tokens,
+                        user_id=self.user_id
+                    )
                 else:
                     # 默认使用OpenAI兼容适配器
                     from joestock.lib.ai.langchain_adapters.openai_compatible_base import ChatCustomOpenAI
