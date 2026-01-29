@@ -105,7 +105,6 @@ export interface StockRecommendationParams {
 export const getStockRecommendations = async (
   params: StockRecommendationParams
 ): Promise<{ data: any }> => {
-  // 该接口可能会因为计算耗时较长导致 60s 超时，针对推荐接口禁用超时限制（0 表示无限超时）
   const response = await http.post('/api/stock/recommendation', params, { timeout: 0 });
   return response;
 };
@@ -123,7 +122,6 @@ export const getStockRecommendationHistory = async (
     minScore?: number;
   }
 ): Promise<any> => {
-  // http 拦截器已经返回了 response.data，所以这里直接返回
   const response = await http.get('/api/stock/recommendation/history', { params });
   return response;
 };

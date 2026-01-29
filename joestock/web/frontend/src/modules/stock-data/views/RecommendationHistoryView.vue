@@ -553,7 +553,8 @@ const loadRecommendations = async () => {
     
     // http 拦截器已经返回了 response.data，所以这里 response 就是后端返回的 JSON 数据
     if (response && response.status === 'success') {
-      let data = response.data?.recommendations || [];
+      const raw = response.data?.recommendations;
+      let data = Array.isArray(raw) ? raw : [];
       
       // 前端过滤推荐类型和风险等级
       if (filters.recommendation) {

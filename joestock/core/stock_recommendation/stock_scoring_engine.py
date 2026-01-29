@@ -2216,15 +2216,16 @@ class StockScoringEngine:
         adjustment = 0
         
         try:
+            # 行业信息在 PE/PB 阈值判断中都会用到，提前取一次避免 UnboundLocalError
+            industry = basic_data.get('industry', '')
             # 1. 估值过高风险（PE/PB过高，但基本面评分不高）- 更敏感的风险检测
             pe = basic_data.get('pe9') or basic_data.get('pe')
             pb = basic_data.get('pb') or basic_data.get('pbnewmrq')
             roe = basic_data.get('roe_weight') or basic_data.get('roe')
             
-                # 检查PE是否过高（适当放宽阈值，避免过度敏感）
+            # 检查PE是否过高（适当放宽阈值，避免过度敏感）
             if pe and pe > 0:
                 # 根据行业标准判断
-                industry = basic_data.get('industry', '')
                 pe_threshold = 50  # 默认阈值
                 for industry_key, standards in self.industry_standards.items():
                     if industry_key in industry:

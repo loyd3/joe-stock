@@ -52,7 +52,7 @@ const requestInterceptor = (config: any) => {
   return config;
 };
 
-// 通用响应拦截器
+// 通用响应拦截器：直接返回请求得到的 response.data，不做额外处理
 const responseInterceptor = (response: any) => response.data;
 
 // 通用错误拦截器

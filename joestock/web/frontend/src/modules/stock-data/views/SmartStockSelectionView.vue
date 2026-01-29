@@ -1257,7 +1257,8 @@ const generateRecommendations = async () => {
 
     // http.ts的响应拦截器已经返回了response.data，所以这里直接访问response
     if (response && response.status === 'success') {
-      let rawRecommendations = response.data.recommendations || [];
+      const data = response?.data;
+      const rawRecommendations = Array.isArray(data?.recommendations) ? data.recommendations : [];
       
       // 确保所有推荐项都有必要的字段
       recommendations.value = rawRecommendations.map((item: any) => ({
@@ -1277,8 +1278,8 @@ const generateRecommendations = async () => {
         total_score: item.total_score || 0
       }));
       
-      marketData.value = response.data.market_data;
-      analysisDate.value = response.data.analysis_date;
+      marketData.value = data?.market_data ?? null;
+      analysisDate.value = data?.analysis_date ?? '';
       
       // 应用权重增强，计算综合分数和推荐等级
       applyEnhancement();
@@ -1835,7 +1836,8 @@ const viewHistory = async () => {
     });
     
     if (response && response.status === 'success') {
-      historyData.value = response.data.recommendations || [];
+      const raw = response?.data?.recommendations;
+      historyData.value = Array.isArray(raw) ? raw : [];
     } else {
       ElMessage.warning('暂无历史记录');
       historyData.value = [];
