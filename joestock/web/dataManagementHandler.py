@@ -181,7 +181,9 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
             # 支持 JSON 请求体和表单数据两种方式
             task_type = None
             date_param = None
-            
+            date_start = None
+            date_end = None
+
             # 检查 Content-Type，如果是 JSON 则解析请求体
             content_type = self.request.headers.get("Content-Type", "")
             if "application/json" in content_type:
@@ -189,6 +191,8 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
                     data = json.loads(self.request.body.decode('utf-8'))
                     task_type = data.get("task_type")
                     date_param = data.get("date")
+                    date_start = data.get("date_start")
+                    date_end = data.get("date_end")
                 except (json.JSONDecodeError, UnicodeDecodeError) as e:
                     logging.error(f"解析JSON请求体失败: {e}")
                     self.set_header('Content-Type', 'application/json;charset=UTF-8')
@@ -198,6 +202,8 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
                 # 表单数据方式
                 task_type = self.get_argument("task_type", default=None, strip=False)
                 date_param = self.get_argument("date", default=None, strip=False)
+                date_start = self.get_argument("date_start", default=None, strip=False)
+                date_end = self.get_argument("date_end", default=None, strip=False)
             
             if not task_type:
                 self.set_header('Content-Type', 'application/json;charset=UTF-8')
@@ -277,9 +283,13 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
             def run_task():
                 try:
                     cmd = [sys.executable, script_path]
-                    if date_param:
+                    # 日期范围优先：date_start + date_end 传给脚本（run_template 支持两参数区间）
+                    if date_start and date_end:
+                        cmd.extend([date_start, date_end])
+                    elif date_param:
                         cmd.append(date_param)
-                    
+                    # 不传日期则脚本按“当前交易日”执行
+
                     process = subprocess.Popen(
                         cmd,
                         stdout=subprocess.PIPE,

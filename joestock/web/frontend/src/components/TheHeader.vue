@@ -5,17 +5,61 @@
         <i class="fa fa-line-chart" />
         <span>joestock</span>
       </div>
-      <el-button 
-        type="primary" 
+      <el-button
+        type="primary"
         size="default"
         :loading="isFetching"
         :disabled="isFetching"
         class="data-fetch-btn"
-        @click="handleDataFetch"
+        @click="openFetchDateDialog"
       >
         <i class="fa fa-download"></i>
         <span class="data-fetch-text">{{ isFetching ? '获取中...' : '获取数据' }}</span>
       </el-button>
+
+    <!-- 获取数据日期选择弹窗 -->
+    <el-dialog
+      v-model="showFetchDateDialog"
+      title="选择获取数据的日期"
+      width="420px"
+      class="fetch-date-dialog"
+      :close-on-click-modal="true"
+      destroy-on-close
+      :append-to-body="true"
+      @closed="onFetchDateDialogClosed"
+    >
+      <div class="fetch-date-form">
+        <el-radio-group v-model="fetchDateMode" class="fetch-date-mode">
+          <el-radio label="today">今天（默认）</el-radio>
+          <el-radio label="single">指定单日</el-radio>
+          <el-radio label="range">日期范围</el-radio>
+        </el-radio-group>
+        <el-date-picker
+          v-if="fetchDateMode === 'single'"
+          v-model="fetchSingleDate"
+          type="date"
+          value-format="YYYY-MM-DD"
+          placeholder="选择日期"
+          class="fetch-date-picker"
+        />
+        <el-date-picker
+          v-if="fetchDateMode === 'range'"
+          v-model="fetchDateRange"
+          type="daterange"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          value-format="YYYY-MM-DD"
+          class="fetch-date-picker range"
+        />
+      </div>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="showFetchDateDialog = false">取消</el-button>
+          <el-button type="primary" @click="confirmDataFetch">确定获取</el-button>
+        </span>
+      </template>
+    </el-dialog>
       <el-button text @click="$emit('reload')">
         <i style="font-size: 1.8rem;" class="fa fa-home" />
       </el-button>
@@ -114,7 +158,8 @@
 import { defineProps, ref, provide, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { executeDataFetch, fetchTaskStatus } from '@/api/modules/dashboard';
+import { executeDataFetch, fetchTaskStatus, getTodayDateString } from '@/api/modules/dashboard';
+import type { ExecuteDataFetchOptions } from '@/api/modules/dashboard';
 import { useUserStore } from '@/stores/user';
 
 const props = defineProps<{ title?: string }>();
@@ -128,6 +173,23 @@ const fetchStatus = ref<{ type: 'success' | 'warning' | 'info' | 'error'; messag
 const taskStatusInterval = ref<number | null>(null);
 const showStatusDialog = ref(false);
 const taskProgress = ref(0);
+
+// 获取数据日期选择弹窗
+const showFetchDateDialog = ref(false);
+const fetchDateMode = ref<'today' | 'single' | 'range'>('today');
+const fetchSingleDate = ref<string>(getTodayDateString());
+const fetchDateRange = ref<[string, string] | null>(null);
+
+const openFetchDateDialog = () => {
+  if (isFetching.value) return;
+  showFetchDateDialog.value = true;
+};
+
+const onFetchDateDialogClosed = () => {
+  fetchDateMode.value = 'today';
+  fetchSingleDate.value = getTodayDateString();
+  fetchDateRange.value = null;
+};
 
 // 提供给子组件使用
 provide('dataFetchState', {
@@ -166,7 +228,24 @@ const handleLogout = async () => {
   }
 };
 
-const handleDataFetch = async () => {
+const buildFetchOptions = (): ExecuteDataFetchOptions | undefined => {
+  if (fetchDateMode.value === 'today') return undefined;
+  if (fetchDateMode.value === 'single' && fetchSingleDate.value) {
+    return { date: fetchSingleDate.value };
+  }
+  if (fetchDateMode.value === 'range' && fetchDateRange.value && fetchDateRange.value.length === 2) {
+    const [start, end] = fetchDateRange.value;
+    if (start && end) return { date_start: start, date_end: end };
+  }
+  return undefined;
+};
+
+const confirmDataFetch = () => {
+  showFetchDateDialog.value = false;
+  handleDataFetch(buildFetchOptions());
+};
+
+const handleDataFetch = async (options?: ExecuteDataFetchOptions) => {
   if (isFetching.value) {
     return;
   }
@@ -180,7 +259,7 @@ const handleDataFetch = async () => {
       message: '正在启动数据获取任务...'
     };
 
-    const result = await executeDataFetch();
+    const result = await executeDataFetch(options);
     
     // 检查 result 是否存在
     if (!result) {
@@ -556,8 +635,14 @@ defineExpose({
   font-size: 0.9rem;
   font-weight: 500;
   margin-left: 10px;
-  
 }
+
+.fetch-date-form { padding: 8px 0; }
+.fetch-date-mode { }
+.fetch-date-picker { width: 100%; }
+.fetch-date-picker.range { width: 100%; }
+.fetch-date-dialog .el-dialog__body { padding-top: 12px; }
+.fetch-date-dialog .dialog-footer { display: flex; justify-content: flex-end; gap: 8px; }
 
 </style>
 
@@ -637,6 +722,25 @@ defineExpose({
 .data-fetch-dialog .el-dialog__body {
   padding: 2.5rem;
   background: #ffffff;
+}
+
+/* 获取数据日期选择弹窗 */
+.fetch-date-dialog.el-dialog {
+  border-radius: 12px;
+  overflow: hidden;
+}
+.fetch-date-dialog .el-dialog__body {
+  padding: 20px 24px;
+}
+.fetch-date-dialog .fetch-date-form {
+  padding: 0;
+}
+
+.fetch-date-dialog .fetch-date-picker {
+  width: 100%;
+}
+.fetch-date-dialog .el-dialog__footer {
+  padding: 12px 24px 20px;
 }
 
 .data-fetch-dialog .dialog-content {

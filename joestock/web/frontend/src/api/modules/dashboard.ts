@@ -391,11 +391,35 @@ export const fetchTabsByParentName = async (parentName: string): Promise<MenuIte
   }
 };
 
-export const executeDataFetch = async (): Promise<{ status: string; task_id?: string; message?: string; has_new_data?: boolean }> => {
+/** 获取今天的日期字符串 YYYY-MM-DD */
+export const getTodayDateString = (): string => {
+  return new Date().toISOString().slice(0, 10);
+};
+
+export interface ExecuteDataFetchOptions {
+  /** 单日，与 date_start/date_end 二选一；不传则默认今天 */
+  date?: string;
+  /** 日期范围起点，与 date_end 同时传入时按区间执行 */
+  date_start?: string;
+  /** 日期范围终点 */
+  date_end?: string;
+}
+
+export const executeDataFetch = async (
+  options?: ExecuteDataFetchOptions
+): Promise<{ status: string; task_id?: string; message?: string; has_new_data?: boolean }> => {
   try {
-    const response = await http.post<{ status: string; task_id?: string; message?: string; has_new_data?: boolean }>('/api/task/execute', {
-      task_type: 'all'
-    });
+    const today = getTodayDateString();
+    const body: Record<string, string> = { task_type: 'all' };
+    if (options?.date_start != null && options?.date_end != null) {
+      body.date_start = options.date_start;
+      body.date_end = options.date_end;
+    } else if (options?.date != null) {
+      body.date = options.date;
+    } else {
+      body.date = today;
+    }
+    const response = await http.post<{ status: string; task_id?: string; message?: string; has_new_data?: boolean }>('/api/task/execute', body);
     
     if (!response) {
       throw new Error('服务器返回空响应');

@@ -128,8 +128,17 @@
                 <el-option v-for="option in taskOptions" :key="option.value" v-bind="option" />
               </el-select>
             </el-form-item>
-            <el-form-item label="日期（可选）">
-              <el-date-picker v-model="taskForm.date" type="date" value-format="YYYY-MM-DD" />
+            <el-form-item label="获取日期">
+              <el-date-picker
+                v-model="taskForm.dateRange"
+                type="daterange"
+                range-separator="至"
+                start-placeholder="开始日期"
+                end-placeholder="结束日期"
+                value-format="YYYY-MM-DD"
+                :shortcuts="dateRangeShortcuts"
+              />
+              <span class="form-hint">默认今天；可选一段时间</span>
             </el-form-item>
             <el-form-item>
               <el-button
@@ -196,6 +205,7 @@ import {
   fetchStatistics,
   fetchTaskStatus
 } from '@/api/modules/management';
+import type { ExecuteTaskPayload } from '@/api/modules/management';
 
 interface TableInfo {
   table_name: string;
@@ -261,10 +271,29 @@ const loading = reactive({
   task: false
 });
 
-const taskForm = reactive({
+const getToday = () => new Date().toISOString().slice(0, 10);
+
+const taskForm = reactive<{
+  type: string;
+  dateRange: [string, string] | null;
+}>({
   type: 'all',
-  date: ''
+  dateRange: [getToday(), getToday()]
 });
+
+const dateRangeShortcuts = [
+  { text: '今天', value: () => { const t = getToday(); return [t, t]; } },
+  { text: '最近一周', value: () => {
+    const end = new Date();
+    const start = new Date(); start.setDate(start.getDate() - 6);
+    return [start.toISOString().slice(0, 10), end.toISOString().slice(0, 10)];
+  } },
+  { text: '最近一月', value: () => {
+    const end = new Date();
+    const start = new Date(); start.setMonth(start.getMonth() - 1);
+    return [start.toISOString().slice(0, 10), end.toISOString().slice(0, 10)];
+  } }
+];
 
 const taskOptions = [
   { label: '全部任务', value: 'all' },
@@ -389,10 +418,18 @@ const executeDataTask = async () => {
 
   loading.task = true;
   try {
-    const payload: { task_type: string; date?: string } = {
-      task_type: taskForm.type
-    };
-    if (taskForm.date) payload.date = taskForm.date;
+    const payload: ExecuteTaskPayload = { task_type: taskForm.type };
+    if (taskForm.dateRange && taskForm.dateRange.length === 2) {
+      const [start, end] = taskForm.dateRange;
+      if (start && end) {
+        payload.date_start = start;
+        payload.date_end = end;
+      } else {
+        payload.date = getToday();
+      }
+    } else {
+      payload.date = getToday();
+    }
     const res = await executeTask(payload);
     if (res.status === 'success') {
       ElMessage.success('任务已启动');
@@ -490,6 +527,13 @@ onUnmounted(() => {
   color: #475467;
   line-height: 1.8;
   text-align: left;
+}
+
+.form-hint {
+  display: block;
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
 }
 
 .section-header {
