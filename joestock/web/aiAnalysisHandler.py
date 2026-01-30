@@ -24,7 +24,7 @@ __author__ = 'joe'
 __date__ = '2025/11/16'
 
 
-# 导入 aianalysis 模块（使用新的 aianalysis 模块）
+# 导入 tradingagents 模块（AI 分析统一使用 tradingagents）
 AIANALYSIS_AVAILABLE = False
 AnalysisWorkflow = None
 TradingAgentsGraph = None  # 向后兼容别名
@@ -32,20 +32,20 @@ DEFAULT_CONFIG = None
 prepare_stock_data = None
 
 try:
-    # 从 aianalysis 导入（统一模块）
-    from joestock.aianalysis.default_config import DEFAULT_CONFIG
-    from joestock.aianalysis.core.workflow import AnalysisWorkflow, TradingAgentsGraph
-    from joestock.aianalysis.utils.stock_validator import prepare_stock_data
+    # 从 tradingagents 导入（统一模块）
+    from joestock.tradingagents.default_config import DEFAULT_CONFIG
+    from joestock.tradingagents.graph import AnalysisWorkflow, TradingAgentsGraph
+    from joestock.tradingagents.utils.stock_validator import prepare_stock_data
     
     AIANALYSIS_AVAILABLE = True
-    logging.info("✅ AIAnalysis 模块已成功导入（使用 aianalysis）")
+    logging.info("✅ AIAnalysis 模块已成功导入（使用 tradingagents）")
 except ImportError as e:
     AIANALYSIS_AVAILABLE = False
     import traceback
     error_detail = traceback.format_exc()
     logging.error(f"❌ AIAnalysis 模块导入失败: {e}")
     logging.error(f"详细错误信息:\n{error_detail}")
-    logging.error("AI 分析功能不可用，请检查 aianalysis 模块是否正确安装")
+    logging.error("AI 分析功能不可用，请检查 tradingagents 模块是否正确安装")
 except Exception as e:
     AIANALYSIS_AVAILABLE = False
     import traceback
@@ -251,10 +251,10 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             # 尝试重新导入，获取更详细的错误信息
             import traceback
             try:
-                # 从 aianalysis 导入
-                from joestock.aianalysis.default_config import DEFAULT_CONFIG as _DEFAULT_CONFIG
-                from joestock.aianalysis.core.workflow import AnalysisWorkflow as _AnalysisWorkflow, TradingAgentsGraph as _TradingAgentsGraph
-                from joestock.aianalysis.utils.stock_validator import prepare_stock_data as _prepare_stock_data
+                # 从 tradingagents 导入
+                from joestock.tradingagents.default_config import DEFAULT_CONFIG as _DEFAULT_CONFIG
+                from joestock.tradingagents.graph import AnalysisWorkflow as _AnalysisWorkflow, TradingAgentsGraph as _TradingAgentsGraph
+                from joestock.tradingagents.utils.stock_validator import prepare_stock_data as _prepare_stock_data
                 # 如果导入成功，更新状态（global 已在函数开头声明）
                 AIANALYSIS_AVAILABLE = True
                 AnalysisWorkflow = _AnalysisWorkflow
@@ -268,7 +268,7 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                 logging.error(f"错误堆栈:\n{error_detail}")
                 error_response = {
                     "status": "error",
-                    "message": f"AI 分析功能不可用：aianalysis 模块导入失败。错误: {str(import_error)}。请检查 aianalysis 模块是否正确安装和配置。",
+                    "message": f"AI 分析功能不可用：tradingagents 模块导入失败。错误: {str(import_error)}。请检查 tradingagents 模块是否正确安装和配置。",
                     "code": None,
                     "date": None
                 }
@@ -1628,7 +1628,7 @@ class GetAIAnalysisStatusHandler(webBase.BaseHandler, ABC):
         response = {
             "status": "success",
             "available": AIANALYSIS_AVAILABLE,
-            "message": "AI 分析功能可用" if AIANALYSIS_AVAILABLE else "AI 分析功能不可用：aianalysis 模块未找到"
+            "message": "AI 分析功能可用" if AIANALYSIS_AVAILABLE else "AI 分析功能不可用：tradingagents 模块未找到"
         }
         self.write(tornado.escape.json_encode(response))
 

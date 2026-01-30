@@ -19,26 +19,26 @@ import joestock.core.tablestructure as tbs
 __author__ = 'joe'
 __date__ = '2025/01/20'
 
-# 导入 aianalysis 模块（使用新的 aianalysis 模块）
+# 导入 tradingagents 模块（市场趋势分析统一使用 tradingagents）
 AIANALYSIS_AVAILABLE = False
 AnalysisWorkflow = None
 TradingAgentsGraph = None  # 向后兼容别名
 DEFAULT_CONFIG = None
 
 try:
-    # 从 aianalysis 导入（统一模块）
-    from joestock.aianalysis.default_config import DEFAULT_CONFIG
-    from joestock.aianalysis.core.workflow import AnalysisWorkflow, TradingAgentsGraph
+    # 从 tradingagents 导入（统一模块）
+    from joestock.tradingagents.default_config import DEFAULT_CONFIG
+    from joestock.tradingagents.graph import AnalysisWorkflow, TradingAgentsGraph
     
     AIANALYSIS_AVAILABLE = True
-    logging.info("✅ AIAnalysis 模块已成功导入（市场趋势分析，使用 aianalysis）")
+    logging.info("✅ AIAnalysis 模块已成功导入（市场趋势分析，使用 tradingagents）")
 except ImportError as e:
     AIANALYSIS_AVAILABLE = False
     import traceback
     error_detail = traceback.format_exc()
     logging.error(f"❌ AIAnalysis 模块导入失败: {e}")
     logging.error(f"详细错误信息:\n{error_detail}")
-    logging.error("市场趋势分析功能不可用，请检查 aianalysis 模块是否正确安装")
+    logging.error("市场趋势分析功能不可用，请检查 tradingagents 模块是否正确安装")
 except Exception as e:
     AIANALYSIS_AVAILABLE = False
     import traceback
@@ -349,11 +349,11 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
     def _run_market_analysis(self, market_type, date, llm_provider, llm_model, research_depth):
         """执行市场趋势分析（使用tradingagents框架）"""
         try:
-            # 检查 aianalysis 是否可用
+            # 检查 tradingagents 是否可用
             if not AIANALYSIS_AVAILABLE:
                 return {
                     "status": "error",
-                    "message": "aianalysis 模块不可用，请检查配置",
+                    "message": "tradingagents 模块不可用，请检查配置",
                     "market_type": market_type,
                     "date": date
                 }
@@ -459,7 +459,7 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             # 5. 创建市场分析标识符（使用市场类型作为标识）
             market_identifier = self._get_market_identifier(market_type)
             
-                    # 6. 执行市场分析（使用 aianalysis 框架）
+                    # 6. 执行市场分析（使用 tradingagents 框架）
             logging.info(f"开始市场趋势分析: market_identifier={market_identifier}, date={date}")
             state, decision = graph.propagate(market_identifier, date)
             
@@ -497,9 +497,9 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
                     from joestock.web.user_utils import get_user_id_from_session
                     # 使用项目通用的 API key 管理（从 tradingagents 工具模块，这是通用工具）
                     try:
-                        from joestock.aianalysis.utils import clear_api_key_cache, handle_auth_error
+                        from joestock.tradingagents.utils.api_key_manager import clear_api_key_cache, handle_auth_error
                     except ImportError:
-                        # 如果不可用，使用简单的错误处理
+                        # 仅使用 tradingagents；不可用时使用本地占位
                         def clear_api_key_cache(*args, **kwargs):
                             pass
                         def handle_auth_error(e, provider, user_id, api_key):
@@ -740,9 +740,9 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             try:
                 # 使用 tushare 工具（从 tradingagents 工具模块，这是通用工具）
                 try:
-                    from joestock.aianalysis.core.dataflow import get_tushare_provider
+                    from joestock.tradingagents.dataflows.tushare_utils import get_tushare_provider
                 except ImportError:
-                    # 如果不可用，使用简单的 tushare 初始化
+                    # 仅使用 tradingagents；不可用时使用本地 tushare 初始化
                     def get_tushare_provider():
                         try:
                             import tushare as ts
@@ -752,7 +752,7 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
                                 ts.set_token(token)
                                 provider = type('Provider', (), {'api': ts.pro_api(), 'connected': True})()
                                 return provider
-                        except:
+                        except Exception:
                             pass
                         return type('Provider', (), {'api': None, 'connected': False})()
                 provider = get_tushare_provider()
@@ -1118,9 +1118,9 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
             # 使用统一的API key管理器（支持缓存和错误重试）
             # 注意：这是通用工具函数，不是核心分析功能
             try:
-                from joestock.aianalysis.utils import get_api_key_from_db
+                from joestock.tradingagents.utils.api_key_manager import get_api_key_from_db
             except ImportError:
-                # 如果不可用，使用环境变量作为降级方案
+                # 仅使用 tradingagents；不可用时使用环境变量
                 def get_api_key_from_db(provider, user_id=None, fallback_to_env=True, use_cache=True):
                     env_map = {
                         'dashscope': 'DASHSCOPE_API_KEY',

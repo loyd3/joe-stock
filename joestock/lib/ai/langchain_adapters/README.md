@@ -97,14 +97,13 @@ llm = ChatCustomOpenAI(
 
 ## 使用示例
 
-### 在 aianalysis 中使用
+### 在 tradingagents 中使用
 
 ```python
-from joestock.aianalysis.services import AIService
-
-# AIService 会自动使用 lib/ai/langchain_adapters
-ai_service = AIService(provider="deepseek", model="deepseek-chat")
-langchain_llm = ai_service.get_langchain_adapter()
+# tradingagents 的 LLM 适配器会使用 lib/ai/langchain_adapters
+from joestock.tradingagents.graph import TradingAgentsGraph
+graph = TradingAgentsGraph(selected_analysts=["market", "news"], config={...})
+# graph 内部会使用 LangChain 适配器
 ```
 
 ### 直接使用适配器

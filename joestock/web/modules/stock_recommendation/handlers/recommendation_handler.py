@@ -781,13 +781,13 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 logging.error(f"无法导入AIAnalysisHandler: {e}")
                 return {}
             
-            # 检查 aianalysis 是否可用
+            # 检查 tradingagents 是否可用
             try:
-                from joestock.aianalysis.utils.stock_validator import prepare_stock_data
-                from joestock.aianalysis.default_config import DEFAULT_CONFIG
-                from joestock.aianalysis.core.workflow import AnalysisWorkflow, TradingAgentsGraph
+                from joestock.tradingagents.utils.stock_validator import prepare_stock_data
+                from joestock.tradingagents.default_config import DEFAULT_CONFIG
+                from joestock.tradingagents.graph import AnalysisWorkflow, TradingAgentsGraph
             except ImportError as e:
-                logging.error(f"aianalysis 模块不可用: {e}")
+                logging.error(f"tradingagents 模块不可用: {e}")
                 return {}
             
             # 从数据库获取API密钥

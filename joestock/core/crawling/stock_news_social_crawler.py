@@ -976,7 +976,7 @@ class StockNewsSocialCrawler:
             
             # 方法3: 尝试使用搜索功能（如果可用）
             try:
-                from joestock.aianalysis.core.dataflow.stock_api import search_stocks
+                from joestock.tradingagents.api.stock_api import search_stocks
                 results = search_stocks(stock_name)
                 if results and len(results) > 0:
                     for stock in results:
@@ -1029,7 +1029,7 @@ class StockNewsSocialCrawler:
             
             # 导入AKShare工具函数
             try:
-                from joestock.aianalysis.core.dataflow.akshare_utils import get_stock_news_em
+                from joestock.tradingagents.dataflows.akshare_utils import get_stock_news_em
             except ImportError as e:
                 logger.error(f"[AKShare新闻] 无法导入get_stock_news_em: {e}")
                 return news_items

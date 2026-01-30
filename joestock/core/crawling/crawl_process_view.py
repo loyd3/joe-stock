@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 爬取过程展示
-模仿 aianalysis 搜索新闻中的爬虫流程，提供可观测的爬取阶段与进度，便于展示与依次完善爬取功能。
+模仿项目内搜索新闻中的爬虫流程，提供可观测的爬取阶段与进度，便于展示与依次完善爬取功能。
 """
 
 import time
@@ -124,7 +124,7 @@ class CrawlProcessReporter:
 class NewsCrawlRunnerWithProgress:
     """
     带过程展示的新闻爬取执行器
-    模仿 aianalysis 中 DataService + StockNewsSocialCrawler 的流程，
+    模仿 DataService + StockNewsSocialCrawler 的流程，
     在初始化、关键词、数据源、按源抓取、去重、过滤、完成等阶段通过 reporter 展示过程，
     便于前端或日志依次看到“爬取中的具体过程”，并在此基础上依次完善爬取功能。
     """

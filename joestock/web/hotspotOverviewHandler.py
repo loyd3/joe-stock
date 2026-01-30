@@ -14,7 +14,7 @@ from abc import ABC
 
 import joestock.web.base as webBase
 import joestock.lib.database as mdb
-from joestock.aianalysis.core.dataflow import get_trendradar_service
+from joestock.tradingagents.dataflows.trendradar_data_service import get_trendradar_service
 
 logger = logging.getLogger(__name__)
 

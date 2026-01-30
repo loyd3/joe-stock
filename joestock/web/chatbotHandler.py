@@ -20,17 +20,17 @@ import joestock.web.base as webBase
 __author__ = 'joe'
 __date__ = '2025/01/04'
 
-# 导入 aianalysis 模块（用于 AI 对话）
+# 导入 tradingagents 模块（用于 AI 对话）
 TRADINGAGENTS_AVAILABLE = False
 TradingAgentsGraph = None
 DEFAULT_CONFIG = None
 
 try:
-    from joestock.aianalysis.default_config import DEFAULT_CONFIG
-    from joestock.aianalysis.core.workflow import TradingAgentsGraph
+    from joestock.tradingagents.default_config import DEFAULT_CONFIG
+    from joestock.tradingagents.graph import TradingAgentsGraph
     
     TRADINGAGENTS_AVAILABLE = True
-    logging.info("✅ AIAnalysis 模块已成功导入（Chatbot）")
+    logging.info("✅ AIAnalysis 模块已成功导入（Chatbot，使用 tradingagents）")
 except ImportError as e:
     TRADINGAGENTS_AVAILABLE = False
     logging.warning(f"⚠️ AIAnalysis 模块导入失败（Chatbot）: {e}")
@@ -377,7 +377,7 @@ class ChatbotHandler(webBase.BaseHandler, ABC):
             
             # 优先使用 api_key_manager 获取 API Key（更可靠，带缓存）
             try:
-                from joestock.aianalysis.utils.api_key_manager import get_api_key
+                from joestock.tradingagents.utils.api_key_manager import get_api_key
                 
                 # 使用 get_api_key 获取 API Key（支持数据库、环境变量等多种来源）
                 api_key = get_api_key(

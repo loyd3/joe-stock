@@ -144,8 +144,6 @@ test/
 config/
 # 例外：保留 crawling 模块的配置文件
 !joestock/core/crawling/config/
-# 例外：保留 aianalysis 的 config（database_manager、token_tracker、config_manager 等）
-!joestock/aianalysis/config/
 /joestock/export/
 /joestock/cache/
 /joestock/config/
