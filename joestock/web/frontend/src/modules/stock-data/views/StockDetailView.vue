@@ -92,6 +92,18 @@
                     {{ opt.label }}
                   </el-radio-button>
                 </el-radio-group>
+                <el-date-picker
+                  v-if="klineRangeDays === -1"
+                  v-model="klineCustomRange"
+                  type="daterange"
+                  range-separator="至"
+                  start-placeholder="开始日期"
+                  end-placeholder="结束日期"
+                  value-format="YYYY-MM-DD"
+                  size="small"
+                  class="kline-custom-range-picker"
+                  :clearable="true"
+                />
               </div>
               <div v-if="hasKlineData && klineTrend" class="kline-trend-card">
                 <span v-if="klineStockName" class="kline-stock-name">{{ klineStockName }}</span>
@@ -104,6 +116,7 @@
                       <p><strong>符号含义：</strong></p>
                       <p>▲ 三角：快线信号（MA5/10 金叉死叉、RSI 超买超卖、吞没形态）</p>
                       <p>● 圆形：中长线/形态信号（MA20/60、MACD、锤子/上吊线、十字星）</p>
+                      <p><strong>买量建议：</strong>使用后端信号时，买/卖标记后的百分比为建议仓位（如「买 20%」表示建议用约 20% 资金），基于 ATR 与信号强度计算，仅供参考。</p>
                       <p><strong>同一天既有买又有卖：</strong>不同指标可能方向相反，属正常；可优先参考多信号共振（如多个买点重合）再决策，仅供参考。</p>
                     </div>
                   </template>
@@ -204,16 +217,19 @@ const klineLoading = ref(false);
 /** 获取 K 线时后端附带的股票名称（随 K 线一起保存并展示） */
 const klineStockName = ref('');
 
-/** K线时间区间选项（市面常用：5日/12日/20日/60日/全部） */
+/** K线时间区间选项（市面常用：5日/12日/20日/60日/全部 + 自定义） */
 const KLINE_RANGE_OPTIONS = [
   { label: '5日', value: 5 },
   { label: '12日', value: 12 },
   { label: '20日', value: 20 },
   { label: '60日', value: 60 },
-  { label: '全部', value: 0 }
+  { label: '全部', value: 0 },
+  { label: '自定义', value: -1 }
 ] as const;
-/** 当前选中的时间区间（0 = 全部，其余为最近 N 日） */
+/** 当前选中的时间区间（0 = 全部，-1 = 自定义，其余为最近 N 日） */
 const klineRangeDays = ref(0);
+/** 自定义时间区间 [开始日期, 结束日期] YYYY-MM-DD，仅在 klineRangeDays === -1 时生效 */
+const klineCustomRange = ref<[string, string] | null>(null);
 /** 图表缩放范围（dataZoom start/end 百分比，用于放大/缩小） */
 const klineZoomStart = ref(0);
 const klineZoomEnd = ref(100);
@@ -224,7 +240,10 @@ const backtestDialogVisible = ref(false);
 const backtestResult = ref<BacktestResult | null>(null);
 
 /** 统一信号：与回测同一套算法，图表优先使用后端信号点 */
-const backendSignals = ref<{ buyPoints: { date: string; value: number; name: string }[]; sellPoints: { date: string; value: number; name: string }[] }>({ buyPoints: [], sellPoints: [] });
+const backendSignals = ref<{
+  buyPoints: { date: string; value: number; name: string; suggested_weight?: number | null }[];
+  sellPoints: { date: string; value: number; name: string; suggested_weight?: number | null }[];
+}>({ buyPoints: [], sellPoints: [] });
 const useBackendSignals = ref(true);
 
 const stockCode = computed(() => {
@@ -389,12 +408,7 @@ function getBacktestDatesFromChart(): { start_date: string; end_date: string } {
       end_date: end.toISOString().slice(0, 10)
     };
   }
-  const toYmd = (v: unknown) => {
-    if (v == null) return '';
-    const s = typeof v === 'string' ? v : String(v);
-    return s.slice(0, 10);
-  };
-  const dates = list.map((d: KlineItem) => toYmd((d as { date?: unknown }).date)).filter(Boolean);
+  const dates = list.map((d: KlineItem) => getKlineRowDate(d)).filter(Boolean);
   if (dates.length === 0) {
     const end = new Date();
     const start = new Date(end);
@@ -802,22 +816,28 @@ const klineOption = computed(() => {
   const backend = backendSignals.value;
   const useBackend = useBackendSignals.value && (backend.buyPoints?.length > 0 || backend.sellPoints?.length > 0);
   if (useBackend) {
-    buyPoints = (backend.buyPoints ?? []).map(p => ({
-      name: p.name,
-      coord: [p.date, p.value] as [string, number],
-      value: '买',
-      itemStyle: { color: '#26a69a' },
-      symbol: 'triangle' as const,
-      symbolRotate: 0
-    }));
-    sellPoints = (backend.sellPoints ?? []).map(p => ({
-      name: p.name,
-      coord: [p.date, p.value] as [string, number],
-      value: '卖',
-      itemStyle: { color: '#ef5350' },
-      symbol: 'triangle' as const,
-      symbolRotate: 180
-    }));
+    buyPoints = (backend.buyPoints ?? []).map(p => {
+      const weightLabel = p.suggested_weight != null ? ` ${(p.suggested_weight * 100).toFixed(0)}%` : '';
+      return {
+        name: p.name,
+        coord: [p.date, p.value] as [string, number],
+        value: `买${weightLabel}`,
+        itemStyle: { color: '#26a69a' },
+        symbol: 'triangle' as const,
+        symbolRotate: 0
+      };
+    });
+    sellPoints = (backend.sellPoints ?? []).map(p => {
+      const weightLabel = p.suggested_weight != null ? ` ${(p.suggested_weight * 100).toFixed(0)}%` : '';
+      return {
+        name: p.name,
+        coord: [p.date, p.value] as [string, number],
+        value: `卖${weightLabel}`,
+        itemStyle: { color: '#ef5350' },
+        symbol: 'triangle' as const,
+        symbolRotate: 180
+      };
+    });
   } else {
     try {
       const signals = getBuySellSignals(validRows, ma5, ma10, ma20, ma60);
@@ -907,11 +927,26 @@ const klineOption = computed(() => {
 /** 是否有 K 线数据（有数据即触发生成图表，与 option 是否解析成功无关） */
 const hasKlineData = computed(() => (klineData.value?.length ?? 0) > 0);
 
+/** 从 K 线行取 YYYY-MM-DD 日期字符串 */
+function getKlineRowDate(row: KlineItem): string {
+  const r = row as unknown as Record<string, unknown>;
+  return formatDate(r.date ?? r.trade_date ?? r.date_time).slice(0, 10);
+}
+
 /** 按当前时间区间过滤后的 K 线数据（用于图表与趋势判断） */
 const klineDataFiltered = computed(() => {
   const list = klineData.value;
   if (!Array.isArray(list) || list.length === 0) return [];
   const days = klineRangeDays.value;
+  if (days === -1) {
+    const range = klineCustomRange.value;
+    if (!range || range.length !== 2 || !range[0] || !range[1]) return list;
+    const [start, end] = range;
+    return list.filter((row) => {
+      const d = getKlineRowDate(row);
+      return d >= start && d <= end;
+    });
+  }
   if (days <= 0) return list;
   return list.slice(-days);
 });
@@ -926,7 +961,7 @@ watch([klineDataFiltered, stockCode], async () => {
       start_date,
       end_date,
       signal_threshold: 1
-    }) as { status?: string; data?: { buyPoints: { date: string; value: number; name: string }[]; sellPoints: { date: string; value: number; name: string }[] } };
+    }) as { status?: string; data?: { buyPoints: { date: string; value: number; name: string; suggested_weight?: number | null }[]; sellPoints: { date: string; value: number; name: string; suggested_weight?: number | null }[] } };
     if (res?.status === 'ok' && res?.data) {
       backendSignals.value = { buyPoints: res.data.buyPoints ?? [], sellPoints: res.data.sellPoints ?? [] };
     } else {
@@ -940,6 +975,11 @@ watch([klineDataFiltered, stockCode], async () => {
 /** 当前区间标题文案（用于图表标题） */
 const klineRangeTitle = computed(() => {
   const days = klineRangeDays.value;
+  if (days === -1) {
+    const range = klineCustomRange.value;
+    if (range && range.length === 2 && range[0] && range[1]) return `${range[0]} ~ ${range[1]}`;
+    return '自定义区间';
+  }
   if (days <= 0) return '近一年';
   return `近${days}日`;
 });
@@ -1161,8 +1201,8 @@ watch(klineOption, () => {
   }
 }, { deep: true });
 
-// 时间区间切换时重置缩放并刷新图表
-watch(klineRangeDays, () => {
+// 时间区间或自定义范围变化时重置缩放并刷新图表
+watch([klineRangeDays, klineCustomRange], () => {
   klineZoomStart.value = 0;
   klineZoomEnd.value = 100;
   if (activeTab.value === 'kline' && hasKlineData.value) {
@@ -1171,7 +1211,7 @@ watch(klineRangeDays, () => {
       if (el) initOrUpdateKlineChart();
     });
   }
-});
+}, { deep: true });
 
 onBeforeUnmount(() => {
   if (klineChartInstance) {
@@ -1283,6 +1323,11 @@ onBeforeUnmount(() => {
 }
 
 .kline-range-group {
+  flex-shrink: 0;
+}
+
+.kline-custom-range-picker {
+  margin-left: 8px;
   flex-shrink: 0;
 }
 

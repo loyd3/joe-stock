@@ -15,6 +15,7 @@ from .signals import (
     add_all_signals_chart_aligned,
     platform_breakthrough_signal,
     ma_trend_signal,
+    calculate_atr,
     _ensure_ohlc,
 )
 
@@ -65,6 +66,47 @@ def _apply_trade_signal_and_filter(
     return df
 
 
+def _compute_suggested_weight(
+    df: pd.DataFrame,
+    base_weight: float = 0.2,
+    atr_cap_pct: float = 0.2,
+    weight_min: float = 0.05,
+    weight_max: float = 0.3,
+) -> pd.Series:
+    """
+    在有交易信号的 K 线上计算建议仓位权重（买入量建议）。
+    基于 ATR 波动率：波动大时减仓；结合信号强度微调。
+    仅在有 trade_signal 的 bar 上赋值，其余为 0。
+    """
+    out = pd.Series(0.0, index=df.index)
+    signal_mask = (df['trade_signal'] != 0)
+    if not signal_mask.any():
+        return out
+    if 'atr' not in df.columns:
+        df = calculate_atr(df, period=14)
+    close = df['Close']
+    atr = df['atr'].reindex(close.index).fillna(0)
+    atr_pct = np.where(close > 0, atr / close, 0)
+    # 波动大时减仓：factor = 1 - 0.5 * min(atr_pct, atr_cap_pct)
+    vol_factor = 1.0 - 0.5 * np.minimum(atr_pct, atr_cap_pct)
+    total_signal = df.get('total_signal', pd.Series(0.0, index=df.index)).fillna(0).abs()
+    # 信号越强可略增仓位：0.8 ~ 1.0
+    strength = np.minimum(total_signal / 4.0, 1.0)
+    strength_factor = 0.8 + 0.2 * strength
+    w = base_weight * vol_factor * strength_factor
+    w = np.clip(w, weight_min, weight_max)
+    out.loc[signal_mask] = w[signal_mask]
+    return out
+
+
+def _entry_weight_series(suggested_weight: pd.Series, position: pd.Series) -> pd.Series:
+    """根据建议权重和持仓方向，得到每根 K 线实际使用的仓位（入场时确定的权重延续到平仓）。"""
+    entry = suggested_weight.shift(1)
+    entry = entry.where(position != 0, np.nan)
+    entry = entry.ffill().fillna(0)
+    return entry
+
+
 def get_signal_points(
     df: Optional[pd.DataFrame] = None,
     code: Optional[str] = None,
@@ -102,23 +144,29 @@ def get_signal_points(
     df = platform_breakthrough_signal(df)
     df = ma_trend_signal(df)
     df = _apply_trade_signal_and_filter(df, signal_threshold, use_win_rate_filter)
+    if 'atr' not in df.columns:
+        df = calculate_atr(df, period=14)
+    suggested = _compute_suggested_weight(df)
 
     buy_points = []
     sell_points = []
     dates = pd.to_datetime(df['Date']).dt.strftime('%Y-%m-%d')
     for i in range(len(df)):
         ts = df['trade_signal'].iloc[i]
+        weight = float(suggested.iloc[i]) if suggested.iloc[i] > 0 else None
         if ts == 1:
             buy_points.append({
                 'date': str(dates.iloc[i]),
                 'value': float(df['Low'].iloc[i]),
                 'name': '买',
+                'suggested_weight': round(weight, 4) if weight is not None else None,
             })
         elif ts == -1:
             sell_points.append({
                 'date': str(dates.iloc[i]),
                 'value': float(df['High'].iloc[i]),
                 'name': '卖',
+                'suggested_weight': round(weight, 4) if weight is not None else None,
             })
     return buy_points, sell_points
 
@@ -194,6 +242,7 @@ def multi_signal_backtest(
     signal_threshold: int = 2,
     use_fetcher: bool = True,
     use_win_rate_filter: bool = True,
+    use_position_size: bool = True,
 ) -> Tuple[Dict[str, Any], pd.DataFrame]:
     """
     多信号组合回测（含中长期信号加权 + 顺势/RSI 过滤，提高胜率）。
@@ -205,6 +254,7 @@ def multi_signal_backtest(
     :param initial_capital: 初始资金。
     :param signal_threshold: 至少多少个信号一致才交易（≥threshold 买，≤-threshold 卖）。
     :param use_fetcher: 当提供 code 时是否使用 DataFetcherService（否则需自行传入 df）。
+    :param use_position_size: 是否按建议仓位权重计算收益（True 时用 ATR+信号强度给出的买入量建议参与收益率计算）。
     :return: (performance_dict, backtest_df)
     """
     if df is None:
@@ -250,7 +300,17 @@ def multi_signal_backtest(
     # 次日执行：position = trade_signal.shift(1)，当日收盘信号→次日持仓
     df['position'] = df['trade_signal'].shift(1).fillna(0).astype(int)
     df['returns'] = df['Close'].pct_change()
-    df['strategy_returns'] = (df['position'] * df['returns']).fillna(0)
+    # 买入量建议：有信号时按 ATR+信号强度给出仓位权重，回测时用该权重参与收益率
+    if use_position_size:
+        if 'atr' not in df.columns:
+            df = calculate_atr(df, period=14)
+        df['suggested_weight'] = _compute_suggested_weight(df)
+        df['entry_weight'] = _entry_weight_series(df['suggested_weight'], df['position'])
+        df['strategy_returns'] = (df['position'] * df['entry_weight'] * df['returns']).fillna(0)
+    else:
+        df['suggested_weight'] = 0.0
+        df['entry_weight'] = 1.0
+        df['strategy_returns'] = (df['position'] * df['returns']).fillna(0)
     df['cumulative_returns'] = (1 + df['strategy_returns']).cumprod()
     df['capital'] = initial_capital * df['cumulative_returns']
 

@@ -28,6 +28,7 @@ class StockBacktestHandler(webBase.BaseHandler):
             end_date = self.get_argument('end_date', default=None, strip=True)
             initial_capital = float(self.get_argument('initial_capital', default='100000', strip=True))
             signal_threshold = int(self.get_argument('signal_threshold', default='1', strip=True))
+            use_position_size = self.get_argument('use_position_size', default='true', strip=True).lower() == 'true'
 
             if not code:
                 self.set_status(400)
@@ -47,6 +48,7 @@ class StockBacktestHandler(webBase.BaseHandler):
                 initial_capital=initial_capital,
                 signal_threshold=signal_threshold,
                 use_fetcher=True,
+                use_position_size=use_position_size,
             )
             self.write(json.dumps({
                 'status': 'ok',

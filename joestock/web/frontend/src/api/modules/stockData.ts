@@ -232,6 +232,8 @@ export interface SignalPointItem {
   date: string;
   value: number;
   name: string;
+  /** 建议仓位权重 0~1，如 0.2 表示建议用 20% 资金 */
+  suggested_weight?: number | null;
 }
 
 export interface StockSignalsParams {
