@@ -144,8 +144,9 @@ test/
 config/
 # 例外：保留 crawling 模块的配置文件
 !joestock/core/crawling/config/
-# 例外：保留 tradingagents 的 config
+# 例外：保留 tradingagents 的 config（目录 + 目录内所有文件）
 !joestock/tradingagents/config/
+!joestock/tradingagents/config/**
 /joestock/export/
 /joestock/cache/
 /joestock/config/
