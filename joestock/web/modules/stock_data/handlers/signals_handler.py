@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+统一信号点 API：与回测同一套算法，返回买卖点供图表使用
+"""
+
+import json
+import logging
+from tornado import gen
+
+import joestock.web.base as webBase
+from joestock.core.backtest import get_signal_points
+
+logger = logging.getLogger(__name__)
+
+
+class StockSignalsHandler(webBase.BaseHandler):
+    """统一信号：返回与回测一致的买卖点列表（双信号共振 + 胜率过滤）。"""
+
+    @gen.coroutine
+    def get(self):
+        try:
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            self.set_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+
+            code = self.get_argument('code', default=None, strip=True)
+            start_date = self.get_argument('start_date', default=None, strip=True)
+            end_date = self.get_argument('end_date', default=None, strip=True)
+            signal_threshold = int(self.get_argument('signal_threshold', default='1', strip=True))
+            use_win_rate_filter = self.get_argument('use_win_rate_filter', default='true', strip=True).lower() == 'true'
+
+            if not code:
+                self.set_status(400)
+                self.write(json.dumps({
+                    'status': 'error',
+                    'message': '缺少参数 code',
+                }, ensure_ascii=False))
+                return
+
+            signal_threshold = max(1, min(signal_threshold, 4))
+
+            buy_points, sell_points = get_signal_points(
+                code=code,
+                start_date=start_date,
+                end_date=end_date,
+                signal_threshold=signal_threshold,
+                use_fetcher=True,
+                use_win_rate_filter=use_win_rate_filter,
+            )
+            self.write(json.dumps({
+                'status': 'ok',
+                'data': {
+                    'buyPoints': buy_points,
+                    'sellPoints': sell_points,
+                },
+            }, ensure_ascii=False, default=str))
+        except Exception as e:
+            logger.exception("信号点请求失败: %s", e)
+            self.set_status(500)
+            self.write(json.dumps({
+                'status': 'error',
+                'message': str(e),
+            }, ensure_ascii=False))

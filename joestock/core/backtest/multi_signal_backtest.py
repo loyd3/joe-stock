@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+多信号组合回测：数据获取、信号融合、策略收益与风险指标
+"""
+
+import logging
+from datetime import datetime, timedelta
+from typing import Optional, Tuple, Dict, Any
+
+import pandas as pd
+import numpy as np
+
+from .signals import (
+    add_all_signals_chart_aligned,
+    platform_breakthrough_signal,
+    ma_trend_signal,
+    _ensure_ohlc,
+)
+
+logger = logging.getLogger(__name__)
+
+# 胜率过滤默认参数（顺势+RSI，提高胜率）
+WIN_RATE_RSI_BUY_MAX = 58
+WIN_RATE_RSI_SELL_MIN = 42
+
+# 6 类基础信号 + 中长期信号（平台突破 MA60、均线多头/空头），深化中长期
+SIGNAL_COLS = [
+    'ma_fast_signal', 'ma_slow_signal', 'rsi_signal', 'macd_signal',
+    'engulfing_signal', 'hammer_signal', 'doji_signal',
+    'platform_signal', 'ma_trend_signal',
+]
+# 中长期信号权重加倍，提高整体胜率
+SIGNAL_WEIGHTS = {
+    'platform_signal': 2,
+    'ma_trend_signal': 2,
+    'ma_slow_signal': 2,
+}
+
+
+def _apply_trade_signal_and_filter(
+    df: pd.DataFrame,
+    signal_threshold: int,
+    use_win_rate_filter: bool = True,
+) -> pd.DataFrame:
+    """统一：用 6 类+中长期信号（加权）计算 total_signal、trade_signal，默认顺势+RSI 过滤。"""
+    for col in SIGNAL_COLS:
+        if col not in df.columns:
+            df[col] = 0
+    # 中长期信号加权求和，深化 MA20/60、平台突破、均线趋势
+    filled = df[SIGNAL_COLS].fillna(0).astype(float)
+    df['total_signal'] = sum(
+        filled[col] * SIGNAL_WEIGHTS.get(col, 1) for col in SIGNAL_COLS
+    )
+    df['trade_signal'] = 0
+    df.loc[df['total_signal'] >= signal_threshold, 'trade_signal'] = 1
+    df.loc[df['total_signal'] <= -signal_threshold, 'trade_signal'] = -1
+    if use_win_rate_filter:
+        ma20 = df['Close'].rolling(window=20).mean()
+        rsi = df.get('RSI', pd.Series(50.0, index=df.index)).fillna(50.0)
+        buy_drop = (df['trade_signal'] == 1) & ((df['Close'] < ma20) | (rsi > WIN_RATE_RSI_BUY_MAX))
+        df.loc[buy_drop, 'trade_signal'] = 0
+        sell_drop = (df['trade_signal'] == -1) & ((df['Close'] > ma20) | (rsi < WIN_RATE_RSI_SELL_MIN))
+        df.loc[sell_drop, 'trade_signal'] = 0
+    return df
+
+
+def get_signal_points(
+    df: Optional[pd.DataFrame] = None,
+    code: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    signal_threshold: int = 2,
+    use_fetcher: bool = True,
+    use_win_rate_filter: bool = True,
+) -> Tuple[list, list]:
+    """
+    统一信号函数：与回测同一套算法（含中长期信号+顺势过滤），返回买卖点列表。
+    :return: (buy_points, sell_points)，每点为 dict: date(str), value(float), name(str)
+    """
+    if df is None:
+        if not code or not use_fetcher:
+            raise ValueError("未提供 df 时需提供 code 且 use_fetcher=True")
+        try:
+            from joestock.core.data_fetcher.data_fetcher_service import DataFetcherService
+        except ImportError:
+            raise ImportError("需要 joestock.core.data_fetcher 以按 code 获取数据")
+        if not end_date:
+            end_date = datetime.now().strftime('%Y-%m-%d')
+        if not start_date:
+            start_date = (datetime.now() - timedelta(days=365 * 2)).strftime('%Y-%m-%d')
+        fetcher = DataFetcherService()
+        df = fetcher.get_stock_history(code=code, start_date=start_date, end_date=end_date,
+                                       use_cache=True, save_to_db=False)
+        if df is None or df.empty:
+            return [], []
+        df = _prepare_ohlc_df(df)
+    else:
+        df = _prepare_ohlc_df(df)
+
+    df = add_all_signals_chart_aligned(df)
+    df = platform_breakthrough_signal(df)
+    df = ma_trend_signal(df)
+    df = _apply_trade_signal_and_filter(df, signal_threshold, use_win_rate_filter)
+
+    buy_points = []
+    sell_points = []
+    dates = pd.to_datetime(df['Date']).dt.strftime('%Y-%m-%d')
+    for i in range(len(df)):
+        ts = df['trade_signal'].iloc[i]
+        if ts == 1:
+            buy_points.append({
+                'date': str(dates.iloc[i]),
+                'value': float(df['Low'].iloc[i]),
+                'name': '买',
+            })
+        elif ts == -1:
+            sell_points.append({
+                'date': str(dates.iloc[i]),
+                'value': float(df['High'].iloc[i]),
+                'name': '卖',
+            })
+    return buy_points, sell_points
+
+
+def _prepare_ohlc_df(df: pd.DataFrame) -> pd.DataFrame:
+    """统一 OHLC 列名并按日期排序，复制不修改原表。"""
+    out = _ensure_ohlc(df.copy())
+    if 'Date' not in out.columns:
+        if 'date' in out.columns:
+            out['Date'] = pd.to_datetime(out['date'])
+        elif 'datetime' in out.columns:
+            out['Date'] = pd.to_datetime(out['datetime'])
+    if 'Date' in out.columns:
+        out = out.sort_values('Date').reset_index(drop=True)
+    return out
+
+
+def _compute_performance(df: pd.DataFrame, initial_capital: float) -> Dict[str, Any]:
+    """根据回测 DataFrame 计算胜率、盈亏比、总收益率、最大回撤等。"""
+    # 有交易信号的天数（trade_signal != 0）
+    signal_mask = (df['trade_signal'] != 0)
+    # 信号在当日产生，收益在次日实现：position[t]=trade_signal[t-1]，故用次日 strategy_returns 归属该笔交易
+    next_return = df['strategy_returns'].shift(-1)
+    valid = signal_mask & next_return.notna()
+    total_trades = int(valid.sum())
+    if total_trades == 0:
+        return {
+            'total_trades': 0,
+            'win_rate_pct': 0.0,
+            'risk_reward_ratio': 0.0,
+            'total_return_pct': 0.0,
+            'max_drawdown_pct': 0.0,
+            'final_capital': initial_capital,
+        }
+    profitable_returns = next_return[valid & (next_return > 0)]
+    losing_returns = next_return[valid & (next_return < 0)]
+    win_count = len(profitable_returns)
+    win_rate_pct = 100.0 * win_count / total_trades if total_trades else 0.0
+    avg_profit = float(profitable_returns.mean()) if len(profitable_returns) else 0.0
+    avg_loss = float(losing_returns.mean()) if len(losing_returns) else 0.0
+    risk_reward_ratio = abs(avg_profit / avg_loss) if avg_loss and not np.isnan(avg_loss) else 0.0
+    if np.isnan(risk_reward_ratio):
+        risk_reward_ratio = 0.0
+
+    capital = df['capital'].dropna()
+    if capital.empty:
+        total_return_pct = 0.0
+        max_drawdown_pct = 0.0
+        final_capital = initial_capital
+    else:
+        final_capital = float(capital.iloc[-1])
+        total_return_pct = 100.0 * (final_capital / initial_capital - 1.0)
+        rolling_max = capital.cummax()
+        drawdown_pct = 100.0 * (capital / rolling_max - 1.0)
+        max_drawdown_pct = float(drawdown_pct.min())
+
+    return {
+        'total_trades': total_trades,
+        'win_rate_pct': round(win_rate_pct, 2),
+        'risk_reward_ratio': round(risk_reward_ratio, 2),
+        'total_return_pct': round(total_return_pct, 2),
+        'max_drawdown_pct': round(max_drawdown_pct, 2),
+        'final_capital': round(final_capital, 2),
+    }
+
+
+def multi_signal_backtest(
+    df: Optional[pd.DataFrame] = None,
+    code: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    initial_capital: float = 100000.0,
+    signal_threshold: int = 2,
+    use_fetcher: bool = True,
+    use_win_rate_filter: bool = True,
+) -> Tuple[Dict[str, Any], pd.DataFrame]:
+    """
+    多信号组合回测（含中长期信号加权 + 顺势/RSI 过滤，提高胜率）。
+
+    :param df: 可选，OHLC DataFrame（需含 open/open_price, high, low, close/new_price, date）。
+    :param code: 股票代码，当 df 为 None 时用 DataFetcherService 拉取数据。
+    :param start_date: 开始日期 YYYY-MM-DD，与 code 配合使用。
+    :param end_date: 结束日期 YYYY-MM-DD，与 code 配合使用。
+    :param initial_capital: 初始资金。
+    :param signal_threshold: 至少多少个信号一致才交易（≥threshold 买，≤-threshold 卖）。
+    :param use_fetcher: 当提供 code 时是否使用 DataFetcherService（否则需自行传入 df）。
+    :return: (performance_dict, backtest_df)
+    """
+    if df is None:
+        if not code or not use_fetcher:
+            raise ValueError("未提供 df 时需提供 code 且 use_fetcher=True，或直接传入 df")
+        try:
+            from joestock.core.data_fetcher.data_fetcher_service import DataFetcherService
+        except ImportError:
+            raise ImportError("需要 joestock.core.data_fetcher 以按 code 获取数据")
+        if not end_date:
+            end_date = datetime.now().strftime('%Y-%m-%d')
+        if not start_date:
+            start_date = (datetime.now() - timedelta(days=365 * 4)).strftime('%Y-%m-%d')
+        fetcher = DataFetcherService()
+        df = fetcher.get_stock_history(code=code, start_date=start_date, end_date=end_date,
+                                       use_cache=True, save_to_db=False)
+        if df is None or df.empty:
+            logger.warning("get_stock_history 未返回数据")
+            return (
+                {
+                    'code': code,
+                    'total_trades': 0,
+                    'win_rate_pct': 0.0,
+                    'risk_reward_ratio': 0.0,
+                    'total_return_pct': 0.0,
+                    'max_drawdown_pct': 0.0,
+                    'final_capital': initial_capital,
+                    'error': '无历史数据',
+                },
+                pd.DataFrame(),
+            )
+        df = _prepare_ohlc_df(df)
+    else:
+        df = _prepare_ohlc_df(df)
+        code = code or getattr(df, 'attrs', {}).get('code', '')
+
+    # 6 类基础信号 + 中长期（平台突破 MA60、均线多头/空头），加权+顺势/RSI 过滤
+    df = add_all_signals_chart_aligned(df)
+    df = platform_breakthrough_signal(df)
+    df = ma_trend_signal(df)
+    df = _apply_trade_signal_and_filter(df, signal_threshold, use_win_rate_filter)
+
+    # 次日执行：position = trade_signal.shift(1)，当日收盘信号→次日持仓
+    df['position'] = df['trade_signal'].shift(1).fillna(0).astype(int)
+    df['returns'] = df['Close'].pct_change()
+    df['strategy_returns'] = (df['position'] * df['returns']).fillna(0)
+    df['cumulative_returns'] = (1 + df['strategy_returns']).cumprod()
+    df['capital'] = initial_capital * df['cumulative_returns']
+
+    perf = _compute_performance(df, initial_capital)
+    perf['code'] = code
+    perf['start_date'] = str(df['Date'].min())[:10] if 'Date' in df.columns and len(df) else ''
+    perf['end_date'] = str(df['Date'].max())[:10] if 'Date' in df.columns and len(df) else ''
+
+    return perf, df

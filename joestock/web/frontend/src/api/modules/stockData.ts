@@ -159,22 +159,103 @@ export const KLINE_DAYS_ONE_YEAR = 365;
  * 获取股票近一年K线数据
  * - 优先从数据库读取；若该股票在库中已有K线数据则直接返回
  * - 若数据库无数据，后端会从网络拉取并保存到 cn_stock_detail，再返回
+ * - 返回中附带 stockName，便于展示并随 K 线一起保存
  * @param code 股票代码
  * @param forceRefresh 是否强制从网络刷新（默认 false，优先用数据库）
+ * @param stockName 刷新时传入的公司名，会一并保存到数据库
  */
 export const getStockKlineRecentYear = async (
   code: string,
-  forceRefresh = false
-): Promise<{ data: { klineInfo?: KlineItem[] } }> => {
+  forceRefresh = false,
+  stockName?: string
+): Promise<{ data: { klineInfo?: KlineItem[]; stockName?: string } }> => {
+  const params: Record<string, string> = {
+    code,
+    type: 'kline',
+    days: String(KLINE_DAYS_ONE_YEAR),
+    refresh: forceRefresh ? 'true' : 'false'
+  };
+  if (stockName != null && stockName !== '') {
+    params.stock_name = stockName;
+  }
   const response = await http.get('/api/stock-detail/save', {
+    params,
+    timeout: 60000
+  });
+  return response as { data: { klineInfo?: KlineItem[]; stockName?: string } };
+};
+
+/** 信号组合回测请求参数 */
+export interface BacktestParams {
+  code: string;
+  start_date?: string;
+  end_date?: string;
+  initial_capital?: number;
+  signal_threshold?: number;
+}
+
+/** 信号组合回测结果 */
+export interface BacktestResult {
+  code?: string;
+  total_trades: number;
+  win_rate_pct: number;
+  risk_reward_ratio: number;
+  total_return_pct: number;
+  max_drawdown_pct: number;
+  final_capital: number;
+  start_date?: string;
+  end_date?: string;
+  error?: string;
+}
+
+/**
+ * 获取股票信号组合回测结果（与统一信号同一套算法：双信号共振 + 胜率过滤）
+ */
+export const getStockBacktest = async (
+  params: BacktestParams
+): Promise<{ data: BacktestResult }> => {
+  const response = await http.get('/api/stock-data/backtest', {
     params: {
-      code,
-      type: 'kline',
-      days: KLINE_DAYS_ONE_YEAR,
-      refresh: forceRefresh ? 'true' : 'false'
+      code: params.code,
+      start_date: params.start_date,
+      end_date: params.end_date,
+      initial_capital: params.initial_capital ?? 100000,
+      signal_threshold: params.signal_threshold ?? 1
     },
     timeout: 60000
   });
-  return response as { data: { klineInfo?: KlineItem[] } };
+  return response as { data: BacktestResult };
+};
+
+/** 统一信号点（与回测同一套算法，供图表买卖点使用） */
+export interface SignalPointItem {
+  date: string;
+  value: number;
+  name: string;
+}
+
+export interface StockSignalsParams {
+  code: string;
+  start_date?: string;
+  end_date?: string;
+  signal_threshold?: number;
+}
+
+/**
+ * 获取统一信号买卖点（与回测一致：双信号共振 + 胜率过滤）
+ */
+export const getStockSignals = async (
+  params: StockSignalsParams
+): Promise<{ data: { buyPoints: SignalPointItem[]; sellPoints: SignalPointItem[] } }> => {
+  const response = await http.get('/api/stock-data/signals', {
+    params: {
+      code: params.code,
+      start_date: params.start_date,
+      end_date: params.end_date,
+      signal_threshold: params.signal_threshold ?? 1
+    },
+    timeout: 30000
+  });
+  return response as { data: { buyPoints: SignalPointItem[]; sellPoints: SignalPointItem[] } };
 };
 

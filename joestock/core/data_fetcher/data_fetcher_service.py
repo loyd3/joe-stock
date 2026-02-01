@@ -96,7 +96,8 @@ class DataFetcherService:
             return None
     
     def get_stock_history(self, code: str, start_date: str = None, end_date: str = None,
-                         use_cache: bool = True, save_to_db: bool = True) -> Optional[pd.DataFrame]:
+                         use_cache: bool = True, save_to_db: bool = True,
+                         overwrite: bool = False) -> Optional[pd.DataFrame]:
         """
         获取特定股票的历史数据
         
@@ -106,6 +107,7 @@ class DataFetcherService:
             end_date: 结束日期 (YYYY-MM-DD)，如果为None则使用今天
             use_cache: 是否使用缓存（优先从数据库获取）
             save_to_db: 如果从网络获取，是否保存到数据库
+            overwrite: 保存时是否先删除该股票在该日期范围内旧数据再插入（覆盖）
             
         Returns:
             DataFrame: 历史数据，如果失败则返回None
@@ -166,10 +168,15 @@ class DataFetcherService:
             network_data = self._get_history_from_network(code, start_date_str, end_date_str)
             
             if network_data is not None and not network_data.empty:
-                # 3. 保存到数据库
+                # 3. 保存到数据库（overwrite 时先删除该股票该日期范围内旧数据再插入）
                 if save_to_db:
-                    logger.info(f"💾 [历史数据] 保存历史数据到数据库...")
-                    saved_count = self._save_history_to_database(network_data, code)
+                    logger.info(f"💾 [历史数据] 保存历史数据到数据库... (overwrite={overwrite})")
+                    saved_count = self._save_history_to_database(
+                        network_data, code,
+                        start_date_str=start_date_str,
+                        end_date_str=end_date_str,
+                        overwrite=overwrite
+                    )
                     logger.info(f"✅ [历史数据] 已保存 {saved_count} 条历史记录到数据库")
                 
                 logger.info(f"✅ [历史数据] 从网络获取成功: {len(network_data)} 条记录")
@@ -573,8 +580,10 @@ class DataFetcherService:
             logger.error(f"保存数据到数据库失败: {e}", exc_info=True)
             return 0
     
-    def _save_history_to_database(self, data: pd.DataFrame, code: str) -> int:
-        """保存历史数据到数据库"""
+    def _save_history_to_database(self, data: pd.DataFrame, code: str,
+                                   start_date_str: str = None, end_date_str: str = None,
+                                   overwrite: bool = False) -> int:
+        """保存历史数据到数据库。overwrite=True 时先删除该股票在该日期范围内旧数据再插入（覆盖）。"""
         try:
             if data is None or data.empty:
                 return 0
@@ -587,6 +596,21 @@ class DataFetcherService:
             if 'code' not in data.columns:
                 data = data.copy()
                 data['code'] = code
+            
+            # 覆盖模式：先删除该股票在该日期范围内的旧数据
+            if overwrite:
+                dates = pd.to_datetime(data['date'])
+                min_d = dates.min().strftime('%Y-%m-%d') if hasattr(dates.min(), 'strftime') else str(dates.min())[:10]
+                max_d = dates.max().strftime('%Y-%m-%d') if hasattr(dates.max(), 'strftime') else str(dates.max())[:10]
+                if start_date_str is not None and end_date_str is not None:
+                    min_d = min(min_d, start_date_str)
+                    max_d = max(max_d, end_date_str)
+                try:
+                    del_sql = f"DELETE FROM `{self.spot_table_name}` WHERE code = %s AND date >= %s AND date <= %s"
+                    self.db.execute(del_sql, code, min_d, max_d)
+                    logger.info(f"[历史数据] 已删除该股票 {code} 在 {min_d}～{max_d} 范围内的旧数据，准备插入新数据")
+                except Exception as e:
+                    logger.warning(f"删除旧K线数据失败: {e}")
             
             # 按日期分组保存
             saved_count = 0

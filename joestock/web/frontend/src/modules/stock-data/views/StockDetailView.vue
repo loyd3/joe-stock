@@ -39,13 +39,6 @@
         >
           <i class="fa fa-line-chart"></i> 获取近一年K线
         </el-button>
-        <el-button
-          :disabled="!stockCode"
-          :loading="klineLoading"
-          @click="refreshKline"
-        >
-          <i class="fa fa-refresh"></i> 刷新
-        </el-button>
       </div>
     </el-card>
 
@@ -87,23 +80,105 @@
         </template>
         <template v-else-if="activeTab === 'kline'">
           <div v-loading="klineLoading" class="kline-chart-wrap">
-            
+            <div class="kline-toolbar">
+              <div class="kline-toolbar-left">
+                <span class="kline-range-label">时间区间：</span>
+                <el-radio-group v-model="klineRangeDays" size="small" class="kline-range-group">
+                  <el-radio-button
+                    v-for="opt in KLINE_RANGE_OPTIONS"
+                    :key="opt.value"
+                    :label="opt.value"
+                  >
+                    {{ opt.label }}
+                  </el-radio-button>
+                </el-radio-group>
+              </div>
+              <div v-if="hasKlineData && klineTrend" class="kline-trend-card">
+                <span v-if="klineStockName" class="kline-stock-name">{{ klineStockName }}</span>
+                <span class="kline-trend-label">当前趋势：</span>
+                <span :class="['kline-trend-value', 'kline-trend-' + klineTrend.trend]">{{ klineTrend.label }}</span>
+                <span class="kline-trend-desc">{{ klineTrend.desc }}</span>
+                <el-tooltip placement="bottom" :show-after="300">
+                  <template #content>
+                    <div class="kline-signal-tooltip">
+                      <p><strong>符号含义：</strong></p>
+                      <p>▲ 三角：快线信号（MA5/10 金叉死叉、RSI 超买超卖、吞没形态）</p>
+                      <p>● 圆形：中长线/形态信号（MA20/60、MACD、锤子/上吊线、十字星）</p>
+                      <p><strong>同一天既有买又有卖：</strong>不同指标可能方向相反，属正常；可优先参考多信号共振（如多个买点重合）再决策，仅供参考。</p>
+                    </div>
+                  </template>
+                  <span class="kline-signal-tip">图例：▲ 快线信号 ● 中长线/形态；同天买卖为多指标分歧，仅供参考</span>
+                </el-tooltip>
+              </div>
+              <el-button
+                type="primary"
+                :disabled="!stockCode"
+                :loading="klineLoading"
+                size="small"
+                @click="refreshKline"
+              >
+                <i class="fa fa-refresh"></i> 刷新
+              </el-button>
+              <el-button
+                type="success"
+                :disabled="!stockCode"
+                :loading="backtestLoading"
+                size="small"
+                @click="runBacktest"
+              >
+                <i class="fa fa-line-chart"></i> 信号回测
+              </el-button>
+            </div>
             <!-- 仅在没有拉取到任何 K 线数据且未在加载时显示空状态；有数据则隐藏，由图表或加载态占位 -->
             <el-empty
               v-if="klineData.length === 0 && !klineLoading"
               description="点击「获取近一年K线」加载近一年K线数据"
             />
-            <!-- 容器在 K 线 Tab 下始终挂载（v-show）以便 ref 可用 -->
-            <div
-              v-else
-              ref="klineChartRef"
-              class="kline-chart"
-              style="width: 100%; height: 600px;"
-            />
+            <!-- 有数据时：图表缩放工具栏 + 图表容器 -->
+            <template v-else>
+              <div class="kline-zoom-toolbar">
+                <span class="kline-zoom-label">图表缩放：</span>
+                <el-button size="small" :disabled="!canZoomIn" @click="klineZoomIn">
+                  <i class="fa fa-search-plus"></i> 放大
+                </el-button>
+                <el-button size="small" :disabled="!canZoomOut" @click="klineZoomOut">
+                  <i class="fa fa-search-minus"></i> 缩小
+                </el-button>
+                <el-button size="small" @click="klineZoomReset">
+                  <i class="fa fa-compress"></i> 还原
+                </el-button>
+              </div>
+              <div
+                ref="klineChartRef"
+                class="kline-chart"
+                style="width: 100%; height: 600px;"
+              />
+            </template>
           </div>
         </template>
       </div>
     </el-card>
+    <!-- 信号组合回测结果弹窗 -->
+    <el-dialog
+      v-model="backtestDialogVisible"
+      title="信号组合回测结果"
+      width="520px"
+      destroy-on-close
+    >
+      <template v-if="backtestResult">
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item label="标的">{{ backtestResult.code || stockCode }}</el-descriptions-item>
+          <el-descriptions-item label="回测区间">{{ backtestResult.start_date }} ~ {{ backtestResult.end_date }}</el-descriptions-item>
+          <el-descriptions-item label="总交易次数">{{ backtestResult.total_trades }}</el-descriptions-item>
+          <el-descriptions-item label="胜率(%)">{{ backtestResult.win_rate_pct }}</el-descriptions-item>
+          <el-descriptions-item label="盈亏比">{{ backtestResult.risk_reward_ratio }}</el-descriptions-item>
+          <el-descriptions-item label="总收益率(%)">{{ backtestResult.total_return_pct }}</el-descriptions-item>
+          <el-descriptions-item label="最大回撤(%)">{{ backtestResult.max_drawdown_pct }}</el-descriptions-item>
+          <el-descriptions-item label="最终资金">{{ backtestResult.final_capital }}</el-descriptions-item>
+        </el-descriptions>
+        <p class="backtest-tip">策略：6 类基础信号 + 中长期（平台突破 MA60、均线多头/空头）加权，双信号共振(≥2) + 顺势/RSI 过滤，提高胜率，仅供参考。</p>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -112,7 +187,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import http from '@/api/http';
-import { getStockKlineRecentYear, type KlineItem } from '@/api/modules/stockData';
+import { getStockKlineRecentYear, getStockBacktest, getStockSignals, type KlineItem, type BacktestResult } from '@/api/modules/stockData';
 import * as echarts from 'echarts';
 
 const klineChartRef = ref<HTMLElement | null>(null);
@@ -126,6 +201,31 @@ const favoriteLoading = ref(false);
 const refreshLoading = ref(false);
 const klineData = ref<KlineItem[]>([]);
 const klineLoading = ref(false);
+/** 获取 K 线时后端附带的股票名称（随 K 线一起保存并展示） */
+const klineStockName = ref('');
+
+/** K线时间区间选项（市面常用：5日/12日/20日/60日/全部） */
+const KLINE_RANGE_OPTIONS = [
+  { label: '5日', value: 5 },
+  { label: '12日', value: 12 },
+  { label: '20日', value: 20 },
+  { label: '60日', value: 60 },
+  { label: '全部', value: 0 }
+] as const;
+/** 当前选中的时间区间（0 = 全部，其余为最近 N 日） */
+const klineRangeDays = ref(0);
+/** 图表缩放范围（dataZoom start/end 百分比，用于放大/缩小） */
+const klineZoomStart = ref(0);
+const klineZoomEnd = ref(100);
+
+/** 信号组合回测 */
+const backtestLoading = ref(false);
+const backtestDialogVisible = ref(false);
+const backtestResult = ref<BacktestResult | null>(null);
+
+/** 统一信号：与回测同一套算法，图表优先使用后端信号点 */
+const backendSignals = ref<{ buyPoints: { date: string; value: number; name: string }[]; sellPoints: { date: string; value: number; name: string }[] }>({ buyPoints: [], sellPoints: [] });
+const useBackendSignals = ref(true);
 
 const stockCode = computed(() => {
   return (route.params.code as string) || (route.query.code as string) || '';
@@ -217,14 +317,17 @@ const goToAIAnalysis = () => {
   });
 };
 
-// 内部：拉取近一年 K 线并写入 klineData，返回是否成功
+// 内部：拉取近一年 K 线并写入 klineData，返回是否成功（刷新时传入当前公司名一并保存）
 async function fetchKlineData(forceRefresh = false): Promise<boolean> {
   if (!stockCode.value) return false;
   klineLoading.value = true;
   try {
-    const res = await getStockKlineRecentYear(stockCode.value, forceRefresh);
-    const list = res?.data?.klineInfo;
-    if (list && Array.isArray(list) && list.length > 0) {
+    const nameToSave = forceRefresh ? (klineStockName.value || (route.query.name as string) || '') : undefined;
+    const res = await getStockKlineRecentYear(stockCode.value, forceRefresh, nameToSave);
+    const raw = res?.data?.klineInfo;
+    klineStockName.value = res?.data?.stockName ?? '';
+    const list = Array.isArray(raw) ? raw.filter(item => item != null) : [];
+    if (list.length > 0) {
       klineData.value = list;
       return true;
     }
@@ -232,6 +335,7 @@ async function fetchKlineData(forceRefresh = false): Promise<boolean> {
     return false;
   } catch {
     klineData.value = [];
+    klineStockName.value = '';
     return false;
   } finally {
     klineLoading.value = false;
@@ -273,6 +377,61 @@ const refreshKline = async () => {
   }
 };
 
+// 回测区间与图表显示一致：从当前 K 线过滤后的数据取起止日期
+function getBacktestDatesFromChart(): { start_date: string; end_date: string } {
+  const list = klineDataFiltered.value;
+  if (!Array.isArray(list) || list.length === 0) {
+    const end = new Date();
+    const start = new Date(end);
+    start.setFullYear(start.getFullYear() - 1);
+    return {
+      start_date: start.toISOString().slice(0, 10),
+      end_date: end.toISOString().slice(0, 10)
+    };
+  }
+  const toYmd = (v: unknown) => {
+    if (v == null) return '';
+    const s = typeof v === 'string' ? v : String(v);
+    return s.slice(0, 10);
+  };
+  const dates = list.map((d: KlineItem) => toYmd((d as { date?: unknown }).date)).filter(Boolean);
+  if (dates.length === 0) {
+    const end = new Date();
+    const start = new Date(end);
+    start.setFullYear(start.getFullYear() - 1);
+    return { start_date: start.toISOString().slice(0, 10), end_date: end.toISOString().slice(0, 10) };
+  }
+  const sorted = [...dates].sort();
+  return { start_date: sorted[0], end_date: sorted[sorted.length - 1] };
+}
+
+const runBacktest = async () => {
+  if (!stockCode.value) return;
+  backtestLoading.value = true;
+  backtestResult.value = null;
+  try {
+    const { start_date, end_date } = getBacktestDatesFromChart();
+    const res = await getStockBacktest({
+      code: stockCode.value,
+      start_date,
+      end_date,
+      initial_capital: 100000,
+      signal_threshold: 1
+    }) as { status?: string; data?: BacktestResult; message?: string };
+    if (res?.status === 'ok' && res?.data) {
+      backtestResult.value = res.data;
+      backtestDialogVisible.value = true;
+    } else {
+      ElMessage.warning(res?.message || (res?.data as BacktestResult)?.error || '回测无数据或失败');
+    }
+  } catch (e) {
+    ElMessage.error('回测请求失败');
+    console.error(e);
+  } finally {
+    backtestLoading.value = false;
+  }
+};
+
 // 均线计算
 function calculateMA(period: number, closes: (number | null)[]): (number | null)[] {
   const result: (number | null)[] = [];
@@ -291,6 +450,293 @@ function calculateMA(period: number, closes: (number | null)[]): (number | null)
   return result;
 }
 
+/** 线性回归：对收盘价序列求趋势线，返回斜率、截距及每条对应的趋势值（用于绘图） */
+function linearRegressionTrendLine(closes: number[], useLastN = 60): { slope: number; intercept: number; trendLineData: (number | null)[] } {
+  const trendLineData: (number | null)[] = [];
+  if (!closes?.length) {
+    return { slope: 0, intercept: 0, trendLineData };
+  }
+  const n = closes.length;
+  if (n < 2) {
+    return { slope: 0, intercept: (closes && closes[0]) ?? 0, trendLineData: closes ? closes.map(c => c) : [] };
+  }
+  const start = useLastN > 0 && n > useLastN ? n - useLastN : 0;
+  const slice = closes.slice(start);
+  const len = slice.length;
+  let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+  for (let i = 0; i < len; i++) {
+    sumX += i;
+    sumY += slice[i];
+    sumXY += i * slice[i];
+    sumX2 += i * i;
+  }
+  const denom = len * sumX2 - sumX * sumX;
+  const slope = denom !== 0 ? (len * sumXY - sumX * sumY) / denom : 0;
+  const intercept = (sumY - slope * sumX) / len;
+  // 趋势线延长到整段 K 线，便于观察斜率（前段为回归线的延长）
+  for (let i = 0; i < n; i++) {
+    const x = i - start;
+    trendLineData.push(intercept + slope * x);
+  }
+  return { slope, intercept, trendLineData };
+}
+
+/** 趋势判断结果 */
+type KlineTrendResult = { trend: 'up' | 'down' | 'side'; label: string; desc: string; trendLineData: (number | null)[] };
+
+/** 根据收盘价与均线、线性回归判断当前趋势（市面常用：均线多头/空头 + 回归斜率） */
+function getKlineTrendAndLine(validRows: { close: number }[], closes: number[], ma20: (number | null)[], ma60: (number | null)[]): KlineTrendResult {
+  const n = closes?.length ?? 0;
+  if (n === 0) {
+    return { trend: 'side', label: '震荡', desc: '（数据不足）', trendLineData: [] };
+  }
+  const { slope, trendLineData } = linearRegressionTrendLine(closes, Math.min(60, n));
+  const avgPrice = n > 0 ? closes.reduce((a, b) => a + b, 0) / n : 0;
+  const threshold = avgPrice * 0.0003; // 斜率相对价格的阈值
+
+  let trendByRegression: 'up' | 'down' | 'side' = 'side';
+  if (slope > threshold) trendByRegression = 'up';
+  else if (slope < -threshold) trendByRegression = 'down';
+
+  const lastClose = closes[n - 1];
+  const lastMa20 = ma20[n - 1];
+  const lastMa60 = ma60[n - 1];
+  let trendByMA: 'up' | 'down' | 'side' = 'side';
+  if (lastMa20 != null && lastMa60 != null) {
+    if (lastClose > lastMa20 && lastMa20 > lastMa60) trendByMA = 'up';
+    else if (lastClose < lastMa20 && lastMa20 < lastMa60) trendByMA = 'down';
+  }
+
+  // 综合：两者一致取之，否则偏保守为震荡
+  let trend: 'up' | 'down' | 'side' = 'side';
+  if (trendByRegression === trendByMA) trend = trendByRegression;
+  else if (trendByRegression !== 'side') trend = trendByRegression;
+  else if (trendByMA !== 'side') trend = trendByMA;
+
+  const label = trend === 'up' ? '上升趋势' : trend === 'down' ? '下降趋势' : '震荡';
+  const desc = trend === 'up'
+    ? '（收盘高于均线且均线多头排列，回归斜率向上）'
+    : trend === 'down'
+      ? '（收盘低于均线且均线空头排列，回归斜率向下）'
+      : '（均线与回归方向不一致或斜率不明显）';
+
+  return { trend, label, desc, trendLineData };
+}
+
+/** 买/卖点标记（用于 ECharts markPoint） */
+type SignalPoint = { name: string; coord: [string, number]; value: string; itemStyle: { color: string }; symbol?: string; symbolRotate?: number };
+
+/** 计算 RSI（period 默认 14） */
+function calculateRSI(closes: number[], period = 14): (number | null)[] {
+  const n = closes.length;
+  const out: (number | null)[] = [];
+  for (let i = 0; i < n; i++) {
+    if (i < period) {
+      out.push(null);
+      continue;
+    }
+    let gainSum = 0;
+    let lossSum = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      const d = closes[j]! - closes[j - 1]!;
+      if (d > 0) gainSum += d;
+      else lossSum -= d;
+    }
+    const avgGain = gainSum / period;
+    const avgLoss = lossSum / period;
+    const rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
+    out.push(100 - 100 / (1 + rs));
+  }
+  return out;
+}
+
+/** 计算 EMA */
+function calculateEMA(closes: number[], span: number): (number | null)[] {
+  const out: (number | null)[] = [];
+  if (!closes?.length) return out;
+  const k = 2 / (span + 1);
+  for (let i = 0; i < closes.length; i++) {
+    if (i === 0) {
+      out.push(closes?.length ? (closes[0] ?? null) : null);
+      continue;
+    }
+    const prev = out[i - 1];
+    if (prev == null) {
+      out.push(closes[i]);
+      continue;
+    }
+    out.push(closes[i]! * k + prev * (1 - k));
+  }
+  return out;
+}
+
+/** 计算 MACD 与信号线（fast=12, slow=26, signal=9） */
+function calculateMACD(
+  closes: number[],
+  fast = 12,
+  slow = 26,
+  signalPeriod = 9
+): { macd: (number | null)[]; signalLine: (number | null)[] } {
+  const emaFast = calculateEMA(closes, fast);
+  const emaSlow = calculateEMA(closes, slow);
+  const macd: (number | null)[] = [];
+  for (let i = 0; i < closes.length; i++) {
+    const f = emaFast[i];
+    const s = emaSlow[i];
+    if (f == null || s == null) macd.push(null);
+    else macd.push(f - s);
+  }
+  const signalLine: (number | null)[] = [];
+  let prevSig: number | null = null;
+  const k = 2 / (signalPeriod + 1);
+  for (let i = 0; i < macd.length; i++) {
+    const m = macd[i];
+    if (m == null) {
+      signalLine.push(null);
+      continue;
+    }
+    if (prevSig == null) {
+      prevSig = m;
+      signalLine.push(m);
+      continue;
+    }
+    const s = m * k + prevSig * (1 - k);
+    signalLine.push(s);
+    prevSig = s;
+  }
+  return { macd, signalLine };
+}
+
+/**
+ * 基于文档 6 类技术指标与 K 线形态生成买卖信号（供参考，避免未来函数用 shift(1) 对比前一期）
+ * 1. MA 金叉/死叉（短期上穿/下穿长期）
+ * 2. RSI 超卖回升/超买回落
+ * 3. MACD 金叉/死叉
+ * 4. 看涨/看跌吞没
+ * 5. 锤子线/上吊线
+ * 6. 十字星反转（蜻蜓/墓碑）
+ */
+function getBuySellSignals(
+  validRows: { date: string; open: number; high: number; low: number; close: number }[],
+  ma5: (number | null)[],
+  ma10: (number | null)[],
+  ma20: (number | null)[],
+  ma60: (number | null)[]
+): { buyPoints: SignalPoint[]; sellPoints: SignalPoint[] } {
+  const buyPoints: SignalPoint[] = [];
+  const sellPoints: SignalPoint[] = [];
+  const n = validRows.length;
+  if (n < 3) return { buyPoints, sellPoints };
+
+  const closes = validRows.map(r => r.close);
+  const rsi = calculateRSI(closes, 14);
+  const { macd, signalLine } = calculateMACD(closes, 12, 26, 9);
+
+  const addBuy = (date: string, value: number, name: string, symbol = 'triangle') => {
+    buyPoints.push({
+      name,
+      coord: [date, value],
+      value: '买',
+      itemStyle: { color: '#26a69a' },
+      symbol: symbol as 'triangle' | 'circle',
+      symbolRotate: 0
+    });
+  };
+  const addSell = (date: string, value: number, name: string, symbol = 'triangle') => {
+    sellPoints.push({
+      name,
+      coord: [date, value],
+      value: '卖',
+      itemStyle: { color: '#ef5350' },
+      symbol: symbol as 'triangle' | 'circle',
+      symbolRotate: 180
+    });
+  };
+
+  for (let i = 1; i < n; i++) {
+    const row = validRows[i]!;
+    const prev = validRows[i - 1]!;
+    const date = row.date;
+    const { open, high, low, close } = row;
+    const range = high - low || 1;
+    const body = Math.abs(close - open);
+    const upperShadow = high - Math.max(open, close);
+    const lowerShadow = Math.min(open, close) - low;
+
+    const p5_0 = ma5[i - 1];
+    const p10_0 = ma10[i - 1];
+    const p5 = ma5[i];
+    const p10 = ma10[i];
+    const p20_0 = ma20[i - 1];
+    const p20 = ma20[i];
+    const p60_0 = ma60[i - 1];
+    const p60 = ma60[i];
+
+    // 1. MA 金叉/死叉（短期 20 / 长期 60，与文档一致；并保留 5/10 快线信号）
+    if (p5 != null && p10 != null && p5_0 != null && p10_0 != null) {
+      if (p5_0 <= p10_0 && p5 > p10) addBuy(date, low, 'MA金叉');
+      if (p5_0 >= p10_0 && p5 < p10) addSell(date, high, 'MA死叉');
+    }
+    if (p20 != null && p60 != null && p20_0 != null && p60_0 != null) {
+      if (p20_0 <= p60_0 && p20 > p60 && !buyPoints.some(b => b.coord?.[0] === date && b.name === 'MA金叉'))
+        addBuy(date, low, 'MA20金叉', 'circle');
+      if (p20_0 >= p60_0 && p20 < p60 && !sellPoints.some(pt => pt.coord?.[0] === date && pt.name === 'MA死叉'))
+        addSell(date, high, 'MA20死叉', 'circle');
+    }
+
+    // 2. RSI 超卖回升(买) / 超买回落(卖)，用前一期判断避免未来函数
+    const r = rsi[i];
+    const rPrev = rsi[i - 1];
+    if (r != null && rPrev != null) {
+      if (r < 30 && r > rPrev) addBuy(date, low, 'RSI超卖');
+      if (r > 70 && r < rPrev) addSell(date, high, 'RSI超买');
+    }
+
+    // 3. MACD 金叉/死叉
+    const m = macd[i];
+    const s = signalLine[i];
+    const mPrev = macd[i - 1];
+    const sPrev = signalLine[i - 1];
+    if (m != null && s != null && mPrev != null && sPrev != null) {
+      if (mPrev <= sPrev && m > s) addBuy(date, low, 'MACD金叉', 'circle');
+      if (mPrev >= sPrev && m < s) addSell(date, high, 'MACD死叉', 'circle');
+    }
+
+    // 4. 看涨/看跌吞没
+    const prevBear = prev.close < prev.open;
+    const prevBull = prev.close > prev.open;
+    const currBull = close > open;
+    const currBear = close < open;
+    if (prevBear && currBull && open < prev.close && close > prev.open)
+      addBuy(date, low, '吞没');
+    if (prevBull && currBear && open > prev.close && close < prev.open)
+      addSell(date, high, '吞没');
+
+    // 5. 锤子线(买) / 上吊线(卖)，body_ratio=0.3
+    const bodyRatio = body / range;
+    const smallBody = bodyRatio < 0.3;
+    const longLower = lowerShadow >= 2 * body;
+    const shortUpper = upperShadow <= body;
+    const ma20Prev = ma20[i - 1];
+    const downtrend = ma20Prev != null && close < ma20Prev;
+    const uptrend = ma20Prev != null && close > ma20Prev;
+    if (smallBody && longLower && shortUpper) {
+      if (downtrend) addBuy(date, low, '锤子线', 'circle');
+      if (uptrend) addSell(date, high, '上吊线', 'circle');
+    }
+
+    // 6. 十字星反转：蜻蜓(买) / 墓碑(卖)，body_threshold=0.01
+    const doji = range > 0 && body / range < 0.01;
+    const isHigh = Math.abs(close - high) < 1e-6;
+    const isLow = Math.abs(close - low) < 1e-6;
+    if (doji) {
+      if (isHigh && lowerShadow >= 2 * body && downtrend) addBuy(date, low, '十字星', 'circle');
+      if (isLow && upperShadow >= 2 * body && uptrend) addSell(date, high, '十字星', 'circle');
+    }
+  }
+  return { buyPoints, sellPoints };
+}
+
 // 将单条 K 线转为可用的数值（后端可能返回字符串或 null）
 function toNum(v: unknown): number | null {
   if (v == null || v === '') return null;
@@ -302,8 +748,9 @@ function toNum(v: unknown): number | null {
 function formatDate(v: unknown): string {
   if (v == null) return '';
   if (typeof v === 'string') {
-    const part = v.split('T')[0].split(' ')[0];
-    return part || v;
+    const first = v.split('T');
+    const part = (first && first[0] ? first[0] : v).split(' ');
+    return (part && part[0]) || v;
   }
   if (typeof v === 'object' && 'getFullYear' in (v as Date)) {
     const d = v as Date;
@@ -313,7 +760,8 @@ function formatDate(v: unknown): string {
 }
 
 // 后端可能返回 open/close 或 open_price/new_price 等，统一从 row 里解析 OHLC（尝试多种字段名）
-function getOhlc(row: Record<string, unknown>): { open: number | null; high: number | null; low: number | null; close: number | null } {
+function getOhlc(row: Record<string, unknown> | null | undefined): { open: number | null; high: number | null; low: number | null; close: number | null } {
+  if (row == null || typeof row !== 'object') return { open: null, high: null, low: null, close: null };
   const open = toNum(row.open ?? row.open_price ?? row.Open);
   const high = toNum(row.high ?? row.high_price ?? row.High);
   const low = toNum(row.low ?? row.low_price ?? row.Low);
@@ -321,11 +769,13 @@ function getOhlc(row: Record<string, unknown>): { open: number | null; high: num
   return { open, high, low, close };
 }
 
-// K线图 ECharts 配置
+// K线图 ECharts 配置（基于当前时间区间过滤后的数据）
 const klineOption = computed(() => {
-  if (!klineData.value || klineData.value.length === 0) return {};
+  const list = klineDataFiltered.value;
+  if (!Array.isArray(list) || list.length === 0) return {};
   const validRows: { date: string; open: number; high: number; low: number; close: number }[] = [];
-  for (const d of klineData.value) {
+  for (const d of list) {
+    if (d == null) continue;
     const row = d as Record<string, unknown>;
     const { open, high, low, close } = getOhlc(row);
     if (open == null || high == null || low == null || close == null) continue;
@@ -346,67 +796,212 @@ const klineOption = computed(() => {
   const ma10 = calculateMA(10, closes);
   const ma20 = calculateMA(20, closes);
   const ma60 = calculateMA(60, closes);
+  let trendLineData: (number | null)[] = [];
+  let buyPoints: SignalPoint[] = [];
+  let sellPoints: SignalPoint[] = [];
+  const backend = backendSignals.value;
+  const useBackend = useBackendSignals.value && (backend.buyPoints?.length > 0 || backend.sellPoints?.length > 0);
+  if (useBackend) {
+    buyPoints = (backend.buyPoints ?? []).map(p => ({
+      name: p.name,
+      coord: [p.date, p.value] as [string, number],
+      value: '买',
+      itemStyle: { color: '#26a69a' },
+      symbol: 'triangle' as const,
+      symbolRotate: 0
+    }));
+    sellPoints = (backend.sellPoints ?? []).map(p => ({
+      name: p.name,
+      coord: [p.date, p.value] as [string, number],
+      value: '卖',
+      itemStyle: { color: '#ef5350' },
+      symbol: 'triangle' as const,
+      symbolRotate: 180
+    }));
+  } else {
+    try {
+      const signals = getBuySellSignals(validRows, ma5, ma10, ma20, ma60);
+      buyPoints = signals.buyPoints ?? [];
+      sellPoints = signals.sellPoints ?? [];
+    } catch {
+      buyPoints = [];
+      sellPoints = [];
+    }
+  }
+  try {
+    const trendResult = getKlineTrendAndLine(validRows, closes, ma20, ma60);
+    trendLineData = trendResult.trendLineData ?? [];
+  } catch {
+    trendLineData = [];
+  }
+  const markPointData = [...buyPoints, ...sellPoints].filter(p => p?.coord && Array.isArray(p.coord) && p.coord.length >= 2);
+  const titleName = klineStockName.value ? `${klineStockName.value} ` : '';
   return {
-    title: {
-      text: `${stockCode.value} 历史K线图（近一年）`,
-      left: 'center'
-    },
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'cross' }
-    },
-    legend: {
-      data: ['K线', 'MA5', 'MA10', 'MA20', 'MA60'],
-      top: 30
-    },
-    grid: {
-      left: '10%',
-      right: '10%',
-      bottom: '18%'
-    },
-    xAxis: {
-      type: 'category',
-      data: dates,
-      boundaryGap: true,
-      axisLabel: { rotate: 0 }
-    },
-    yAxis: {
-      type: 'value',
-      scale: true,
-      splitArea: { show: true }
-    },
-    dataZoom: [
-      { type: 'inside', start: 0, end: 100 },
-      { show: true, type: 'slider', bottom: '2%', start: 0, end: 100 }
-    ],
-    series: [
-      {
-        name: 'K线',
-        type: 'candlestick',
-        data: candlestickData,
-        itemStyle: {
-          color: '#ef5350',
-          color0: '#26a69a',
-          borderColor: '#ef5350',
-          borderColor0: '#26a69a'
-        }
+      title: {
+        text: `${titleName}${stockCode.value} 历史K线图（${klineRangeTitle.value}）`,
+        left: 'center'
       },
-      { name: 'MA5', type: 'line', data: ma5, smooth: true, lineStyle: { width: 1 } },
-      { name: 'MA10', type: 'line', data: ma10, smooth: true, lineStyle: { width: 1 } },
-      { name: 'MA20', type: 'line', data: ma20, smooth: true, lineStyle: { width: 1 } },
-      { name: 'MA60', type: 'line', data: ma60, smooth: true, lineStyle: { width: 1 } }
-    ]
-  };
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'cross' }
+      },
+      legend: {
+        data: ['K线', 'MA5', 'MA10', 'MA20', 'MA60', '趋势线'],
+        top: 30
+      },
+      grid: {
+        left: '10%',
+        right: '10%',
+        bottom: '18%'
+      },
+      xAxis: {
+        type: 'category',
+        data: dates,
+        boundaryGap: true,
+        axisLabel: { rotate: 0 }
+      },
+      yAxis: {
+        type: 'value',
+        scale: true,
+        splitArea: { show: true }
+      },
+      dataZoom: [
+        { type: 'inside', start: klineZoomStart.value, end: klineZoomEnd.value },
+        { show: true, type: 'slider', bottom: '2%', start: klineZoomStart.value, end: klineZoomEnd.value }
+      ],
+      series: [
+        {
+          name: 'K线',
+          type: 'candlestick',
+          data: candlestickData,
+          itemStyle: {
+            color: '#ef5350',
+            color0: '#26a69a',
+            borderColor: '#ef5350',
+            borderColor0: '#26a69a'
+          },
+          markPoint: markPointData.length > 0 ? {
+            data: markPointData,
+            symbolSize: 28,
+            label: { fontSize: 10, fontWeight: 'normal' },
+            symbolOffset: [0, 0]
+          } : undefined
+        },
+        { name: 'MA5', type: 'line', data: ma5, smooth: true, lineStyle: { width: 1 } },
+        { name: 'MA10', type: 'line', data: ma10, smooth: true, lineStyle: { width: 1 } },
+        { name: 'MA20', type: 'line', data: ma20, smooth: true, lineStyle: { width: 1 } },
+        { name: 'MA60', type: 'line', data: ma60, smooth: true, lineStyle: { width: 1 } },
+        {
+          name: '趋势线',
+          type: 'line',
+          data: trendLineData ?? [],
+          smooth: false,
+          symbol: 'none',
+          lineStyle: { width: 2, type: 'dashed', color: '#909399' },
+          z: 1
+        }
+      ]
+    };
 });
 
 /** 是否有 K 线数据（有数据即触发生成图表，与 option 是否解析成功无关） */
 const hasKlineData = computed(() => (klineData.value?.length ?? 0) > 0);
 
+/** 按当前时间区间过滤后的 K 线数据（用于图表与趋势判断） */
+const klineDataFiltered = computed(() => {
+  const list = klineData.value;
+  if (!Array.isArray(list) || list.length === 0) return [];
+  const days = klineRangeDays.value;
+  if (days <= 0) return list;
+  return list.slice(-days);
+});
+
+// K 线数据或代码变化时拉取统一信号点（与回测同一套算法），供图表买卖点使用
+watch([klineDataFiltered, stockCode], async () => {
+  if (!stockCode.value || !klineDataFiltered.value?.length || !useBackendSignals.value) return;
+  const { start_date, end_date } = getBacktestDatesFromChart();
+  try {
+    const res = await getStockSignals({
+      code: stockCode.value,
+      start_date,
+      end_date,
+      signal_threshold: 1
+    }) as { status?: string; data?: { buyPoints: { date: string; value: number; name: string }[]; sellPoints: { date: string; value: number; name: string }[] } };
+    if (res?.status === 'ok' && res?.data) {
+      backendSignals.value = { buyPoints: res.data.buyPoints ?? [], sellPoints: res.data.sellPoints ?? [] };
+    } else {
+      backendSignals.value = { buyPoints: [], sellPoints: [] };
+    }
+  } catch {
+    backendSignals.value = { buyPoints: [], sellPoints: [] };
+  }
+}, { immediate: false });
+
+/** 当前区间标题文案（用于图表标题） */
+const klineRangeTitle = computed(() => {
+  const days = klineRangeDays.value;
+  if (days <= 0) return '近一年';
+  return `近${days}日`;
+});
+
+/** 图表放大：缩小显示范围（可继续放大的条件：区间至少保留 5%） */
+const canZoomIn = computed(() => klineZoomEnd.value - klineZoomStart.value > 5);
+/** 图表缩小：扩大显示范围（可继续缩小的条件：未到 0-100） */
+const canZoomOut = computed(() => klineZoomStart.value > 0 || klineZoomEnd.value < 100);
+
+function klineZoomIn() {
+  if (!canZoomIn.value) return;
+  const step = 8;
+  klineZoomStart.value = Math.min(klineZoomStart.value + step, klineZoomEnd.value - 5);
+  klineZoomEnd.value = Math.max(klineZoomEnd.value - step, klineZoomStart.value + 5);
+}
+
+function klineZoomOut() {
+  if (!canZoomOut.value) return;
+  const step = 8;
+  klineZoomStart.value = Math.max(0, klineZoomStart.value - step);
+  klineZoomEnd.value = Math.min(100, klineZoomEnd.value + step);
+}
+
+function klineZoomReset() {
+  klineZoomStart.value = 0;
+  klineZoomEnd.value = 100;
+}
+
+/** 当前K线趋势判断（上升/下降/震荡），基于当前时间区间过滤后的数据 */
+const klineTrend = computed(() => {
+  const list = klineDataFiltered.value;
+  if (!list?.length) return { trend: 'side' as const, label: '震荡', desc: '' };
+  const validRows: { date: string; close: number }[] = [];
+  for (const d of list) {
+    const row = d as Record<string, unknown>;
+    const { close } = getOhlc(row);
+    if (close == null) continue;
+    validRows.push({
+      date: formatDate(row.date ?? row.trade_date ?? row.date_time),
+      close
+    });
+  }
+  if (validRows.length < 2) return { trend: 'side' as const, label: '震荡', desc: '（数据不足）' };
+  const closes = validRows.map(d => d.close);
+  const ma20 = calculateMA(20, closes);
+  const ma60 = calculateMA(60, closes);
+  const res = getKlineTrendAndLine(validRows, closes, ma20, ma60);
+  return { trend: res.trend, label: res.label, desc: res.desc };
+});
+
 /** 从原始 kline 数据宽松解析出可用的 option（与 klineOption 使用同一套 getOhlc，后端字段名不一时的兜底） */
-function buildKlineOptionFromRawData(list: KlineItem[] | Record<string, unknown>[]): Record<string, unknown> | null {
-  if (!list?.length) return null;
+function buildKlineOptionFromRawData(
+  list: KlineItem[] | Record<string, unknown>[],
+  rangeLabel = '近一年',
+  stockName = '',
+  zoomStart = 0,
+  zoomEnd = 100
+): Record<string, unknown> | null {
+  if (!Array.isArray(list) || list.length === 0) return null;
   const validRows: { date: string; open: number; high: number; low: number; close: number }[] = [];
   for (const d of list) {
+    if (d == null) continue;
     const row = d as Record<string, unknown>;
     const { open, high, low, close } = getOhlc(row);
     if (open == null || high == null || low == null || close == null) continue;
@@ -426,28 +1021,59 @@ function buildKlineOptionFromRawData(list: KlineItem[] | Record<string, unknown>
   const ma10 = calculateMA(10, closes);
   const ma20 = calculateMA(20, closes);
   const ma60 = calculateMA(60, closes);
+  let trendLineData: (number | null)[] = [];
+  let buyPoints: SignalPoint[] = [];
+  let sellPoints: SignalPoint[] = [];
+  try {
+    const trendResult = getKlineTrendAndLine(validRows, closes, ma20, ma60);
+    trendLineData = trendResult.trendLineData ?? [];
+    const signals = getBuySellSignals(validRows, ma5, ma10, ma20, ma60);
+    buyPoints = signals.buyPoints ?? [];
+    sellPoints = signals.sellPoints ?? [];
+  } catch {
+    trendLineData = [];
+    buyPoints = [];
+    sellPoints = [];
+  }
+  const markPointData = [...buyPoints, ...sellPoints].filter(p => p?.coord && Array.isArray(p.coord) && p.coord.length >= 2);
+  const titleName = stockName ? `${stockName} ` : '';
   return {
-    title: { text: `${stockCode.value} 历史K线图（近一年）`, left: 'center' },
+    title: { text: `${titleName}${stockCode.value} 历史K线图（${rangeLabel}）`, left: 'center' },
     tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
-    legend: { data: ['K线', 'MA5', 'MA10', 'MA20', 'MA60'], top: 30 },
+    legend: { data: ['K线', 'MA5', 'MA10', 'MA20', 'MA60', '趋势线'], top: 30 },
     grid: { left: '10%', right: '10%', bottom: '18%' },
     xAxis: { type: 'category', data: dates, boundaryGap: true, axisLabel: { rotate: 0 } },
     yAxis: { type: 'value', scale: true, splitArea: { show: true } },
     dataZoom: [
-      { type: 'inside', start: 0, end: 100 },
-      { show: true, type: 'slider', bottom: '2%', start: 0, end: 100 }
+      { type: 'inside', start: zoomStart, end: zoomEnd },
+      { show: true, type: 'slider', bottom: '2%', start: zoomStart, end: zoomEnd }
     ],
     series: [
       {
         name: 'K线',
         type: 'candlestick',
         data: candlestickData,
-        itemStyle: { color: '#ef5350', color0: '#26a69a', borderColor: '#ef5350', borderColor0: '#26a69a' }
+        itemStyle: { color: '#ef5350', color0: '#26a69a', borderColor: '#ef5350', borderColor0: '#26a69a' },
+        markPoint: markPointData.length > 0 ? {
+          data: markPointData,
+          symbolSize: 28,
+          label: { fontSize: 10, fontWeight: 'normal' },
+          symbolOffset: [0, 0]
+        } : undefined
       },
       { name: 'MA5', type: 'line', data: ma5, smooth: true, lineStyle: { width: 1 } },
       { name: 'MA10', type: 'line', data: ma10, smooth: true, lineStyle: { width: 1 } },
       { name: 'MA20', type: 'line', data: ma20, smooth: true, lineStyle: { width: 1 } },
-      { name: 'MA60', type: 'line', data: ma60, smooth: true, lineStyle: { width: 1 } }
+      { name: 'MA60', type: 'line', data: ma60, smooth: true, lineStyle: { width: 1 } },
+      {
+        name: '趋势线',
+        type: 'line',
+        data: trendLineData ?? [],
+        smooth: false,
+        symbol: 'none',
+        lineStyle: { width: 2, type: 'dashed', color: '#909399' },
+        z: 1
+      }
     ]
   };
 }
@@ -457,11 +1083,20 @@ function initOrUpdateKlineChart() {
   if (!el || activeTab.value !== 'kline') return;
   let option = klineOption.value;
   if (!option || Object.keys(option).length === 0) {
-    if (klineData.value?.length) {
-      option = buildKlineOptionFromRawData(klineData.value) as Record<string, unknown>;
+    if (klineDataFiltered.value?.length) {
+      option = buildKlineOptionFromRawData(
+        klineDataFiltered.value,
+        klineRangeTitle.value,
+        klineStockName.value,
+        klineZoomStart.value,
+        klineZoomEnd.value
+      ) as Record<string, unknown>;
     }
     if (!option || Object.keys(option).length === 0) return;
   }
+
+  const series = (option as { series?: unknown[] }).series;
+  if (!series?.length) return;
 
   if (!klineChartInstance) {
     klineChartInstance = echarts.init(el);
@@ -487,9 +1122,15 @@ function scheduleKlineChartInit() {
   });
 }
 
-// 进入 K 线 Tab 时：有数据则直接生成图表，无数据则自动从数据库/网络拉取并生成
+// Tab 切换：离开 K 线时销毁图表实例（v-if 会卸载容器，实例会失效）；进入 K 线时再初始化
 watch(activeTab, (newVal) => {
-  if (newVal !== 'kline') return;
+  if (newVal !== 'kline') {
+    if (klineChartInstance) {
+      klineChartInstance.dispose();
+      klineChartInstance = null;
+    }
+    return;
+  }
   if (hasKlineData.value) {
     scheduleKlineChartInit();
     return;
@@ -519,6 +1160,18 @@ watch(klineOption, () => {
     }
   }
 }, { deep: true });
+
+// 时间区间切换时重置缩放并刷新图表
+watch(klineRangeDays, () => {
+  klineZoomStart.value = 0;
+  klineZoomEnd.value = 100;
+  if (activeTab.value === 'kline' && hasKlineData.value) {
+    nextTick(() => {
+      const el = klineChartRef.value;
+      if (el) initOrUpdateKlineChart();
+    });
+  }
+});
 
 onBeforeUnmount(() => {
   if (klineChartInstance) {
@@ -605,6 +1258,101 @@ onBeforeUnmount(() => {
 
 .kline-chart-wrap {
   min-height: 600px;
+}
+
+.kline-toolbar {
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.kline-toolbar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kline-range-label {
+  font-size: 14px;
+  color: var(--el-text-color-regular);
+  white-space: nowrap;
+}
+
+.kline-range-group {
+  flex-shrink: 0;
+}
+
+.kline-trend-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.kline-stock-name {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  margin-right: 4px;
+}
+
+.kline-trend-label {
+  color: var(--el-text-color-regular);
+}
+
+.kline-trend-value {
+  font-weight: 600;
+}
+
+.kline-trend-up {
+  color: #f56c6c;
+}
+
+.kline-trend-down {
+  color: #67c23a;
+}
+
+.kline-trend-side {
+  color: #909399;
+}
+
+.kline-trend-desc {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.kline-signal-tip {
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+  margin-left: 8px;
+  font-style: italic;
+  cursor: help;
+}
+
+.kline-signal-tooltip p {
+  margin: 4px 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.kline-signal-tooltip p:first-child { margin-top: 0; }
+
+.kline-zoom-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.kline-zoom-label {
+  font-size: 13px;
+  color: var(--el-text-color-regular);
 }
 
 .kline-chart {
@@ -821,5 +1569,10 @@ onBeforeUnmount(() => {
 }
 .markdown-table tr:last-child td {
   border-bottom: none;
+}
+.backtest-tip {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #909399;
 }
 </style>

@@ -15,6 +15,8 @@ import joestock.web.dataManagementHandler as dataManagementHandler
 from .handlers.integration_handler import StockDataIntegrationHandler, ExportIntegratedDataHandler
 from .handlers.stock_detail_handler import StockDetailHandler
 from .handlers.stock_tracking_handler import StockTrackingHandler, StockTrackingAnalysisHandler
+from .handlers.backtest_handler import StockBacktestHandler
+from .handlers.signals_handler import StockSignalsHandler
 from ..base import BaseModule, ModuleRoute
 
 
@@ -80,6 +82,10 @@ class StockDataModule(BaseModule):
             # 股票追踪相关
             ModuleRoute(r"/joestock/api/stock-tracking", StockTrackingHandler),
             ModuleRoute(r"/joestock/api/stock-tracking/analysis", StockTrackingAnalysisHandler),
+            # 信号组合回测
+            ModuleRoute(r"/joestock/api/stock-data/backtest", StockBacktestHandler),
+            # 统一信号点（与回测同一套算法，供图表使用）
+            ModuleRoute(r"/joestock/api/stock-data/signals", StockSignalsHandler),
         ]
         
         for route in routes:

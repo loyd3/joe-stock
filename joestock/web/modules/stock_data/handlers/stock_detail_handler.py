@@ -63,6 +63,7 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             days = int(self.get_argument("days", default="360", strip=False) or 360)
             source = self.get_argument("source", default=None, strip=False)  # live 或 None
             refresh = self.get_argument("refresh", default="false", strip=False).lower() == "true"  # 是否强制刷新
+            stock_name_param = self.get_argument("stock_name", default=None, strip=True)  # 前端传入的公司名，刷新时一并保存
             
             logging.info(f"StockDetailHandler 参数: code={code}, type={data_type}, days={days}, source={source}, refresh={refresh}")
             target_days = max(days, 7)
@@ -96,11 +97,18 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                     if indicators_info:
                         result['indicatorsInfo'] = indicators_info
                 
-                # 获取K线数据
+                # 获取K线数据（refresh 时强制从网络拉取最新一年，保存时覆盖数据库）
                 if data_type in ['all', 'kline']:
-                    kline_info = yield self._get_kline_info(code, target_days)
+                    kline_info = yield self._get_kline_info(code, target_days, force_network=refresh)
                     if kline_info:
                         result['klineInfo'] = kline_info
+                        # 附带股票名称，供前端展示并随 K 线一起保存（刷新时前端可传 stock_name 一并写入）
+                        if stock_name_param:
+                            result['stockName'] = stock_name_param
+                        elif result.get('basicInfo') and result['basicInfo'].get('name'):
+                            result['stockName'] = result['basicInfo']['name']
+                        else:
+                            result['stockName'] = yield self._get_stock_name(code)
             
             if data_type in ['all', 'basic']:
                 basic_series = yield self._get_basic_info_series(code, target_days)
@@ -118,9 +126,16 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             
             if data_type in ['all', 'kline']:
                 if 'klineInfo' not in result:
-                    kline_info2 = yield self._get_kline_info(code, target_days)
+                    kline_info2 = yield self._get_kline_info(code, target_days, force_network=refresh)
                     if kline_info2:
                         result['klineInfo'] = kline_info2
+                if result.get('klineInfo') and not result.get('stockName'):
+                    if stock_name_param:
+                        result['stockName'] = stock_name_param
+                    elif result.get('basicInfo') and result['basicInfo'].get('name'):
+                        result['stockName'] = result['basicInfo']['name']
+                    else:
+                        result['stockName'] = yield self._get_stock_name(code)
             
             if result:
                 yield self._save_stock_detail_to_db(code, result, target_days)
@@ -140,6 +155,27 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                 'message': str(e)
             }, cls=MyEncoder, ensure_ascii=False))
     
+    @gen.coroutine
+    def _get_stock_name(self, code):
+        """仅获取股票名称（用于 K 线等接口附带名称）"""
+        try:
+            sql = """
+                SELECT name FROM cn_stock_spot
+                WHERE code = %s
+                ORDER BY date DESC
+                LIMIT 1
+            """
+            rows = self.db.query(sql, code)
+            if rows and len(rows) > 0 and rows[0].get('name'):
+                return rows[0].get('name')
+            basic = yield self._get_basic_info(code, source=None)
+            if basic and basic.get('name'):
+                return basic.get('name')
+            return None
+        except Exception as e:
+            logging.warning(f"获取股票名称失败: code={code}, error={e}")
+            return None
+
     @gen.coroutine
     def _get_basic_info(self, code, source=None):
         """获取股票基本信息"""
@@ -243,10 +279,12 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
         return True
 
     @gen.coroutine
-    def _get_kline_info(self, code, days=360):
+    def _get_kline_info(self, code, days=360, force_network=False):
         """
-        获取股票K线数据（数据库优先策略）
+        获取股票K线数据（数据库优先策略，除非 force_network=True）
         
+        force_network=True（刷新）：不从数据库读，直接拉取最新一年并保存时覆盖数据库。
+        否则：
         1. 先从数据库获取K线数据
         2. 检查数据是否充足且有效（至少需要 days * 0.7 条记录，且 high/open 等关键字段非 Null）
         3. 如果数据不足或无效，从网络抓取（多数据源，无效则换源）
@@ -256,50 +294,52 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             from datetime import datetime, timedelta
             from joestock.core.data_fetcher.data_fetcher_service import DataFetcherService
             
-            logging.info(f"[K线数据] 开始获取K线数据: code={code}, days={days}")
+            logging.info(f"[K线数据] 开始获取K线数据: code={code}, days={days}, force_network={force_network}")
             
             # 计算所需的最小记录数（至少需要70%的数据）
             min_required = int(days * 0.7)
             end_date = datetime.now().date()
             start_date = end_date - timedelta(days=days + 30)  # 多取一些以应对节假日
             
-            # 1. 优先从数据库获取
-            try:
-                sql = """
-                    SELECT date, open_price, high_price, low_price, new_price, 
-                           volume, deal_amount, change_rate, ups_downs
-                    FROM cn_stock_spot
-                    WHERE code = %s
-                    ORDER BY date DESC
-                    LIMIT %s
-                """
-                rows = self.db.query(sql, code, days)
-                logging.info(f"[K线数据] 数据库查询完成: code={code}, 获取到 {len(rows) if rows else 0} 条")
-                
-                if rows and len(rows) >= min_required:
-                    kline_data = []
-                    for row in reversed(rows):
-                        kline_data.append({
-                            'date': row.get('date'),
-                            'open': row.get('open_price'),
-                            'high': row.get('high_price'),
-                            'low': row.get('low_price'),
-                            'close': row.get('new_price'),
-                            'volume': row.get('volume'),
-                            'amount': row.get('deal_amount'),
-                            'change_rate': row.get('change_rate'),
-                            'ups_downs': row.get('ups_downs')
-                        })
-                    # 若关键K线字段(high/open等)大量为Null则视为无效，换网络数据源
-                    if self._is_kline_list_valid(kline_data):
-                        logging.info(f"✅ [K线数据] 数据库数据充足且有效: code={code}, {len(kline_data)} 条（满足需求 {min_required} 条）")
-                        return kline_data[:days] if len(kline_data) > days else kline_data
-                    logging.warning(f"⚠️ [K线数据] 数据库K线无效(high/open等为Null)，将从网络获取")
-                else:
-                    logging.info(f"⚠️ [K线数据] 数据库数据不足: code={code}, {len(rows) if rows else 0}/{days}（需要至少 {min_required} 条），将从网络补充")
-            except Exception as db_error:
-                logging.warning(f"⚠️ [K线数据] 数据库查询异常: code={code}, 错误: {db_error}")
-                rows = None
+            rows = None
+            # 1. 非刷新时优先从数据库获取；刷新时跳过数据库，直接走网络
+            if not force_network:
+                try:
+                    sql = """
+                        SELECT date, open_price, high_price, low_price, new_price, 
+                               volume, deal_amount, change_rate, ups_downs
+                        FROM cn_stock_spot
+                        WHERE code = %s
+                        ORDER BY date DESC
+                        LIMIT %s
+                    """
+                    rows = self.db.query(sql, code, days)
+                    logging.info(f"[K线数据] 数据库查询完成: code={code}, 获取到 {len(rows) if rows else 0} 条")
+                    
+                    if rows and len(rows) >= min_required:
+                        kline_data = []
+                        for row in reversed(rows):
+                            kline_data.append({
+                                'date': row.get('date'),
+                                'open': row.get('open_price'),
+                                'high': row.get('high_price'),
+                                'low': row.get('low_price'),
+                                'close': row.get('new_price'),
+                                'volume': row.get('volume'),
+                                'amount': row.get('deal_amount'),
+                                'change_rate': row.get('change_rate'),
+                                'ups_downs': row.get('ups_downs')
+                            })
+                        # 若关键K线字段(high/open等)大量为Null则视为无效，换网络数据源
+                        if self._is_kline_list_valid(kline_data):
+                            logging.info(f"✅ [K线数据] 数据库数据充足且有效: code={code}, {len(kline_data)} 条（满足需求 {min_required} 条）")
+                            return kline_data[:days] if len(kline_data) > days else kline_data
+                        logging.warning(f"⚠️ [K线数据] 数据库K线无效(high/open等为Null)，将从网络获取")
+                    else:
+                        logging.info(f"⚠️ [K线数据] 数据库数据不足: code={code}, {len(rows) if rows else 0}/{days}（需要至少 {min_required} 条），将从网络补充")
+                except Exception as db_error:
+                    logging.warning(f"⚠️ [K线数据] 数据库查询异常: code={code}, 错误: {db_error}")
+                    rows = None
             
             # 辅助函数：安全转换数值
             def safe_float(val):
@@ -336,14 +376,15 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             try:
                 logging.info(f"[K线数据] 开始从网络获取: code={code}, {start_date.strftime('%Y-%m-%d')} 到 {end_date.strftime('%Y-%m-%d')}")
                 
-                # 使用 DataFetcherService 获取历史数据
+                # 使用 DataFetcherService 获取历史数据（刷新时覆盖数据库：先删该股票该日期范围内旧数据再插入）
                 fetcher = DataFetcherService()
                 history_data = fetcher.get_stock_history(
                     code=code,
                     start_date=start_date.strftime('%Y-%m-%d'),
                     end_date=end_date.strftime('%Y-%m-%d'),
-                    use_cache=False,  # 已经查过数据库了，这里直接网络获取
-                    save_to_db=True  # 保存到数据库
+                    use_cache=False,  # 已经查过数据库或强制刷新，直接网络获取
+                    save_to_db=True,
+                    overwrite=force_network  # 刷新时保存前先删除该范围内旧数据再插入
                 )
                 
                 if history_data is not None and not history_data.empty:
@@ -844,6 +885,21 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             if len(basic_series) > max_days:
                 basic_series = basic_series[-max_days:]
             latest_basic = basic_series[-1] if len(basic_series) > 0 else (new_basic_latest if isinstance(new_basic_latest, dict) else {})
+            # K 线刷新时附带的公司名（stockName）一律写入 basic_info，便于后续展示
+            if data.get('stockName'):
+                if isinstance(latest_basic, dict):
+                    latest_basic = dict(latest_basic)
+                    latest_basic['name'] = data['stockName']
+                    if 'date' not in latest_basic:
+                        latest_basic['date'] = str(current_date)
+                    if len(basic_series) > 0:
+                        basic_series = list(basic_series)
+                        basic_series[-1] = latest_basic
+                else:
+                    latest_basic = {'name': data['stockName'], 'date': str(current_date)}
+                    if len(basic_series) > 0:
+                        basic_series = list(basic_series)
+                        basic_series[-1] = latest_basic
             basic_payload = {'latest': latest_basic, 'series': basic_series} if len(basic_series) > 0 else (latest_basic if latest_basic else None)
             basic_info = json.dumps(basic_payload, cls=MyEncoder, ensure_ascii=False) if basic_payload is not None else None
             
