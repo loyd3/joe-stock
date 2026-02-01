@@ -206,14 +206,50 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             logging.error(f"获取股票指标数据失败: code={code}, error={e}", exc_info=True)
             return None
     
+    def _is_kline_list_valid(self, kline_data, min_valid_ratio=0.8):
+        """
+        判断K线列表是否有效：open/high/low/close 等关键字段不能大量为 Null。
+        若有效记录占比低于 min_valid_ratio 则判定为无效数据源。
+        """
+        if not kline_data or len(kline_data) == 0:
+            return False
+        total = len(kline_data)
+        valid = 0
+        for item in kline_data:
+            if not isinstance(item, dict):
+                continue
+            o = item.get('open') or item.get('open_price')
+            h = item.get('high') or item.get('high_price')
+            l = item.get('low') or item.get('low_price')
+            c = item.get('close') or item.get('new_price') or item.get('close_price')
+            if o is None or h is None or l is None or c is None:
+                continue
+            if pd is not None:
+                try:
+                    if hasattr(pd, 'isna') and (pd.isna(o) or pd.isna(h) or pd.isna(l) or pd.isna(c)):
+                        continue
+                except Exception:
+                    pass
+            try:
+                if float(o) != float(o) or float(h) != float(h) or float(l) != float(l) or float(c) != float(c):
+                    continue
+            except (TypeError, ValueError):
+                continue
+            valid += 1
+        ratio = valid / total if total else 0
+        if ratio < min_valid_ratio:
+            logging.warning(f"[K线数据] 无效数据源: 有效记录 {valid}/{total} ({ratio:.1%}) < {min_valid_ratio:.0%}")
+            return False
+        return True
+
     @gen.coroutine
     def _get_kline_info(self, code, days=360):
         """
         获取股票K线数据（数据库优先策略）
         
         1. 先从数据库获取K线数据
-        2. 检查数据是否充足（至少需要 days * 0.7 条记录）
-        3. 如果数据不足或没有，从网络抓取
+        2. 检查数据是否充足且有效（至少需要 days * 0.7 条记录，且 high/open 等关键字段非 Null）
+        3. 如果数据不足或无效，从网络抓取（多数据源，无效则换源）
         4. 将从网络获取的数据保存到数据库
         """
         try:
@@ -241,7 +277,6 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                 logging.info(f"[K线数据] 数据库查询完成: code={code}, 获取到 {len(rows) if rows else 0} 条")
                 
                 if rows and len(rows) >= min_required:
-                    # 数据库数据充足，直接返回
                     kline_data = []
                     for row in reversed(rows):
                         kline_data.append({
@@ -255,8 +290,11 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                             'change_rate': row.get('change_rate'),
                             'ups_downs': row.get('ups_downs')
                         })
-                    logging.info(f"✅ [K线数据] 数据库数据充足: code={code}, {len(kline_data)} 条（满足需求 {min_required} 条）")
-                    return kline_data[:days] if len(kline_data) > days else kline_data
+                    # 若关键K线字段(high/open等)大量为Null则视为无效，换网络数据源
+                    if self._is_kline_list_valid(kline_data):
+                        logging.info(f"✅ [K线数据] 数据库数据充足且有效: code={code}, {len(kline_data)} 条（满足需求 {min_required} 条）")
+                        return kline_data[:days] if len(kline_data) > days else kline_data
+                    logging.warning(f"⚠️ [K线数据] 数据库K线无效(high/open等为Null)，将从网络获取")
                 else:
                     logging.info(f"⚠️ [K线数据] 数据库数据不足: code={code}, {len(rows) if rows else 0}/{days}（需要至少 {min_required} 条），将从网络补充")
             except Exception as db_error:
@@ -364,10 +402,13 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                                     'ups_downs': safe_float(row.get('ups_downs'))
                                 })
                     
-                    # 只返回最近days天的数据
-                    result = kline_data[-days:] if len(kline_data) > days else kline_data
-                    logging.info(f"✅ [K线数据] 从网络获取成功: code={code}, 共 {len(result)} 条记录")
-                    return result
+                    # 校验网络返回的K线：若 high/open 等关键字段大量为 Null 则视为无效，不采用
+                    if not self._is_kline_list_valid(kline_data):
+                        logging.warning(f"⚠️ [K线数据] 网络返回的K线无效(high/open等为Null)，将尝试返回数据库部分数据")
+                    else:
+                        result = kline_data[-days:] if len(kline_data) > days else kline_data
+                        logging.info(f"✅ [K线数据] 从网络获取成功: code={code}, 共 {len(result)} 条记录")
+                        return result
                 else:
                     logging.warning(f"⚠️ [K线数据] 网络获取失败: code={code}")
                     # 如果网络获取失败，但数据库有数据，返回数据库数据

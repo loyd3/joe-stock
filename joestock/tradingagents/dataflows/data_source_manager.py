@@ -191,10 +191,11 @@ class DataSourceManager:
         """检查可用的数据源"""
         available = []
         
-        # 检查Tushare
+        # 检查Tushare（优先环境变量，未设置则从 ai_config 读取）
         try:
             import tushare as ts
-            token = os.getenv('TUSHARE_TOKEN')
+            from joestock.lib.tushare_token import get_tushare_token
+            token = get_tushare_token()
             if token:
                 available.append(ChinaDataSource.TUSHARE)
                 logger.info("✅ Tushare数据源可用")

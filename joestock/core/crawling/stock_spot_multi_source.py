@@ -211,11 +211,11 @@ class MultiSourceStockSpotFetcher:
         except ImportError:
             logger.warning("⚠️ AKShare数据源不可用: 库未安装")
         
-        # 检查Tushare
+        # 检查Tushare（优先环境变量，未设置则从 ai_config 读取）
         try:
             import tushare as ts
-            import os
-            token = os.getenv('TUSHARE_TOKEN')
+            from joestock.lib.tushare_token import get_tushare_token
+            token = get_tushare_token()
             if token:
                 available.append(StockSpotDataSource.TUSHARE)
                 logger.info("✅ Tushare数据源可用")
@@ -358,9 +358,9 @@ class MultiSourceStockSpotFetcher:
         """从Tushare获取数据"""
         try:
             import tushare as ts
-            import os
+            from joestock.lib.tushare_token import get_tushare_token
             
-            token = os.getenv('TUSHARE_TOKEN')
+            token = get_tushare_token()
             if not token:
                 logger.warning("Tushare token未设置")
                 return None

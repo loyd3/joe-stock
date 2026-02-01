@@ -139,3 +139,42 @@ export const deleteStockRecommendation = async (
   return response;
 };
 
+/** K线单条数据 */
+export interface KlineItem {
+  date: string;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  volume?: number | null;
+  amount?: number | null;
+  change_rate?: number | null;
+  ups_downs?: number | null;
+}
+
+/** K 线默认拉取近一年（365 天） */
+export const KLINE_DAYS_ONE_YEAR = 365;
+
+/**
+ * 获取股票近一年K线数据
+ * - 优先从数据库读取；若该股票在库中已有K线数据则直接返回
+ * - 若数据库无数据，后端会从网络拉取并保存到 cn_stock_detail，再返回
+ * @param code 股票代码
+ * @param forceRefresh 是否强制从网络刷新（默认 false，优先用数据库）
+ */
+export const getStockKlineRecentYear = async (
+  code: string,
+  forceRefresh = false
+): Promise<{ data: { klineInfo?: KlineItem[] } }> => {
+  const response = await http.get('/api/stock-detail/save', {
+    params: {
+      code,
+      type: 'kline',
+      days: KLINE_DAYS_ONE_YEAR,
+      refresh: forceRefresh ? 'true' : 'false'
+    },
+    timeout: 60000
+  });
+  return response as { data: { klineInfo?: KlineItem[] } };
+};
+

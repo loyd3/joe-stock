@@ -63,17 +63,16 @@ class TushareProvider:
                 logger.warning(f"⚠️ 缓存管理器初始化失败: {e}")
                 self.enable_cache = False
 
-        # 获取API token（使用强健的配置解析）
+        # 获取API token：优先传入值，否则环境变量，否则从 ai_config 读取
         if not token:
             try:
-                from ..config.env_utils import parse_str_env
-                token = parse_str_env('TUSHARE_TOKEN', '')
+                from joestock.lib.tushare_token import get_tushare_token
+                token = get_tushare_token()
             except ImportError:
-                # 回退到原始方法
                 token = os.getenv('TUSHARE_TOKEN', '')
 
         if not token:
-            logger.warning("⚠️ 未找到Tushare API token，请设置TUSHARE_TOKEN环境变量")
+            logger.warning("⚠️ 未找到Tushare API token，请设置环境变量 TUSHARE_TOKEN 或在 AI 配置中填写 tushare_token")
             return
 
         # 初始化Tushare API

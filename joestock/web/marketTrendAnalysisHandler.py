@@ -746,8 +746,8 @@ class MarketTrendAnalysisHandler(webBase.BaseHandler, ABC):
                     def get_tushare_provider():
                         try:
                             import tushare as ts
-                            import os
-                            token = os.getenv('TUSHARE_TOKEN')
+                            from joestock.lib.tushare_token import get_tushare_token
+                            token = get_tushare_token()
                             if token:
                                 ts.set_token(token)
                                 provider = type('Provider', (), {'api': ts.pro_api(), 'connected': True})()

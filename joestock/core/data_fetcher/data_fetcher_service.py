@@ -135,24 +135,29 @@ class DataFetcherService:
                 logger.info(f"📊 [历史数据] 尝试从数据库获取历史数据...")
                 db_data = self._get_history_from_database(code, start_date_str, end_date_str)
                 if db_data is not None and not db_data.empty:
-                    # 检查数据是否至少包含一个星期的数据（至少7个交易日）
-                    db_dates = set(pd.to_datetime(db_data['date']).dt.date)
-                    trading_days_count = len(db_dates)
-                    
-                    # 如果数据少于7个交易日，则从外部获取
-                    if trading_days_count < 7:
-                        logger.info(f"⚠️ [历史数据] 数据库数据不足一个星期（{trading_days_count}个交易日），将从外部获取数据")
+                    # 校验K线关键字段（open/high/low/close）是否有效，大量 Null 则视为无效数据源
+                    if not self._is_history_data_valid(db_data):
+                        logger.warning(f"⚠️ [历史数据] 数据库K线数据无效(high/open等为Null)，将从网络获取")
+                        db_data = None
                     else:
-                        # 检查数据完整性（是否有缺失的交易日）
-                        date_range = pd.date_range(start=start_date_str, end=end_date_str, freq='D')
-                        trading_days = [d for d in date_range if d.weekday() < 5]  # 工作日
-                        missing_dates = [d.date() for d in trading_days if d.date() not in db_dates]
+                        # 检查数据是否至少包含一个星期的数据（至少7个交易日）
+                        db_dates = set(pd.to_datetime(db_data['date']).dt.date)
+                        trading_days_count = len(db_dates)
                         
-                        if not missing_dates:
-                            logger.info(f"✅ [历史数据] 从数据库获取完整历史数据: {len(db_data)} 条记录（{trading_days_count}个交易日）")
-                            return db_data
+                        # 如果数据少于7个交易日，则从外部获取
+                        if trading_days_count < 7:
+                            logger.info(f"⚠️ [历史数据] 数据库数据不足一个星期（{trading_days_count}个交易日），将从外部获取数据")
                         else:
-                            logger.info(f"⚠️ [历史数据] 数据库数据不完整，缺少 {len(missing_dates)} 个交易日，将从网络补充")
+                            # 检查数据完整性（是否有缺失的交易日）
+                            date_range = pd.date_range(start=start_date_str, end=end_date_str, freq='D')
+                            trading_days = [d for d in date_range if d.weekday() < 5]  # 工作日
+                            missing_dates = [d.date() for d in trading_days if d.date() not in db_dates]
+                            
+                            if not missing_dates:
+                                logger.info(f"✅ [历史数据] 从数据库获取完整历史数据: {len(db_data)} 条记录（{trading_days_count}个交易日）")
+                                return db_data
+                            else:
+                                logger.info(f"⚠️ [历史数据] 数据库数据不完整，缺少 {len(missing_dates)} 个交易日，将从网络补充")
                 else:
                     logger.info(f"⚠️ [历史数据] 数据库中没有数据，将从外部获取")
             
@@ -317,6 +322,68 @@ class DataFetcherService:
             logger.error(f"从网络获取数据失败: {e}", exc_info=True)
             return None
     
+    def _is_history_data_valid(self, df: pd.DataFrame, min_valid_ratio: float = 0.8) -> bool:
+        """
+        判断K线历史数据是否有效：open/high/low/close 等关键字段不能大量为 Null。
+        若有效记录占比低于 min_valid_ratio 则判定为无效数据源。
+        """
+        if df is None or df.empty or len(df) == 0:
+            return False
+        # 兼容多种列名：open_price/open, high_price/high, low_price/low, new_price/close
+        open_col = next((c for c in ['open_price', 'open', 'Open'] if c in df.columns), None)
+        high_col = next((c for c in ['high_price', 'high', 'High'] if c in df.columns), None)
+        low_col = next((c for c in ['low_price', 'low', 'Low'] if c in df.columns), None)
+        close_col = next((c for c in ['new_price', 'close', 'Close', 'close_price'] if c in df.columns), None)
+        if not all([open_col, high_col, low_col, close_col]):
+            logger.warning(f"[历史数据校验] 缺少OHLC列: open={open_col}, high={high_col}, low={low_col}, close={close_col}")
+            return False
+        total = len(df)
+        valid = 0
+        for _, row in df.iterrows():
+            o = row.get(open_col)
+            h = row.get(high_col)
+            l = row.get(low_col)
+            c = row.get(close_col)
+            if pd.isna(o) or pd.isna(h) or pd.isna(l) or pd.isna(c):
+                continue
+            if o is None or h is None or l is None or c is None:
+                continue
+            try:
+                if float(o) != float(o) or float(h) != float(h) or float(l) != float(l) or float(c) != float(c):
+                    continue  # NaN
+            except (TypeError, ValueError):
+                continue
+            valid += 1
+        ratio = valid / total if total else 0
+        if ratio < min_valid_ratio:
+            logger.warning(f"[历史数据校验] 无效数据源: 有效记录 {valid}/{total} ({ratio:.1%}) < {min_valid_ratio:.0%}")
+            return False
+        return True
+
+    def _normalize_history_columns(self, df: pd.DataFrame) -> pd.DataFrame:
+        """将各数据源的列名统一为 open_price, high_price, low_price, new_price, date"""
+        if df is None or df.empty:
+            return df
+        df = df.copy()
+        # 日期列
+        if 'date' not in df.columns:
+            for col in ['trade_date', 'date_time', '时间']:
+                if col in df.columns:
+                    df['date'] = pd.to_datetime(df[col])
+                    break
+        if 'date' in df.columns and hasattr(df['date'].dtype, 'str') is False:
+            df['date'] = pd.to_datetime(df['date'])
+        # OHLC 列（优先已有 open_price 等，否则用 open/close 等补充）
+        if 'open_price' not in df.columns and 'open' in df.columns:
+            df['open_price'] = df['open']
+        if 'high_price' not in df.columns and 'high' in df.columns:
+            df['high_price'] = df['high']
+        if 'low_price' not in df.columns and 'low' in df.columns:
+            df['low_price'] = df['low']
+        if 'new_price' not in df.columns and 'close' in df.columns:
+            df['new_price'] = df['close']
+        return df
+
     def _get_history_from_database(self, code: str, start_date: str, end_date: str) -> Optional[pd.DataFrame]:
         """从数据库获取历史数据"""
         try:
@@ -340,47 +407,88 @@ class DataFetcherService:
             return None
     
     def _get_history_from_network(self, code: str, start_date: str, end_date: str) -> Optional[pd.DataFrame]:
-        """从网络获取历史数据"""
+        """
+        从网络获取历史数据，多数据源：若某源返回的 high/open 等关键K线为 Null 则判定无效并换其他数据源。
+        顺序：东方财富(stockfetch) -> Tushare -> AKShare
+        """
+        start_date_formatted = start_date.replace('-', '')
+        start_dt = start_date
+        end_dt = end_date
+        
+        def filter_date_range(data: pd.DataFrame) -> pd.DataFrame:
+            if data is None or data.empty or 'date' not in data.columns:
+                return data
+            d = data.copy()
+            d['date'] = pd.to_datetime(d['date'])
+            d = d[(d['date'] >= start_dt) & (d['date'] <= end_dt)]
+            d['date'] = d['date'].dt.strftime('%Y-%m-%d')
+            return d
+
+        # 数据源1：东方财富（当前 stockfetch）
         try:
-            # 使用现有的历史数据获取函数
-            # 注意：fetch_stock_hist 需要 (date, code) 元组作为参数
             current_date = datetime.strptime(end_date, '%Y-%m-%d').date()
             data_base = (current_date, code)
-            
-            # 转换日期格式为 YYYYMMDD
-            start_date_formatted = start_date.replace('-', '')
-            
-            # 获取历史数据
             hist_data = fetch_stock_hist(data_base, date_start=start_date_formatted, is_cache=True)
-            
             if hist_data is not None and not hist_data.empty:
-                # 确保日期字段格式正确
-                if 'date' in hist_data.columns:
-                    # 如果日期是索引，转换为列
-                    if hist_data.index.name == 'date' or isinstance(hist_data.index, pd.DatetimeIndex):
-                        hist_data = hist_data.reset_index()
-                
-                # 过滤日期范围
-                if 'date' in hist_data.columns:
-                    hist_data['date'] = pd.to_datetime(hist_data['date'])
-                    hist_data = hist_data[
-                        (hist_data['date'] >= start_date) & 
-                        (hist_data['date'] <= end_date)
-                    ]
-                    hist_data['date'] = hist_data['date'].dt.strftime('%Y-%m-%d')
-                
-                # 添加股票代码
-                if 'code' not in hist_data.columns:
-                    hist_data['code'] = code
-                
-                logger.debug(f"从网络获取到 {len(hist_data)} 条历史记录")
-                return hist_data
-            
-            return None
-            
+                if hist_data.index.name == 'date' or isinstance(hist_data.index, pd.DatetimeIndex):
+                    hist_data = hist_data.reset_index()
+                hist_data = self._normalize_history_columns(hist_data)
+                hist_data = filter_date_range(hist_data)
+                if hist_data is not None and not hist_data.empty and self._is_history_data_valid(hist_data):
+                    if 'code' not in hist_data.columns:
+                        hist_data = hist_data.copy()
+                        hist_data['code'] = code
+                    logger.info(f"✅ [历史数据] 从东方财富获取有效数据: {len(hist_data)} 条")
+                    return hist_data
+                logger.warning(f"⚠️ [历史数据] 东方财富数据无效(含Null等)，尝试下一数据源")
         except Exception as e:
-            logger.error(f"从网络获取历史数据失败: {e}", exc_info=True)
-            return None
+            logger.warning(f"⚠️ [历史数据] 东方财富获取异常: {e}，尝试下一数据源")
+
+        # 数据源2：Tushare
+        try:
+            from joestock.tradingagents.dataflows.tushare_utils import get_china_stock_data_tushare
+            ts_df = get_china_stock_data_tushare(code, start_date_formatted, end_date.replace('-', ''))
+            if ts_df is not None and not ts_df.empty:
+                ts_df = self._normalize_history_columns(ts_df)
+                if 'trade_date' in ts_df.columns and 'date' not in ts_df.columns:
+                    ts_df['date'] = pd.to_datetime(ts_df['trade_date']).dt.strftime('%Y-%m-%d')
+                ts_df = filter_date_range(ts_df)
+                if ts_df is not None and not ts_df.empty and self._is_history_data_valid(ts_df):
+                    if 'code' not in ts_df.columns:
+                        ts_df = ts_df.copy()
+                        ts_df['code'] = code
+                    logger.info(f"✅ [历史数据] 从Tushare获取有效数据: {len(ts_df)} 条")
+                    return ts_df
+                logger.warning(f"⚠️ [历史数据] Tushare数据无效(含Null等)，尝试下一数据源")
+        except Exception as e:
+            logger.warning(f"⚠️ [历史数据] Tushare获取异常: {e}，尝试下一数据源")
+
+        # 数据源3：AKShare 日K（start_date/end_date 格式 YYYYMMDD）
+        try:
+            import akshare as ak
+            start_ymd = start_date.replace('-', '')[:8]
+            end_ymd = end_date.replace('-', '')[:8]
+            ak_df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start_ymd, end_date=end_ymd, adjust="qfq")
+            if ak_df is not None and not ak_df.empty:
+                # 列名一般为 日期、开盘、收盘、最高、最低、成交量 等
+                col_map = {'日期': 'date', '开盘': 'open', '收盘': 'close', '最高': 'high', '最低': 'low', '成交量': 'volume'}
+                ak_df = ak_df.rename(columns={k: v for k, v in col_map.items() if k in ak_df.columns})
+                if 'date' in ak_df.columns:
+                    ak_df['date'] = pd.to_datetime(ak_df['date']).dt.strftime('%Y-%m-%d')
+                ak_df = self._normalize_history_columns(ak_df)
+                ak_df = filter_date_range(ak_df)
+                if ak_df is not None and not ak_df.empty and self._is_history_data_valid(ak_df):
+                    if 'code' not in ak_df.columns:
+                        ak_df = ak_df.copy()
+                        ak_df['code'] = code
+                    logger.info(f"✅ [历史数据] 从AKShare获取有效数据: {len(ak_df)} 条")
+                    return ak_df
+                logger.warning(f"⚠️ [历史数据] AKShare数据无效(含Null等)")
+        except Exception as e:
+            logger.warning(f"⚠️ [历史数据] AKShare获取异常: {e}")
+
+        logger.warning("❌ [历史数据] 所有数据源均未返回有效K线数据")
+        return None
     
     def _save_to_database(self, data: pd.DataFrame, date_str: str) -> int:
         """保存数据到数据库"""
@@ -437,6 +545,7 @@ class DataFetcherService:
             # 尝试保存到 Supermemory（按股票代码分组）
             try:
                 from joestock.lib.storage.supermemory_integration_helper import save_stock_data_with_supermemory
+                code = data['code'].iloc[0] if 'code' in data.columns and len(data) > 0 else None
                 if code:
                     # 单个股票，直接保存
                     save_stock_data_with_supermemory(
