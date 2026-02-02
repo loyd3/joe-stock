@@ -132,6 +132,22 @@
               >
                 <i class="fa fa-refresh"></i> 刷新
               </el-button>
+              <span v-if="hasKlineData" class="kline-ai-options">
+                <el-checkbox v-model="useAiSignal" size="small">启用AI建议</el-checkbox>
+                <span class="kline-ai-weight-wrap">
+                  <span class="kline-ai-weight-label">AI权重</span>
+                  <el-slider
+                    v-model="aiSignalWeight"
+                    :min="0.1"
+                    :max="0.2"
+                    :step="0.01"
+                    :show-tooltip="true"
+                    size="small"
+                    class="kline-ai-weight-slider"
+                  />
+                  <span class="kline-ai-weight-pct">{{ Math.round(aiSignalWeight * 100) }}%</span>
+                </span>
+              </span>
               <el-button
                 type="success"
                 :disabled="!stockCode"
@@ -189,7 +205,7 @@
           <el-descriptions-item label="最大回撤(%)">{{ backtestResult.max_drawdown_pct }}</el-descriptions-item>
           <el-descriptions-item label="最终资金">{{ backtestResult.final_capital }}</el-descriptions-item>
         </el-descriptions>
-        <p class="backtest-tip">策略：6 类基础信号 + 中长期（平台突破 MA60、均线多头/空头）加权，双信号共振(≥2) + 顺势/RSI 过滤，提高胜率，仅供参考。</p>
+        <p class="backtest-tip">策略：6 类基础信号 + 中长期（平台突破 MA60、均线多头/空头）加权 + AI 建议（权重 10%-20%），双信号共振(≥2) + 顺势/RSI 过滤，提高胜率，仅供参考。</p>
       </template>
     </el-dialog>
   </div>
@@ -238,6 +254,9 @@ const klineZoomEnd = ref(100);
 const backtestLoading = ref(false);
 const backtestDialogVisible = ref(false);
 const backtestResult = ref<BacktestResult | null>(null);
+/** AI 建议：默认不勾选，权重限制在 10%-20% */
+const useAiSignal = ref(false);
+const aiSignalWeight = ref(0.15);
 
 /** 统一信号：与回测同一套算法，图表优先使用后端信号点 */
 const backendSignals = ref<{
@@ -430,7 +449,9 @@ const runBacktest = async () => {
       start_date,
       end_date,
       initial_capital: 100000,
-      signal_threshold: 1
+      signal_threshold: 1,
+      use_ai_signal: useAiSignal.value,
+      ai_signal_weight: aiSignalWeight.value
     }) as { status?: string; data?: BacktestResult; message?: string };
     if (res?.status === 'ok' && res?.data) {
       backtestResult.value = res.data;
@@ -951,8 +972,8 @@ const klineDataFiltered = computed(() => {
   return list.slice(-days);
 });
 
-// K 线数据或代码变化时拉取统一信号点（与回测同一套算法），供图表买卖点使用
-watch([klineDataFiltered, stockCode], async () => {
+// K 线数据或代码变化时拉取统一信号点（与回测同一套算法，含 AI 建议），供图表买卖点使用
+watch([klineDataFiltered, stockCode, useAiSignal, aiSignalWeight], async () => {
   if (!stockCode.value || !klineDataFiltered.value?.length || !useBackendSignals.value) return;
   const { start_date, end_date } = getBacktestDatesFromChart();
   try {
@@ -960,7 +981,9 @@ watch([klineDataFiltered, stockCode], async () => {
       code: stockCode.value,
       start_date,
       end_date,
-      signal_threshold: 1
+      signal_threshold: 1,
+      use_ai_signal: useAiSignal.value,
+      ai_signal_weight: aiSignalWeight.value
     }) as { status?: string; data?: { buyPoints: { date: string; value: number; name: string; suggested_weight?: number | null }[]; sellPoints: { date: string; value: number; name: string; suggested_weight?: number | null }[] } };
     if (res?.status === 'ok' && res?.data) {
       backendSignals.value = { buyPoints: res.data.buyPoints ?? [], sellPoints: res.data.sellPoints ?? [] };
@@ -1329,6 +1352,32 @@ onBeforeUnmount(() => {
 .kline-custom-range-picker {
   margin-left: 8px;
   flex-shrink: 0;
+}
+
+.kline-ai-options {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: 8px;
+}
+.kline-ai-weight-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kline-ai-weight-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+.kline-ai-weight-slider {
+  width: 80px;
+  display: inline-block;
+}
+.kline-ai-weight-pct {
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  min-width: 28px;
 }
 
 .kline-trend-card {

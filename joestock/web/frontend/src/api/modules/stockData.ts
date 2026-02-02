@@ -192,6 +192,10 @@ export interface BacktestParams {
   end_date?: string;
   initial_capital?: number;
   signal_threshold?: number;
+  /** 是否启用 AI 建议（权重 10%-20%） */
+  use_ai_signal?: boolean;
+  /** AI 建议权重，限制在 0.1～0.2 */
+  ai_signal_weight?: number;
 }
 
 /** 信号组合回测结果 */
@@ -220,7 +224,9 @@ export const getStockBacktest = async (
       start_date: params.start_date,
       end_date: params.end_date,
       initial_capital: params.initial_capital ?? 100000,
-      signal_threshold: params.signal_threshold ?? 1
+      signal_threshold: params.signal_threshold ?? 1,
+      use_ai_signal: params.use_ai_signal ?? false,
+      ai_signal_weight: params.ai_signal_weight ?? 0.15
     },
     timeout: 60000
   });
@@ -241,6 +247,8 @@ export interface StockSignalsParams {
   start_date?: string;
   end_date?: string;
   signal_threshold?: number;
+  use_ai_signal?: boolean;
+  ai_signal_weight?: number;
 }
 
 /**
@@ -254,7 +262,9 @@ export const getStockSignals = async (
       code: params.code,
       start_date: params.start_date,
       end_date: params.end_date,
-      signal_threshold: params.signal_threshold ?? 1
+      signal_threshold: params.signal_threshold ?? 1,
+      use_ai_signal: params.use_ai_signal ?? false,
+      ai_signal_weight: params.ai_signal_weight ?? 0.15
     },
     timeout: 30000
   });

@@ -987,13 +987,13 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
             # 1. 数据预获取和验证
             logging.info(f"验证股票代码并预获取数据: code={code}, market_type={market_type}")
             
-            # 根据研究深度调整数据获取天数（只支持1-3级）
-            if research_depth == 1:  # 快速分析
-                period_days = 20
-            elif research_depth == 2:  # 标准分析
-                period_days = 25
-            else:  # 深度分析（3级）
-                period_days = 30
+            # 根据研究深度调整数据获取天数，对应约 20-30 个交易日（自然日约 28-42 天）
+            if research_depth == 1:  # 快速分析，约 20 个交易日
+                period_days = 28
+            elif research_depth == 2:  # 标准分析，约 25 个交易日
+                period_days = 35
+            else:  # 深度分析（3级），约 30 个交易日
+                period_days = 42
             
             try:
                 t0 = time.time()

@@ -28,6 +28,8 @@ class StockSignalsHandler(webBase.BaseHandler):
             end_date = self.get_argument('end_date', default=None, strip=True)
             signal_threshold = int(self.get_argument('signal_threshold', default='1', strip=True))
             use_win_rate_filter = self.get_argument('use_win_rate_filter', default='true', strip=True).lower() == 'true'
+            use_ai_signal = self.get_argument('use_ai_signal', default='false', strip=True).lower() == 'true'
+            ai_signal_weight = float(self.get_argument('ai_signal_weight', default='0.15', strip=True))
 
             if not code:
                 self.set_status(400)
@@ -38,6 +40,7 @@ class StockSignalsHandler(webBase.BaseHandler):
                 return
 
             signal_threshold = max(1, min(signal_threshold, 4))
+            ai_signal_weight = max(0.10, min(0.20, ai_signal_weight))
 
             buy_points, sell_points = get_signal_points(
                 code=code,
@@ -46,6 +49,8 @@ class StockSignalsHandler(webBase.BaseHandler):
                 signal_threshold=signal_threshold,
                 use_fetcher=True,
                 use_win_rate_filter=use_win_rate_filter,
+                use_ai_signal=use_ai_signal,
+                ai_signal_weight=ai_signal_weight,
             )
             self.write(json.dumps({
                 'status': 'ok',

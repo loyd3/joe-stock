@@ -18,6 +18,7 @@ from .signals import (
     calculate_atr,
     _ensure_ohlc,
 )
+from .ai_signal import get_ai_signal_series, clamp_ai_signal_weight
 
 logger = logging.getLogger(__name__)
 
@@ -39,20 +40,38 @@ SIGNAL_WEIGHTS = {
 }
 
 
+# AI 建议 -1/0/1 映射到 ±10，与 technical 同量级
+AI_SIGNAL_SCALE = 10.0
+
+
 def _apply_trade_signal_and_filter(
     df: pd.DataFrame,
     signal_threshold: int,
     use_win_rate_filter: bool = True,
+    use_ai_signal: bool = True,
+    ai_signal_weight: float = 0.15,
+    code: Optional[str] = None,
 ) -> pd.DataFrame:
-    """统一：用 6 类+中长期信号（加权）计算 total_signal、trade_signal，默认顺势+RSI 过滤。"""
+    """
+    统一：用 6 类+中长期信号（加权）计算 total_signal、trade_signal，默认顺势+RSI 过滤。
+    若 use_ai_signal=True，则融入 AI 建议，AI 权重限制在 10%-20%。
+    """
     for col in SIGNAL_COLS:
         if col not in df.columns:
             df[col] = 0
-    # 中长期信号加权求和，深化 MA20/60、平台突破、均线趋势
+    # 中长期信号加权求和
     filled = df[SIGNAL_COLS].fillna(0).astype(float)
-    df['total_signal'] = sum(
+    technical_signal = sum(
         filled[col] * SIGNAL_WEIGHTS.get(col, 1) for col in SIGNAL_COLS
     )
+    if use_ai_signal:
+        w = clamp_ai_signal_weight(ai_signal_weight)
+        ai_series = get_ai_signal_series(df, code=code, use_llm=False)
+        ai_scaled = ai_series.reindex(df.index).fillna(0) * AI_SIGNAL_SCALE
+        # total_signal = (1-w)*技术 + w*AI，使 AI 权重在 10%-20%
+        df['total_signal'] = (1.0 - w) * technical_signal + w * ai_scaled
+    else:
+        df['total_signal'] = technical_signal
     df['trade_signal'] = 0
     df.loc[df['total_signal'] >= signal_threshold, 'trade_signal'] = 1
     df.loc[df['total_signal'] <= -signal_threshold, 'trade_signal'] = -1
@@ -115,9 +134,12 @@ def get_signal_points(
     signal_threshold: int = 2,
     use_fetcher: bool = True,
     use_win_rate_filter: bool = True,
+    use_ai_signal: bool = True,
+    ai_signal_weight: float = 0.15,
 ) -> Tuple[list, list]:
     """
-    统一信号函数：与回测同一套算法（含中长期信号+顺势过滤），返回买卖点列表。
+    统一信号函数：与回测同一套算法（含中长期信号+顺势过滤+AI建议），返回买卖点列表。
+    AI 建议权重限制在 10%-20%。
     :return: (buy_points, sell_points)，每点为 dict: date(str), value(float), name(str)
     """
     if df is None:
@@ -139,11 +161,17 @@ def get_signal_points(
         df = _prepare_ohlc_df(df)
     else:
         df = _prepare_ohlc_df(df)
+        code = code or getattr(df, 'attrs', {}).get('code', '')
 
     df = add_all_signals_chart_aligned(df)
     df = platform_breakthrough_signal(df)
     df = ma_trend_signal(df)
-    df = _apply_trade_signal_and_filter(df, signal_threshold, use_win_rate_filter)
+    df = _apply_trade_signal_and_filter(
+        df, signal_threshold, use_win_rate_filter,
+        use_ai_signal=use_ai_signal,
+        ai_signal_weight=clamp_ai_signal_weight(ai_signal_weight),
+        code=code,
+    )
     if 'atr' not in df.columns:
         df = calculate_atr(df, period=14)
     suggested = _compute_suggested_weight(df)
@@ -243,9 +271,11 @@ def multi_signal_backtest(
     use_fetcher: bool = True,
     use_win_rate_filter: bool = True,
     use_position_size: bool = True,
+    use_ai_signal: bool = True,
+    ai_signal_weight: float = 0.15,
 ) -> Tuple[Dict[str, Any], pd.DataFrame]:
     """
-    多信号组合回测（含中长期信号加权 + 顺势/RSI 过滤，提高胜率）。
+    多信号组合回测（含中长期信号加权 + 顺势/RSI 过滤 + AI 建议，提高胜率）。
 
     :param df: 可选，OHLC DataFrame（需含 open/open_price, high, low, close/new_price, date）。
     :param code: 股票代码，当 df 为 None 时用 DataFetcherService 拉取数据。
@@ -255,6 +285,8 @@ def multi_signal_backtest(
     :param signal_threshold: 至少多少个信号一致才交易（≥threshold 买，≤-threshold 卖）。
     :param use_fetcher: 当提供 code 时是否使用 DataFetcherService（否则需自行传入 df）。
     :param use_position_size: 是否按建议仓位权重计算收益（True 时用 ATR+信号强度给出的买入量建议参与收益率计算）。
+    :param use_ai_signal: 是否在信号中融入 AI 建议（权重 10%-20%）。
+    :param ai_signal_weight: AI 建议权重，将被限制在 0.1~0.2。
     :return: (performance_dict, backtest_df)
     """
     if df is None:
@@ -291,11 +323,16 @@ def multi_signal_backtest(
         df = _prepare_ohlc_df(df)
         code = code or getattr(df, 'attrs', {}).get('code', '')
 
-    # 6 类基础信号 + 中长期（平台突破 MA60、均线多头/空头），加权+顺势/RSI 过滤
+    # 6 类基础信号 + 中长期（平台突破 MA60、均线多头/空头）+ AI 建议（权重 10%-20%），加权+顺势/RSI 过滤
     df = add_all_signals_chart_aligned(df)
     df = platform_breakthrough_signal(df)
     df = ma_trend_signal(df)
-    df = _apply_trade_signal_and_filter(df, signal_threshold, use_win_rate_filter)
+    df = _apply_trade_signal_and_filter(
+        df, signal_threshold, use_win_rate_filter,
+        use_ai_signal=use_ai_signal,
+        ai_signal_weight=clamp_ai_signal_weight(ai_signal_weight),
+        code=code,
+    )
 
     # 次日执行：position = trade_signal.shift(1)，当日收盘信号→次日持仓
     df['position'] = df['trade_signal'].shift(1).fillna(0).astype(int)
