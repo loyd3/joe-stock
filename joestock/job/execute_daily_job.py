@@ -18,7 +18,6 @@ if not os.path.exists(log_path):
     os.makedirs(log_path)
 logging.basicConfig(format='%(asctime)s %(message)s', filename=os.path.join(log_path, 'stock_execute_job.log'))
 logging.getLogger().setLevel(logging.INFO)
-import init_job as bj
 import basic_data_daily_job as hdj
 import basic_data_other_daily_job as hdtj
 import indicators_data_daily_job as gdj
@@ -38,29 +37,19 @@ def main():
     errors = []
     
     try:
-        # 第1步创建数据库
-        logging.info("开始执行：第1步 - 创建数据库")
-        bj.main()
-        logging.info("完成：第1步 - 创建数据库")
-    except Exception as e:
-        error_msg = f"第1步创建数据库失败: {str(e)}"
-        logging.error(error_msg, exc_info=True)
-        errors.append(error_msg)
-    
-    try:
-        # 第2.1步创建股票基础数据表
-        logging.info("开始执行：第2步 - 股票基础数据")
+        # 股票基础数据
+        logging.info("开始执行：第1步 - 股票基础数据")
         hdj.main()
-        logging.info("完成：第2步 - 股票基础数据")
+        logging.info("完成：第1步 - 股票基础数据")
     except Exception as e:
-        error_msg = f"第2步股票基础数据失败: {str(e)}"
+        error_msg = f"第1步股票基础数据失败: {str(e)}"
         logging.error(error_msg, exc_info=True)
         errors.append(error_msg)
     
     # 并发执行的任务
     concurrent_tasks = [
-        ("第3.1步 - 股票其它基础数据", hdtj.main),
-        ("第3.2步 - 股票指标数据", gdj.main),
+        ("第2步 - 股票其它基础数据", hdtj.main),
+        ("第3步 - 股票指标数据", gdj.main),
         ("第4步 - 股票k线形态", kdj.main),
         ("第5步 - 股票策略数据", sdj.main),
     ]
@@ -84,7 +73,7 @@ def main():
                 errors.append(error_msg)
     
     try:
-        # 第6步创建股票回测
+        # 第6步 - 股票回测
         logging.info("开始执行：第6步 - 股票回测")
         bdj.main()
         logging.info("完成：第6步 - 股票回测")

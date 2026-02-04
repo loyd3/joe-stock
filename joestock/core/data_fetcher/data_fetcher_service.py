@@ -416,7 +416,7 @@ class DataFetcherService:
     def _get_history_from_network(self, code: str, start_date: str, end_date: str) -> Optional[pd.DataFrame]:
         """
         从网络获取历史数据，多数据源：若某源返回的 high/open 等关键K线为 Null 则判定无效并换其他数据源。
-        顺序：东方财富(stockfetch) -> Tushare -> AKShare
+        顺序：Tushare -> 东方财富(stockfetch) -> AKShare
         """
         start_date_formatted = start_date.replace('-', '')
         start_dt = start_date
@@ -431,7 +431,26 @@ class DataFetcherService:
             d['date'] = d['date'].dt.strftime('%Y-%m-%d')
             return d
 
-        # 数据源1：东方财富（当前 stockfetch）
+        # 数据源1：Tushare
+        try:
+            from joestock.tradingagents.dataflows.tushare_utils import get_china_stock_data_tushare
+            ts_df = get_china_stock_data_tushare(code, start_date_formatted, end_date.replace('-', ''))
+            if ts_df is not None and not ts_df.empty:
+                ts_df = self._normalize_history_columns(ts_df)
+                if 'trade_date' in ts_df.columns and 'date' not in ts_df.columns:
+                    ts_df['date'] = pd.to_datetime(ts_df['trade_date']).dt.strftime('%Y-%m-%d')
+                ts_df = filter_date_range(ts_df)
+                if ts_df is not None and not ts_df.empty and self._is_history_data_valid(ts_df):
+                    if 'code' not in ts_df.columns:
+                        ts_df = ts_df.copy()
+                        ts_df['code'] = code
+                    logger.info(f"✅ [历史数据] 从Tushare获取有效数据: {len(ts_df)} 条")
+                    return ts_df
+                logger.warning(f"⚠️ [历史数据] Tushare数据无效(含Null等)，尝试下一数据源")
+        except Exception as e:
+            logger.warning(f"⚠️ [历史数据] Tushare获取异常: {e}，尝试下一数据源")
+
+        # 数据源2：东方财富（当前 stockfetch）
         try:
             current_date = datetime.strptime(end_date, '%Y-%m-%d').date()
             data_base = (current_date, code)
@@ -450,25 +469,6 @@ class DataFetcherService:
                 logger.warning(f"⚠️ [历史数据] 东方财富数据无效(含Null等)，尝试下一数据源")
         except Exception as e:
             logger.warning(f"⚠️ [历史数据] 东方财富获取异常: {e}，尝试下一数据源")
-
-        # 数据源2：Tushare
-        try:
-            from joestock.tradingagents.dataflows.tushare_utils import get_china_stock_data_tushare
-            ts_df = get_china_stock_data_tushare(code, start_date_formatted, end_date.replace('-', ''))
-            if ts_df is not None and not ts_df.empty:
-                ts_df = self._normalize_history_columns(ts_df)
-                if 'trade_date' in ts_df.columns and 'date' not in ts_df.columns:
-                    ts_df['date'] = pd.to_datetime(ts_df['trade_date']).dt.strftime('%Y-%m-%d')
-                ts_df = filter_date_range(ts_df)
-                if ts_df is not None and not ts_df.empty and self._is_history_data_valid(ts_df):
-                    if 'code' not in ts_df.columns:
-                        ts_df = ts_df.copy()
-                        ts_df['code'] = code
-                    logger.info(f"✅ [历史数据] 从Tushare获取有效数据: {len(ts_df)} 条")
-                    return ts_df
-                logger.warning(f"⚠️ [历史数据] Tushare数据无效(含Null等)，尝试下一数据源")
-        except Exception as e:
-            logger.warning(f"⚠️ [历史数据] Tushare获取异常: {e}，尝试下一数据源")
 
         # 数据源3：AKShare 日K（start_date/end_date 格式 YYYYMMDD）
         try:
