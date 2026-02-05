@@ -7,7 +7,13 @@
 
 from typing import List
 
-from .handlers import FinancialReportResearchHandler
+from .handlers import (
+    FinancialReportResearchHandler,
+    FinancialReportStockReportHandler,
+    FinancialReportStockReportListHandler,
+    FinancialReportGetReportHandler,
+    FinancialReportDownloadHandler,
+)
 from ..base import BaseModule, ModuleRoute
 
 
@@ -16,6 +22,8 @@ class FinancialReportModule(BaseModule):
     财务报告模块
 
     - 深度研究：根据 query 生成多段落研究报告（Markdown）
+    - 股票高级分析：根据 code/name 生成报告并导出 PDF、入库
+    - 报告下载：按 report_id 下载 PDF
     """
 
     def __init__(self):
@@ -30,5 +38,21 @@ class FinancialReportModule(BaseModule):
             ModuleRoute(
                 r"/joestock/api/financial-report/research",
                 FinancialReportResearchHandler,
+            ),
+            ModuleRoute(
+                r"/joestock/api/financial-report/stock-report",
+                FinancialReportStockReportHandler,
+            ),
+            ModuleRoute(
+                r"/joestock/api/financial-report/stock-reports",
+                FinancialReportStockReportListHandler,
+            ),
+            ModuleRoute(
+                r"/joestock/api/financial-report/report/([0-9]+)",
+                FinancialReportGetReportHandler,
+            ),
+            ModuleRoute(
+                r"/joestock/api/financial-report/download/([0-9]+)",
+                FinancialReportDownloadHandler,
             ),
         ]

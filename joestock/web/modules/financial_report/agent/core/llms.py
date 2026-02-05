@@ -57,10 +57,9 @@ class LLMClient:
                 yield chunk.choices[0].delta.content
 
     def stream_invoke_to_string(self, system_prompt: str, user_prompt: str, **kwargs) -> str:
-        chunks = []
-        for c in self.stream_invoke(system_prompt, user_prompt, **kwargs):
-            chunks.append(c.encode("utf-8"))
-        return b"".join(chunks).decode("utf-8", errors="replace") if chunks else ""
+        # 使用非流式 invoke，避免长时间流式连接被对端关闭（incomplete chunked read）
+        # 且 invoke 已带 @with_retry，失败时可自动重试
+        return self.invoke(system_prompt, user_prompt, **kwargs)
 
     def get_model_info(self) -> Dict[str, Any]:
         return {"provider": self.provider, "model": self.model_name, "api_base": self.base_url or "default"}

@@ -23,6 +23,21 @@
           <i class="fa fa-magic"></i> AI分析
         </el-button>
         <el-button
+          type="primary"
+          :disabled="!stockCode"
+          :loading="advancedReportLoading"
+          @click="runAdvancedReport"
+        >
+          <i class="fa fa-file-text-o"></i> 高级分析
+        </el-button>
+        <el-button
+          type="info"
+          :disabled="!stockCode"
+          @click="openViewReportList"
+        >
+          <i class="fa fa-list-alt"></i> 查看报告
+        </el-button>
+        <el-button
           :type="isFavorite ? 'success' : 'warning'"
           :disabled="!stockCode"
           :loading="favoriteLoading"
@@ -208,6 +223,66 @@
         <p class="backtest-tip">策略：6 类基础信号 + 中长期（平台突破 MA60、均线多头/空头）加权 + AI 建议（权重 10%-20%），双信号共振(≥2) + 顺势/RSI 过滤，提高胜率，仅供参考。</p>
       </template>
     </el-dialog>
+
+    <!-- 高级分析：进行中显示进度，完成后在弹窗内显示报告 -->
+    <el-dialog
+      v-model="advancedReportDialogVisible"
+      :title="advancedReportResult ? '高级分析 - 报告' : '高级分析'"
+      :width="advancedReportResult ? 'min(90vw, 1100px)' : '420px'"
+      :close-on-click-modal="!advancedReportLoading"
+      :close-on-press-escape="!advancedReportLoading"
+      :show-close="true"
+      class="advanced-report-dialog"
+      destroy-on-close
+      @close="advancedReportResult = null"
+    >
+      <div v-if="advancedReportLoading" class="advanced-report-progress">
+        <i class="fa fa-spinner fa-spin progress-icon"></i>
+        <p class="progress-text">正在生成财务深度报告…</p>
+        <p class="progress-hint">预计需要数分钟，请勿关闭页面</p>
+      </div>
+      <template v-else-if="advancedReportResult">
+        <div class="advanced-report-toolbar">
+          <el-button v-if="advancedReportResult.download_url" type="primary" size="small" @click="downloadReportPdf(advancedReportResult.download_url)">
+            <i class="fa fa-download"></i> 下载 PDF
+          </el-button>
+        </div>
+        <div class="advanced-report-body markdown-content" v-html="formatReportMarkdown(advancedReportResult.report)"></div>
+      </template>
+    </el-dialog>
+
+    <!-- 查看报告：历史报告列表 -->
+    <el-dialog
+      v-model="viewReportListDialogVisible"
+      title="查看报告"
+      width="480px"
+    >
+      <div v-loading="viewReportListLoading" class="view-report-list">
+        <el-empty v-if="!viewReportListLoading && viewReportList.length === 0" description="暂无该股票的报告" />
+        <el-table v-else :data="viewReportList" stripe max-height="360" @row-click="openReportContent">
+          <el-table-column prop="created_at" label="生成时间" width="160" />
+          <el-table-column prop="name" label="名称" min-width="120" show-overflow-tooltip />
+        </el-table>
+      </div>
+    </el-dialog>
+
+    <!-- 查看报告：单条报告内容 -->
+    <el-dialog
+      v-model="viewReportContentDialogVisible"
+      title="财务深度报告"
+      width="min(90vw, 1100px)"
+      class="view-report-content-dialog"
+      destroy-on-close
+    >
+      <div v-loading="viewReportContentLoading" class="view-report-content">
+        <template v-if="!viewReportContentLoading && currentViewReport">
+          <div class="advanced-report-actions">
+            <span class="report-meta">{{ currentViewReport.name }} · {{ currentViewReport.created_at }}</span>
+          </div>
+          <div class="advanced-report-body markdown-content" v-html="formatReportMarkdown(currentViewReport.report)"></div>
+        </template>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -215,7 +290,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import http from '@/api/http';
+import http, { aiAnalysisHttp } from '@/api/http';
 import { getStockKlineRecentYear, getStockBacktest, getStockSignals, type KlineItem, type BacktestResult } from '@/api/modules/stockData';
 import * as echarts from 'echarts';
 
@@ -227,6 +302,16 @@ const router = useRouter();
 const activeTab = ref('baidu');
 const isFavorite = ref(false);
 const favoriteLoading = ref(false);
+const advancedReportLoading = ref(false);
+const advancedReportDialogVisible = ref(false);
+const advancedReportResult = ref<{ report: string; download_url: string | null } | null>(null);
+
+const viewReportListDialogVisible = ref(false);
+const viewReportList = ref<{ id: number; code: string; name: string; created_at: string }[]>([]);
+const viewReportListLoading = ref(false);
+const viewReportContentDialogVisible = ref(false);
+const currentViewReport = ref<{ report: string; name: string; created_at: string; download_url: string | null } | null>(null);
+const viewReportContentLoading = ref(false);
 const refreshLoading = ref(false);
 const klineData = ref<KlineItem[]>([]);
 const klineLoading = ref(false);
@@ -353,6 +438,200 @@ const goToAIAnalysis = () => {
       ...(route.query.name ? { name: route.query.name as string } : {})
     }
   });
+};
+
+// 将报告 Markdown 转为安全 HTML 用于弹窗内展示
+function escapeHtml(s: string): string {
+  const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+  return s.replace(/[&<>"']/g, (m) => map[m]);
+}
+function formatReportMarkdown(md: string): string {
+  if (!md) return '';
+  let html = escapeHtml(md);
+  // 代码块（优先处理，避免被其他规则破坏）
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre class="markdown-code-block"><code class="language-$1">$2</code></pre>');
+  html = html.replace(/`([^`]+)`/g, '<code class="markdown-inline-code">$1</code>');
+  // 标题
+  html = html.replace(/^###### (.*)$/gm, '<h6>$1</h6>');
+  html = html.replace(/^##### (.*)$/gm, '<h5>$1</h5>');
+  html = html.replace(/^#### (.*)$/gm, '<h4>$1</h4>');
+  html = html.replace(/^### (.*)$/gm, '<h3>$1</h3>');
+  html = html.replace(/^## (.*)$/gm, '<h2>$1</h2>');
+  html = html.replace(/^# (.*)$/gm, '<h1>$1</h1>');
+  // 粗体、斜体
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  html = html.replace(/_(.+?)_/g, '<em>$1</em>');
+  // 链接、图片
+  html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1" class="markdown-image">');
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="markdown-link">$1</a>');
+  // 分隔线
+  html = html.replace(/^---$/gm, '<hr class="markdown-hr">');
+  html = html.replace(/^\*\*\*$/gm, '<hr class="markdown-hr">');
+  // 引用
+  html = html.replace(/^>\s+(.+)$/gm, '<blockquote class="markdown-quote">$1</blockquote>');
+  // Markdown 表格（支持 | 指标 | 2023A | 与 | :--- | :--- | 对齐行）
+  const lines = html.split('\n');
+  const out: string[] = [];
+  let i = 0;
+  // 分隔行：含 | 且含 -，且每格为 :--- / ---: / :---: / --- 等形式
+  const isTableSep = (s: string) => {
+    const t = s.trim();
+    if (!t.includes('|') || !/-/.test(t)) return false;
+    const cells = t.split('|').map((c) => c.trim()).filter((c) => c.length > 0);
+    return cells.every((c) => /^:?-+:?$/.test(c));
+  };
+  const parseAlign = (t: string): string => {
+    const s = t.trim();
+    if (s.startsWith(':') && s.endsWith(':')) return 'center';
+    if (s.endsWith(':')) return 'right';
+    return 'left';
+  };
+  const parseTableRow = (row: string): string[] =>
+    row.split('|').map((c) => c.trim()).filter(Boolean);
+  while (i < lines.length) {
+    const line = lines[i];
+    const looksLikeTable = line.includes('|') && !line.trim().startsWith('>') && !/^<[h1-6]/.test(line.trim());
+    if (looksLikeTable && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const headerCells = parseTableRow(line);
+      const sepLine = lines[i + 1];
+      const alignCells = parseTableRow(sepLine);
+      const aligns = alignCells.map(parseAlign);
+      let tableHtml = '<table class="markdown-table"><thead><tr>';
+      headerCells.forEach((h, idx) => {
+        tableHtml += `<th style="text-align:${aligns[idx] || 'left'}">${h}</th>`;
+      });
+      tableHtml += '</tr></thead><tbody>';
+      let j = i + 2;
+      while (j < lines.length && lines[j].includes('|')) {
+        const cells = parseTableRow(lines[j]);
+        if (cells.length === 0) break;
+        tableHtml += '<tr>';
+        cells.forEach((cell, idx) => {
+          tableHtml += `<td style="text-align:${aligns[idx] || 'left'}">${cell}</td>`;
+        });
+        tableHtml += '</tr>';
+        j++;
+      }
+      tableHtml += '</tbody></table>';
+      out.push(tableHtml);
+      i = j;
+      continue;
+    }
+    out.push(line);
+    i++;
+  }
+  html = out.join('\n');
+  // 无序列表（- * + 开头）与有序列表（1. 2. 或 1) 2)）
+  const listLines = html.split('\n');
+  const listOut: string[] = [];
+  let listType: 'ul' | 'ol' | null = null;
+  for (const ln of listLines) {
+    const ulMatch = ln.match(/^[\s]*[-*+]\s+(.+)$/);
+    const olMatch = ln.match(/^[\s]*\d+[.)]\s+(.+)$/);
+    if (ulMatch) {
+      if (listType !== 'ul') {
+        if (listType) listOut.push('</' + listType + '>');
+        listOut.push('<ul class="markdown-list">');
+        listType = 'ul';
+      }
+      listOut.push('<li>' + ulMatch[1] + '</li>');
+    } else if (olMatch) {
+      if (listType !== 'ol') {
+        if (listType) listOut.push('</' + listType + '>');
+        listOut.push('<ol class="markdown-list">');
+        listType = 'ol';
+      }
+      listOut.push('<li>' + olMatch[1] + '</li>');
+    } else {
+      if (listType) {
+        listOut.push('</' + listType + '>');
+        listType = null;
+      }
+      listOut.push(ln);
+    }
+  }
+  if (listType) listOut.push('</' + listType + '>');
+  html = listOut.join('\n');
+  // 段落
+  html = html.replace(/\n\n+/g, '</p><p class="markdown-paragraph">');
+  html = html.replace(/\n/g, '<br>');
+  if (!html.trim().startsWith('<')) html = '<p class="markdown-paragraph">' + html + '</p>';
+  return html;
+}
+function downloadReportPdf(url: string | null) {
+  if (url) window.open(url, '_blank');
+  else ElMessage.warning('暂无 PDF');
+}
+
+// 高级分析：生成报告后在弹窗内直接显示
+const runAdvancedReport = async () => {
+  if (!stockCode.value) {
+    ElMessage.warning('请先选择股票');
+    return;
+  }
+  advancedReportLoading.value = true;
+  advancedReportResult.value = null;
+  advancedReportDialogVisible.value = true;
+  try {
+    const name = (route.query.name as string) || klineStockName.value || '';
+    const res = await aiAnalysisHttp.post('/api/financial-report/stock-report', {
+      code: stockCode.value,
+      name
+    }) as { status?: string; report_id?: number; download_url?: string; report?: string; message?: string };
+    if (res?.status === 'success') {
+      advancedReportResult.value = {
+        report: res?.report ?? '',
+        download_url: res?.download_url ?? null
+      };
+      ElMessage.success(res?.message || '报告已生成');
+    } else {
+      ElMessage.error((res as any)?.message || '高级分析失败');
+      advancedReportDialogVisible.value = false;
+    }
+  } catch (e: any) {
+    const msg = e?.response?.data?.message || e?.message || '高级分析请求失败';
+    ElMessage.error(msg);
+    advancedReportDialogVisible.value = false;
+  } finally {
+    advancedReportLoading.value = false;
+  }
+};
+
+// 查看报告：打开历史列表
+const openViewReportList = async () => {
+  if (!stockCode.value) return;
+  viewReportListDialogVisible.value = true;
+  viewReportList.value = [];
+  viewReportListLoading.value = true;
+  try {
+    const res = await http.get('/api/financial-report/stock-reports', { params: { code: stockCode.value } }) as { status?: string; list?: typeof viewReportList.value };
+    if (res?.status === 'success' && Array.isArray(res?.list)) viewReportList.value = res.list;
+  } catch {
+    ElMessage.error('获取报告列表失败');
+  } finally {
+    viewReportListLoading.value = false;
+  }
+};
+const openReportContent = async (row: { id: number }) => {
+  viewReportContentDialogVisible.value = true;
+  currentViewReport.value = null;
+  viewReportContentLoading.value = true;
+  try {
+    const res = await http.get(`/api/financial-report/report/${row.id}`) as { status?: string; report?: string; name?: string; created_at?: string; download_url?: string };
+    if (res?.status === 'success') {
+      currentViewReport.value = {
+        report: res?.report ?? '',
+        name: res?.name ?? '',
+        created_at: res?.created_at ?? '',
+        download_url: res?.download_url ?? null
+      };
+    } else ElMessage.error('获取报告失败');
+  } catch {
+    ElMessage.error('获取报告失败');
+  } finally {
+    viewReportContentLoading.value = false;
+  }
 };
 
 // 内部：拉取近一年 K 线并写入 klineData，返回是否成功（刷新时传入当前公司名一并保存）
@@ -1666,6 +1945,84 @@ onBeforeUnmount(() => {
 }
 .backtest-tip {
   margin-top: 12px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.advanced-report-progress {
+  text-align: center;
+  padding: 16px 0;
+}
+.advanced-report-progress .progress-icon {
+  font-size: 36px;
+  color: var(--el-color-primary);
+  margin-bottom: 16px;
+}
+.advanced-report-progress .progress-text {
+  margin: 0 0 8px 0;
+  font-size: 15px;
+}
+.advanced-report-progress .progress-hint {
+  margin: 0;
+  font-size: 13px;
+  color: #909399;
+}
+
+.advanced-report-dialog :deep(.el-dialog__body) {
+  padding: 16px 24px;
+  max-height: 82vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.advanced-report-dialog .advanced-report-toolbar {
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.advanced-report-dialog .advanced-report-actions {
+  margin-bottom: 12px;
+}
+.advanced-report-body {
+  max-height: 72vh;
+  overflow-y: auto;
+  padding: 12px 4px 24px 0;
+  line-height: 1.75;
+}
+.advanced-report-body::-webkit-scrollbar {
+  width: 8px;
+}
+.advanced-report-body::-webkit-scrollbar-track {
+  background: var(--el-fill-color-lighter);
+  border-radius: 4px;
+}
+.advanced-report-body::-webkit-scrollbar-thumb {
+  background: var(--el-border-color);
+  border-radius: 4px;
+}
+.advanced-report-body::-webkit-scrollbar-thumb:hover {
+  background: var(--el-border-color-darker);
+}
+.view-report-content-dialog :deep(.el-dialog__body) {
+  padding: 16px 24px;
+  max-height: 82vh;
+  overflow: hidden;
+}
+.view-report-content .advanced-report-body {
+  max-height: 72vh;
+  overflow-y: auto;
+  padding: 12px 4px 24px 0;
+}
+.view-report-list .el-table {
+  cursor: pointer;
+}
+.view-report-content .advanced-report-actions {
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.view-report-content .report-meta {
   font-size: 12px;
   color: #909399;
 }

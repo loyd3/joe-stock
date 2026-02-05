@@ -15,6 +15,14 @@
   - 成功: `{"status": "success", "report": "# ... Markdown ..."}`
   - 失败: `{"status": "error", "message": "..."}`
 
+- **POST** `/joestock/api/financial-report/stock-report`（股票高级分析）
+  - Body: `{"code": "000001", "name": "平安银行"}`
+  - 根据股票生成深度研究报告，转为 PDF 并写入表 `stock_financial_report`，返回下载链接
+  - 成功: `{"status": "success", "report_id": 1, "download_url": "https://.../download/1", "message": "..."}`
+
+- **GET** `/joestock/api/financial-report/download/<report_id>`
+  - 根据 `report_id` 下载已保存的 PDF 报告
+
 ## 配置（AI 配置）
 
 LLM 与 Tavily 均从 **AI 配置**（`ai_config` 表 / 配置管理页面）读取，支持用户级与全局配置。
@@ -33,8 +41,10 @@ LLM 与 Tavily 均从 **AI 配置**（`ai_config` 表 / 配置管理页面）读
 | 变量 | 说明 | 默认 |
 |------|------|------|
 | `SEARCH_CONTENT_MAX_LENGTH` | 检索内容截断长度 | `20000` |
-| `MAX_REFLECTIONS` | 每段落反思轮数 | `2` |
-| `MAX_PARAGRAPHS` | 报告最大段落数 | `5` |
+| `MAX_REFLECTIONS` | 每段落反思轮数（0=不反思，更快） | `0` |
+| `MAX_PARAGRAPHS` | 报告最大段落数 | `2` |
+| `SEARCH_CONTENT_MAX_LENGTH` | 送入 LLM 的检索内容截断长度 | `8000` |
+| `MAX_SEARCH_RESULTS_PER_QUERY` | 每次检索保留条数 | `5` |
 | `FINANCIAL_REPORT_OUTPUT_DIR` | 报告与中间状态输出目录 | 项目下 `financial_report_output/...` |
 | `SAVE_INTERMEDIATE_STATES` | 是否保存中间状态 JSON | `1` / `true` |
 
@@ -42,6 +52,8 @@ LLM 与 Tavily 均从 **AI 配置**（`ai_config` 表 / 配置管理页面）读
 
 - `tavily-python`（需在 joe-stock 的 requirements 或本模块说明中声明）
 - 兼容 OpenAI 的 LLM 客户端（已在 `agent/core/llms.py` 中实现）
+- PDF 导出（股票高级分析）：`markdown`、`xhtml2pdf`（`pip install markdown xhtml2pdf`）
+- 数据库：需执行 `database/stock_financial_report.sql` 创建表 `stock_financial_report`
 
 ## 目录结构
 

@@ -107,6 +107,10 @@ class DeepSearchAgent:
     def _generate_report_structure(self, query: str):
         node = ReportStructureNode(self.llm_client, query)
         self.state = node.mutate_state(state=self.state)
+        # 只保留前 MAX_PARAGRAPHS 段，加快分析
+        max_p = max(1, getattr(self.config, "MAX_PARAGRAPHS", 2))
+        if len(self.state.paragraphs) > max_p:
+            self.state.paragraphs = self.state.paragraphs[:max_p]
 
     def _process_paragraphs(self):
         for i in range(len(self.state.paragraphs)):
@@ -127,7 +131,8 @@ class DeepSearchAgent:
             else:
                 tool = "basic_search_news"
         resp = self.execute_search_tool(tool, q, **kwargs)
-        results = self._to_results(resp)
+        max_results = max(3, getattr(self.config, "MAX_SEARCH_RESULTS_PER_QUERY", 5))
+        results = self._to_results(resp, max_n=max_results)
         p.research.add_search_results(q, results)
         summary_inp = {
             "title": p.title,
@@ -159,7 +164,8 @@ class DeepSearchAgent:
                 else:
                     tool = "basic_search_news"
             resp = self.execute_search_tool(tool, q, **kwargs)
-            results = self._to_results(resp)
+            max_results = max(3, getattr(self.config, "MAX_SEARCH_RESULTS_PER_QUERY", 5))
+            results = self._to_results(resp, max_n=max_results)
             p.research.add_search_results(q, results)
             ref_inp = {
                 "title": p.title,
