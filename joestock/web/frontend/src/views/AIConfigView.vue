@@ -744,6 +744,22 @@ const dataSourceTemplates: ConfigTemplate[] = [
         category: 'data_source'
       }
     ]
+  },
+  {
+    id: 'financial_report_tavily',
+    name: '财务报告 - Tavily 搜索',
+    description: '深度研究报告模块使用的 Tavily 新闻搜索 API Key',
+    icon: 'fa fa-search',
+    configs: [
+      {
+        key: 'api_key_tavily',
+        value: '',
+        type: 'string',
+        description: 'Tavily API Key（用于财务报告深度研究中的新闻检索）',
+        category: 'api_keys',
+        isSecret: true
+      }
+    ]
   }
 ];
 

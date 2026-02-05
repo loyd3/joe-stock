@@ -409,17 +409,15 @@ export const executeDataFetch = async (
   options?: ExecuteDataFetchOptions
 ): Promise<{ status: string; task_id?: string; message?: string; has_new_data?: boolean }> => {
   try {
-    const today = getTodayDateString();
-    const body: Record<string, string> = { task_type: 'all' };
+    const body: Record<string, string> = {};
     if (options?.date_start != null && options?.date_end != null) {
       body.date_start = options.date_start;
       body.date_end = options.date_end;
     } else if (options?.date != null) {
       body.date = options.date;
-    } else {
-      body.date = today;
     }
-    const response = await http.post<{ status: string; task_id?: string; message?: string; has_new_data?: boolean }>('/api/task/execute', body);
+    // 调用封装 execute_daily_job.py 的专用接口；不传日期时脚本使用 get_trade_date_last()
+    const response = await http.post<{ status: string; task_id?: string; message?: string; has_new_data?: boolean }>('/api/data/execute-daily-job', body);
     
     if (!response) {
       throw new Error('服务器返回空响应');

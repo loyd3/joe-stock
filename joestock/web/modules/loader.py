@@ -15,6 +15,7 @@ from .user.module import UserModule
 from .trade.module import TradeModule
 from .hotspot.module import HotspotModule
 from .stock_recommendation.module import StockRecommendationModule
+from .financial_report.module import FinancialReportModule
 
 
 def load_all_modules():
@@ -52,7 +53,10 @@ def load_all_modules():
     
     registry.register(StockRecommendationModule())
     logging.error("已注册 StockRecommendationModule")
-    
+
+    registry.register(FinancialReportModule())
+    logging.error("已注册 FinancialReportModule")
+
     logging.error(f"总共注册了 {len(registry._modules)} 个模块")
 
 

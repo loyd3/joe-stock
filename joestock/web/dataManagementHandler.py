@@ -49,6 +49,12 @@ class MyEncoder(json.JSONEncoder):
 _task_status = {}
 _task_lock = threading.Lock()
 
+# 每日任务（execute_daily_job.py）监控的表，用于判断是否有新数据
+_DAILY_JOB_TABLES = [
+    "cn_stock_spot", "cn_etf_spot", "cn_stock_fund_flow",
+    "cn_stock_indicators", "cn_stock_pattern"
+]
+
 
 class DataManagementHandler(webBase.BaseHandler, ABC):
     """数据管理页面Handler"""
@@ -442,6 +448,204 @@ class ExecuteTaskHandler(webBase.BaseHandler, ABC):
         except Exception as e:
             logging.error(f"ExecuteTaskHandler处理异常：{e}", exc_info=True)
             self.set_header('Content-Type', 'application/json;charset=UTF-8')
+            self.write(json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False))
+
+
+def _parse_date_for_task(v):
+    """解析任务用日期"""
+    if v is None:
+        return None
+    if isinstance(v, datetime.datetime):
+        return v.date()
+    if isinstance(v, datetime.date):
+        return v
+    try:
+        return datetime.datetime.strptime(str(v), "%Y-%m-%d").date()
+    except Exception:
+        return None
+
+
+def _run_daily_job_subprocess(task_id, date_param, date_start, date_end):
+    """
+    在后台执行 execute_daily_job.py，并更新 _task_status。
+    供 ExecuteDailyJobHandler 调用。子线程内使用 mdb.DB() 单独查库，避免跨线程共用连接。
+    """
+    script_path = os.path.join(cpath, "joestock", "job", "execute_daily_job.py")
+    tables = list(_DAILY_JOB_TABLES)
+    _db = mdb.DB()
+    pre_latest = {}
+    for tbl in tables:
+        try:
+            if mdb.checkTableIsExist(tbl):
+                res = _db.query(f"SELECT MAX(`date`) as latest_date FROM `{tbl}`")
+                latest_val = res[0]["latest_date"] if res and len(res) > 0 and res[0].get("latest_date") else None
+                pre_latest[tbl] = _parse_date_for_task(latest_val)
+            else:
+                pre_latest[tbl] = None
+        except Exception:
+            pre_latest[tbl] = None
+
+    try:
+        cmd = [sys.executable, script_path]
+        if date_start and date_end:
+            cmd.extend([date_start, date_end])
+        elif date_param:
+            cmd.append(date_param)
+        process = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=os.path.join(cpath, "joestock", "job"),
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+        )
+        stdout, stderr = process.communicate()
+    except Exception as e:
+        with _task_lock:
+            _task_status[task_id] = {
+                "status": "failed",
+                "end_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "progress": 100,
+                "message": f"任务执行异常: {str(e)}",
+                "has_new_data": None,
+            }
+        return
+
+    post_latest = {}
+    for tbl in tables:
+        try:
+            if mdb.checkTableIsExist(tbl):
+                res2 = _db.query(f"SELECT MAX(`date`) as latest_date FROM `{tbl}`")
+                latest_val2 = res2[0]["latest_date"] if res2 and len(res2) > 0 and res2[0].get("latest_date") else None
+                post_latest[tbl] = _parse_date_for_task(latest_val2)
+            else:
+                post_latest[tbl] = None
+        except Exception:
+            post_latest[tbl] = None
+    changed = False
+    for tbl in tables:
+        before = pre_latest.get(tbl)
+        after = post_latest.get(tbl)
+        if before is None and after is not None:
+            changed = True
+            break
+        if before is not None and after is not None and after > before:
+            changed = True
+            break
+
+    output_text = stdout if stdout else ""
+    error_text = stderr if stderr else ""
+
+    def is_real_error(text):
+        if not text or not text.strip():
+            return False
+        text_lower = text.lower()
+        warning_patterns = [
+            "userwarning", "pkg_resources is deprecated", "exception ignored in",
+            "__del__", "attributerror: 'nonetype'", "mr_free_context"
+        ]
+        error_keywords = [
+            "traceback (most recent call last)", "raise ", "error:",
+            "exception:", "任务执行失败", "处理异常"
+        ]
+        for kw in error_keywords:
+            if kw.lower() in text_lower:
+                pos = text_lower.find(kw.lower())
+                start = max(0, pos - 200)
+                end = min(len(text), pos + len(kw) + 200)
+                ctx = text[start:end].lower()
+                if not any(p in ctx for p in warning_patterns):
+                    return True
+        return False
+
+    with _task_lock:
+        if process.returncode == 0:
+            has_real_error = is_real_error(error_text) or is_real_error(output_text)
+            if has_real_error:
+                _task_status[task_id] = {
+                    "status": "failed",
+                    "end_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "progress": 100,
+                    "message": "任务执行失败（检测到错误）",
+                    "error": error_text or output_text,
+                    "output": output_text,
+                    "has_new_data": None,
+                }
+            else:
+                _task_status[task_id] = {
+                    "status": "completed",
+                    "end_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "progress": 100,
+                    "message": "任务执行成功",
+                    "output": output_text,
+                    "warnings": error_text if error_text else None,
+                    "has_new_data": changed,
+                }
+        else:
+            error_msg = error_text or output_text or f"任务执行失败，返回码: {process.returncode}"
+            _task_status[task_id] = {
+                "status": "failed",
+                "end_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "progress": 100,
+                "message": "任务执行失败",
+                "error": error_msg,
+                "output": output_text,
+                "has_new_data": None,
+            }
+
+
+class ExecuteDailyJobHandler(webBase.BaseHandler, ABC):
+    """
+    执行每日数据任务（封装 execute_daily_job.py）。
+    供右上角「获取数据」等入口调用，不传日期时脚本使用 get_trade_date_last()。
+    """
+    def post(self):
+        try:
+            date_param = None
+            date_start = None
+            date_end = None
+            content_type = self.request.headers.get("Content-Type", "")
+            if "application/json" in content_type:
+                try:
+                    data = json.loads(self.request.body.decode("utf-8"))
+                    date_param = data.get("date")
+                    date_start = data.get("date_start")
+                    date_end = data.get("date_end")
+                except (json.JSONDecodeError, UnicodeDecodeError) as e:
+                    logging.error(f"ExecuteDailyJobHandler 解析 JSON 失败: {e}")
+                    self.set_header("Content-Type", "application/json;charset=UTF-8")
+                    self.write(json.dumps({"status": "error", "message": "JSON格式错误"}, ensure_ascii=False))
+                    return
+            else:
+                date_param = self.get_argument("date", default=None, strip=False)
+                date_start = self.get_argument("date_start", default=None, strip=False)
+                date_end = self.get_argument("date_end", default=None, strip=False)
+
+            task_id = "daily_job_" + str(int(time.time()))
+            with _task_lock:
+                _task_status[task_id] = {
+                    "status": "running",
+                    "start_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "progress": 0,
+                    "message": "每日数据任务已启动",
+                    "has_new_data": None,
+                }
+            thread = threading.Thread(
+                target=_run_daily_job_subprocess,
+                args=(task_id, date_param, date_start, date_end),
+                daemon=True,
+            )
+            thread.start()
+            self.set_header("Content-Type", "application/json;charset=UTF-8")
+            self.write(json.dumps({
+                "status": "success",
+                "task_id": task_id,
+                "message": "任务已启动，可通过 task_id 轮询状态",
+            }, ensure_ascii=False))
+        except Exception as e:
+            logging.error(f"ExecuteDailyJobHandler 处理异常：{e}", exc_info=True)
+            self.set_header("Content-Type", "application/json;charset=UTF-8")
             self.write(json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False))
 
 

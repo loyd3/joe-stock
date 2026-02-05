@@ -424,12 +424,9 @@ const executeDataTask = async () => {
       if (start && end) {
         payload.date_start = start;
         payload.date_end = end;
-      } else {
-        payload.date = getToday();
       }
-    } else {
-      payload.date = getToday();
     }
+    // 不传日期时，后端脚本使用 get_trade_date_last() 获取最近交易日，避免周末/节假日传当天日期导致任务不执行
     const res = await executeTask(payload);
     if (res.status === 'success') {
       ElMessage.success('任务已启动');

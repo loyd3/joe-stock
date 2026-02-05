@@ -65,6 +65,7 @@ class StockDataModule(BaseModule):
             ModuleRoute(r"/joestock/api/table/data", dataManagementHandler.GetTableDataHandler),
             ModuleRoute(r"/joestock/api/task/execute", dataManagementHandler.ExecuteTaskHandler),
             ModuleRoute(r"/joestock/api/task/status", dataManagementHandler.GetTaskStatusHandler),
+            ModuleRoute(r"/joestock/api/data/execute-daily-job", dataManagementHandler.ExecuteDailyJobHandler),
             ModuleRoute(r"/joestock/api/data/latest", dataManagementHandler.GetLatestDataDateHandler),
             ModuleRoute(r"/joestock/api/data/export", dataManagementHandler.ExportDataHandler),
             ModuleRoute(r"/joestock/api/data/statistics", dataManagementHandler.GetStatisticsHandler),

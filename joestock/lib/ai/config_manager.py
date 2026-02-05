@@ -56,6 +56,9 @@ class AIConfigManager:
             'base_url': 'google_base_url',
             'default_model': 'llm_model_google',
         },
+        'tavily': {
+            'api_key': 'api_key_tavily',
+        },
     }
     
     # 环境变量映射（作为回退）
@@ -66,6 +69,7 @@ class AIConfigManager:
         'openai': 'OPENAI_API_KEY',
         'anthropic': 'ANTHROPIC_API_KEY',
         'google': 'GOOGLE_API_KEY',
+        'tavily': 'TAVILY_API_KEY',
     }
     
     # 默认配置
