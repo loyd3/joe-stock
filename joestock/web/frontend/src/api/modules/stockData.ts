@@ -198,6 +198,14 @@ export interface BacktestParams {
   ai_signal_weight?: number;
 }
 
+/** 信号构成（反映 VIP 分批买 + 动量三线卖出 的占比） */
+export interface SignalBreakdown {
+  vip_buy_count: number;
+  vip_buy2_count: number;
+  momentum_sell_count: number;
+  momentum_sell_step3_count: number;
+}
+
 /** 信号组合回测结果 */
 export interface BacktestResult {
   code?: string;
@@ -210,6 +218,8 @@ export interface BacktestResult {
   start_date?: string;
   end_date?: string;
   error?: string;
+  /** 信号构成：VIP 买入、买点2、动量卖出、清仓信号 次数 */
+  signal_breakdown?: SignalBreakdown;
 }
 
 /**

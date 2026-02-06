@@ -219,8 +219,14 @@
           <el-descriptions-item label="总收益率(%)">{{ backtestResult.total_return_pct }}</el-descriptions-item>
           <el-descriptions-item label="最大回撤(%)">{{ backtestResult.max_drawdown_pct }}</el-descriptions-item>
           <el-descriptions-item label="最终资金">{{ backtestResult.final_capital }}</el-descriptions-item>
+          <template v-if="backtestResult.signal_breakdown">
+            <el-descriptions-item label="VIP 买入">{{ backtestResult.signal_breakdown.vip_buy_count }} 次</el-descriptions-item>
+            <el-descriptions-item label="VIP 买点2（大仓位）">{{ backtestResult.signal_breakdown.vip_buy2_count }} 次</el-descriptions-item>
+            <el-descriptions-item label="动量卖出">{{ backtestResult.signal_breakdown.momentum_sell_count }} 次</el-descriptions-item>
+            <el-descriptions-item label="清仓信号（破通道中线）">{{ backtestResult.signal_breakdown.momentum_sell_step3_count }} 次</el-descriptions-item>
+          </template>
         </el-descriptions>
-        <p class="backtest-tip">策略：6 类基础信号 + 中长期（平台突破 MA60、均线多头/空头）加权 + AI 建议（权重 10%-20%），双信号共振(≥2) + 顺势/RSI 过滤，提高胜率，仅供参考。</p>
+        <p class="backtest-tip">策略：以 VIP 分批买（7/13/40 回踩7日线，买点2大仓位）+ 动量三线卖出（7/13死叉、跌破13日线、跌破通道中线）为主，辅以 6 类基础信号与中长期信号 + AI 建议（权重 10%-20%），顺势/RSI 过滤，仅供参考。</p>
       </template>
     </el-dialog>
 

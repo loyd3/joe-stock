@@ -268,6 +268,82 @@ def ma_trend_signal(df: pd.DataFrame,
     return df
 
 
+def vip_retracement_signal(df: pd.DataFrame,
+                           ma7_period: int = 7, ma13_period: int = 13, ma40_period: int = 40,
+                           retrace_tolerance: float = 0.02) -> pd.DataFrame:
+    """
+    【VIP观点】分批买策略：7/13/40 均线系统，回踩7日线买入。
+    - 买点1：价格站上40日线，7/13金叉后首次入场
+    - 买点2（权重最高）：金叉后首次回踩7日线，成功率最高，建议大仓位
+    - 买点3：再次回踩7日线加仓
+    前两次回踩安全度较高，后续回踩不再加仓。
+    """
+    df = _ensure_ohlc(df)
+    c = df['Close']
+    low = df['Low']
+    ma7 = c.rolling(window=ma7_period).mean()
+    ma13 = c.rolling(window=ma13_period).mean()
+    ma40 = c.rolling(window=ma40_period).mean()
+    df['vip_retracement_signal'] = 0
+
+    golden_cross = (ma7 > ma13) & (ma7.shift(1) <= ma13.shift(1))
+    # 回踩7日线：最低价触及7日线附近，收盘在7日线附近或之上，价格在40日线上方
+    retrace = (
+        (low <= ma7 * (1 + retrace_tolerance)) &
+        (c >= ma7 * (1 - retrace_tolerance)) &
+        (c > ma40) &
+        (ma7 > ma13)  # 三线已形成（金叉后）
+    )
+    # 按金叉分组，统计每组内回踩次数（cumsum 在回踩日递增：1,2,3...）
+    group_id = golden_cross.cumsum()
+    retrace_num = retrace.astype(int).groupby(group_id).cumsum()
+
+    # 买点1：金叉当日，价格在40日线上方
+    buy1 = golden_cross & (c > ma40)
+    # 买点2：首次回踩7日线（权重最高）
+    buy2 = retrace & (retrace_num == 1)
+    # 买点3：第二次回踩7日线
+    buy3 = retrace & (retrace_num == 2)
+
+    df.loc[buy1, 'vip_retracement_signal'] = 1
+    df.loc[buy2, 'vip_retracement_signal'] = 2   # 买点2权重最高
+    df.loc[buy3, 'vip_retracement_signal'] = 1
+    return df
+
+
+def momentum_three_line_sell_signal(df: pd.DataFrame,
+                                    ma7_period: int = 7, ma13_period: int = 13,
+                                    ma40_period: int = 40) -> pd.DataFrame:
+    """
+    【动量三线卖出体系】分步骤卖出，最大限度保留利润又不放跑牛股。
+    - 步骤1：7/13均线死叉（日线级别，30分钟死叉的近似）→ 预防性卖出部分
+    - 步骤2：跌破13日均线 → 回抽时再卖出一部分
+    - 步骤3：跌破13日线与40日线通道的二分之一（黑线）→ 清仓
+    步骤3权重最高（-3），步骤2次之（-2），步骤1（-1）。
+    """
+    df = _ensure_ohlc(df)
+    c = df['Close']
+    ma7 = c.rolling(window=ma7_period).mean()
+    ma13 = c.rolling(window=ma13_period).mean()
+    ma40 = c.rolling(window=ma40_period).mean()
+    channel_mid = (ma13 + ma40) / 2  # 13日线与40日线通道的二分之一
+    df['momentum_sell_signal'] = 0
+
+    death_cross = (ma7 < ma13) & (ma7.shift(1) >= ma13.shift(1))
+    # 步骤1：死叉
+    step1 = death_cross
+    # 步骤2：收盘跌破13日线
+    step2 = c < ma13
+    # 步骤3：跌破通道中线（清仓信号，最强）
+    step3 = c < channel_mid
+
+    # 按严重程度赋值，步骤3 > 步骤2 > 步骤1
+    df.loc[step1 & ~step2, 'momentum_sell_signal'] = -1
+    df.loc[step2 & ~step3, 'momentum_sell_signal'] = -2
+    df.loc[step3, 'momentum_sell_signal'] = -3
+    return df
+
+
 def add_all_signals_chart_aligned(df: pd.DataFrame) -> pd.DataFrame:
     """
     与 K 线图上的 getBuySellSignals 完全一致：MA5/10 + MA20/60、RSI 30/70、
