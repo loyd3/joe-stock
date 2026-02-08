@@ -13,6 +13,9 @@
           </p>
         </div>
         <div class="banner-actions">
+          <el-button type="primary" @click="goToAIAnalysis">
+            <i class="fa fa-magic"></i> AI分析
+          </el-button>
           <el-button @click="goBack">
             <i class="fa fa-arrow-left"></i> 返回
           </el-button>
@@ -101,6 +104,70 @@
       </div>
     </el-card>
 
+    <!-- AI分析记录 -->
+    <el-card shadow="hover" class="ai-analysis-card">
+      <template #header>
+        <div class="chart-header">
+          <span>
+            <i class="fa fa-magic"></i> AI分析记录
+          </span>
+          <div class="header-actions">
+            <el-button type="primary" size="small" @click="goToAIAnalysis">
+              <i class="fa fa-plus"></i> 一键AI分析
+            </el-button>
+            <el-button size="small" @click="loadAnalysisRecords" :loading="analysisLoading">
+              <i class="fa fa-refresh"></i> 刷新
+            </el-button>
+          </div>
+        </div>
+      </template>
+      <div v-loading="analysisLoading">
+        <el-table v-if="analysisRecords.length > 0" :data="analysisRecords" stripe border size="small">
+          <el-table-column type="expand">
+            <template #default="{ row }">
+              <div class="analysis-expand">
+                <div v-if="row.reasoning" class="reasoning-text">{{ row.reasoning }}</div>
+                <div v-else class="text-muted">暂无详细分析内容</div>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="analysis_date" label="分析日期" width="110" />
+          <el-table-column prop="decision" label="决策" width="80">
+            <template #default="{ row }">
+              <el-tag :type="getDecisionTagType(row.decision)" size="small">
+                {{ row.decision || '-' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="confidence" label="置信度" width="90">
+            <template #default="{ row }">
+              {{ row.confidence != null ? ((row.confidence > 1 ? row.confidence : row.confidence * 100).toFixed(0) + '%') : '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="信号" width="120">
+            <template #default="{ row }">
+              <el-tag v-if="row.buy_signal" type="success" size="small">买</el-tag>
+              <el-tag v-if="row.hold_signal" type="info" size="small" style="margin-left: 4px">持</el-tag>
+              <el-tag v-if="row.sell_signal" type="danger" size="small" style="margin-left: 4px">卖</el-tag>
+              <span v-if="!row.buy_signal && !row.hold_signal && !row.sell_signal">-</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="current_price" label="当时价" width="90">
+            <template #default="{ row }">{{ formatPrice(row.current_price) }}</template>
+          </el-table-column>
+          <el-table-column prop="risk_level" label="风险" width="80" />
+          <el-table-column label="操作" width="100" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="goToAIAnalysisWithDate(row.analysis_date)">
+                查看详情
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-else description="暂无AI分析记录，点击「一键AI分析」开始分析" />
+      </div>
+    </el-card>
+
     <!-- 买卖点信号列表 -->
     <el-card shadow="hover" class="signals-card">
       <template #header>
@@ -132,6 +199,8 @@
         </el-table-column>
       </el-table>
     </el-card>
+
+    
 
   </div>
 </template>
@@ -185,6 +254,8 @@ const signalFilterMomentum = ref(true);
 const signalFilterBasic = ref(true);
 const trendLoading = ref(false);
 const indicatorsData = ref<any[]>([]);
+const analysisRecords = ref<any[]>([]);
+const analysisLoading = ref(false);
 
 const showSignalByType = (st: string | undefined) => {
   if (st === 'momentum') return signalFilterMomentum.value;
@@ -314,10 +385,12 @@ const trendOption = computed(() => {
       ]
     };
   } else if (trendType.value === 'volume') {
-    // 成交量趋势图
-    const volumes = klineData.value.map(d => d.volume);
+    // 成交量趋势图：成交量柱状 + 成交额 + 成交量均线
+    const volumes = klineData.value.map(d => d.volume || 0);
     const amounts = klineData.value.map(d => d.amount || 0);
-    
+    const volMA5 = calculateMA(5, volumes);
+    const volMA10 = calculateMA(10, volumes);
+
     return {
       title: {
         text: '成交量趋势图',
@@ -325,10 +398,28 @@ const trendOption = computed(() => {
       },
       tooltip: {
         trigger: 'axis',
-        axisPointer: { type: 'cross' }
+        axisPointer: { type: 'cross' },
+        formatter: (params: any) => {
+          if (!Array.isArray(params) || params.length === 0) return '';
+          const idx = params[0]?.dataIndex ?? 0;
+          const vol = volumes[idx] ?? 0;
+          const amt = amounts[idx] ?? 0;
+          const volStr = vol >= 100000000 ? (vol / 100000000).toFixed(2) + '亿'
+            : vol >= 10000 ? (vol / 10000).toFixed(2) + '万' : String(vol);
+          const amtStr = amt >= 100000000 ? (amt / 100000000).toFixed(2) + '亿'
+            : amt >= 10000 ? (amt / 10000).toFixed(2) + '万' : String(amt);
+          const lines = params.map((p: any) => {
+            if (p.seriesName === '成交量') return `${p.marker}${p.seriesName}: ${volStr}`;
+            if (p.seriesName === '成交额') return `${p.marker}${p.seriesName}: ${amtStr}`;
+            const v = p.value;
+            const vStr = (typeof v === 'number' && v >= 10000) ? (v >= 100000000 ? (v / 100000000).toFixed(2) + '亿' : (v / 10000).toFixed(2) + '万') : String(v);
+            return `${p.marker}${p.seriesName}: ${vStr}`;
+          });
+          return [params[0]?.axisValue, ...lines].join('<br/>');
+        }
       },
       legend: {
-        data: ['成交量', '成交额'],
+        data: ['成交量', '成交额', '成交均线5', '成交均线10'],
         top: 30
       },
       grid: {
@@ -345,12 +436,14 @@ const trendOption = computed(() => {
         {
           type: 'value',
           name: '成交量',
-          position: 'left'
+          position: 'left',
+          axisLabel: { formatter: (v: number) => v >= 100000000 ? (v / 100000000).toFixed(0) + '亿' : v >= 10000 ? (v / 10000).toFixed(0) + '万' : String(v) }
         },
         {
           type: 'value',
           name: '成交额',
-          position: 'right'
+          position: 'right',
+          axisLabel: { formatter: (v: number) => v >= 100000000 ? (v / 100000000).toFixed(1) + '亿' : v >= 10000 ? (v / 10000).toFixed(0) + '万' : String(v) }
         }
       ],
       dataZoom: [
@@ -378,35 +471,61 @@ const trendOption = computed(() => {
           data: amounts,
           smooth: true,
           lineStyle: { width: 2, color: '#FF9800' }
+        },
+        {
+          name: '成交均线5',
+          type: 'line',
+          yAxisIndex: 0,
+          data: volMA5,
+          smooth: true,
+          lineStyle: { width: 1, color: '#FF9800' },
+          showSymbol: false
+        },
+        {
+          name: '成交均线10',
+          type: 'line',
+          yAxisIndex: 0,
+          data: volMA10,
+          smooth: true,
+          lineStyle: { width: 1, color: '#9C27B0' },
+          showSymbol: false
         }
       ]
     };
   } else if (trendType.value === 'indicators') {
-    // 技术指标趋势图
+    // 技术指标趋势图：RSI/KDJ(0-100) + MACD(双轴)
     if (!indicatorsData.value || indicatorsData.value.length === 0) {
       return {};
     }
-    
+
     const indicatorsMap = new Map<string, any>();
     indicatorsData.value.forEach(ind => {
-      if (ind.date) {
-        indicatorsMap.set(ind.date, ind);
-      }
+      const d = ind.date != null ? String(ind.date).slice(0, 10) : null;
+      if (d) indicatorsMap.set(d, ind);
     });
-    
+
     const rsiData: number[] = [];
     const macdData: number[] = [];
+    const macdsData: number[] = [];
+    const macdhData: number[] = [];
     const kdjKData: number[] = [];
     const kdjDData: number[] = [];
-    
+    const kdjJData: number[] = [];
+
     dates.forEach(date => {
-      const ind = indicatorsMap.get(date);
-      rsiData.push(ind?.rsi || ind?.rsi_6 || 0);
-      macdData.push(ind?.macd || 0);
-      kdjKData.push(ind?.kdjk || 0);
-      kdjDData.push(ind?.kdjd || 0);
+      const d = String(date).slice(0, 10);
+      const ind = indicatorsMap.get(d);
+      rsiData.push(ind?.rsi ?? ind?.rsi_6 ?? ind?.rsi_12 ?? 0);
+      macdData.push(ind?.macd ?? 0);
+      macdsData.push(ind?.macds ?? 0);
+      macdhData.push(ind?.macdh ?? (ind?.macd != null && ind?.macds != null ? ind.macd - ind.macds : 0));
+      kdjKData.push(ind?.kdjk ?? 0);
+      kdjDData.push(ind?.kdjd ?? 0);
+      kdjJData.push(ind?.kdjj ?? 0);
     });
-    
+
+    const legendItems = ['RSI', 'KDJ-K', 'KDJ-D', 'KDJ-J', 'MACD-DIF', 'MACD-DEA', 'MACD柱'];
+
     return {
       title: {
         text: '技术指标趋势图',
@@ -417,8 +536,9 @@ const trendOption = computed(() => {
         axisPointer: { type: 'cross' }
       },
       legend: {
-        data: ['RSI', 'MACD', 'KDJ-K', 'KDJ-D'],
-        top: 30
+        data: legendItems,
+        top: 30,
+        type: 'scroll'
       },
       grid: {
         left: '10%',
@@ -430,10 +550,25 @@ const trendOption = computed(() => {
         data: dates,
         boundaryGap: false
       },
-      yAxis: {
-        type: 'value',
-        scale: true
-      },
+      yAxis: [
+        {
+          type: 'value',
+          name: 'RSI/KDJ',
+          min: 0,
+          max: 100,
+          position: 'left',
+          axisLine: { show: true },
+          splitLine: { show: false }
+        },
+        {
+          type: 'value',
+          name: 'MACD',
+          position: 'right',
+          scale: true,
+          axisLine: { show: true },
+          splitLine: { show: false }
+        }
+      ],
       dataZoom: [
         { type: 'inside', start: 50, end: 100 },
         { show: true, type: 'slider', top: '90%', start: 50, end: 100 }
@@ -442,36 +577,71 @@ const trendOption = computed(() => {
         {
           name: 'RSI',
           type: 'line',
+          yAxisIndex: 0,
           data: rsiData,
           smooth: true,
           lineStyle: { width: 2, color: '#409EFF' },
           markLine: {
             data: [
-              { yAxis: 70, name: '超买线' },
-              { yAxis: 30, name: '超卖线' }
-            ]
+              { yAxis: 70, name: '超买' },
+              { yAxis: 30, name: '超卖' }
+            ],
+            lineStyle: { type: 'dashed', opacity: 0.5 }
           }
-        },
-        {
-          name: 'MACD',
-          type: 'line',
-          data: macdData,
-          smooth: true,
-          lineStyle: { width: 2, color: '#FF9800' }
         },
         {
           name: 'KDJ-K',
           type: 'line',
+          yAxisIndex: 0,
           data: kdjKData,
           smooth: true,
-          lineStyle: { width: 1, color: '#9C27B0' }
+          lineStyle: { width: 1, color: '#9C27B0' },
+          showSymbol: false
         },
         {
           name: 'KDJ-D',
           type: 'line',
+          yAxisIndex: 0,
           data: kdjDData,
           smooth: true,
-          lineStyle: { width: 1, color: '#4CAF50' }
+          lineStyle: { width: 1, color: '#4CAF50' },
+          showSymbol: false
+        },
+        {
+          name: 'KDJ-J',
+          type: 'line',
+          yAxisIndex: 0,
+          data: kdjJData,
+          smooth: true,
+          lineStyle: { width: 1, color: '#FF9800' },
+          showSymbol: false
+        },
+        {
+          name: 'MACD-DIF',
+          type: 'line',
+          yAxisIndex: 1,
+          data: macdData,
+          smooth: true,
+          lineStyle: { width: 2, color: '#2196F3' },
+          showSymbol: false
+        },
+        {
+          name: 'MACD-DEA',
+          type: 'line',
+          yAxisIndex: 1,
+          data: macdsData,
+          smooth: true,
+          lineStyle: { width: 1, color: '#FF9800' },
+          showSymbol: false
+        },
+        {
+          name: 'MACD柱',
+          type: 'bar',
+          yAxisIndex: 1,
+          data: macdhData,
+          itemStyle: {
+            color: (params: any) => (params.value >= 0 ? '#ef5350' : '#26a69a')
+          }
         }
       ]
     };
@@ -713,21 +883,31 @@ function calculateMA(period: number, data: number[]): number[] {
   return result;
 }
 
-// 统一加载：基本信息 + K线 + 技术指标（单次请求，数据更全）
+// 统一加载：基本信息 + K线 + 技术指标（并行请求，减少等待时间）
 const loadData = async () => {
   if (!stockCode.value) return;
   klineLoading.value = true;
   trendLoading.value = true;
   try {
-    const res: any = await http.get('/api/stock-detail/save', {
-      params: {
-        code: stockCode.value,
-        type: 'all',
-        days: klineDays.value
-      }
-    });
+    const today = new Date().toISOString().slice(0, 10);
+    const startDate = new Date(Date.now() - klineDays.value * 24 * 3600 * 1000).toISOString().slice(0, 10);
 
-    if (!res || res.status !== 'success' || !res.data) {
+    // 并行请求：股票详情 + 买卖点信号
+    const [res, sigRes] = await Promise.all([
+      http.get('/api/stock-detail/save', {
+        params: { code: stockCode.value, type: 'all', days: klineDays.value }
+      }),
+      getStockSignals({
+        code: stockCode.value,
+        start_date: startDate,
+        end_date: today,
+        signal_threshold: 1,
+        strategy_mode: 'momentum_three_line',
+        use_ai_signal: false
+      }).catch(() => null)
+    ]);
+
+    if (!res || (res as unknown as { status?: string })?.status !== 'success' || !res.data) {
       ElMessage.error('加载数据失败');
       return;
     }
@@ -754,49 +934,35 @@ const loadData = async () => {
     indicatorsData.value = indList;
 
     // 买卖点信号：优先使用后端统一信号（与回测一致），失败则用本地计算
-    const dates = klineData.value.length ? [klineData.value[0].date, klineData.value[klineData.value.length - 1].date] : [];
-    try {
-      const sigRes = await getStockSignals({
-        code: stockCode.value,
-        start_date: dates[0],
-        end_date: dates[1],
-        signal_threshold: 1,
-        strategy_mode: 'momentum_three_line',
-        use_ai_signal: false
-      });
-      const data = (sigRes as any)?.data;
-      const backendBuy = (data?.buyPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic'; buy_point?: number | null }) => ({
-        date: p.date,
-        type: 'buy' as const,
-        price: p.value,
-        indicator: p.signal_type === 'momentum' ? '买' : '基本信号',
-        reason: '与回测一致的统一信号',
-        strength: p.suggested_weight != null ? Math.min(5, Math.round(p.suggested_weight * 10)) : 2,
-        signal_type: p.signal_type,
-        buy_point: p.buy_point
-      }));
-      const backendSell = (data?.sellPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic'; sell_step?: number | null }) => ({
-        date: p.date,
-        type: 'sell' as const,
-        price: p.value,
-        indicator: p.signal_type === 'momentum' ? '卖' : '基本信号',
-        reason: '与回测一致的统一信号',
-        strength: p.suggested_weight != null ? Math.min(5, Math.round(p.suggested_weight * 10)) : 2,
-        signal_type: p.signal_type,
-        sell_step: p.sell_step
-      }));
-      const backendBuySet = new Set(backendBuy.map((p: { date: string }) => p.date));
-      const backendSellSet = new Set(backendSell.map((p: { date: string }) => p.date));
-      if (indList.length >= 60) generateSignalsWithIndicators(indList);
-      else generateSignals();
-      const localBuy = buySignals.value.filter((p: { date: string }) => !backendBuySet.has(p.date));
-      const localSell = sellSignals.value.filter((p: { date: string }) => !backendSellSet.has(p.date));
-      buySignals.value = backendBuy.length > 0 ? [...backendBuy, ...localBuy] : buySignals.value;
-      sellSignals.value = backendSell.length > 0 ? [...backendSell, ...localSell] : sellSignals.value;
-    } catch {
-      if (indList.length >= 60) generateSignalsWithIndicators(indList);
-      else generateSignals();
-    }
+    const data = (sigRes as any)?.data;
+    const backendBuy = (data?.buyPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic'; buy_point?: number | null }) => ({
+      date: p.date,
+      type: 'buy' as const,
+      price: p.value,
+      indicator: p.signal_type === 'momentum' ? '买' : '基本信号',
+      reason: '与回测一致的统一信号',
+      strength: p.suggested_weight != null ? Math.min(5, Math.round(p.suggested_weight * 10)) : 2,
+      signal_type: p.signal_type,
+      buy_point: p.buy_point
+    }));
+    const backendSell = (data?.sellPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic'; sell_step?: number | null }) => ({
+      date: p.date,
+      type: 'sell' as const,
+      price: p.value,
+      indicator: p.signal_type === 'momentum' ? '卖' : '基本信号',
+      reason: '与回测一致的统一信号',
+      strength: p.suggested_weight != null ? Math.min(5, Math.round(p.suggested_weight * 10)) : 2,
+      signal_type: p.signal_type,
+      sell_step: p.sell_step
+    }));
+    const backendBuySet = new Set(backendBuy.map((p: { date: string }) => p.date));
+    const backendSellSet = new Set(backendSell.map((p: { date: string }) => p.date));
+    if (indList.length >= 60) generateSignalsWithIndicators(indList);
+    else generateSignals();
+    const localBuy = buySignals.value.filter((p: { date: string }) => !backendBuySet.has(p.date));
+    const localSell = sellSignals.value.filter((p: { date: string }) => !backendSellSet.has(p.date));
+    buySignals.value = backendBuy.length > 0 ? [...backendBuy, ...localBuy] : buySignals.value;
+    sellSignals.value = backendSell.length > 0 ? [...backendSell, ...localSell] : sellSignals.value;
   } catch (error: any) {
     ElMessage.error('加载数据失败: ' + (error?.message || '未知错误'));
   } finally {
@@ -1225,10 +1391,78 @@ const goBack = () => {
   }
 };
 
+// 一键进入 AI 分析页
+const goToAIAnalysis = () => {
+  if (!stockCode.value) {
+    ElMessage.warning('请先选择股票');
+    return;
+  }
+  router.push({
+    path: '/ai-analysis',
+    query: {
+      code: stockCode.value,
+      name: (route.query.name as string) || stockInfo.value?.name || ''
+    }
+  });
+};
+
+// 带日期进入 AI 分析页
+const goToAIAnalysisWithDate = (date: string) => {
+  if (!stockCode.value) return;
+  router.push({
+    path: '/ai-analysis',
+    query: {
+      code: stockCode.value,
+      name: (route.query.name as string) || stockInfo.value?.name || '',
+      date: date || ''
+    }
+  });
+};
+
+// 加载追踪分析记录
+const loadAnalysisRecords = async () => {
+  if (!stockCode.value) return;
+  analysisLoading.value = true;
+  try {
+    const res: any = await http.get('/api/stock-tracking/analysis', {
+      params: { code: stockCode.value, limit: 20 }
+    });
+    const data = (res as any)?.data;
+    analysisRecords.value = Array.isArray(data) ? data : [];
+  } catch {
+    analysisRecords.value = [];
+  } finally {
+    analysisLoading.value = false;
+  }
+};
+
+const getDecisionTagType = (decision: string) => {
+  if (!decision) return 'info';
+  const d = (decision || '').toLowerCase();
+  if (d.includes('buy') || d === '买入') return 'success';
+  if (d.includes('sell') || d === '卖出') return 'danger';
+  return 'info';
+};
+
+// 自动触发 AI 分析：若该股票在追踪列表且今日未分析，则后台提交分析任务
+const triggerAutoAnalysis = async () => {
+  if (!stockCode.value) return;
+  try {
+    await http.post('/api/stock-tracking/analysis/trigger-one', {
+      code: stockCode.value,
+      name: (route.query.name as string) || stockInfo.value?.name || ''
+    });
+  } catch {
+    // 静默失败，不阻塞用户操作
+  }
+};
+
 onMounted(() => {
   stockCode.value = (route.params.code as string) || (route.query.code as string) || '';
   if (stockCode.value) {
     loadData();
+    triggerAutoAnalysis();
+    loadAnalysisRecords();
   } else {
     ElMessage.warning('请提供股票代码');
   }
@@ -1270,6 +1504,26 @@ onMounted(() => {
 
   .info-card {
     margin-bottom: 20px;
+  }
+
+  .ai-analysis-card {
+    margin-bottom: 20px;
+
+    .analysis-expand {
+      padding: 12px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .reasoning-text {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 13px;
+      color: #606266;
+    }
+    .text-muted {
+      color: #909399;
+      font-size: 13px;
+    }
   }
 
   .chart-card {

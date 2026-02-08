@@ -80,6 +80,13 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             result = None
             if not refresh and source != 'live':
                 result = yield self._get_stock_detail_from_db(code, data_type, target_days)
+                # 缓存中有 K 线但成交量大量缺失时，从网络重新获取
+                if result and data_type in ['all', 'kline'] and result.get('klineInfo'):
+                    if self._is_kline_volume_missing(result['klineInfo']):
+                        logging.info(f"[K线数据] 缓存K线缺少成交量，从网络重新获取: code={code}")
+                        kline_info = yield self._get_kline_info(code, target_days, force_network=True)
+                        if kline_info:
+                            result['klineInfo'] = kline_info
             
             # 如果数据库中没有数据，或者需要刷新，则从现有来源获取数据
             if not result:
@@ -119,6 +126,14 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             
             if data_type in ['all', 'indicators']:
                 indicators_series = yield self._get_indicators_series(code, target_days)
+                min_indicators = max(30, int(target_days * 0.5))
+                if not indicators_series or len(indicators_series) < min_indicators:
+                    kline_for_ind = result.get('klineInfo')
+                    if not kline_for_ind:
+                        kline_for_ind = yield self._get_kline_info(code, target_days, force_network=refresh)
+                    if kline_for_ind:
+                        # cn_stock_indicators 不足时，从 K 线实时计算技术指标
+                        indicators_series = self._compute_indicators_from_kline(kline_for_ind, code)
                 if indicators_series and len(indicators_series) > 0:
                     if 'indicatorsInfo' not in result:
                         result['indicatorsInfo'] = indicators_series[-1]
@@ -138,6 +153,9 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                         result['stockName'] = yield self._get_stock_name(code)
             
             if result:
+                # 确保 K 线每条记录都有 volume、amount（前端成交量趋势图依赖）
+                if result.get('klineInfo') and isinstance(result['klineInfo'], list):
+                    result['klineInfo'] = self._normalize_kline_volume_amount(result['klineInfo'])
                 yield self._save_stock_detail_to_db(code, result, target_days)
             
             self.write(json.dumps({
@@ -278,6 +296,42 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             return False
         return True
 
+    def _normalize_kline_volume_amount(self, kline_list):
+        """确保每条 K 线都有 volume、amount（成交量/成交额），null 时置为 0"""
+        if not kline_list or not isinstance(kline_list, list):
+            return kline_list
+        result = []
+        for item in kline_list:
+            if not isinstance(item, dict):
+                result.append(item)
+                continue
+            row = dict(item)
+            vol = row.get('volume') if row.get('volume') is not None else row.get('vol')
+            if vol is not None:
+                try:
+                    row['volume'] = int(float(vol))
+                except (TypeError, ValueError):
+                    row['volume'] = 0
+            else:
+                row['volume'] = 0  # 明确处理 null / 缺失
+            amt = row.get('amount') if row.get('amount') is not None else row.get('deal_amount')
+            if amt is not None:
+                try:
+                    row['amount'] = int(float(amt))
+                except (TypeError, ValueError):
+                    row['amount'] = 0
+            else:
+                row['amount'] = 0  # 明确处理 null / 缺失
+            result.append(row)
+        return result
+
+    def _is_kline_volume_missing(self, kline_list, min_valid_ratio=0.5):
+        """判断 K 线是否缺少成交量（超过一半为 null/0 则视为缺失）"""
+        if not kline_list or not isinstance(kline_list, list):
+            return True
+        valid = sum(1 for k in kline_list if isinstance(k, dict) and (k.get('volume') or k.get('amount')))
+        return valid / len(kline_list) < min_valid_ratio
+
     @gen.coroutine
     def _get_kline_info(self, code, days=360, force_network=False):
         """
@@ -332,9 +386,14 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                             })
                         # 若关键K线字段(high/open等)大量为Null则视为无效，换网络数据源
                         if self._is_kline_list_valid(kline_data):
-                            logging.info(f"✅ [K线数据] 数据库数据充足且有效: code={code}, {len(kline_data)} 条（满足需求 {min_required} 条）")
-                            return kline_data[:days] if len(kline_data) > days else kline_data
-                        logging.warning(f"⚠️ [K线数据] 数据库K线无效(high/open等为Null)，将从网络获取")
+                            # 若成交量/成交额大量为空则视为无效，从网络补充（cn_stock_spot 可能未含成交量）
+                            vol_valid = sum(1 for k in kline_data if (k.get('volume') or k.get('amount'))) / len(kline_data) if kline_data else 0
+                            if vol_valid >= 0.5:
+                                logging.info(f"✅ [K线数据] 数据库数据充足且有效: code={code}, {len(kline_data)} 条")
+                                return kline_data[:days] if len(kline_data) > days else kline_data
+                            logging.warning(f"⚠️ [K线数据] 数据库K线缺少成交量(有效 {vol_valid:.0%})，将从网络获取")
+                        else:
+                            logging.warning(f"⚠️ [K线数据] 数据库K线无效(high/open等为Null)，将从网络获取")
                     else:
                         logging.info(f"⚠️ [K线数据] 数据库数据不足: code={code}, {len(rows) if rows else 0}/{days}（需要至少 {min_required} 条），将从网络补充")
                 except Exception as db_error:
@@ -409,13 +468,13 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                             
                             kline_data.append({
                                 'date': date_str,
-                                'open': safe_float(row.get('open_price')),
-                                'high': safe_float(row.get('high_price')),
-                                'low': safe_float(row.get('low_price')),
-                                'close': safe_float(row.get('new_price')),
-                                'volume': safe_int(row.get('volume')),
-                                'amount': safe_int(row.get('deal_amount')),
-                                'change_rate': safe_float(row.get('change_rate')),
+                                'open': safe_float(row.get('open_price') or row.get('open')),
+                                'high': safe_float(row.get('high_price') or row.get('high')),
+                                'low': safe_float(row.get('low_price') or row.get('low')),
+                                'close': safe_float(row.get('new_price') or row.get('close')),
+                                'volume': safe_int(row.get('volume') or row.get('vol')),
+                                'amount': safe_int(row.get('deal_amount') or row.get('amount')),
+                                'change_rate': safe_float(row.get('change_rate') or row.get('pct_chg') or row.get('quote_change')),
                                 'ups_downs': safe_float(row.get('ups_downs'))
                             })
                     else:
@@ -433,13 +492,13 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                                 
                                 kline_data.append({
                                     'date': date_str,
-                                    'open': safe_float(row.get('open_price')),
-                                    'high': safe_float(row.get('high_price')),
-                                    'low': safe_float(row.get('low_price')),
-                                    'close': safe_float(row.get('new_price')),
-                                    'volume': safe_int(row.get('volume')),
-                                    'amount': safe_int(row.get('deal_amount')),
-                                    'change_rate': safe_float(row.get('change_rate')),
+                                    'open': safe_float(row.get('open_price') or row.get('open')),
+                                    'high': safe_float(row.get('high_price') or row.get('high')),
+                                    'low': safe_float(row.get('low_price') or row.get('low')),
+                                    'close': safe_float(row.get('new_price') or row.get('close')),
+                                    'volume': safe_int(row.get('volume') or row.get('vol')),
+                                    'amount': safe_int(row.get('deal_amount') or row.get('amount')),
+                                    'change_rate': safe_float(row.get('change_rate') or row.get('pct_chg') or row.get('quote_change')),
                                     'ups_downs': safe_float(row.get('ups_downs'))
                                 })
                     
@@ -517,6 +576,50 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
             logging.error(f"获取基本信息序列失败: code={code}, error={e}", exc_info=True)
             return None
     
+    def _compute_indicators_from_kline(self, kline_info, code):
+        """从 K 线数据实时计算技术指标（当 cn_stock_indicators 不足时使用）"""
+        if not kline_info or not isinstance(kline_info, list) or len(kline_info) < 30:
+            return None
+        try:
+            import pandas as pd
+            from joestock.core.indicator.calculate_indicator import get_indicators
+            df = pd.DataFrame(kline_info)
+            for old, new in [('new_price','close'),('open_price','open'),('high_price','high'),('low_price','low'),('deal_amount','amount'),('vol','volume')]:
+                if old in df.columns and new not in df.columns:
+                    df[new] = df[old]
+            for col in ['close', 'open', 'high', 'low', 'volume', 'amount']:
+                if col not in df.columns:
+                    return None
+            df['close'] = pd.to_numeric(df['close'], errors='coerce').fillna(0)
+            df['open'] = pd.to_numeric(df['open'], errors='coerce').fillna(0)
+            df['high'] = pd.to_numeric(df['high'], errors='coerce').fillna(0)
+            df['low'] = pd.to_numeric(df['low'], errors='coerce').fillna(0)
+            df['volume'] = pd.to_numeric(df['volume'], errors='coerce').fillna(1).replace(0, 1)
+            df['amount'] = pd.to_numeric(df['amount'], errors='coerce').fillna(0)
+            df['p_change'] = df['close'].pct_change() * 100
+            df['p_change'] = df['p_change'].fillna(0)
+            if 'date' not in df.columns and 'Date' in df.columns:
+                df['date'] = df['Date']
+            df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
+            df['code'] = code
+            calc = get_indicators(df, calc_threshold=min(len(df), 500))
+            if calc is None or calc.empty:
+                return None
+            series = []
+            for _, row in calc.iterrows():
+                d = {'date': str(row.get('date', ''))[:10], 'code': code}
+                for col in ['macd', 'macds', 'macdh', 'kdjk', 'kdjd', 'kdjj', 'rsi', 'rsi_6', 'rsi_12', 'rsi_24',
+                            'boll', 'boll_ub', 'boll_lb', 'cci', 'wr_6', 'wr_10', 'wr_14']:
+                    if col in calc.columns:
+                        v = row.get(col)
+                        d[col] = float(v) if pd.notna(v) and not (isinstance(v, float) and (v != v)) else None
+                series.append(d)
+            logging.info(f"从K线实时计算指标成功: code={code}, 记录数={len(series)}")
+            return series
+        except Exception as e:
+            logging.warning(f"从K线计算指标失败: code={code}, error={e}", exc_info=True)
+            return None
+
     @gen.coroutine
     def _get_indicators_series(self, code, days=7):
         try:
@@ -798,9 +901,9 @@ class StockDetailHandler(webBase.BaseHandler, ABC):
                     kline_info = json.loads(row['kline_info'])
                     # 如果指定了days参数，截取最近的days天数据
                     if days and isinstance(kline_info, list):
-                        result['klineInfo'] = kline_info[-days:]
-                    else:
-                        result['klineInfo'] = kline_info
+                        kline_info = kline_info[-days:]
+                    # 确保每条 K 线都有 volume、amount
+                    result['klineInfo'] = self._normalize_kline_volume_amount(kline_info) if isinstance(kline_info, list) else kline_info
                 
                 logging.error(f"从数据库获取股票详情成功: code={code}, data_type={data_type}, result={result}")
                 return result

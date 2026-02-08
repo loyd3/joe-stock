@@ -86,7 +86,7 @@ class StockTrackingHandler(webBase.BaseHandler, ABC):
                 track_id = track.get('id')
                 track_code = track.get('code')
                 
-                # 获取最新分析结果
+                # 获取最新分析结果：优先 stock_tracking_analysis，若无则从 cn_stock_ai_analysis 补全
                 analysis_sql = """
                     SELECT * FROM stock_tracking_analysis
                     WHERE tracking_id = %s
@@ -94,6 +94,34 @@ class StockTrackingHandler(webBase.BaseHandler, ABC):
                     LIMIT 1
                 """
                 analysis = self.db.query(analysis_sql, track_id)
+                if (not analysis or len(analysis) == 0) and track_code:
+                    # 从 cn_stock_ai_analysis 获取该股票最新分析（AI分析页直接分析的结果）
+                    ai_sql = """
+                        SELECT date, decision_action, decision_confidence, decision_reasoning,
+                               decision_target_price, decision_risk_score, market_report,
+                               fundamentals_report, sentiment_report, news_report, updated_at
+                        FROM cn_stock_ai_analysis
+                        WHERE code = %s
+                        ORDER BY date DESC, updated_at DESC
+                        LIMIT 1
+                    """
+                    ai_rows = self.db.query(ai_sql, track_code)
+                    if ai_rows and len(ai_rows) > 0:
+                        r = ai_rows[0]
+                        action = r.get('decision_action') or ''
+                        rs = r.get('decision_risk_score')
+                        risk_level = 'high' if rs and float(rs) > 0.6 else ('medium' if rs and float(rs) > 0.3 else 'low') if rs is not None else 'medium'
+                        analysis = [{
+                            'analysis_date': r.get('date'),
+                            'current_price': None,
+                            'buy_signal': 1 if action == '买入' else 0,
+                            'sell_signal': 1 if action == '卖出' else 0,
+                            'hold_signal': 1 if action == '持有' else 0,
+                            'confidence': float(r.get('decision_confidence', 0)) if r.get('decision_confidence') is not None else None,
+                            'risk_level': risk_level,
+                            'decision': action,
+                            'reasoning': r.get('decision_reasoning', ''),
+                        }]
                 
                 track_info = {
                     'id': track_id,
@@ -385,6 +413,55 @@ class StockTrackingAnalysisHandler(webBase.BaseHandler, ABC):
             if analysis_list is None:
                 analysis_list = []
             
+            # 若按 code 查询且结果较少，从 cn_stock_ai_analysis 补全（合并 AI 分析页直接分析的历史记录）
+            seen_dates = {str(a.get('analysis_date'))[:10] for a in analysis_list if a.get('analysis_date')}
+            if code and limit > len(analysis_list):
+                try:
+                    ai_sql = """
+                        SELECT code, name, date, decision_action, decision_confidence, decision_reasoning,
+                               decision_target_price, decision_risk_score, market_report,
+                               fundamentals_report, sentiment_report, news_report, updated_at
+                        FROM cn_stock_ai_analysis
+                        WHERE code = %s
+                        ORDER BY date DESC, updated_at DESC
+                        LIMIT %s
+                    """
+                    ai_params = [code, limit]
+                    ai_rows = self.db.query(ai_sql, *ai_params)
+                    if ai_rows:
+                        for r in ai_rows:
+                            d = str(r.get('date'))[:10] if r.get('date') else None
+                            if d and d not in seen_dates:
+                                seen_dates.add(d)
+                                action = r.get('decision_action') or ''
+                                rs = r.get('decision_risk_score')
+                                risk_level = 'high' if rs is not None and float(rs) > 0.6 else ('medium' if rs is not None and float(rs) > 0.3 else 'low') if rs is not None else 'medium'
+                                analysis_list.append({
+                                    'id': None,
+                                    'tracking_id': None,
+                                    'code': r.get('code'),
+                                    'name': r.get('name', ''),
+                                    'analysis_date': r.get('date'),
+                                    'current_price': None,
+                                    'buy_signal': 1 if action == '买入' else 0,
+                                    'sell_signal': 1 if action == '卖出' else 0,
+                                    'hold_signal': 1 if action == '持有' else 0,
+                                    'confidence': float(r.get('decision_confidence', 0)) if r.get('decision_confidence') is not None else None,
+                                    'risk_level': risk_level,
+                                    'decision': action,
+                                    'reasoning': r.get('decision_reasoning', ''),
+                                    'market_report': r.get('market_report'),
+                                    'fundamentals_report': r.get('fundamentals_report'),
+                                    'sentiment_report': r.get('sentiment_report'),
+                                    'news_report': r.get('news_report'),
+                                    'created_at': r.get('updated_at'),
+                                })
+                        # 按日期重新排序
+                        analysis_list.sort(key=lambda x: (x.get('analysis_date') or '', x.get('created_at') or ''), reverse=True)
+                        analysis_list = analysis_list[:limit]
+                except Exception as e:
+                    logging.warning(f"从 cn_stock_ai_analysis 补全分析记录失败: {e}")
+            
             # 格式化结果
             result = []
             for analysis in analysis_list:
@@ -444,6 +521,82 @@ def _trigger_one_tracking_analysis(base_url, code, name, market_type):
         client.fetch(url, method='GET', request_timeout=300, callback=lambda r: None)
     except Exception as e:
         logging.warning(f"触发追踪分析失败 code={code}: {e}")
+
+
+class StockTrackingTriggerAnalysisHandler(webBase.BaseHandler, ABC):
+    """触发单只股票追踪的 AI 分析（若今日尚未分析则后台执行，立即返回）。"""
+
+    @gen.coroutine
+    def post(self):
+        try:
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            user_id = get_user_id_from_session(self)
+            body = self.request.body or b'{}'
+            data = tornado.escape.json_decode(body.decode('utf-8') if isinstance(body, bytes) else body)
+            code = data.get('code')
+            if not code:
+                self.set_status(400)
+                self.write(json.dumps({
+                    "status": "error",
+                    "message": "股票代码不能为空"
+                }, ensure_ascii=False))
+                return
+
+            tracking_id = data.get('tracking_id')
+            name = data.get('name', '')
+            market_type = data.get('market_type', 'A股')
+
+            # 获取或查找追踪记录
+            if tracking_id:
+                row = self.db.get(
+                    "SELECT id, code, name, market_type FROM stock_tracking WHERE id = %s", tracking_id
+                )
+            else:
+                row = self.db.get(
+                    "SELECT id, code, name, market_type FROM stock_tracking WHERE code = %s AND (user_id = %s OR (user_id IS NULL AND %s IS NULL))",
+                    code, user_id, user_id
+                )
+
+            if not row:
+                self.write(json.dumps({
+                    "status": "success",
+                    "message": "该股票未在追踪列表中，跳过自动分析",
+                    "triggered": False
+                }, ensure_ascii=False))
+                return
+
+            today_str = date.today().strftime('%Y-%m-%d')
+            existing = self.db.get(
+                "SELECT 1 FROM stock_tracking_analysis WHERE tracking_id = %s AND analysis_date = %s",
+                row.get('id'), today_str
+            )
+            if existing:
+                self.write(json.dumps({
+                    "status": "success",
+                    "message": "今日已有分析结果",
+                    "triggered": False
+                }, ensure_ascii=False))
+                return
+
+            name = name or row.get('name', '')
+            market_type = market_type or row.get('market_type', 'A股')
+            base_url = self.request.protocol + "://" + self.request.host
+            IOLoop.current().add_callback(
+                _trigger_one_tracking_analysis,
+                base_url, code, name, market_type
+            )
+            self.write(json.dumps({
+                "status": "success",
+                "message": "已提交 AI 分析，结果将自动写入追踪分析",
+                "triggered": True
+            }, ensure_ascii=False))
+        except Exception as e:
+            logging.error(f"触发单只追踪分析失败: {e}", exc_info=True)
+            self.set_status(500)
+            self.write(json.dumps({
+                "status": "error",
+                "message": str(e)
+            }, ensure_ascii=False))
 
 
 class StockTrackingDailyAnalysisHandler(webBase.BaseHandler, ABC):

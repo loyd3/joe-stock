@@ -18,6 +18,7 @@ from .handlers.stock_tracking_handler import (
     StockTrackingHandler,
     StockTrackingAnalysisHandler,
     StockTrackingDailyAnalysisHandler,
+    StockTrackingTriggerAnalysisHandler,
 )
 from .handlers.backtest_handler import StockBacktestHandler
 from .handlers.signals_handler import StockSignalsHandler
@@ -87,6 +88,7 @@ class StockDataModule(BaseModule):
             # 股票追踪相关
             ModuleRoute(r"/joestock/api/stock-tracking", StockTrackingHandler),
             ModuleRoute(r"/joestock/api/stock-tracking/analysis", StockTrackingAnalysisHandler),
+            ModuleRoute(r"/joestock/api/stock-tracking/analysis/trigger-one", StockTrackingTriggerAnalysisHandler),
             ModuleRoute(r"/joestock/api/stock-tracking/analysis/run-daily", StockTrackingDailyAnalysisHandler),
             # 信号组合回测
             ModuleRoute(r"/joestock/api/stock-data/backtest", StockBacktestHandler),

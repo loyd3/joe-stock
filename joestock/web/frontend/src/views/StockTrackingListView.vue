@@ -126,10 +126,19 @@ const formatChangeRate = (v: number | undefined) =>
   v != null ? (v >= 0 ? '+' : '') + Number(v).toFixed(2) + '%' : '-';
 const getPriceClass = (v: number | undefined) =>
   v == null ? '' : v > 0 ? 'up' : v < 0 ? 'down' : '';
-const getDecisionType = (d: string | undefined) =>
-  d === 'buy' ? 'success' : d === 'sell' ? 'danger' : 'info';
-const getDecisionText = (d: string | undefined) =>
-  d === 'buy' ? '买入' : d === 'sell' ? '卖出' : d === 'hold' ? '持有' : '-';
+const getDecisionType = (d: string | undefined) => {
+  const t = (d || '').toLowerCase();
+  if (t === 'buy' || t === '买入') return 'success';
+  if (t === 'sell' || t === '卖出') return 'danger';
+  return 'info';
+};
+const getDecisionText = (d: string | undefined) => {
+  const t = (d || '').toLowerCase();
+  if (t === 'buy' || t === '买入') return '买入';
+  if (t === 'sell' || t === '卖出') return '卖出';
+  if (t === 'hold' || t === '持有') return '持有';
+  return d || '-';
+};
 
 const goDetail = (item: TrackingItem) => {
   router.push({ path: `/stock-tracking/${item.code}`, query: { name: item.name } });

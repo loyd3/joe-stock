@@ -389,6 +389,13 @@ class DataFetcherService:
             df['low_price'] = df['low']
         if 'new_price' not in df.columns and 'close' in df.columns:
             df['new_price'] = df['close']
+        # 成交量/成交额：兼容 vol/amount 等别名
+        if 'volume' not in df.columns and 'vol' in df.columns:
+            df['volume'] = df['vol']
+        if 'amount' not in df.columns and 'deal_amount' in df.columns:
+            df['amount'] = df['deal_amount']
+        elif 'deal_amount' not in df.columns and 'amount' in df.columns:
+            df['deal_amount'] = df['amount']
         return df
 
     def _get_history_from_database(self, code: str, start_date: str, end_date: str) -> Optional[pd.DataFrame]:
@@ -477,8 +484,9 @@ class DataFetcherService:
             end_ymd = end_date.replace('-', '')[:8]
             ak_df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start_ymd, end_date=end_ymd, adjust="qfq")
             if ak_df is not None and not ak_df.empty:
-                # 列名一般为 日期、开盘、收盘、最高、最低、成交量 等
-                col_map = {'日期': 'date', '开盘': 'open', '收盘': 'close', '最高': 'high', '最低': 'low', '成交量': 'volume'}
+                # 列名一般为 日期、开盘、收盘、最高、最低、成交量、成交额 等
+                col_map = {'日期': 'date', '开盘': 'open', '收盘': 'close', '最高': 'high', '最低': 'low',
+                           '成交量': 'volume', '成交额': 'amount'}
                 ak_df = ak_df.rename(columns={k: v for k, v in col_map.items() if k in ak_df.columns})
                 if 'date' in ak_df.columns:
                     ak_df['date'] = pd.to_datetime(ak_df['date']).dt.strftime('%Y-%m-%d')
