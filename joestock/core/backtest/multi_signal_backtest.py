@@ -12,13 +12,14 @@ import pandas as pd
 import numpy as np
 
 from .signals import (
-    add_all_signals_chart_aligned,
-    platform_breakthrough_signal,
-    ma_trend_signal,
-    vip_retracement_signal,
-    momentum_three_line_sell_signal,
+    add_basic_signals,
     calculate_atr,
     _ensure_ohlc,
+)
+from .momentum_three_line_signals import (
+    vip_retracement_signal,
+    momentum_three_line_sell_signal,
+    add_momentum_three_line_signals,
 )
 from .ai_signal import get_ai_signal_series, clamp_ai_signal_weight
 
@@ -28,18 +29,22 @@ logger = logging.getLogger(__name__)
 WIN_RATE_RSI_BUY_MAX = 58
 WIN_RATE_RSI_SELL_MIN = 42
 
-# 6 类基础信号 + 中长期信号 + VIP分批买 + 动量三线卖出
-SIGNAL_COLS = [
+# 策略模式：basic=基本信号，momentum_three_line=动量三线买卖
+STRATEGY_BASIC = 'basic'
+STRATEGY_MOMENTUM_THREE_LINE = 'momentum_three_line'
+
+# 基本信号：6 类基础信号 + 中长期信号（平台突破、均线趋势）
+BASIC_SIGNAL_COLS = [
     'ma_fast_signal', 'ma_slow_signal', 'rsi_signal', 'macd_signal',
     'engulfing_signal', 'hammer_signal', 'doji_signal',
     'platform_signal', 'ma_trend_signal',
-    'vip_retracement_signal', 'momentum_sell_signal',
 ]
-# 以 VIP 分批买 + 动量三线卖出为主（权重最高），其余为辅
-SIGNAL_WEIGHTS = {
-    'platform_signal': 1,
-    'ma_trend_signal': 1,
-    'ma_slow_signal': 1,
+BASIC_SIGNAL_WEIGHTS = {col: 1 for col in BASIC_SIGNAL_COLS}
+
+# 动量三线买卖：基本信号 + VIP 分批买 + 动量三线卖出
+MOMENTUM_SIGNAL_COLS = BASIC_SIGNAL_COLS + ['vip_retracement_signal', 'momentum_sell_signal']
+MOMENTUM_SIGNAL_WEIGHTS = {
+    **BASIC_SIGNAL_WEIGHTS,
     'vip_retracement_signal': 6,   # 为主：VIP 观点回踩7日线，买点2成功率最高
     'momentum_sell_signal': 6,     # 为主：动量三线卖出体系（死叉/破13日线/破通道中线）
 }
@@ -49,31 +54,39 @@ SIGNAL_WEIGHTS = {
 AI_SIGNAL_SCALE = 10.0
 
 
+def _get_signal_config(strategy_mode: str):
+    """根据策略模式返回信号列和权重。"""
+    if strategy_mode == STRATEGY_MOMENTUM_THREE_LINE:
+        return MOMENTUM_SIGNAL_COLS, MOMENTUM_SIGNAL_WEIGHTS
+    return BASIC_SIGNAL_COLS, BASIC_SIGNAL_WEIGHTS
+
+
 def _apply_trade_signal_and_filter(
     df: pd.DataFrame,
     signal_threshold: int,
+    strategy_mode: str = STRATEGY_MOMENTUM_THREE_LINE,
     use_win_rate_filter: bool = True,
     use_ai_signal: bool = True,
     ai_signal_weight: float = 0.15,
     code: Optional[str] = None,
 ) -> pd.DataFrame:
     """
-    统一：用 6 类+中长期信号（加权）计算 total_signal、trade_signal，默认顺势+RSI 过滤。
-    若 use_ai_signal=True，则融入 AI 建议，AI 权重限制在 10%-20%。
+    统一：根据 strategy_mode 选择基本信号或动量三线买卖，加权计算 total_signal、trade_signal。
+    默认顺势+RSI 过滤。若 use_ai_signal=True，则融入 AI 建议。
+    动量三线模式下，VIP 回踩买点不因 MA20 过滤。
     """
-    for col in SIGNAL_COLS:
+    signal_cols, signal_weights = _get_signal_config(strategy_mode)
+    for col in signal_cols:
         if col not in df.columns:
             df[col] = 0
-    # 中长期信号加权求和
-    filled = df[SIGNAL_COLS].fillna(0).astype(float)
+    filled = df[signal_cols].fillna(0).astype(float)
     technical_signal = sum(
-        filled[col] * SIGNAL_WEIGHTS.get(col, 1) for col in SIGNAL_COLS
+        filled[col] * signal_weights.get(col, 1) for col in signal_cols
     )
     if use_ai_signal:
         w = clamp_ai_signal_weight(ai_signal_weight)
         ai_series = get_ai_signal_series(df, code=code, use_llm=False)
         ai_scaled = ai_series.reindex(df.index).fillna(0) * AI_SIGNAL_SCALE
-        # total_signal = (1-w)*技术 + w*AI，使 AI 权重在 10%-20%
         df['total_signal'] = (1.0 - w) * technical_signal + w * ai_scaled
     else:
         df['total_signal'] = technical_signal
@@ -83,8 +96,8 @@ def _apply_trade_signal_and_filter(
     if use_win_rate_filter:
         ma20 = df['Close'].rolling(window=20).mean()
         rsi = df.get('RSI', pd.Series(50.0, index=df.index)).fillna(50.0)
-        vip_buy = (df.get('vip_retracement_signal', 0) > 0)
-        # VIP 回踩买点不因 MA20 过滤（策略：回踩7日线可低于20日线）
+        vip_buy = (df.get('vip_retracement_signal', 0) > 0) if 'vip_retracement_signal' in df.columns else False
+        # 动量三线：VIP 回踩买点不因 MA20 过滤（回踩7日线可低于20日线）
         buy_drop = (df['trade_signal'] == 1) & ~vip_buy & ((df['Close'] < ma20) | (rsi > WIN_RATE_RSI_BUY_MAX))
         df.loc[buy_drop, 'trade_signal'] = 0
         sell_drop = (df['trade_signal'] == -1) & ((df['Close'] > ma20) | (rsi < WIN_RATE_RSI_SELL_MIN))
@@ -98,12 +111,12 @@ def _compute_suggested_weight(
     atr_cap_pct: float = 0.2,
     weight_min: float = 0.05,
     weight_max: float = 0.3,
-    vip_buy2_weight: float = 0.28,  # VIP 买点2 大仓位（策略强调）
+    vip_buy2_weight: float = 0.28,  # 动量三线：买点2 大仓位
 ) -> pd.Series:
     """
     在有交易信号的 K 线上计算建议仓位权重（买入量建议）。
     基于 ATR 波动率：波动大时减仓；结合信号强度微调。
-    VIP 买点2（回踩7日线首次）按策略给大仓位。
+    动量三线模式下，买点2（回踩7日线首次）按策略给大仓位。
     仅在有 trade_signal 的 bar 上赋值，其余为 0。
     """
     out = pd.Series(0.0, index=df.index)
@@ -119,7 +132,7 @@ def _compute_suggested_weight(
     total_signal = df.get('total_signal', pd.Series(0.0, index=df.index)).fillna(0).abs()
     strength = np.minimum(total_signal / 4.0, 1.0)
     strength_factor = 0.8 + 0.2 * strength
-    # VIP 买点2：策略强调大仓位（最高 35%）
+    # 动量三线：买点2 大仓位（最高 35%）；基本信号模式无此列则全部用 base_weight
     vip_ret = df.get('vip_retracement_signal', pd.Series(0, index=df.index))
     vip_buy2 = (df['trade_signal'] == 1) & (vip_ret == 2)
     base = np.where(vip_buy2, vip_buy2_weight, base_weight)
@@ -138,20 +151,29 @@ def _entry_weight_series(suggested_weight: pd.Series, position: pd.Series) -> pd
     return entry
 
 
+def _add_signals_by_strategy(df: pd.DataFrame, strategy_mode: str) -> pd.DataFrame:
+    """按策略模式叠加信号。"""
+    df = add_basic_signals(df)
+    if strategy_mode == STRATEGY_MOMENTUM_THREE_LINE:
+        df = add_momentum_three_line_signals(df)
+    return df
+
+
 def get_signal_points(
     df: Optional[pd.DataFrame] = None,
     code: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     signal_threshold: int = 2,
+    strategy_mode: str = STRATEGY_MOMENTUM_THREE_LINE,
     use_fetcher: bool = True,
     use_win_rate_filter: bool = True,
     use_ai_signal: bool = True,
     ai_signal_weight: float = 0.15,
 ) -> Tuple[list, list]:
     """
-    统一信号函数：与回测同一套算法（含中长期信号+顺势过滤+AI建议），返回买卖点列表。
-    AI 建议权重限制在 10%-20%。
+    统一信号函数：与回测同一套算法，返回买卖点列表。
+    strategy_mode: basic=基本信号，momentum_three_line=动量三线买卖（默认）。
     :return: (buy_points, sell_points)，每点为 dict: date(str), value(float), name(str)
     """
     if df is None:
@@ -175,13 +197,9 @@ def get_signal_points(
         df = _prepare_ohlc_df(df)
         code = code or getattr(df, 'attrs', {}).get('code', '')
 
-    df = add_all_signals_chart_aligned(df)
-    df = platform_breakthrough_signal(df)
-    df = ma_trend_signal(df)
-    df = vip_retracement_signal(df)
-    df = momentum_three_line_sell_signal(df)
+    df = _add_signals_by_strategy(df, strategy_mode)
     df = _apply_trade_signal_and_filter(
-        df, signal_threshold, use_win_rate_filter,
+        df, signal_threshold, strategy_mode, use_win_rate_filter,
         use_ai_signal=use_ai_signal,
         ai_signal_weight=clamp_ai_signal_weight(ai_signal_weight),
         code=code,
@@ -193,22 +211,47 @@ def get_signal_points(
     buy_points = []
     sell_points = []
     dates = pd.to_datetime(df['Date']).dt.strftime('%Y-%m-%d')
+    vip_col = df.get('vip_retracement_signal', pd.Series(0, index=df.index))
+    buy_point_col = df.get('vip_buy_point', pd.Series(0, index=df.index))
+    mom_col = df.get('momentum_sell_signal', pd.Series(0, index=df.index))
+    sell_step_col = df.get('momentum_sell_step', pd.Series(0, index=df.index))
+    plat_col = df.get('platform_signal', pd.Series(0, index=df.index))
+    ma_trend_col = df.get('ma_trend_signal', pd.Series(0, index=df.index))
     for i in range(len(df)):
         ts = df['trade_signal'].iloc[i]
         weight = float(suggested.iloc[i]) if suggested.iloc[i] > 0 else None
         if ts == 1:
+            is_momentum = int(vip_col.iloc[i] or 0) > 0
+            plat_val = int(plat_col.iloc[i] or 0)
+            ma_tr_val = int(ma_trend_col.iloc[i] or 0)
+            is_medium = not is_momentum and (plat_val > 0 or ma_tr_val > 0)
+            stype = 'momentum' if is_momentum else ('medium_term' if is_medium else 'basic')
+            bp = int(buy_point_col.iloc[i] or 0)
+            name = '买'
             buy_points.append({
                 'date': str(dates.iloc[i]),
                 'value': float(df['Low'].iloc[i]),
-                'name': '买',
-                'suggested_weight': round(weight, 4) if weight is not None else None,
+                'name': name,
+                'suggested_weight': None if is_momentum else (round(weight, 4) if weight is not None else None),
+                'signal_type': stype,
+                'buy_point': bp if (is_momentum and 1 <= bp <= 3) else None,
             })
         elif ts == -1:
+            is_momentum = int(mom_col.iloc[i] or 0) < 0
+            plat_val = int(plat_col.iloc[i] or 0)
+            ma_tr_val = int(ma_trend_col.iloc[i] or 0)
+            is_medium = not is_momentum and (plat_val < 0 or ma_tr_val < 0)
+            stype = 'momentum' if is_momentum else ('medium_term' if is_medium else 'basic')
+            ss = int(sell_step_col.iloc[i] or 0)
+            sell_step = ss if (ss and 1 <= ss <= 3) else None
+            name = '卖'
             sell_points.append({
                 'date': str(dates.iloc[i]),
                 'value': float(df['High'].iloc[i]),
-                'name': '卖',
-                'suggested_weight': round(weight, 4) if weight is not None else None,
+                'name': name,
+                'suggested_weight': None if is_momentum else (round(weight, 4) if weight is not None else None),
+                'signal_type': stype,
+                'sell_step': sell_step,
             })
     return buy_points, sell_points
 
@@ -301,6 +344,7 @@ def multi_signal_backtest(
     end_date: Optional[str] = None,
     initial_capital: float = 100000.0,
     signal_threshold: int = 2,
+    strategy_mode: str = STRATEGY_MOMENTUM_THREE_LINE,
     use_fetcher: bool = True,
     use_win_rate_filter: bool = True,
     use_position_size: bool = True,
@@ -316,6 +360,7 @@ def multi_signal_backtest(
     :param end_date: 结束日期 YYYY-MM-DD，与 code 配合使用。
     :param initial_capital: 初始资金。
     :param signal_threshold: 至少多少个信号一致才交易（≥threshold 买，≤-threshold 卖）。
+    :param strategy_mode: basic=基本信号，momentum_three_line=动量三线买卖（默认）。
     :param use_fetcher: 当提供 code 时是否使用 DataFetcherService（否则需自行传入 df）。
     :param use_position_size: 是否按建议仓位权重计算收益（True 时用 ATR+信号强度给出的买入量建议参与收益率计算）。
     :param use_ai_signal: 是否在信号中融入 AI 建议（权重 10%-20%）。
@@ -356,14 +401,9 @@ def multi_signal_backtest(
         df = _prepare_ohlc_df(df)
         code = code or getattr(df, 'attrs', {}).get('code', '')
 
-    # 6 类基础信号 + 中长期 + VIP分批买 + 动量三线卖出 + AI 建议（权重 10%-20%），加权+顺势/RSI 过滤
-    df = add_all_signals_chart_aligned(df)
-    df = platform_breakthrough_signal(df)
-    df = ma_trend_signal(df)
-    df = vip_retracement_signal(df)
-    df = momentum_three_line_sell_signal(df)
+    df = _add_signals_by_strategy(df, strategy_mode)
     df = _apply_trade_signal_and_filter(
-        df, signal_threshold, use_win_rate_filter,
+        df, signal_threshold, strategy_mode, use_win_rate_filter,
         use_ai_signal=use_ai_signal,
         ai_signal_weight=clamp_ai_signal_weight(ai_signal_weight),
         code=code,

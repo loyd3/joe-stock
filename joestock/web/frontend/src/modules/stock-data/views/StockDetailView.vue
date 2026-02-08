@@ -128,15 +128,18 @@
                 <el-tooltip placement="bottom" :show-after="300">
                   <template #content>
                     <div class="kline-signal-tooltip">
-                      <p><strong>符号含义：</strong></p>
-                      <p>▲ 三角：快线信号（MA5/10 金叉死叉、RSI 超买超卖、吞没形态）</p>
-                      <p>● 圆形：中长线/形态信号（MA20/60、MACD、锤子/上吊线、十字星）</p>
-                      <p><strong>买量建议：</strong>使用后端信号时，买/卖标记后的百分比为建议仓位（如「买 20%」表示建议用约 20% 资金），基于 ATR 与信号强度计算，仅供参考。</p>
-                      <p><strong>同一天既有买又有卖：</strong>不同指标可能方向相反，属正常；可优先参考多信号共振（如多个买点重合）再决策，仅供参考。</p>
+                      <p><strong>动量三线：</strong>◆ 菱形为买卖信号（金叉回踩7日线买、死叉破13日线破通道中线卖），仅供参考。</p>
+                      <p><strong>符号区分：</strong>◆ 菱形=动量三线，▲ 三角=基本/中期信号</p>
+                      <p><strong>买量建议：</strong>仅基本信号显示建议仓位百分比；动量三线不显示买卖量提示。</p>
+                      <p><strong>同一天既有买又有卖：</strong>不同指标可能方向相反，可优先参考多信号共振再决策，仅供参考。</p>
                     </div>
                   </template>
-                  <span class="kline-signal-tip">图例：▲ 快线信号 ● 中长线/形态；同天买卖为多指标分歧，仅供参考</span>
+                  <span class="kline-signal-tip">图例：◆ 动量三线；▲ 基本/中期；同天买卖为多指标分歧</span>
                 </el-tooltip>
+                <span class="kline-signal-filters">
+                  <el-checkbox v-model="signalFilterMomentum" size="small">动量三线</el-checkbox>
+                  <el-checkbox v-model="signalFilterBasic" size="small">基本信号</el-checkbox>
+                </span>
               </div>
               <el-button
                 type="primary"
@@ -297,7 +300,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import http, { aiAnalysisHttp } from '@/api/http';
-import { getStockKlineRecentYear, getStockBacktest, getStockSignals, type KlineItem, type BacktestResult } from '@/api/modules/stockData';
+import { getStockKlineRecentYear, getStockBacktest, getStockSignals, type KlineItem, type BacktestResult, type SignalPointItem } from '@/api/modules/stockData';
 import * as echarts from 'echarts';
 
 const klineChartRef = ref<HTMLElement | null>(null);
@@ -351,10 +354,14 @@ const aiSignalWeight = ref(0.15);
 
 /** 统一信号：与回测同一套算法，图表优先使用后端信号点 */
 const backendSignals = ref<{
-  buyPoints: { date: string; value: number; name: string; suggested_weight?: number | null }[];
-  sellPoints: { date: string; value: number; name: string; suggested_weight?: number | null }[];
+  buyPoints: SignalPointItem[];
+  sellPoints: SignalPointItem[];
 }>({ buyPoints: [], sellPoints: [] });
 const useBackendSignals = ref(true);
+
+/** 信号显示开关：动量三线、基本信号 */
+const signalFilterMomentum = ref(true);
+const signalFilterBasic = ref(true);
 
 const stockCode = computed(() => {
   return (route.params.code as string) || (route.query.code as string) || '';
@@ -1113,46 +1120,71 @@ const klineOption = computed(() => {
   const candlestickData = validRows.map(d => [d.open, d.close, d.low, d.high]);
   const closes = validRows.map(d => d.close);
   const ma5 = calculateMA(5, closes);
+  const ma7 = calculateMA(7, closes);
   const ma10 = calculateMA(10, closes);
+  const ma13 = calculateMA(13, closes);
   const ma20 = calculateMA(20, closes);
+  const ma40 = calculateMA(40, closes);
   const ma60 = calculateMA(60, closes);
   let trendLineData: (number | null)[] = [];
   let buyPoints: SignalPoint[] = [];
   let sellPoints: SignalPoint[] = [];
   const backend = backendSignals.value;
-  const useBackend = useBackendSignals.value && (backend.buyPoints?.length > 0 || backend.sellPoints?.length > 0);
-  if (useBackend) {
-    buyPoints = (backend.buyPoints ?? []).map(p => {
-      const weightLabel = p.suggested_weight != null ? ` ${(p.suggested_weight * 100).toFixed(0)}%` : '';
-      return {
-        name: p.name,
-        coord: [p.date, p.value] as [string, number],
-        value: `买${weightLabel}`,
-        itemStyle: { color: '#26a69a' },
-        symbol: 'triangle' as const,
-        symbolRotate: 0
-      };
-    });
-    sellPoints = (backend.sellPoints ?? []).map(p => {
-      const weightLabel = p.suggested_weight != null ? ` ${(p.suggested_weight * 100).toFixed(0)}%` : '';
-      return {
-        name: p.name,
-        coord: [p.date, p.value] as [string, number],
-        value: `卖${weightLabel}`,
-        itemStyle: { color: '#ef5350' },
-        symbol: 'triangle' as const,
-        symbolRotate: 180
-      };
-    });
+  const backendBuySet = new Set((backend.buyPoints ?? []).map(p => p.date));
+  const backendSellSet = new Set((backend.sellPoints ?? []).map(p => p.date));
+  let localBuyPoints: SignalPoint[] = [];
+  let localSellPoints: SignalPoint[] = [];
+  try {
+    const signals = getBuySellSignals(validRows, ma5, ma10, ma20, ma60);
+    localBuyPoints = signals.buyPoints ?? [];
+    localSellPoints = signals.sellPoints ?? [];
+  } catch {
+    /* ignore */
+  }
+  const toBuyPoint = (p: { date: string; value: number; name: string; suggested_weight?: number | null; signal_type?: string }, isMomentum: boolean) => ({
+    name: p.name,
+    coord: [p.date, p.value] as [string, number],
+    value: `${p.name}${p.suggested_weight != null ? ` ${(p.suggested_weight * 100).toFixed(0)}%` : ''}`,
+    itemStyle: {
+      color: isMomentum ? '#389e0d' : '#26a69a',
+      borderColor: isMomentum ? '#389e0d' : '#26a69a',
+      borderWidth: isMomentum ? 2 : 1
+    },
+    symbol: isMomentum ? ('diamond' as const) : ('triangle' as const),
+    symbolSize: isMomentum ? 22 : 20,
+    symbolRotate: 0
+  });
+  const toSellPoint = (p: { date: string; value: number; name: string; suggested_weight?: number | null; signal_type?: string }, isMomentum: boolean) => ({
+    name: p.name,
+    coord: [p.date, p.value] as [string, number],
+    value: `${p.name}${p.suggested_weight != null ? ` ${(p.suggested_weight * 100).toFixed(0)}%` : ''}`,
+    itemStyle: {
+      color: isMomentum ? '#cf1322' : '#ef5350',
+      borderColor: isMomentum ? '#cf1322' : '#ef5350',
+      borderWidth: isMomentum ? 2 : 1
+    },
+    symbol: isMomentum ? ('diamond' as const) : ('triangle' as const),
+    symbolSize: isMomentum ? 22 : 20,
+    symbolRotate: 180
+  });
+  const showByType = (st: string | undefined) => {
+    if (st === 'momentum') return signalFilterMomentum.value;
+    return signalFilterBasic.value;
+  };
+  if (useBackendSignals.value && (backend.buyPoints?.length > 0 || backend.sellPoints?.length > 0)) {
+    buyPoints = (backend.buyPoints ?? [])
+      .filter(p => showByType(p.signal_type))
+      .map(p => toBuyPoint(p, p.signal_type === 'momentum'));
+    sellPoints = (backend.sellPoints ?? [])
+      .filter(p => showByType(p.signal_type))
+      .map(p => toSellPoint(p, p.signal_type === 'momentum'));
+    const extraBuy = localBuyPoints.filter(p => !backendBuySet.has(p.coord[0]) && signalFilterBasic.value);
+    const extraSell = localSellPoints.filter(p => !backendSellSet.has(p.coord[0]) && signalFilterBasic.value);
+    buyPoints = [...buyPoints, ...extraBuy];
+    sellPoints = [...sellPoints, ...extraSell];
   } else {
-    try {
-      const signals = getBuySellSignals(validRows, ma5, ma10, ma20, ma60);
-      buyPoints = signals.buyPoints ?? [];
-      sellPoints = signals.sellPoints ?? [];
-    } catch {
-      buyPoints = [];
-      sellPoints = [];
-    }
+    buyPoints = signalFilterBasic.value ? localBuyPoints : [];
+    sellPoints = signalFilterBasic.value ? localSellPoints : [];
   }
   try {
     const trendResult = getKlineTrendAndLine(validRows, closes, ma20, ma60);
@@ -1172,7 +1204,7 @@ const klineOption = computed(() => {
         axisPointer: { type: 'cross' }
       },
       legend: {
-        data: ['K线', 'MA5', 'MA10', 'MA20', 'MA60', '趋势线'],
+        data: ['K线', 'MA5', 'MA7', 'MA10', 'MA13', 'MA20', 'MA40', 'MA60', '趋势线'],
         top: 30
       },
       grid: {
@@ -1214,8 +1246,11 @@ const klineOption = computed(() => {
           } : undefined
         },
         { name: 'MA5', type: 'line', data: ma5, smooth: true, lineStyle: { width: 1 } },
+        { name: 'MA7', type: 'line', data: ma7, smooth: true, lineStyle: { width: 1 } },
         { name: 'MA10', type: 'line', data: ma10, smooth: true, lineStyle: { width: 1 } },
+        { name: 'MA13', type: 'line', data: ma13, smooth: true, lineStyle: { width: 1 } },
         { name: 'MA20', type: 'line', data: ma20, smooth: true, lineStyle: { width: 1 } },
+        { name: 'MA40', type: 'line', data: ma40, smooth: true, lineStyle: { width: 1 } },
         { name: 'MA60', type: 'line', data: ma60, smooth: true, lineStyle: { width: 1 } },
         {
           name: '趋势线',
@@ -1366,8 +1401,11 @@ function buildKlineOptionFromRawData(
   const candlestickData = validRows.map(d => [d.open, d.close, d.low, d.high]);
   const closes = validRows.map(d => d.close);
   const ma5 = calculateMA(5, closes);
+  const ma7 = calculateMA(7, closes);
   const ma10 = calculateMA(10, closes);
+  const ma13 = calculateMA(13, closes);
   const ma20 = calculateMA(20, closes);
+  const ma40 = calculateMA(40, closes);
   const ma60 = calculateMA(60, closes);
   let trendLineData: (number | null)[] = [];
   let buyPoints: SignalPoint[] = [];
@@ -1388,7 +1426,7 @@ function buildKlineOptionFromRawData(
   return {
     title: { text: `${titleName}${stockCode.value} 历史K线图（${rangeLabel}）`, left: 'center' },
     tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
-    legend: { data: ['K线', 'MA5', 'MA10', 'MA20', 'MA60', '趋势线'], top: 30 },
+    legend: { data: ['K线', 'MA5', 'MA7', 'MA10', 'MA13', 'MA20', 'MA40', 'MA60', '趋势线'], top: 30 },
     grid: { left: '10%', right: '10%', bottom: '18%' },
     xAxis: { type: 'category', data: dates, boundaryGap: true, axisLabel: { rotate: 0 } },
     yAxis: { type: 'value', scale: true, splitArea: { show: true } },
@@ -1410,8 +1448,11 @@ function buildKlineOptionFromRawData(
         } : undefined
       },
       { name: 'MA5', type: 'line', data: ma5, smooth: true, lineStyle: { width: 1 } },
+      { name: 'MA7', type: 'line', data: ma7, smooth: true, lineStyle: { width: 1 } },
       { name: 'MA10', type: 'line', data: ma10, smooth: true, lineStyle: { width: 1 } },
+      { name: 'MA13', type: 'line', data: ma13, smooth: true, lineStyle: { width: 1 } },
       { name: 'MA20', type: 'line', data: ma20, smooth: true, lineStyle: { width: 1 } },
+      { name: 'MA40', type: 'line', data: ma40, smooth: true, lineStyle: { width: 1 } },
       { name: 'MA60', type: 'line', data: ma60, smooth: true, lineStyle: { width: 1 } },
       {
         name: '趋势线',
@@ -1707,6 +1748,12 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
+.kline-signal-filters {
+  margin-left: 12px;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
 .kline-signal-tip {
   color: var(--el-text-color-secondary);
   font-size: 11px;

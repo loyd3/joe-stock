@@ -46,8 +46,12 @@
     <el-card shadow="hover" class="chart-card">
       <template #header>
         <div class="chart-header">
-          <span>K线图与买卖点信号</span>
+          <span>K线图与买卖点信号（近{{ klineDays }}天）</span>
           <div class="header-actions">
+            <span class="signal-filters">
+              <el-checkbox v-model="signalFilterMomentum" size="small">动量三线</el-checkbox>
+              <el-checkbox v-model="signalFilterBasic" size="small">基本信号</el-checkbox>
+            </span>
             <el-select v-model="klineDays" size="small" style="width: 120px; margin-right: 10px" @change="loadData">
               <el-option label="30天" :value="30" />
               <el-option label="60天" :value="60" />
@@ -102,8 +106,8 @@
       <template #header>
         <div class="chart-header">
           <span>买卖点信号</span>
-          <el-tag type="success" size="small">买入: {{ buySignals.length }}</el-tag>
-          <el-tag type="danger" size="small" style="margin-left: 8px">卖出: {{ sellSignals.length }}</el-tag>
+          <el-tag type="success" size="small">买入: {{ filteredBuySignals.length }}</el-tag>
+          <el-tag type="danger" size="small" style="margin-left: 8px">卖出: {{ filteredSellSignals.length }}</el-tag>
         </div>
       </template>
       <el-table :data="allSignals" stripe border size="small">
@@ -138,6 +142,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import VChart from 'vue-echarts';
 import http from '@/api/http';
+import { getStockSignals } from '@/api/modules/stockData';
 
 interface Signal {
   date: string;
@@ -146,6 +151,12 @@ interface Signal {
   indicator: string;
   reason: string;
   strength: number;
+  /** 信号类型：momentum=动量三线，basic=基本信号，medium_term=中期信号 */
+  signal_type?: 'momentum' | 'basic' | 'medium_term';
+  /** 动量三线买点1/2/3 */
+  buy_point?: number | null;
+  /** 动量三线卖点1/2/3 */
+  sell_step?: number | null;
 }
 
 interface KlineData {
@@ -169,12 +180,25 @@ const klineDays = ref(180);
 const buySignals = ref<Signal[]>([]);
 const sellSignals = ref<Signal[]>([]);
 const trendType = ref('price');
+/** 信号显示开关 */
+const signalFilterMomentum = ref(true);
+const signalFilterBasic = ref(true);
 const trendLoading = ref(false);
 const indicatorsData = ref<any[]>([]);
 
-// 所有信号
+const showSignalByType = (st: string | undefined) => {
+  if (st === 'momentum') return signalFilterMomentum.value;
+  return signalFilterBasic.value;
+};
+const filteredBuySignals = computed(() =>
+  buySignals.value.filter(s => showSignalByType(s.signal_type))
+);
+const filteredSellSignals = computed(() =>
+  sellSignals.value.filter(s => showSignalByType(s.signal_type))
+);
+// 所有信号（已过滤）
 const allSignals = computed(() => {
-  return [...buySignals.value, ...sellSignals.value].sort((a, b) => 
+  return [...filteredBuySignals.value, ...filteredSellSignals.value].sort((a, b) =>
     new Date(b.date).getTime() - new Date(a.date).getTime()
   );
 });
@@ -188,16 +212,19 @@ const trendOption = computed(() => {
   const dates = klineData.value.map(d => d.date);
   
   if (trendType.value === 'price') {
-    // 价格趋势图
+    // 价格趋势图（含动量三线 7/13/40 日）
     const closes = klineData.value.map(d => d.close);
     const ma5 = calculateMA(5, closes);
+    const ma7 = calculateMA(7, closes);
     const ma10 = calculateMA(10, closes);
+    const ma13 = calculateMA(13, closes);
     const ma20 = calculateMA(20, closes);
+    const ma40 = calculateMA(40, closes);
     const ma60 = calculateMA(60, closes);
     
     return {
       title: {
-        text: '价格趋势图',
+        text: `价格趋势图（近${klineDays.value}天）`,
         left: 'center'
       },
       tooltip: {
@@ -205,7 +232,7 @@ const trendOption = computed(() => {
         axisPointer: { type: 'cross' }
       },
       legend: {
-        data: ['收盘价', 'MA5', 'MA10', 'MA20', 'MA60'],
+        data: ['收盘价', 'MA5', 'MA7', 'MA10', 'MA13', 'MA20', 'MA40', 'MA60'],
         top: 30
       },
       grid: {
@@ -243,6 +270,13 @@ const trendOption = computed(() => {
           lineStyle: { width: 1, color: '#FF9800' }
         },
         {
+          name: 'MA7',
+          type: 'line',
+          data: ma7,
+          smooth: true,
+          lineStyle: { width: 1, color: '#E91E63' }
+        },
+        {
           name: 'MA10',
           type: 'line',
           data: ma10,
@@ -250,11 +284,25 @@ const trendOption = computed(() => {
           lineStyle: { width: 1, color: '#9C27B0' }
         },
         {
+          name: 'MA13',
+          type: 'line',
+          data: ma13,
+          smooth: true,
+          lineStyle: { width: 1, color: '#673AB7' }
+        },
+        {
           name: 'MA20',
           type: 'line',
           data: ma20,
           smooth: true,
           lineStyle: { width: 1, color: '#4CAF50' }
+        },
+        {
+          name: 'MA40',
+          type: 'line',
+          data: ma40,
+          smooth: true,
+          lineStyle: { width: 1, color: '#2196F3' }
         },
         {
           name: 'MA60',
@@ -446,55 +494,72 @@ const klineOption = computed(() => {
   const candlestickData = klineData.value.map(d => [d.open, d.close, d.low, d.high]);
   const volumes = klineData.value.map(d => d.volume);
   
-  // 计算均线
+  // 计算均线（含动量三线 7/13/40 日）
   const ma5 = calculateMA(5, klineData.value.map(d => d.close));
+  const ma7 = calculateMA(7, klineData.value.map(d => d.close));
   const ma10 = calculateMA(10, klineData.value.map(d => d.close));
+  const ma13 = calculateMA(13, klineData.value.map(d => d.close));
   const ma20 = calculateMA(20, klineData.value.map(d => d.close));
+  const ma40 = calculateMA(40, klineData.value.map(d => d.close));
   const ma60 = calculateMA(60, klineData.value.map(d => d.close));
 
   // 买卖点标注
   const buyMarkers: any[] = [];
   const sellMarkers: any[] = [];
 
-  buySignals.value.forEach(signal => {
+  filteredBuySignals.value.forEach(signal => {
     const index = dates.indexOf(signal.date);
     if (index >= 0) {
-      const strLabel = signal.strength >= 1 ? `买(${signal.strength})` : '买';
+      const isMomentum = signal.signal_type === 'momentum';
+      const strLabel = isMomentum
+        ? '买'
+        : (signal.strength >= 1 ? `买(${signal.strength})` : '买');
       buyMarkers.push({
         coord: [index, signal.price],
         value: signal.price,
-        itemStyle: { color: '#67C23A', borderColor: '#67C23A', borderWidth: 1 },
-        symbol: 'triangle',
-        symbolSize: 18,
+        itemStyle: {
+          color: isMomentum ? '#389e0d' : '#67C23A',
+          borderColor: isMomentum ? '#389e0d' : '#67C23A',
+          borderWidth: isMomentum ? 2 : 1
+        },
+        symbol: isMomentum ? 'diamond' : 'triangle',
+        symbolSize: isMomentum ? 20 : 18,
         label: {
           show: true,
           position: 'bottom',
           formatter: strLabel,
-          color: '#67C23A',
-          fontSize: 11,
+          color: isMomentum ? '#389e0d' : '#67C23A',
+          fontSize: isMomentum ? 10 : 11,
           fontWeight: 'bold'
         }
       });
     }
   });
 
-  sellSignals.value.forEach(signal => {
+  filteredSellSignals.value.forEach(signal => {
     const index = dates.indexOf(signal.date);
     if (index >= 0) {
-      const strLabel = signal.strength >= 1 ? `卖(${signal.strength})` : '卖';
+      const isMomentum = signal.signal_type === 'momentum';
+      const strLabel = isMomentum
+          ? '卖'
+          : (signal.strength >= 1 ? `卖(${signal.strength})` : '卖');
       sellMarkers.push({
         coord: [index, signal.price],
         value: signal.price,
-        itemStyle: { color: '#F56C6C', borderColor: '#F56C6C', borderWidth: 1 },
-        symbol: 'triangle',
+        itemStyle: {
+          color: isMomentum ? '#cf1322' : '#F56C6C',
+          borderColor: isMomentum ? '#cf1322' : '#F56C6C',
+          borderWidth: isMomentum ? 2 : 1
+        },
+        symbol: isMomentum ? 'diamond' : 'triangle',
         symbolRotate: 180,
-        symbolSize: 18,
+        symbolSize: isMomentum ? 20 : 18,
         label: {
           show: true,
           position: 'top',
           formatter: strLabel,
-          color: '#F56C6C',
-          fontSize: 11,
+          color: isMomentum ? '#cf1322' : '#F56C6C',
+          fontSize: isMomentum ? 10 : 11,
           fontWeight: 'bold'
         }
       });
@@ -503,7 +568,7 @@ const klineOption = computed(() => {
 
   return {
     title: {
-      text: `${stockCode.value} K线图`,
+      text: `${stockCode.value} K线图（近${klineDays.value}天）`,
       left: 'center'
     },
     tooltip: {
@@ -513,7 +578,7 @@ const klineOption = computed(() => {
       }
     },
     legend: {
-      data: ['K线', 'MA5', 'MA10', 'MA20', 'MA60'],
+      data: ['K线', 'MA5', 'MA7', 'MA10', 'MA13', 'MA20', 'MA40', 'MA60'],
       top: 30
     },
     grid: {
@@ -576,6 +641,13 @@ const klineOption = computed(() => {
         lineStyle: { width: 1 }
       },
       {
+        name: 'MA7',
+        type: 'line',
+        data: ma7,
+        smooth: true,
+        lineStyle: { width: 1 }
+      },
+      {
         name: 'MA10',
         type: 'line',
         data: ma10,
@@ -583,9 +655,23 @@ const klineOption = computed(() => {
         lineStyle: { width: 1 }
       },
       {
+        name: 'MA13',
+        type: 'line',
+        data: ma13,
+        smooth: true,
+        lineStyle: { width: 1 }
+      },
+      {
         name: 'MA20',
         type: 'line',
         data: ma20,
+        smooth: true,
+        lineStyle: { width: 1 }
+      },
+      {
+        name: 'MA40',
+        type: 'line',
+        data: ma40,
         smooth: true,
         lineStyle: { width: 1 }
       },
@@ -667,11 +753,49 @@ const loadData = async () => {
     const indList = Array.isArray(series) ? series : (series ? [series] : []);
     indicatorsData.value = indList;
 
-    // 生成买卖点信号：优先用指标序列，否则用 K 线自算指标
-    if (indList.length >= 60) {
-      generateSignalsWithIndicators(indList);
-    } else {
-      generateSignals();
+    // 买卖点信号：优先使用后端统一信号（与回测一致），失败则用本地计算
+    const dates = klineData.value.length ? [klineData.value[0].date, klineData.value[klineData.value.length - 1].date] : [];
+    try {
+      const sigRes = await getStockSignals({
+        code: stockCode.value,
+        start_date: dates[0],
+        end_date: dates[1],
+        signal_threshold: 1,
+        strategy_mode: 'momentum_three_line',
+        use_ai_signal: false
+      });
+      const data = (sigRes as any)?.data;
+      const backendBuy = (data?.buyPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic'; buy_point?: number | null }) => ({
+        date: p.date,
+        type: 'buy' as const,
+        price: p.value,
+        indicator: p.signal_type === 'momentum' ? '买' : '基本信号',
+        reason: '与回测一致的统一信号',
+        strength: p.suggested_weight != null ? Math.min(5, Math.round(p.suggested_weight * 10)) : 2,
+        signal_type: p.signal_type,
+        buy_point: p.buy_point
+      }));
+      const backendSell = (data?.sellPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic'; sell_step?: number | null }) => ({
+        date: p.date,
+        type: 'sell' as const,
+        price: p.value,
+        indicator: p.signal_type === 'momentum' ? '卖' : '基本信号',
+        reason: '与回测一致的统一信号',
+        strength: p.suggested_weight != null ? Math.min(5, Math.round(p.suggested_weight * 10)) : 2,
+        signal_type: p.signal_type,
+        sell_step: p.sell_step
+      }));
+      const backendBuySet = new Set(backendBuy.map((p: { date: string }) => p.date));
+      const backendSellSet = new Set(backendSell.map((p: { date: string }) => p.date));
+      if (indList.length >= 60) generateSignalsWithIndicators(indList);
+      else generateSignals();
+      const localBuy = buySignals.value.filter((p: { date: string }) => !backendBuySet.has(p.date));
+      const localSell = sellSignals.value.filter((p: { date: string }) => !backendSellSet.has(p.date));
+      buySignals.value = backendBuy.length > 0 ? [...backendBuy, ...localBuy] : buySignals.value;
+      sellSignals.value = backendSell.length > 0 ? [...backendSell, ...localSell] : sellSignals.value;
+    } catch {
+      if (indList.length >= 60) generateSignalsWithIndicators(indList);
+      else generateSignals();
     }
   } catch (error: any) {
     ElMessage.error('加载数据失败: ' + (error?.message || '未知错误'));
@@ -1094,11 +1218,10 @@ const getChangeRateClass = (rate?: number) => {
 };
 
 const goBack = () => {
-  // 返回到收藏页面或上一页
   if (window.history.length > 1) {
     router.back();
   } else {
-    router.push('/favorites');
+    router.push('/stock-tracking');
   }
 };
 
@@ -1152,6 +1275,12 @@ onMounted(() => {
   .chart-card {
     margin-bottom: 20px;
 
+    .signal-filters {
+      margin-right: 12px;
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+    }
     .chart-header {
       display: flex;
       justify-content: space-between;

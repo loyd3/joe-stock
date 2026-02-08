@@ -8,6 +8,11 @@
 
 from abc import ABC
 from tornado import gen
+
+
+from tornado.httpclient import AsyncHTTPClient
+from tornado.ioloop import IOLoop
+from urllib.parse import urlencode
 import logging
 import json
 import tornado.escape
@@ -421,4 +426,61 @@ class StockTrackingAnalysisHandler(webBase.BaseHandler, ABC):
             self.write(json.dumps({
                 "status": "error",
                 "message": f"获取分析结果失败: {str(e)}"
+            }, ensure_ascii=False))
+
+
+def _trigger_one_tracking_analysis(base_url, code, name, market_type):
+    """后台触发单只股票的 AI 分析（分析完成后会自动同步到 stock_tracking_analysis）。"""
+    today = datetime.now().strftime('%Y-%m-%d')
+    url = base_url.rstrip('/') + '/joestock/api/ai/analysis?' + urlencode({
+        'code': code,
+        'date': today,
+        'name': name or '',
+        'market_type': market_type or 'A股',
+        'research_depth': '1',  # 每日分析用快速深度
+    })
+    try:
+        client = AsyncHTTPClient()
+        client.fetch(url, method='GET', request_timeout=300, callback=lambda r: None)
+    except Exception as e:
+        logging.warning(f"触发追踪分析失败 code={code}: {e}")
+
+
+class StockTrackingDailyAnalysisHandler(webBase.BaseHandler, ABC):
+    """每日自动分析：为所有激活的追踪股票触发 AI 分析（可被定时任务调用）。"""
+
+    @gen.coroutine
+    def post(self):
+        """提交所有激活追踪的每日分析任务（后台异步执行，立即返回）。"""
+        try:
+            self.set_header('Content-Type', 'application/json; charset=utf-8')
+            sql = "SELECT id, code, name, market_type FROM stock_tracking WHERE is_active = 1"
+            trackings = self.db.query(sql)
+            if not trackings:
+                self.write(json.dumps({
+                    "status": "success",
+                    "message": "暂无激活的追踪股票",
+                    "count": 0
+                }, ensure_ascii=False))
+                return
+            base_url = self.request.protocol + "://" + self.request.host
+            for t in trackings:
+                IOLoop.current().add_callback(
+                    _trigger_one_tracking_analysis,
+                    base_url,
+                    t.get('code'),
+                    t.get('name'),
+                    t.get('market_type') or 'A股',
+                )
+            self.write(json.dumps({
+                "status": "success",
+                "message": f"已提交 {len(trackings)} 只股票进行每日 AI 分析，结果将自动写入追踪分析",
+                "count": len(trackings)
+            }, ensure_ascii=False))
+        except Exception as e:
+            logging.error(f"每日追踪分析提交失败: {e}", exc_info=True)
+            self.set_status(500)
+            self.write(json.dumps({
+                "status": "error",
+                "message": str(e)
             }, ensure_ascii=False))

@@ -105,10 +105,16 @@ const stockDataModule: ModuleConfig = {
       meta: { title: '数据表' }
     },
     {
-      path: '/stock-tracking/:code?',
+      path: '/stock-tracking',
+      name: 'stock-tracking-list',
+      component: () => import('@/views/StockTrackingListView.vue'),
+      meta: { title: '股票追踪', icon: 'fa fa-eye' }
+    },
+    {
+      path: '/stock-tracking/:code',
       name: 'stock-tracking-detail',
       component: () => import('@/views/StockTrackingDetailView.vue'),
-      meta: { title: '股票追踪详情', icon: 'fa fa-eye' }
+      meta: { title: '股票追踪详情', icon: 'fa fa-line-chart' }
     },
     // {
     //   path: '/stock-data/integration',
@@ -118,6 +124,7 @@ const stockDataModule: ModuleConfig = {
     // }
   ],
   menuItems: [
+    { path: '/stock-tracking', name: '股票追踪', icon: 'fa fa-eye', order: 0 },
     { path: '/stock-data/basic', name: '股票基本数据', icon: 'fa fa-book', order: 1 },
     { path: '/stock-data/indicator', name: '股票指标数据', icon: 'fa fa-list', order: 2 },
     { path: '/stock-data/kline', name: '股票K线形态', icon: 'fa fa-tag', order: 3 },

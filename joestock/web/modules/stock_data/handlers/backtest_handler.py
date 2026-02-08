@@ -9,7 +9,7 @@ import logging
 from tornado import gen
 
 import joestock.web.base as webBase
-from joestock.core.backtest import multi_signal_backtest
+from joestock.core.backtest import multi_signal_backtest, STRATEGY_BASIC, STRATEGY_MOMENTUM_THREE_LINE
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,9 @@ class StockBacktestHandler(webBase.BaseHandler):
             end_date = self.get_argument('end_date', default=None, strip=True)
             initial_capital = float(self.get_argument('initial_capital', default='100000', strip=True))
             signal_threshold = int(self.get_argument('signal_threshold', default='1', strip=True))
+            strategy_mode = self.get_argument('strategy_mode', default=STRATEGY_MOMENTUM_THREE_LINE, strip=True)
+            if strategy_mode not in (STRATEGY_BASIC, STRATEGY_MOMENTUM_THREE_LINE):
+                strategy_mode = STRATEGY_MOMENTUM_THREE_LINE
             use_position_size = self.get_argument('use_position_size', default='true', strip=True).lower() == 'true'
             use_ai_signal = self.get_argument('use_ai_signal', default='false', strip=True).lower() == 'true'
             ai_signal_weight = float(self.get_argument('ai_signal_weight', default='0.15', strip=True))
@@ -50,6 +53,7 @@ class StockBacktestHandler(webBase.BaseHandler):
                 end_date=end_date,
                 initial_capital=initial_capital,
                 signal_threshold=signal_threshold,
+                strategy_mode=strategy_mode,
                 use_fetcher=True,
                 use_position_size=use_position_size,
                 use_ai_signal=use_ai_signal,

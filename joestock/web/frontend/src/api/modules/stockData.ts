@@ -250,6 +250,12 @@ export interface SignalPointItem {
   name: string;
   /** 建议仓位权重 0~1，如 0.2 表示建议用 20% 资金 */
   suggested_weight?: number | null;
+  /** 信号类型：momentum=动量三线，basic=基本信号，medium_term=中期信号 */
+  signal_type?: 'momentum' | 'basic' | 'medium_term';
+  /** 动量三线买点1/2/3 */
+  buy_point?: number | null;
+  /** 动量三线卖点1/2/3 */
+  sell_step?: number | null;
 }
 
 export interface StockSignalsParams {
@@ -257,6 +263,8 @@ export interface StockSignalsParams {
   start_date?: string;
   end_date?: string;
   signal_threshold?: number;
+  /** basic=基本信号，momentum_three_line=动量三线买卖（默认） */
+  strategy_mode?: 'basic' | 'momentum_three_line';
   use_ai_signal?: boolean;
   ai_signal_weight?: number;
 }
@@ -273,6 +281,7 @@ export const getStockSignals = async (
       start_date: params.start_date,
       end_date: params.end_date,
       signal_threshold: params.signal_threshold ?? 1,
+      strategy_mode: params.strategy_mode ?? 'momentum_three_line',
       use_ai_signal: params.use_ai_signal ?? false,
       ai_signal_weight: params.ai_signal_weight ?? 0.15
     },

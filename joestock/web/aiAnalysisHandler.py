@@ -55,6 +55,62 @@ except Exception as e:
     logging.error("AI 分析功能不可用，请检查模块是否正确安装")
 
 
+def _sync_ai_result_to_stock_tracking(db, code, name, analysis_date, decision=None,
+                                      current_price=None, market_report=None, fundamentals_report=None,
+                                      sentiment_report=None, news_report=None):
+    """将 AI 分析结果同步到 stock_tracking_analysis（供股票追踪每日分析使用）。"""
+    if not decision:
+        return
+    action = (decision.get('action') or '').strip()
+    buy_signal = 1 if action == '买入' else 0
+    sell_signal = 1 if action == '卖出' else 0
+    hold_signal = 1 if action == '持有' else 0
+    confidence = decision.get('confidence')
+    reasoning = decision.get('reasoning', '')
+    target_price = decision.get('target_price')
+    risk_score = decision.get('risk_score')
+    if risk_score is not None:
+        try:
+            rs = float(risk_score)
+            risk_level = 'high' if rs > 0.6 else ('medium' if rs > 0.3 else 'low')
+        except (TypeError, ValueError):
+            risk_level = 'medium'
+    else:
+        risk_level = 'medium'
+    rows = db.query(
+        "SELECT id, user_id FROM stock_tracking WHERE code = %s AND is_active = 1",
+        code
+    )
+    if not rows:
+        return
+    for row in rows:
+        tracking_id = row.get('id')
+        user_id = row.get('user_id')
+        try:
+            db.execute("""
+                INSERT INTO stock_tracking_analysis
+                (tracking_id, user_id, code, name, analysis_date, current_price,
+                 buy_signal, sell_signal, hold_signal, target_price, confidence, risk_level,
+                 decision, reasoning, market_report, fundamentals_report, sentiment_report, news_report,
+                 analysis_status, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'completed', NOW(), NOW())
+                ON DUPLICATE KEY UPDATE
+                current_price = VALUES(current_price), buy_signal = VALUES(buy_signal),
+                sell_signal = VALUES(sell_signal), hold_signal = VALUES(hold_signal),
+                target_price = VALUES(target_price), confidence = VALUES(confidence),
+                risk_level = VALUES(risk_level), decision = VALUES(decision), reasoning = VALUES(reasoning),
+                market_report = VALUES(market_report), fundamentals_report = VALUES(fundamentals_report),
+                sentiment_report = VALUES(sentiment_report), news_report = VALUES(news_report),
+                analysis_status = 'completed', updated_at = NOW()
+            """, tracking_id, user_id, code, name or '', analysis_date, current_price,
+                buy_signal, sell_signal, hold_signal, target_price, confidence, risk_level,
+                action or 'hold', reasoning or '', market_report or '', fundamentals_report or '',
+                sentiment_report or '', news_report or '')
+            logging.info(f"已同步追踪分析: tracking_id={tracking_id}, code={code}, date={analysis_date}")
+        except Exception as e:
+            logging.warning(f"写入 stock_tracking_analysis 失败: {e}")
+
+
 class AIAnalysisHandler(webBase.BaseHandler, ABC):
     """AI 股票分析 API Handler"""
     
@@ -944,6 +1000,20 @@ class AIAnalysisHandler(webBase.BaseHandler, ABC):
                         investment_plan, decision_analysis or '',
                         analysis_result_json, stock_data_json)
                 logging.info(f"保存AI分析结果: code={code}, date={date}")
+
+            # 若该股票在追踪列表中，同步到 stock_tracking_analysis
+            try:
+                _sync_ai_result_to_stock_tracking(
+                    db, code, name or '', date,
+                    decision=decision,
+                    current_price=float(stock_data_info.get('new_price') or stock_data_info.get('current_price') or 0) if stock_data_info else None,
+                    market_report=market_report,
+                    fundamentals_report=fundamentals_report,
+                    sentiment_report=sentiment_report,
+                    news_report=news_report,
+                )
+            except Exception as sync_err:
+                logging.warning(f"同步到股票追踪分析表失败（非关键）: {sync_err}")
                 
         except Exception as e:
             logging.error(f"保存AI分析结果到数据库失败: {e}", exc_info=True)

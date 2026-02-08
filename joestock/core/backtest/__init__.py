@@ -18,8 +18,19 @@ from .signals import (
     ma_trend_signal,
     add_all_signals,
     add_all_signals_chart_aligned,
+    add_basic_signals,
 )
-from .multi_signal_backtest import multi_signal_backtest, get_signal_points
+from .momentum_three_line_signals import (
+    vip_retracement_signal,
+    momentum_three_line_sell_signal,
+    add_momentum_three_line_signals,
+)
+from .multi_signal_backtest import (
+    multi_signal_backtest,
+    get_signal_points,
+    STRATEGY_BASIC,
+    STRATEGY_MOMENTUM_THREE_LINE,
+)
 
 __all__ = [
     'calculate_atr',
@@ -35,6 +46,12 @@ __all__ = [
     'ma_trend_signal',
     'add_all_signals',
     'add_all_signals_chart_aligned',
+    'add_basic_signals',
+    'vip_retracement_signal',
+    'momentum_three_line_sell_signal',
+    'add_momentum_three_line_signals',
     'multi_signal_backtest',
     'get_signal_points',
+    'STRATEGY_BASIC',
+    'STRATEGY_MOMENTUM_THREE_LINE',
 ]
