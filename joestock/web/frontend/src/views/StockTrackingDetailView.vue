@@ -115,7 +115,7 @@
             <el-button type="primary" size="small" @click="goToAIAnalysis">
               <i class="fa fa-plus"></i> 一键AI分析
             </el-button>
-            <el-button size="small" @click="loadAnalysisRecords" :loading="analysisLoading">
+            <el-button size="small" :loading="analysisLoading" @click="loadAnalysisRecords">
               <i class="fa fa-refresh"></i> 刷新
             </el-button>
           </div>
@@ -168,6 +168,39 @@
       </div>
     </el-card>
 
+    <!-- 高级分析 -->
+    <el-card shadow="hover" class="advanced-report-card">
+      <template #header>
+        <div class="chart-header">
+          <span>
+            <i class="fa fa-file-text-o"></i> 高级分析
+          </span>
+          <div class="header-actions">
+            <el-button type="primary" size="small" :loading="advancedReportLoading" @click="runAdvancedReport">
+              <i class="fa fa-plus"></i> 进行高级分析
+            </el-button>
+            <el-button size="small" :loading="advancedReportListLoading" @click="loadAdvancedReports">
+              <i class="fa fa-refresh"></i> 刷新
+            </el-button>
+          </div>
+        </div>
+      </template>
+      <div v-loading="advancedReportListLoading">
+        <el-table v-if="advancedReportList.length > 0" :data="advancedReportList" stripe border size="small">
+          <el-table-column prop="created_at" label="生成时间" width="160" />
+          <el-table-column prop="name" label="报告名称" min-width="150" show-overflow-tooltip />
+          <el-table-column label="操作" width="100" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="openReportContent(row)">
+                查看
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-else description="暂无高级分析报告，点击「进行高级分析」生成财务深度报告" />
+      </div>
+    </el-card>
+
     <!-- 买卖点信号列表 -->
     <el-card shadow="hover" class="signals-card">
       <template #header>
@@ -200,7 +233,48 @@
       </el-table>
     </el-card>
 
-    
+    <!-- 高级分析：生成中 / 报告展示 -->
+    <el-dialog
+      v-model="advancedReportDialogVisible"
+      class="advanced-report-dialog"
+      :title="advancedReportResult ? '高级分析 - 报告' : '高级分析'"
+      :width="advancedReportResult ? 'min(90vw, 1100px)' : '420px'"
+      :close-on-click-modal="!advancedReportLoading"
+      :close-on-press-escape="!advancedReportLoading"
+      destroy-on-close
+      @close="advancedReportResult = null"
+    >
+      <div v-if="advancedReportLoading" class="advanced-report-progress">
+        <i class="fa fa-spinner fa-spin progress-icon"></i>
+        <p class="progress-text">正在生成财务深度报告…</p>
+        <p class="progress-hint">预计需要数分钟，请勿关闭页面</p>
+      </div>
+      <template v-else-if="advancedReportResult">
+        <div class="advanced-report-toolbar">
+          <el-button v-if="advancedReportResult.download_url" type="primary" size="small" @click="downloadReportPdf(advancedReportResult.download_url)">
+            <i class="fa fa-download"></i> 下载 PDF
+          </el-button>
+        </div>
+        <div class="advanced-report-body markdown-content" v-html="formatReportMarkdown(advancedReportResult.report)"></div>
+      </template>
+    </el-dialog>
+
+    <!-- 查看报告内容 -->
+    <el-dialog
+      v-model="viewReportContentDialogVisible"
+      title="财务深度报告"
+      width="min(90vw, 1100px)"
+      destroy-on-close
+    >
+      <div v-loading="viewReportContentLoading" class="view-report-content">
+        <template v-if="!viewReportContentLoading && currentViewReport">
+          <div class="advanced-report-actions">
+            <span class="report-meta">{{ currentViewReport.name }} · {{ currentViewReport.created_at }}</span>
+          </div>
+          <div class="advanced-report-body markdown-content" v-html="formatReportMarkdown(currentViewReport.report)"></div>
+        </template>
+      </div>
+    </el-dialog>
 
   </div>
 </template>
@@ -210,7 +284,7 @@ import { ref, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import VChart from 'vue-echarts';
-import http from '@/api/http';
+import http, { aiAnalysisHttp } from '@/api/http';
 import { getStockSignals } from '@/api/modules/stockData';
 
 interface Signal {
@@ -256,6 +330,15 @@ const trendLoading = ref(false);
 const indicatorsData = ref<any[]>([]);
 const analysisRecords = ref<any[]>([]);
 const analysisLoading = ref(false);
+/** 高级分析 */
+const advancedReportList = ref<{ id: number; code: string; name: string; created_at: string }[]>([]);
+const advancedReportListLoading = ref(false);
+const advancedReportLoading = ref(false);
+const advancedReportDialogVisible = ref(false);
+const advancedReportResult = ref<{ report: string; download_url: string | null } | null>(null);
+const viewReportContentDialogVisible = ref(false);
+const currentViewReport = ref<{ report: string; name: string; created_at: string; download_url: string | null } | null>(null);
+const viewReportContentLoading = ref(false);
 
 const showSignalByType = (st: string | undefined) => {
   if (st === 'momentum') return signalFilterMomentum.value;
@@ -1436,6 +1519,117 @@ const loadAnalysisRecords = async () => {
   }
 };
 
+// 加载高级分析报告列表
+const loadAdvancedReports = async () => {
+  if (!stockCode.value) return;
+  advancedReportListLoading.value = true;
+  try {
+    const res = await http.get('/api/financial-report/stock-reports', { params: { code: stockCode.value } }) as { status?: string; list?: typeof advancedReportList.value };
+    if (res?.status === 'success' && Array.isArray(res?.list)) {
+      advancedReportList.value = res.list;
+    } else {
+      advancedReportList.value = [];
+    }
+  } catch {
+    advancedReportList.value = [];
+    ElMessage.error('获取报告列表失败');
+  } finally {
+    advancedReportListLoading.value = false;
+  }
+};
+
+// 进行高级分析
+const runAdvancedReport = async () => {
+  if (!stockCode.value) {
+    ElMessage.warning('请先选择股票');
+    return;
+  }
+  advancedReportLoading.value = true;
+  advancedReportResult.value = null;
+  advancedReportDialogVisible.value = true;
+  try {
+    const name = (route.query.name as string) || stockInfo.value?.name || '';
+    const res = await aiAnalysisHttp.post('/api/financial-report/stock-report', {
+      code: stockCode.value,
+      name
+    }) as { status?: string; report_id?: number; download_url?: string; report?: string; message?: string };
+    if (res?.status === 'success') {
+      advancedReportResult.value = {
+        report: res?.report ?? '',
+        download_url: res?.download_url ?? null
+      };
+      ElMessage.success(res?.message || '报告已生成');
+      loadAdvancedReports();
+    } else {
+      ElMessage.error((res as any)?.message || '高级分析失败');
+      advancedReportDialogVisible.value = false;
+    }
+  } catch (e: any) {
+    const msg = e?.response?.data?.message || e?.message || '高级分析请求失败';
+    ElMessage.error(msg);
+    advancedReportDialogVisible.value = false;
+  } finally {
+    advancedReportLoading.value = false;
+  }
+};
+
+// 查看报告内容
+const openReportContent = async (row: { id: number }) => {
+  viewReportContentDialogVisible.value = true;
+  currentViewReport.value = null;
+  viewReportContentLoading.value = true;
+  try {
+    const res = await http.get(`/api/financial-report/report/${row.id}`) as { status?: string; report?: string; name?: string; created_at?: string; download_url?: string };
+    if (res?.status === 'success') {
+      currentViewReport.value = {
+        report: res?.report ?? '',
+        name: res?.name ?? '',
+        created_at: res?.created_at ?? '',
+        download_url: res?.download_url ?? null
+      };
+    } else {
+      ElMessage.error('获取报告失败');
+    }
+  } catch {
+    ElMessage.error('获取报告失败');
+  } finally {
+    viewReportContentLoading.value = false;
+  }
+};
+
+function downloadReportPdf(url: string | null) {
+  if (url) window.open(url, '_blank');
+  else ElMessage.warning('暂无 PDF');
+}
+
+function escapeHtml(s: string): string {
+  const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+  return s.replace(/[&<>"']/g, (m) => map[m]);
+}
+
+function formatReportMarkdown(md: string): string {
+  if (!md) return '';
+  let html = escapeHtml(md);
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre class="markdown-code-block"><code class="language-$1">$2</code></pre>');
+  html = html.replace(/`([^`]+)`/g, '<code class="markdown-inline-code">$1</code>');
+  html = html.replace(/^###### (.*)$/gm, '<h6>$1</h6>');
+  html = html.replace(/^##### (.*)$/gm, '<h5>$1</h5>');
+  html = html.replace(/^#### (.*)$/gm, '<h4>$1</h4>');
+  html = html.replace(/^### (.*)$/gm, '<h3>$1</h3>');
+  html = html.replace(/^## (.*)$/gm, '<h2>$1</h2>');
+  html = html.replace(/^# (.*)$/gm, '<h1>$1</h1>');
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="markdown-link">$1</a>');
+  html = html.replace(/^---$/gm, '<hr class="markdown-hr">');
+  html = html.replace(/^>\s+(.+)$/gm, '<blockquote class="markdown-quote">$1</blockquote>');
+  html = html.replace(/^[\s]*[-*+]\s+(.+)$/gm, '<li>$1</li>');
+  html = html.replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>');
+  html = html.replace(/\n\n/g, '</p><p>');
+  html = html.replace(/\n/g, '<br>');
+  return '<div class="markdown-content">' + html + '</div>';
+}
+
 const getDecisionTagType = (decision: string) => {
   if (!decision) return 'info';
   const d = (decision || '').toLowerCase();
@@ -1457,12 +1651,13 @@ const triggerAutoAnalysis = async () => {
   }
 };
 
-onMounted(() => {
+onMounted(async () => {
   stockCode.value = (route.params.code as string) || (route.query.code as string) || '';
   if (stockCode.value) {
     loadData();
     triggerAutoAnalysis();
     loadAnalysisRecords();
+    loadAdvancedReports();
   } else {
     ElMessage.warning('请提供股票代码');
   }
@@ -1579,5 +1774,52 @@ onMounted(() => {
     color: #67c23a;
     font-weight: bold;
   }
+
+  .advanced-report-card {
+    margin-bottom: 20px;
+  }
+
+  .advanced-report-progress {
+    text-align: center;
+    padding: 40px 20px;
+  }
+  .advanced-report-progress .progress-icon {
+    font-size: 36px;
+    color: #667eea;
+  }
+  .advanced-report-progress .progress-text {
+    margin: 12px 0 8px 0;
+    font-size: 16px;
+  }
+  .advanced-report-progress .progress-hint {
+    margin: 0;
+    font-size: 13px;
+    color: #909399;
+  }
+  .advanced-report-toolbar {
+    margin-bottom: 12px;
+  }
+  .advanced-report-body {
+    max-height: 72vh;
+    overflow-y: auto;
+  }
+  .advanced-report-actions .report-meta {
+    font-size: 14px;
+    color: #606266;
+  }
+  .markdown-content {
+    line-height: 1.8;
+    font-size: 14px;
+  }
+  .markdown-content :deep(h1) { font-size: 1.5rem; margin: 1rem 0; }
+  .markdown-content :deep(h2) { font-size: 1.3rem; margin: 0.8rem 0; }
+  .markdown-content :deep(h3) { font-size: 1.1rem; margin: 0.6rem 0; }
+  .markdown-content :deep(p) { margin: 1rem 0; }
+  .markdown-content :deep(ul), .markdown-content :deep(ol) { margin: 1rem 0; }
+  .markdown-content :deep(li) { margin: 0.5rem 0; }
+  .markdown-content :deep(code) { background: rgba(102, 126, 234, 0.1); padding: 2px 6px; border-radius: 4px; }
+  .markdown-content :deep(pre) { background: #f5f7fa; padding: 12px; border-radius: 6px; overflow-x: auto; }
+  .markdown-content :deep(blockquote) { border-left: 4px solid #667eea; padding-left: 12px; margin: 1rem 0; color: #606266; }
+  .markdown-content :deep(a) { color: #667eea; }
 }
 </style>
