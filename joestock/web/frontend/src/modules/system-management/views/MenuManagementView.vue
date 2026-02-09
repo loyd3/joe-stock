@@ -39,7 +39,7 @@
             <!-- 菜单名称和图标 -->
             <div class="node-info">
               <i v-if="data.icon" :class="['menu-icon', data.icon]"></i>
-              <span class="menu-name">{{ data.name }}</span>
+              <span class="menu-name">{{ typeof data.name === 'string' ? data.name : '-' }}</span>
               <!-- <el-tag 
                 :type="node.level === 1 ? 'primary' : node.level === 2 ? 'success' : 'info'" 
                 size="small" 
@@ -126,13 +126,14 @@
               placeholder="选择父菜单（留空表示顶级菜单）"
               clearable
               filterable
+              popper-class="menu-parent-select-popper"
               style="width: 100%"
             >
               <el-option
                 v-for="menu in availableParents"
                 :key="menu.id"
                 :label="getMenuLabel(menu)"
-                :value="menu.id"
+                :value="Number(menu.id)"
               />
             </el-select>
             <div class="form-item-tip">留空表示创建顶级菜单（主页面）</div>
@@ -319,6 +320,8 @@ const load = async () => {
       const processNode = (node: any): any => {
         const processed = {
           ...node,
+          name: typeof node?.name === 'string' ? node.name : '',
+          type: typeof node?.type === 'string' ? node.type : '其他',
           is_edited: false,
           is_new: false,
           // 统一字段名
@@ -421,45 +424,61 @@ const getDialogTitle = (): string => {
 
 // 获取可用父菜单列表（用于下拉选择）
 const availableParents = computed(() => {
-  // 一级菜单可以选择无父菜单（null）
-  // 二级菜单可以选择一级菜单作为父菜单
-  // 三级菜单可以选择二级菜单作为父菜单
   const level = getMenuLevel();
-  if (level === 1) {
-    return []; // 一级菜单不需要父菜单
-  }
+  if (level === 1) return [];
+  let list: any[] = [];
   if (level === 2) {
-    // 二级菜单的父菜单应该是一级菜单（type='主页面'）
-    return rows.value.filter((m: any) => !m.parentId && m.type === '主页面');
+    list = rows.value.filter((m: any) => !m.parentId && m.id != null);
+  } else {
+    // 三级菜单的父菜单：所有二级菜单（其父为顶级菜单）
+    list = rows.value.filter((m: any) => {
+      if (!m.parentId || !m.id) return false;
+      const parent = rows.value.find((p: any) => Number(p?.id) === Number(m.parentId));
+      return parent && !parent.parentId;
+    });
   }
-  // 三级菜单的父菜单应该是二级菜单
-  return rows.value.filter((m: any) => {
-    const parent = rows.value.find((p: any) => p.id === m.parentId);
-    return parent && !parent.parentId && parent.type === '主页面';
-  });
+  // 确保当前选中的父菜单在列表中（避免因过滤导致选中项不显示）
+  const pid = editingMenu.value.parentId;
+  if (pid != null && list.every((m: any) => Number(m?.id) !== Number(pid))) {
+    const currentParent = rows.value.find((p: any) => Number(p?.id) === Number(pid));
+    if (currentParent) list = [currentParent, ...list];
+  }
+  return list;
 });
+
+// 安全转为字符串，避免 [object Object]
+const safeStr = (val: unknown): string => {
+  if (val == null) return '';
+  if (typeof val === 'string') return val;
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+  return '';
+};
 
 // 获取菜单显示标签（用于下拉选择）
 const getMenuLabel = (menu: any): string => {
-  return `${menu.name} (${menu.type || '其他'})`;
+  const name = safeStr(menu?.name);
+  const type = safeStr(menu?.type) || '其他';
+  return name ? `${name} (${type})` : `ID: ${menu?.id ?? ''}`;
 };
 
 // 打开菜单编辑对话框
 const openEditDialog = (menu?: any, node?: any, parentMenu?: any) => {
   if (menu) {
     // 编辑现有菜单
+    const rawParentId = menu.parentId ?? menu.parent_id ?? null;
     editingMenu.value = { 
       ...menu,
-      // 确保字段名统一
+      // 确保 parentId 为 number 以匹配 el-select 的 value 类型，避免选中不显示
+      parentId: rawParentId != null ? Number(rawParentId) : null,
       spaPath: menu.spaPath || menu.spa_path || null,
       tableName: menu.tableName || menu.table_name || null,
-      parentId: menu.parentId || menu.parent_id || null,
       isEnabled: menu.isEnabled !== undefined ? menu.isEnabled : (menu.is_enabled !== undefined ? menu.is_enabled : 1),
       isRealtime: menu.isRealtime !== undefined ? menu.isRealtime : (menu.is_realtime !== undefined ? menu.is_realtime : 0)
     };
   } else {
     // 新增菜单
     const level = parentMenu ? (getMenuLevel(parentMenu) + 1) : 1;
+    const rawPid = parentMenu ? (parentMenu.id ?? parentMenu.parentId) : null;
     editingMenu.value = {
       id: null,
       type: parentMenu ? parentMenu.type : '主页面',
@@ -472,7 +491,7 @@ const openEditDialog = (menu?: any, node?: any, parentMenu?: any) => {
       isRealtime: 0,
       orderBy: null,
       tableName: null,
-      parentId: parentMenu ? (parentMenu.id || parentMenu.parentId) : null
+      parentId: rawPid != null ? Number(rawPid) : null
     };
   }
   dialogVisible.value = true;
@@ -1044,5 +1063,12 @@ onMounted(() => {
     width: 90% !important;
     margin: 20px auto !important;
   }
+}
+</style>
+
+<!-- 父菜单下拉框样式：popper 渲染在 body 外，需单独 style 块。Element Plus 默认 max-height 274px，此处增大以完整显示所有父菜单 -->
+<style>
+.menu-parent-select-popper .el-select-dropdown__wrap {
+  max-height: 450px !important;
 }
 </style>

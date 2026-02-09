@@ -133,6 +133,14 @@ export function mergeMenuSections(backendSections: MenuSection[]): MenuSection[]
       // 过滤掉已隐藏的菜单项
       .filter(item => {
         return item.name !== '数据管理' && item.name !== '系统设置';
+      })
+      // 股票数据下不显示股票追踪
+      .filter(item => {
+        if (section.type === '股票数据') {
+          const path = item.spaPath || item.url || '';
+          return path !== '/stock-tracking' && item.name !== '股票追踪';
+        }
+        return true;
       });
     sectionMap.set(section.type, processedSection);
   });

@@ -104,18 +104,6 @@ const stockDataModule: ModuleConfig = {
       component: () => import('@/views/DataTableView.vue'),
       meta: { title: '数据表' }
     },
-    {
-      path: '/stock-tracking',
-      name: 'stock-tracking-list',
-      component: () => import('@/views/StockTrackingListView.vue'),
-      meta: { title: '股票追踪', icon: 'fa fa-eye' }
-    },
-    {
-      path: '/stock-tracking/:code',
-      name: 'stock-tracking-detail',
-      component: () => import('@/views/StockTrackingDetailView.vue'),
-      meta: { title: '股票追踪详情', icon: 'fa fa-line-chart' }
-    },
     // {
     //   path: '/stock-data/integration',
     //   name: 'stock-data-integration',
@@ -124,7 +112,6 @@ const stockDataModule: ModuleConfig = {
     // }
   ],
   menuItems: [
-    { path: '/stock-tracking', name: '股票追踪', icon: 'fa fa-eye', order: 0 },
     { path: '/stock-data/basic', name: '股票基本数据', icon: 'fa fa-book', order: 1 },
     { path: '/stock-data/indicator', name: '股票指标数据', icon: 'fa fa-list', order: 2 },
     { path: '/stock-data/kline', name: '股票K线形态', icon: 'fa fa-tag', order: 3 },
@@ -346,11 +333,24 @@ const userModule: ModuleConfig = {
       name: 'user-favorites',
       component: () => import('@/views/FavoritesView.vue'),
       meta: { title: '我的收藏' }
+    },
+    {
+      path: '/stock-tracking',
+      name: 'stock-tracking-list',
+      component: () => import('@/views/StockTrackingListView.vue'),
+      meta: { title: '股票追踪', icon: 'fa fa-eye' }
+    },
+    {
+      path: '/stock-tracking/:code',
+      name: 'stock-tracking-detail',
+      component: () => import('@/views/StockTrackingDetailView.vue'),
+      meta: { title: '股票追踪详情', icon: 'fa fa-line-chart' }
     }
   ],
   menuItems: [
     { path: '/user/account-settings', name: '个人资料', icon: 'fa fa-user', order: 1 },
-    { path: '/favorites', name: '我的收藏', icon: 'fa fa-star', order: 2 }
+    { path: '/favorites', name: '我的收藏', icon: 'fa fa-star', order: 2 },
+    { path: '/stock-tracking', name: '股票追踪', icon: 'fa fa-eye', order: 3 }
   ],
   apiModule: 'user'
 };

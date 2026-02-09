@@ -31,6 +31,15 @@
           <p>管理收藏的股票和数据</p>
         </el-card>
       </el-col>
+      <el-col :xs="24" :sm="12" :md="8">
+        <el-card shadow="hover" class="module-card" @click="navigateTo('/stock-tracking')">
+          <div class="card-icon">
+            <i class="fa fa-eye"></i>
+          </div>
+          <h3>股票追踪</h3>
+          <p>追踪关注股票的K线与AI分析</p>
+        </el-card>
+      </el-col>
     </el-row>
   </div>
 </template>
