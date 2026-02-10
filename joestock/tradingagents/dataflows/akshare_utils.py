@@ -143,11 +143,11 @@ class AKShareProvider:
                     'source': 'akshare'
                 }
             else:
-                return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'akshare'}
+                return {'symbol': symbol, 'name': '', 'source': 'akshare'}
                 
         except Exception as e:
             logger.error(f"❌ AKShare获取股票信息失败: {e}")
-            return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'akshare'}
+            return {'symbol': symbol, 'name': '', 'source': 'akshare'}
 
     def get_hk_stock_data(self, symbol: str, start_date: str = None, end_date: str = None) -> Optional[pd.DataFrame]:
         """

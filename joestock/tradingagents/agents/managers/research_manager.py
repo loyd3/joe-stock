@@ -42,12 +42,12 @@ def create_research_manager(llm, memory):
 以下是您对错误的过去反思：
 \"{past_memory_str}\"
 
-以下是综合分析报告：
+以下是综合分析报告（决策时以市场与基本面为主，社媒与新闻仅作次要参考；社媒整体悲观时可考虑逆向思维——可能是建仓机会，社媒过热时需警惕追高）：
 市场研究：{market_research_report}
 
-情绪分析：{sentiment_report}
+情绪分析（参考权重较低）：{sentiment_report}
 
-新闻分析：{news_report}
+新闻分析（参考权重较低）：{news_report}
 
 以下是辩论：
 辩论历史：

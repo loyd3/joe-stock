@@ -317,19 +317,19 @@ class TushareDataAdapter:
             Dict: 股票基本信息
         """
         if not self.provider or not self.provider.connected:
-            return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'unknown'}
+            return {'symbol': symbol, 'name': '', 'source': 'unknown'}
         
         try:
             info = self.provider.get_stock_info(symbol)
-            if info and info.get('name') and info.get('name') != f'股票{symbol}':
+            if info and info.get('name'):
                 logger.debug(f"✅ 从Tushare获取{symbol}基本信息成功")
                 return info
             else:
-                return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'unknown'}
+                return {'symbol': symbol, 'name': '', 'source': 'unknown'}
 
         except Exception as e:
             logger.error(f"❌ 获取{symbol}股票信息失败: {e}")
-            return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'unknown'}
+            return {'symbol': symbol, 'name': '', 'source': 'unknown'}
     
     def search_stocks(self, keyword: str) -> pd.DataFrame:
         """

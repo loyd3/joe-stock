@@ -6,7 +6,7 @@
         <div class="banner-left">
           <h1 class="banner-title">
             <i class="fa fa-eye banner-icon"></i>
-            {{ stockInfo?.name || stockCode }} ({{ stockCode }})
+            {{ displayStockName }} ({{ stockCode }})
           </h1>
           <p class="banner-subtitle">
             股票追踪详情 - K线图与技术指标买卖点信号
@@ -62,8 +62,8 @@
               <el-option label="180天" :value="180" />
               <el-option label="360天" :value="360" />
             </el-select>
-            <el-button size="small" @click="loadData">
-              <i class="fa fa-refresh"></i> 刷新
+            <el-button size="small" :loading="klineLoading" @click="loadData(true)">
+              <i class="fa fa-refresh"></i> 刷新并重新获取
             </el-button>
           </div>
         </div>
@@ -339,6 +339,11 @@ const advancedReportResult = ref<{ report: string; download_url: string | null }
 const viewReportContentDialogVisible = ref(false);
 const currentViewReport = ref<{ report: string; name: string; created_at: string; download_url: string | null } | null>(null);
 const viewReportContentLoading = ref(false);
+
+/** 展示用股票名：优先 stockInfo.name，其次路由 query.name（从追踪列表带入），最后代码 */
+const displayStockName = computed(() =>
+  stockInfo.value?.name || (route.query.name as string) || stockCode.value || ''
+);
 
 const showSignalByType = (st: string | undefined) => {
   if (st === 'momentum') return signalFilterMomentum.value;
@@ -745,8 +750,7 @@ const klineOption = computed(() => {
 
   const dates = klineData.value.map(d => d.date);
   const candlestickData = klineData.value.map(d => [d.open, d.close, d.low, d.high]);
-  const volumes = klineData.value.map(d => d.volume);
-  
+
   // 计算均线（含动量三线 7/13/40 日）
   const ma5 = calculateMA(5, klineData.value.map(d => d.close));
   const ma7 = calculateMA(7, klineData.value.map(d => d.close));
@@ -845,18 +849,11 @@ const klineOption = computed(() => {
       scale: true,
       boundaryGap: false
     },
-    yAxis: [
-      {
-        type: 'value',
-        scale: true,
-        splitArea: { show: true }
-      },
-      {
-        type: 'value',
-        scale: true,
-        splitArea: { show: false }
-      }
-    ],
+    yAxis: {
+      type: 'value',
+      scale: true,
+      splitArea: { show: true }
+    },
     dataZoom: [
       {
         type: 'inside',
@@ -934,19 +931,6 @@ const klineOption = computed(() => {
         data: ma60,
         smooth: true,
         lineStyle: { width: 1 }
-      },
-      {
-        name: '成交量',
-        type: 'bar',
-        yAxisIndex: 1,
-        data: volumes,
-        itemStyle: {
-          color: (params: any) => {
-            const index = params.dataIndex;
-            const item = klineData.value[index];
-            return item.close >= item.open ? '#ef5350' : '#26a69a';
-          }
-        }
       }
     ]
   };
@@ -967,7 +951,8 @@ function calculateMA(period: number, data: number[]): number[] {
 }
 
 // 统一加载：基本信息 + K线 + 技术指标（并行请求，减少等待时间）
-const loadData = async () => {
+// forceRefresh: true 时强制从网络重新获取数据并覆盖缓存
+const loadData = async (forceRefresh = false) => {
   if (!stockCode.value) return;
   klineLoading.value = true;
   trendLoading.value = true;
@@ -975,10 +960,17 @@ const loadData = async () => {
     const today = new Date().toISOString().slice(0, 10);
     const startDate = new Date(Date.now() - klineDays.value * 24 * 3600 * 1000).toISOString().slice(0, 10);
 
-    // 并行请求：股票详情 + 买卖点信号
+    // 并行请求：股票详情 + 买卖点信号（刷新时传 refresh=true 强制重新拉取，并传 stock_name 供后端保存）
+    const nameForRefresh = (stockInfo.value?.name || (route.query.name as string) || '').trim();
     const [res, sigRes] = await Promise.all([
       http.get('/api/stock-detail/save', {
-        params: { code: stockCode.value, type: 'all', days: klineDays.value }
+        params: {
+          code: stockCode.value,
+          type: 'all',
+          days: klineDays.value,
+          refresh: forceRefresh ? 'true' : 'false',
+          ...(forceRefresh && nameForRefresh ? { stock_name: nameForRefresh } : {})
+        }
       }),
       getStockSignals({
         code: stockCode.value,
@@ -997,9 +989,13 @@ const loadData = async () => {
 
     const d = res.data;
 
-    // 基本信息
-    if (d.basicInfo) {
-      stockInfo.value = d.basicInfo;
+    // 基本信息（确保有 name：接口可能返回 stockName，或从路由 query 带入）
+    const resData = d as { basicInfo?: { name?: string }; stockName?: string };
+    if (resData.basicInfo) {
+      const name = resData.basicInfo.name || resData.stockName || (route.query.name as string) || '';
+      stockInfo.value = { ...resData.basicInfo, name: name || resData.basicInfo.name };
+    } else if (resData.stockName || route.query.name) {
+      stockInfo.value = { name: resData.stockName || (route.query.name as string) };
     }
 
     // K线（必选）

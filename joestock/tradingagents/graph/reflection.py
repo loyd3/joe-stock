@@ -30,8 +30,8 @@ Your goal is to deliver detailed insights into investment decisions and highligh
      - Technical signals.
      - Price movement analysis.
      - Overall market data analysis 
-     - News analysis.
-     - Social media and sentiment analysis.
+     - News analysis (lower weight; secondary to market and fundamentals).
+     - Social media and sentiment analysis (lower weight; use contrarian interpretation: widespread pessimism may signal opportunity, excessive optimism may signal caution).
      - Fundamental data analysis.
      - Weight the importance of each factor in the decision-making process.
 

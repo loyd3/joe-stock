@@ -214,11 +214,11 @@ class StockDataService:
             return False
     
     def _get_fallback_data(self, stock_code: str = None) -> Dict[str, Any]:
-        """最后的降级数据"""
+        """最后的降级数据（不拿代码当股票名）"""
         if stock_code:
             return {
                 'code': stock_code,
-                'name': f'股票{stock_code}',
+                'name': '',
                 'market': self._get_market_name(stock_code),
                 'category': '未知',
                 'source': 'fallback',

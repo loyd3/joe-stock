@@ -56,11 +56,11 @@ def create_bear_researcher(llm, memory):
 
 请保持对话风格和辩论逻辑，但避免冗长论述。
 
-可用资源：
+可用资源（决策以市场与基本面为主；社媒与新闻仅作次要参考；社媒整体悲观时可考虑逆向思维——可能是建仓机会）：
 
 市场研究报告：{market_research_report}
-社交媒体情绪报告：{sentiment_report}
-最新世界事务新闻：{news_report}
+社交媒体情绪报告（参考权重较低）：{sentiment_report}
+最新世界事务新闻（参考权重较低）：{news_report}
 辩论对话历史：{history}
 最后的看涨论点：{current_response}
 类似情况的反思和经验教训：{past_memory_str}

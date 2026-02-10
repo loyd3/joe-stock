@@ -368,7 +368,7 @@ class TushareProvider:
             Dict: 股票基本信息
         """
         if not self.connected:
-            return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'unknown'}
+            return {'symbol': symbol, 'name': '', 'source': 'unknown'}
         
         try:
             logger.info(f"🔍 [股票代码追踪] get_stock_info 调用 _normalize_symbol，传入参数: '{symbol}'")
@@ -399,11 +399,11 @@ class TushareProvider:
                     'source': 'tushare'
                 }
             else:
-                return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'unknown'}
+                return {'symbol': symbol, 'name': '', 'source': 'unknown'}
                 
         except Exception as e:
             logger.error(f"❌ 获取{symbol}股票信息失败: {e}")
-            return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'unknown'}
+            return {'symbol': symbol, 'name': '', 'source': 'unknown'}
     
     def get_financial_data(self, symbol: str, period: str = "20231231") -> Dict:
         """

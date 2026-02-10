@@ -694,9 +694,9 @@ class DataSourceManager:
             data = adapter.get_stock_data(symbol, start_date, end_date)
 
             if data is not None and not data.empty:
-                # 获取股票基本信息
+                # 获取股票基本信息（不拿代码当股票名，无名称时留空或显示未知）
                 stock_info = adapter.get_stock_info(symbol)
-                stock_name = stock_info.get('name', f'股票{symbol}') if stock_info else f'股票{symbol}'
+                stock_name = (stock_info.get('name') or '').strip() if stock_info else ''
 
                 # 计算最新价格和涨跌幅
                 latest_data = data.iloc[-1]
@@ -705,8 +705,8 @@ class DataSourceManager:
                 change = latest_price - prev_close
                 change_pct = (change / prev_close * 100) if prev_close != 0 else 0
 
-                # 格式化数据报告
-                result = f"📊 {stock_name}({symbol}) - Tushare数据\n"
+                # 格式化数据报告（无名称时不使用代码替代）
+                result = f"📊 {stock_name or '未知'}({symbol}) - Tushare数据\n"
                 result += f"数据期间: {start_date} 至 {end_date}\n"
                 result += f"数据条数: {len(data)}条\n\n"
 
@@ -997,8 +997,8 @@ class DataSourceManager:
                 info_str = get_china_stock_info_tushare(symbol)
                 result = self._parse_stock_info_string(info_str, symbol)
 
-                # 检查是否获取到有效信息
-                if result.get('name') and result['name'] != f'股票{symbol}':
+                # 检查是否获取到有效信息（有效名称：非空，且不用代码当名称）
+                if result.get('name'):
                     logger.info(f"✅ [股票信息] Tushare成功获取{symbol}信息")
                     return result
                 else:
@@ -1008,7 +1008,7 @@ class DataSourceManager:
                 adapter = self.get_data_adapter()
                 if adapter and hasattr(adapter, 'get_stock_info'):
                     result = adapter.get_stock_info(symbol)
-                    if result.get('name') and result['name'] != f'股票{symbol}':
+                    if result.get('name'):
                         logger.info(f"✅ [股票信息] {self.current_source.value}成功获取{symbol}信息")
                         return result
                     else:
@@ -1062,7 +1062,7 @@ class DataSourceManager:
                         continue
 
                 # 检查是否获取到有效信息
-                if result.get('name') and result['name'] != f'股票{symbol}':
+                if result.get('name'):
                     logger.info(f"✅ [股票信息] 备用数据源{source_name}成功获取{symbol}信息")
                     return result
                 else:
@@ -1072,9 +1072,9 @@ class DataSourceManager:
                 logger.error(f"❌ [股票信息] 备用数据源{source_name}失败: {e}")
                 continue
 
-        # 所有数据源都失败，返回默认值
+        # 所有数据源都失败，返回默认值（不拿代码当股票名）
         logger.error(f"❌ [股票信息] 所有数据源都无法获取{symbol}的基本信息")
-        return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'unknown'}
+        return {'symbol': symbol, 'name': '', 'source': 'unknown'}
 
     def _get_akshare_stock_info(self, symbol: str) -> Dict:
         """使用AKShare获取股票基本信息"""
@@ -1088,12 +1088,12 @@ class DataSourceManager:
                 # 转换为字典格式
                 info = {'symbol': symbol, 'source': 'akshare'}
 
-                # 提取股票名称
+                # 提取股票名称（不拿代码当股票名）
                 name_row = stock_info[stock_info['item'] == '股票简称']
                 if not name_row.empty:
                     info['name'] = name_row['value'].iloc[0]
                 else:
-                    info['name'] = f'股票{symbol}'
+                    info['name'] = ''
 
                 # 提取其他信息
                 info['area'] = '未知'  # AKShare没有地区信息
@@ -1103,11 +1103,11 @@ class DataSourceManager:
 
                 return info
             else:
-                return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'akshare'}
+                return {'symbol': symbol, 'name': '', 'source': 'akshare'}
 
         except Exception as e:
             logger.error(f"❌ [股票信息] AKShare获取失败: {e}")
-            return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'akshare', 'error': str(e)}
+            return {'symbol': symbol, 'name': '', 'source': 'akshare', 'error': str(e)}
 
     def _get_baostock_stock_info(self, symbol: str) -> Dict:
         """使用BaoStock获取股票基本信息"""
@@ -1124,14 +1124,14 @@ class DataSourceManager:
             lg = bs.login()
             if lg.error_code != '0':
                 logger.error(f"❌ [股票信息] BaoStock登录失败: {lg.error_msg}")
-                return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'baostock'}
+                return {'symbol': symbol, 'name': '', 'source': 'baostock'}
 
             # 查询股票基本信息
             rs = bs.query_stock_basic(code=bs_code)
             if rs.error_code != '0':
                 bs.logout()
                 logger.error(f"❌ [股票信息] BaoStock查询失败: {rs.error_msg}")
-                return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'baostock'}
+                return {'symbol': symbol, 'name': '', 'source': 'baostock'}
 
             # 解析结果
             data_list = []
@@ -1152,11 +1152,11 @@ class DataSourceManager:
 
                 return info
             else:
-                return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'baostock'}
+                return {'symbol': symbol, 'name': '', 'source': 'baostock'}
 
         except Exception as e:
             logger.error(f"❌ [股票信息] BaoStock获取失败: {e}")
-            return {'symbol': symbol, 'name': f'股票{symbol}', 'source': 'baostock', 'error': str(e)}
+            return {'symbol': symbol, 'name': '', 'source': 'baostock', 'error': str(e)}
 
     def _parse_stock_info_string(self, info_str: str, symbol: str) -> Dict:
         """解析股票信息字符串为字典"""
@@ -1181,11 +1181,13 @@ class DataSourceManager:
                     elif '上市日期' in key:
                         info['list_date'] = value
             
+            if 'name' not in info:
+                info['name'] = ''
             return info
             
         except Exception as e:
             logger.error(f"⚠️ 解析股票信息失败: {e}")
-            return {'symbol': symbol, 'name': f'股票{symbol}', 'source': self.current_source.value}
+            return {'symbol': symbol, 'name': '', 'source': self.current_source.value}
 
 
 # 全局数据源管理器实例

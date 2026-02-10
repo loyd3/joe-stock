@@ -49,6 +49,20 @@ MOMENTUM_SIGNAL_WEIGHTS = {
     'momentum_sell_signal': 6,     # 为主：动量三线卖出体系（死叉/破13日线/破通道中线）
 }
 
+# K 线形态与买卖融合：看涨形态日不轻易出卖信号，看跌形态日不轻易出买信号（与 scoring_engine 一致）
+PATTERN_BULLISH_KEYS = frozenset([
+    'three_white_soldiers', 'morning_star', 'morning_doji_star', 'engulfing_pattern', 'abandoned_baby', 'piercing_pattern',
+    'hammer', 'inverted_hammer', 'dragonfly_doji', 'three_inside_up_down', 'three_outside_up_down', 'breakaway',
+    'belt_hold', 'three_stars_in_the_south', 'ladder_bottom', 'matching_low', 'homing_pigeon', 'concealing_baby_swallow',
+    'harami_pattern', 'harami_cross_pattern', 'takuri', 'long_line_candle', 'mat_hold', 'counterattack',
+])
+PATTERN_BEARISH_KEYS = frozenset([
+    'three_black_crows', 'evening_star', 'evening_doji_star', 'dark_cloud_cover', 'three_line_strike',
+    'hanging_man', 'shooting_star', 'gravestone_doji', 'tow_crows', 'upside_gap_two_crows', 'identical_three_crows',
+    'hikkake_pattern', 'modified_hikkake_pattern', 'in_neck_pattern', 'on_neck_pattern', 'thrusting_pattern',
+    'stalled_pattern', 'advance_block', 'high_wave_candle',
+])
+
 
 # AI 建议 -1/0/1 映射到 ±10，与 technical 同量级
 AI_SIGNAL_SCALE = 10.0
@@ -59,6 +73,51 @@ def _get_signal_config(strategy_mode: str):
     if strategy_mode == STRATEGY_MOMENTUM_THREE_LINE:
         return MOMENTUM_SIGNAL_COLS, MOMENTUM_SIGNAL_WEIGHTS
     return BASIC_SIGNAL_COLS, BASIC_SIGNAL_WEIGHTS
+
+
+def _add_pattern_filter(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    对 OHLC 做 K 线形态识别，写回 pattern_adj：1=当日有看涨形态，-1=看跌形态，0=无。
+    用于与买卖信号融合：看跌形态日不给出买信号，看涨形态日不给出卖信号。
+    """
+    df = _ensure_ohlc(df)
+    if len(df) < 3:
+        df['pattern_adj'] = 0
+        return df
+    try:
+        import joestock.core.pattern.pattern_recognitions as kpr
+        from joestock.core.tablestructure import STOCK_KLINE_PATTERN_DATA
+        stock_column = STOCK_KLINE_PATTERN_DATA.get('columns') or {}
+        pat_df = pd.DataFrame({
+            'date': pd.to_datetime(df['Date']).dt.strftime('%Y-%m-%d'),
+            'open': df['Open'].astype(float),
+            'high': df['High'].astype(float),
+            'low': df['Low'].astype(float),
+            'close': df['Close'].astype(float),
+        }, index=df.index)
+        data = kpr.get_pattern_recognitions(pat_df, stock_column, threshold=None)
+        if data is None or data.empty:
+            df['pattern_adj'] = 0
+            return df
+        pattern_adj = pd.Series(0, index=df.index)
+        for idx in data.index:
+            if idx not in df.index:
+                continue
+            row = data.loc[idx]
+            for k in PATTERN_BULLISH_KEYS:
+                if k in row and row[k] is not None and row[k] != 0:
+                    pattern_adj.loc[idx] = 1
+                    break
+            if pattern_adj.loc[idx] == 0:
+                for k in PATTERN_BEARISH_KEYS:
+                    if k in row and row[k] is not None and row[k] != 0:
+                        pattern_adj.loc[idx] = -1
+                        break
+        df['pattern_adj'] = pattern_adj.reindex(df.index).fillna(0)
+    except Exception as e:
+        logger.debug("形态识别未启用或失败，跳过 pattern_adj: %s", e)
+        df['pattern_adj'] = 0
+    return df
 
 
 def _apply_trade_signal_and_filter(
@@ -74,6 +133,7 @@ def _apply_trade_signal_and_filter(
     统一：根据 strategy_mode 选择基本信号或动量三线买卖，加权计算 total_signal、trade_signal。
     默认顺势+RSI 过滤。若 use_ai_signal=True，则融入 AI 建议。
     动量三线模式下，VIP 回踩买点不因 MA20 过滤。
+    技术形态融合：看跌形态日不给出买信号，看涨形态日不给出卖信号。
     """
     signal_cols, signal_weights = _get_signal_config(strategy_mode)
     for col in signal_cols:
@@ -102,6 +162,12 @@ def _apply_trade_signal_and_filter(
         df.loc[buy_drop, 'trade_signal'] = 0
         sell_drop = (df['trade_signal'] == -1) & ((df['Close'] > ma20) | (rsi < WIN_RATE_RSI_SELL_MIN))
         df.loc[sell_drop, 'trade_signal'] = 0
+    # 技术形态融合：看跌形态日（两只乌鸦、三胞胎乌鸦等）不给出买信号；看涨形态日（晨星、吞噬等）不给出卖信号
+    if 'pattern_adj' in df.columns:
+        buy_drop_pat = (df['trade_signal'] == 1) & (df['pattern_adj'] == -1)
+        sell_drop_pat = (df['trade_signal'] == -1) & (df['pattern_adj'] == 1)
+        df.loc[buy_drop_pat, 'trade_signal'] = 0
+        df.loc[sell_drop_pat, 'trade_signal'] = 0
     return df
 
 
@@ -198,6 +264,7 @@ def get_signal_points(
         code = code or getattr(df, 'attrs', {}).get('code', '')
 
     df = _add_signals_by_strategy(df, strategy_mode)
+    df = _add_pattern_filter(df)
     df = _apply_trade_signal_and_filter(
         df, signal_threshold, strategy_mode, use_win_rate_filter,
         use_ai_signal=use_ai_signal,
@@ -402,6 +469,7 @@ def multi_signal_backtest(
         code = code or getattr(df, 'attrs', {}).get('code', '')
 
     df = _add_signals_by_strategy(df, strategy_mode)
+    df = _add_pattern_filter(df)
     df = _apply_trade_signal_and_filter(
         df, signal_threshold, strategy_mode, use_win_rate_filter,
         use_ai_signal=use_ai_signal,
