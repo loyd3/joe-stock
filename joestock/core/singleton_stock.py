@@ -14,6 +14,17 @@ __date__ = '2023/3/10 '
 
 # 读取当天股票数据
 class stock_data(metaclass=singleton_type):
+    """
+    读取并缓存指定日期的当天股票实时/基本行情数据（单例）。
+
+    主要用途：
+    1. 在每日基础数据作业 (`joestock/job/basic_data_daily_job.py`) 中被调用。
+    2. 获取当天的全市场股票数据，用于存储到 `cn_stock_spot` 表中。
+    3. 为 `stock_hist_data` 提供默认的股票列表来源。
+
+    注意：
+    由于是单例模式，同一进程生命周期内只会被初始化一次。
+    """
     def __init__(self, date):
         try:
             self.data = stf.fetch_stocks(date)
@@ -26,6 +37,19 @@ class stock_data(metaclass=singleton_type):
 
 # 读取股票历史数据
 class stock_hist_data(metaclass=singleton_type):
+    """
+    并发读取并缓存一批股票的历史交易数据（单例）。
+
+    主要用途：
+    1. 在每日指标计算作业 (`joestock/job/indicators_data_daily_job.py`) 中使用，用于计算 KDJ, MACD 等指标。
+    2. 在策略选股作业 (`joestock/job/strategy_data_daily_job.py`) 中使用，用于运行选股策略。
+    3. 在 K 线形态作业 (`joestock/job/klinepattern_data_daily_job.py`) 中使用。
+
+    实现细节：
+    - 如果未提供股票列表，默认使用 `stock_data(date)` 获取的当天所有股票。
+    - 使用 `ThreadPoolExecutor` 并发获取数据，提高效率。
+    - 使用 `trd.get_trade_hist_interval` 优化获取时间段，支持缓存。
+    """
     def __init__(self, date=None, stocks=None, workers=16):
         if stocks is None:
             sd = stock_data(date).get_data()

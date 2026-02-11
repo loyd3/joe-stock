@@ -286,6 +286,7 @@ import { ElMessage } from 'element-plus';
 import VChart from 'vue-echarts';
 import http, { aiAnalysisHttp } from '@/api/http';
 import { getStockSignals } from '@/api/modules/stockData';
+import { getBuySellSignals, calculateMA as calcMAForSignals, toTrackingSignal } from '@/utils/signalUtils';
 
 interface Signal {
   date: string;
@@ -1036,12 +1037,12 @@ const loadData = async (forceRefresh = false) => {
     }));
     const backendBuySet = new Set(backendBuy.map((p: { date: string }) => p.date));
     const backendSellSet = new Set(backendSell.map((p: { date: string }) => p.date));
-    if (indList.length >= 60) generateSignalsWithIndicators(indList);
-    else generateSignals();
-    const localBuy = buySignals.value.filter((p: { date: string }) => !backendBuySet.has(p.date));
-    const localSell = sellSignals.value.filter((p: { date: string }) => !backendSellSet.has(p.date));
-    buySignals.value = backendBuy.length > 0 ? [...backendBuy, ...localBuy] : buySignals.value;
-    sellSignals.value = backendSell.length > 0 ? [...backendSell, ...localSell] : sellSignals.value;
+    // 本地兜底：使用与股票详情、后端一致的基本信号逻辑（MA/RSI/MACD/吞没/锤子线/十字星）
+    const localSignals = generateLocalSignals();
+    const localBuy = localSignals.buy.filter((p: { date: string }) => !backendBuySet.has(p.date));
+    const localSell = localSignals.sell.filter((p: { date: string }) => !backendSellSet.has(p.date));
+    buySignals.value = backendBuy.length > 0 ? [...backendBuy, ...localBuy] : localSignals.buy;
+    sellSignals.value = backendSell.length > 0 ? [...backendSell, ...localSell] : localSignals.sell;
   } catch (error: any) {
     ElMessage.error('加载数据失败: ' + (error?.message || '未知错误'));
   } finally {
@@ -1050,373 +1051,22 @@ const loadData = async (forceRefresh = false) => {
   }
 };
 
-
-// 使用技术指标序列生成买卖点信号（更准确、更全）
-const generateSignalsWithIndicators = (indicatorsSeries: any[]) => {
-  if (!klineData.value || klineData.value.length < 60 || !indicatorsSeries || indicatorsSeries.length === 0) {
-    generateSignals(); // 回退到基础方法
-    return;
-  }
-
-  buySignals.value = [];
-  sellSignals.value = [];
-
-  // 将指标数据按日期建立索引
-  const indicatorsMap = new Map<string, any>();
-  indicatorsSeries.forEach((ind: any) => {
-    if (ind && ind.date) {
-      indicatorsMap.set(String(ind.date), ind);
-    }
-  });
-
-  // 计算均线
-  const closes = klineData.value.map(d => d.close);
-  const ma5 = calculateMA(5, closes);
-  const ma10 = calculateMA(10, closes);
-  const ma20 = calculateMA(20, closes);
-  const ma60 = calculateMA(60, closes);
-
-  // 遍历数据生成信号
-  for (let i = 60; i < klineData.value.length; i++) {
-    const data = klineData.value[i];
-    const date = data.date;
-    const price = data.close;
-    const prevData = klineData.value[i - 1];
-    const indicators = indicatorsMap.get(String(date));
-    const prevIndicators = prevData ? indicatorsMap.get(String(prevData.date)) : null;
-
-    if (!indicators) continue;
-
-    const rsi = indicators.rsi ?? indicators.rsi_6 ?? indicators.rsi_12;
-    const wr = indicators.wr_14 ?? indicators.wr_10 ?? indicators.wr_6;
-
-    // 买入信号
-    const buyReasons: string[] = [];
-    let buyStrength = 0;
-
-    if (i >= 60 && ma5[i] > ma10[i] && ma10[i] > ma20[i] && ma20[i] > ma60[i]) {
-      buyReasons.push('均线多头排列');
-      buyStrength += 1;
-    }
-    if (price > ma20[i] && prevData && prevData.close <= ma20[i - 1]) {
-      buyReasons.push('突破20日均线');
-      buyStrength += 1;
-    }
-    if (rsi != null && rsi < 30 && rsi > 20) {
-      buyReasons.push('RSI超卖');
-      buyStrength += 1;
-    }
-    if (indicators.macd != null && indicators.macds != null && prevIndicators &&
-        indicators.macd > indicators.macds && prevIndicators.macd <= prevIndicators.macds) {
-      buyReasons.push('MACD金叉');
-      buyStrength += 2;
-    }
-    if (indicators.kdjk != null && indicators.kdjd != null && prevIndicators &&
-        indicators.kdjk < 30 && indicators.kdjd < 30 &&
-        indicators.kdjk > indicators.kdjd && prevIndicators.kdjk <= prevIndicators.kdjd) {
-      buyReasons.push('KDJ低位金叉');
-      buyStrength += 1;
-    }
-    if (indicators.boll_lb != null && price <= indicators.boll_lb * 1.02) {
-      buyReasons.push('触及布林带下轨');
-      buyStrength += 1;
-    }
-    if (indicators.cci != null && indicators.cci < -100) {
-      buyReasons.push('CCI超卖');
-      buyStrength += 1;
-    }
-    if (wr != null && wr > 80) {
-      buyReasons.push('WR超卖');
-      buyStrength += 1;
-    }
-
-    if (buyReasons.length > 0 && buyStrength >= 2) {
-      buySignals.value.push({
-        date,
-        type: 'buy',
-        price,
-        indicator: buyReasons.join('、'),
-        reason: buyReasons.join('；'),
-        strength: Math.min(5, buyStrength)
-      });
-    }
-
-    // 卖出信号
-    const sellReasons: string[] = [];
-    let sellStrength = 0;
-
-    if (i >= 60 && ma5[i] < ma10[i] && ma10[i] < ma20[i] && ma20[i] < ma60[i]) {
-      sellReasons.push('均线空头排列');
-      sellStrength += 1;
-    }
-    if (price < ma20[i] && prevData && prevData.close >= ma20[i - 1]) {
-      sellReasons.push('跌破20日均线');
-      sellStrength += 1;
-    }
-    if (rsi != null && rsi > 70 && rsi < 80) {
-      sellReasons.push('RSI超买');
-      sellStrength += 1;
-    }
-    if (indicators.macd != null && indicators.macds != null && prevIndicators &&
-        indicators.macd < indicators.macds && prevIndicators.macd >= prevIndicators.macds) {
-      sellReasons.push('MACD死叉');
-      sellStrength += 2;
-    }
-    if (indicators.kdjk != null && indicators.kdjd != null && prevIndicators &&
-        indicators.kdjk > 70 && indicators.kdjd > 70 &&
-        indicators.kdjk < indicators.kdjd && prevIndicators.kdjk >= prevIndicators.kdjd) {
-      sellReasons.push('KDJ高位死叉');
-      sellStrength += 1;
-    }
-    if (indicators.boll_ub != null && price >= indicators.boll_ub * 0.98) {
-      sellReasons.push('触及布林带上轨');
-      sellStrength += 1;
-    }
-    if (indicators.cci != null && indicators.cci > 100) {
-      sellReasons.push('CCI超买');
-      sellStrength += 1;
-    }
-    if (wr != null && wr < 20) {
-      sellReasons.push('WR超买');
-      sellStrength += 1;
-    }
-
-    if (sellReasons.length > 0 && sellStrength >= 2) {
-      sellSignals.value.push({
-        date,
-        type: 'sell',
-        price,
-        indicator: sellReasons.join('、'),
-        reason: sellReasons.join('；'),
-        strength: Math.min(5, sellStrength)
-      });
-    }
-  }
-};
-
-// 生成买卖点信号（基础方法，不使用技术指标）
-const generateSignals = () => {
-  if (!klineData.value || klineData.value.length < 60) return;
-
-  buySignals.value = [];
-  sellSignals.value = [];
-
-  // 计算技术指标
-  const closes = klineData.value.map(d => d.close);
-  const highs = klineData.value.map(d => d.high);
-  const lows = klineData.value.map(d => d.low);
-  const volumes = klineData.value.map(d => d.volume);
-
-  // 计算均线
-  const ma5 = calculateMA(5, closes);
-  const ma10 = calculateMA(10, closes);
-  const ma20 = calculateMA(20, closes);
-  const ma60 = calculateMA(60, closes);
-
-  // 计算RSI
-  const rsi = calculateRSI(closes, 14);
-
-  // 计算MACD
-  const macd = calculateMACD(closes);
-
-  // 计算KDJ
-  const kdj = calculateKDJ(highs, lows, closes);
-
-  // 遍历数据生成信号
-  for (let i = 60; i < klineData.value.length; i++) {
-    const data = klineData.value[i];
-    const date = data.date;
-    const price = data.close;
-
-    // 买入信号
-    const buyReasons: string[] = [];
-    let buyStrength = 0;
-
-    // 1. 均线多头排列
-    if (i >= 60 && ma5[i] > ma10[i] && ma10[i] > ma20[i] && ma20[i] > ma60[i]) {
-      buyReasons.push('均线多头排列');
-      buyStrength += 1;
-    }
-
-    // 2. 价格突破均线
-    if (price > ma20[i] && klineData.value[i-1].close <= ma20[i-1]) {
-      buyReasons.push('突破20日均线');
-      buyStrength += 1;
-    }
-
-    // 3. RSI超卖
-    if (rsi[i] < 30 && rsi[i] > 20) {
-      buyReasons.push('RSI超卖');
-      buyStrength += 1;
-    }
-
-    // 4. MACD金叉
-    if (macd.macd[i] > macd.signal[i] && macd.macd[i-1] <= macd.signal[i-1]) {
-      buyReasons.push('MACD金叉');
-      buyStrength += 2;
-    }
-
-    // 5. KDJ低位金叉
-    if (kdj.k[i] < 30 && kdj.d[i] < 30 && kdj.k[i] > kdj.d[i] && kdj.k[i-1] <= kdj.d[i-1]) {
-      buyReasons.push('KDJ低位金叉');
-      buyStrength += 1;
-    }
-
-    // 6. 放量上涨
-    if (i > 0 && data.volume > volumes.slice(Math.max(0, i-20), i).reduce((a, b) => a + b, 0) / 20 * 1.5) {
-      if (data.close > klineData.value[i-1].close) {
-        buyReasons.push('放量上涨');
-        buyStrength += 1;
-      }
-    }
-
-    if (buyReasons.length > 0 && buyStrength >= 2) {
-      buySignals.value.push({
-        date,
-        type: 'buy',
-        price,
-        indicator: buyReasons.join('、'),
-        reason: buyReasons.join('；'),
-        strength: Math.min(5, buyStrength)
-      });
-    }
-
-    // 卖出信号
-    const sellReasons: string[] = [];
-    let sellStrength = 0;
-
-    // 1. 均线空头排列
-    if (i >= 60 && ma5[i] < ma10[i] && ma10[i] < ma20[i] && ma20[i] < ma60[i]) {
-      sellReasons.push('均线空头排列');
-      sellStrength += 1;
-    }
-
-    // 2. 价格跌破均线
-    if (price < ma20[i] && klineData.value[i-1].close >= ma20[i-1]) {
-      sellReasons.push('跌破20日均线');
-      sellStrength += 1;
-    }
-
-    // 3. RSI超买
-    if (rsi[i] > 70 && rsi[i] < 80) {
-      sellReasons.push('RSI超买');
-      sellStrength += 1;
-    }
-
-    // 4. MACD死叉
-    if (macd.macd[i] < macd.signal[i] && macd.macd[i-1] >= macd.signal[i-1]) {
-      sellReasons.push('MACD死叉');
-      sellStrength += 2;
-    }
-
-    // 5. KDJ高位死叉
-    if (kdj.k[i] > 70 && kdj.d[i] > 70 && kdj.k[i] < kdj.d[i] && kdj.k[i-1] >= kdj.d[i-1]) {
-      sellReasons.push('KDJ高位死叉');
-      sellStrength += 1;
-    }
-
-    // 6. 放量下跌
-    if (i > 0 && data.volume > volumes.slice(Math.max(0, i-20), i).reduce((a, b) => a + b, 0) / 20 * 1.5) {
-      if (data.close < klineData.value[i-1].close) {
-        sellReasons.push('放量下跌');
-        sellStrength += 1;
-      }
-    }
-
-    if (sellReasons.length > 0 && sellStrength >= 2) {
-      sellSignals.value.push({
-        date,
-        type: 'sell',
-        price,
-        indicator: sellReasons.join('、'),
-        reason: sellReasons.join('；'),
-        strength: Math.min(5, sellStrength)
-      });
-    }
-  }
-};
-
-// 计算RSI
-function calculateRSI(prices: number[], period: number): number[] {
-  const result: number[] = [];
-  const gains: number[] = [];
-  const losses: number[] = [];
-
-  for (let i = 1; i < prices.length; i++) {
-    const change = prices[i] - prices[i - 1];
-    gains.push(change > 0 ? change : 0);
-    losses.push(change < 0 ? -change : 0);
-  }
-
-  for (let i = 0; i < prices.length; i++) {
-    if (i < period) {
-      result.push(50);
-    } else {
-      const avgGain = gains.slice(i - period, i).reduce((a, b) => a + b, 0) / period;
-      const avgLoss = losses.slice(i - period, i).reduce((a, b) => a + b, 0) / period;
-      if (avgLoss === 0) {
-        result.push(100);
-      } else {
-        const rs = avgGain / avgLoss;
-        result.push(100 - (100 / (1 + rs)));
-      }
-    }
-  }
-  return result;
+/** 本地兜底：使用与股票详情、后端一致的基本信号逻辑（MA/RSI/MACD/吞没/锤子线/十字星） */
+function generateLocalSignals(): { buy: Signal[]; sell: Signal[] } {
+  if (!klineData.value || klineData.value.length < 3) return { buy: [], sell: [] };
+  const validRows = klineData.value.map(d => ({ date: d.date, open: d.open, high: d.high, low: d.low, close: d.close }));
+  const closes = validRows.map(r => r.close);
+  const ma5 = calcMAForSignals(5, closes);
+  const ma10 = calcMAForSignals(10, closes);
+  const ma20 = calcMAForSignals(20, closes);
+  const ma60 = calcMAForSignals(60, closes);
+  const { buyPoints, sellPoints } = getBuySellSignals(validRows, ma5, ma10, ma20, ma60);
+  return {
+    buy: buyPoints.map(p => toTrackingSignal(p, 'buy')),
+    sell: sellPoints.map(p => toTrackingSignal(p, 'sell'))
+  };
 }
 
-// 计算MACD
-function calculateMACD(prices: number[]): { macd: number[], signal: number[], histogram: number[] } {
-  const ema12 = calculateEMA(prices, 12);
-  const ema26 = calculateEMA(prices, 26);
-  const macd = ema12.map((v, i) => v - ema26[i]);
-  const signal = calculateEMA(macd, 9);
-  const histogram = macd.map((v, i) => v - signal[i]);
-  return { macd, signal, histogram };
-}
-
-// 计算EMA
-function calculateEMA(prices: number[], period: number): number[] {
-  const result: number[] = [];
-  const multiplier = 2 / (period + 1);
-  let ema = prices[0];
-  result.push(ema);
-  
-  for (let i = 1; i < prices.length; i++) {
-    ema = (prices[i] - ema) * multiplier + ema;
-    result.push(ema);
-  }
-  return result;
-}
-
-// 计算KDJ
-function calculateKDJ(highs: number[], lows: number[], closes: number[]): { k: number[], d: number[], j: number[] } {
-  const k: number[] = [];
-  const d: number[] = [];
-  const j: number[] = [];
-  const period = 9;
-
-  for (let i = 0; i < closes.length; i++) {
-    if (i < period - 1) {
-      k.push(50);
-      d.push(50);
-      j.push(50);
-    } else {
-      const high = Math.max(...highs.slice(i - period + 1, i + 1));
-      const low = Math.min(...lows.slice(i - period + 1, i + 1));
-      const rsv = ((closes[i] - low) / (high - low)) * 100;
-      const kValue = (k[i - 1] * 2 + rsv) / 3;
-      const dValue = (d[i - 1] * 2 + kValue) / 3;
-      const jValue = 3 * kValue - 2 * dValue;
-      k.push(kValue);
-      d.push(dValue);
-      j.push(jValue);
-    }
-  }
-  return { k, d, j };
-}
-
-// 格式化函数
 const formatPrice = (price?: number) => {
   if (price === null || price === undefined) return '-';
   return price.toFixed(2);

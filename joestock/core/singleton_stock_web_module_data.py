@@ -10,6 +10,17 @@ __date__ = '2023/3/10 '
 
 
 class stock_web_module_data(metaclass=singleton_type):
+    """
+    定义了 Web 模块的默认配置数据（硬编码）。
+
+    主要用途：
+    作为系统菜单和模块配置的**兜底（Fallback）机制**。
+    在 `joestock.web.base` 中被调用：
+    1. 当数据库表 `system_menu` 不存在或读取失败时，系统会加载此类中的 `data_list` 来构建左侧菜单。
+    2. 当需要获取某个特定模块的元数据（如列定义、排序规则）且数据库中未找到时，会查询此类。
+
+    如果生产环境数据库配置正常，此文件代码可能不会被执行；主要用于开发环境初始化或灾备恢复。
+    """
     def __init__(self):
         _data = {}
         self.data_list = [wmd.web_module_data(

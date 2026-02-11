@@ -1,6 +1,26 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+"""
+核心数据获取模块 (Data Fetcher)
+
+功能：
+封装了股票市场数据的获取逻辑，屏蔽底层数据源（爬虫、API、数据库、文件缓存）的差异。
+提供统一的接口供上层业务调用，支持数据清洗、标准化和多级缓存/降级策略。
+
+主要功能点：
+1. 股票实时/基本行情：`fetch_stocks` (支持多源自动降级), `fetch_etfs`
+2. 股票历史K线数据：`fetch_stock_hist` (支持本地pickle缓存), `stock_hist_cache`
+3. 资金流向与榜单：`fetch_stocks_fund_flow`, `fetch_stock_top_data` (龙虎榜), `fetch_stock_blocktrade_data` (大宗交易)
+4. 基础数据：`fetch_stocks_trade_date` (交易日历), `fetch_stocks_bonus` (分红配送)
+5. 辅助工具：`is_a_stock` (判断A股), `is_not_st` (过滤ST)
+
+项目中主要被以下模块调用：
+- `joestock.core.singleton_trade_date`: 初始化交易日历单例
+- `joestock.core.data_fetcher.data_fetcher_service`: 历史数据获取服务的底层实现
+- `joestock.job.*`: 各类定时数据抓取任务
+"""
+
 import logging
 import os.path
 import datetime
