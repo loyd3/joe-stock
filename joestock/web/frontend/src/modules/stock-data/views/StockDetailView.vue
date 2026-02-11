@@ -57,6 +57,28 @@
       </div>
     </el-card>
 
+    <!-- 股票基本信息（与股票追踪一致） -->
+    <el-card v-if="stockBasicInfo" shadow="hover" class="info-card">
+      <el-descriptions :column="4" border size="small">
+        <el-descriptions-item label="当前价格">
+          <span :class="getBasicPriceClass(stockBasicInfo.new_price, stockBasicInfo.pre_close_price)">
+            {{ formatBasicPrice(stockBasicInfo.new_price) }}
+          </span>
+        </el-descriptions-item>
+        <el-descriptions-item label="涨跌幅">
+          <span :class="getBasicChangeRateClass(stockBasicInfo.change_rate)">
+            {{ formatBasicChangeRate(stockBasicInfo.change_rate) }}
+          </span>
+        </el-descriptions-item>
+        <el-descriptions-item label="成交量">{{ formatBasicVolume(stockBasicInfo.volume) }}</el-descriptions-item>
+        <el-descriptions-item label="成交额">{{ formatBasicAmount(stockBasicInfo.deal_amount) }}</el-descriptions-item>
+        <el-descriptions-item label="市盈率">{{ formatBasicNumber(stockBasicInfo.pe9) }}</el-descriptions-item>
+        <el-descriptions-item label="市净率">{{ formatBasicNumber(stockBasicInfo.pbnewmrq) }}</el-descriptions-item>
+        <el-descriptions-item label="ROE">{{ formatBasicPercent(stockBasicInfo.roe_weight) }}</el-descriptions-item>
+        <el-descriptions-item label="行业">{{ stockBasicInfo.industry || '-' }}</el-descriptions-item>
+      </el-descriptions>
+    </el-card>
+
     <!-- Tab导航栏 -->
     <div class="tabs-container">
       <el-tabs v-model="activeTab" class="standalone-tabs">
@@ -201,6 +223,68 @@
                 style="width: 100%; height: 600px;"
               />
             </template>
+
+            <!-- 趋势图（与股票追踪一致） -->
+            <div v-if="hasKlineData && trendOption && Object.keys(trendOption).length > 0" class="detail-trend-section">
+              <div class="detail-trend-title">价格趋势</div>
+              <v-chart class="detail-trend-chart" :option="trendOption" :autoload="true" />
+            </div>
+
+            <!-- 买卖点信号列表（与股票追踪一致） -->
+            <div v-if="hasKlineData" class="detail-signals-section">
+              <div class="detail-section-title">买卖点信号</div>
+              <el-table :data="detailSignalsList" stripe border size="small">
+                <el-table-column prop="date" label="日期" width="120" />
+                <el-table-column prop="type" label="类型" width="80">
+                  <template #default="{ row }">
+                    <el-tag v-if="row.type === 'buy'" type="success" size="small">买入</el-tag>
+                    <el-tag v-else type="danger" size="small">卖出</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="value" label="价格" width="100" />
+                <el-table-column prop="name" label="名称" min-width="120" show-overflow-tooltip />
+                <el-table-column prop="signal_type" label="信号类型" width="100">
+                  <template #default="{ row }">
+                    {{ row.signal_type === 'momentum' ? '动量三线' : '基本信号' }}
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+
+            <!-- AI分析记录（与股票追踪一致） -->
+            <div class="detail-analysis-section">
+              <div class="detail-section-title">
+                <i class="fa fa-magic"></i> AI分析记录
+              </div>
+              <div v-loading="analysisLoading">
+                <el-table v-if="analysisRecords.length > 0" :data="analysisRecords" stripe border size="small">
+                  <el-table-column prop="analysis_date" label="分析日期" width="110" />
+                  <el-table-column prop="decision" label="决策" width="80">
+                    <template #default="{ row }">
+                      <el-tag :type="getDecisionTagType(row.decision)" size="small">{{ row.decision || '-' }}</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="confidence" label="置信度" width="90">
+                    <template #default="{ row }">
+                      {{ row.confidence != null ? ((row.confidence > 1 ? row.confidence : row.confidence * 100).toFixed(0) + '%') : '-' }}
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="信号" width="120">
+                    <template #default="{ row }">
+                      <el-tag v-if="row.buy_signal" type="success" size="small">买</el-tag>
+                      <el-tag v-if="row.hold_signal" type="info" size="small" style="margin-left: 4px">持</el-tag>
+                      <el-tag v-if="row.sell_signal" type="danger" size="small" style="margin-left: 4px">卖</el-tag>
+                      <span v-if="!row.buy_signal && !row.hold_signal && !row.sell_signal">-</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="current_price" label="当时价" width="90">
+                    <template #default="{ row }">{{ formatBasicPrice(row.current_price) }}</template>
+                  </el-table-column>
+                  <el-table-column prop="risk_level" label="风险" width="80" />
+                </el-table>
+                <el-empty v-else description="暂无AI分析记录" />
+              </div>
+            </div>
           </div>
         </template>
       </div>
@@ -302,6 +386,7 @@ import { ElMessage } from 'element-plus';
 import http, { aiAnalysisHttp } from '@/api/http';
 import { getStockKlineRecentYear, getStockBacktest, getStockSignals, type KlineItem, type BacktestResult, type SignalPointItem } from '@/api/modules/stockData';
 import * as echarts from 'echarts';
+import VChart from 'vue-echarts';
 
 const klineChartRef = ref<HTMLElement | null>(null);
 let klineChartInstance: echarts.ECharts | null = null;
@@ -363,6 +448,16 @@ const useBackendSignals = ref(true);
 const signalFilterMomentum = ref(true);
 const signalFilterBasic = ref(true);
 
+/** 股票基本信息（与股票追踪一致，由 stock-detail/save type=all 拉取） */
+const stockBasicInfo = ref<{
+  new_price?: number; pre_close_price?: number; change_rate?: number;
+  volume?: number; deal_amount?: number; pe9?: number; pbnewmrq?: number;
+  roe_weight?: number; industry?: string;
+} | null>(null);
+/** AI分析记录（与股票追踪一致） */
+const analysisRecords = ref<any[]>([]);
+const analysisLoading = ref(false);
+
 const stockCode = computed(() => {
   return (route.params.code as string) || (route.query.code as string) || '';
 });
@@ -372,6 +467,135 @@ const baiduGushitongUrl = computed(() => {
   // 与顶部按钮保持同一跳转规则
   return `https://gushitong.baidu.com/stock/ab-${stockCode.value}`;
 });
+
+// 股票基本信息（与股票追踪一致）
+const fetchStockBasicInfo = async () => {
+  if (!stockCode.value) return;
+  try {
+    const res = await http.get('/api/stock-detail/save', { params: { code: stockCode.value, type: 'all', days: '1' } }) as { data?: { basicInfo?: any } };
+    stockBasicInfo.value = res?.data?.basicInfo ?? null;
+  } catch {
+    stockBasicInfo.value = null;
+  }
+};
+
+// 买卖点信号列表（与股票追踪一致，来自后端信号）
+const detailSignalsList = computed(() => {
+  const backend = backendSignals.value;
+  const buy = (backend.buyPoints ?? []).map(p => ({
+    date: p.date,
+    type: 'buy' as const,
+    value: p.value,
+    name: p.name,
+    signal_type: p.signal_type
+  }));
+  const sell = (backend.sellPoints ?? []).map(p => ({
+    date: p.date,
+    type: 'sell' as const,
+    value: p.value,
+    name: p.name,
+    signal_type: p.signal_type
+  }));
+  return [...buy, ...sell].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+});
+
+// 趋势图配置（与股票追踪一致，价格趋势）
+const trendOption = computed(() => {
+  const list = klineDataFiltered.value;
+  if (!Array.isArray(list) || list.length === 0) return {};
+  const validRows: { date: string; close: number }[] = [];
+  for (const d of list) {
+    if (d == null) continue;
+    const row = d as Record<string, unknown>;
+    const close = toNum(row.close ?? row.new_price ?? row.Close ?? row.close_price);
+    if (close == null) continue;
+    validRows.push({
+      date: formatDate(row.date ?? row.trade_date ?? row.date_time),
+      close
+    });
+  }
+  if (validRows.length === 0) return {};
+  const dates = validRows.map(d => d.date);
+  const closes = validRows.map(d => d.close);
+  const ma5 = calculateMA(5, closes);
+  const ma20 = calculateMA(20, closes);
+  const ma60 = calculateMA(60, closes);
+  return {
+    tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
+    legend: { data: ['收盘价', 'MA5', 'MA20', 'MA60'], top: 8 },
+    grid: { left: '10%', right: '10%', bottom: '15%', top: 40 },
+    xAxis: { type: 'category', data: dates, boundaryGap: false },
+    yAxis: { type: 'value', scale: true },
+    series: [
+      { name: '收盘价', type: 'line', data: closes, smooth: true, lineStyle: { width: 2 } },
+      { name: 'MA5', type: 'line', data: ma5, smooth: true, lineStyle: { width: 1 } },
+      { name: 'MA20', type: 'line', data: ma20, smooth: true, lineStyle: { width: 1 } },
+      { name: 'MA60', type: 'line', data: ma60, smooth: true, lineStyle: { width: 1 } }
+    ]
+  };
+});
+
+// AI分析记录
+const loadAnalysisRecords = async () => {
+  if (!stockCode.value) return;
+  analysisLoading.value = true;
+  try {
+    const res: any = await http.get('/api/stock-tracking/analysis', { params: { code: stockCode.value, limit: 20 } });
+    const data = res?.data;
+    analysisRecords.value = Array.isArray(data) ? data : [];
+  } catch {
+    analysisRecords.value = [];
+  } finally {
+    analysisLoading.value = false;
+  }
+};
+
+function getDecisionTagType(decision: string): 'success' | 'danger' | 'info' {
+  if (decision === '买入') return 'success';
+  if (decision === '卖出') return 'danger';
+  if (decision === '持有') return 'info';
+  return 'info';
+}
+
+// 基本信息展示用格式化（与股票追踪一致）
+function getBasicPriceClass(newPrice: number | undefined, preClose: number | undefined): string {
+  if (newPrice == null || preClose == null || preClose === 0) return '';
+  return newPrice > preClose ? 'price-up' : newPrice < preClose ? 'price-down' : '';
+}
+function formatBasicPrice(v: number | undefined): string {
+  if (v == null) return '-';
+  return Number(v).toFixed(2);
+}
+function getBasicChangeRateClass(rate: number | undefined): string {
+  if (rate == null) return '';
+  return rate > 0 ? 'price-up' : rate < 0 ? 'price-down' : '';
+}
+function formatBasicChangeRate(rate: number | undefined): string {
+  if (rate == null) return '-';
+  return (Number(rate) * 100).toFixed(2) + '%';
+}
+function formatBasicVolume(v: number | undefined): string {
+  if (v == null) return '-';
+  const n = Number(v);
+  if (n >= 1e8) return (n / 1e8).toFixed(2) + '亿';
+  if (n >= 1e4) return (n / 1e4).toFixed(2) + '万';
+  return String(n);
+}
+function formatBasicAmount(v: number | undefined): string {
+  if (v == null) return '-';
+  const n = Number(v);
+  if (n >= 1e8) return (n / 1e8).toFixed(2) + '亿';
+  if (n >= 1e4) return (n / 1e4).toFixed(2) + '万';
+  return String(n);
+}
+function formatBasicNumber(v: number | undefined): string {
+  if (v == null) return '-';
+  return Number(v).toFixed(2);
+}
+function formatBasicPercent(v: number | undefined): string {
+  if (v == null) return '-';
+  return (Number(v) * 100).toFixed(2) + '%';
+}
 
 // 检查收藏状态
 const checkFavoriteStatus = async () => {
@@ -394,16 +618,20 @@ const checkFavoriteStatus = async () => {
   }
 };
 
-// 进入页面和股票代码变化时，检查收藏状态
+// 进入页面和股票代码变化时，检查收藏状态并拉取基本信息、AI分析记录
 onMounted(() => {
   if (stockCode.value) {
     checkFavoriteStatus();
+    fetchStockBasicInfo();
+    loadAnalysisRecords();
   }
 });
 
 watch(stockCode, (newCode, oldCode) => {
   if (newCode && newCode !== oldCode) {
     checkFavoriteStatus();
+    fetchStockBasicInfo();
+    loadAnalysisRecords();
   }
 });
 
@@ -927,9 +1155,9 @@ function calculateMACD(
       signalLine.push(m);
       continue;
     }
-    const s = m * k + prevSig * (1 - k);
-    signalLine.push(s);
-    prevSig = s;
+    const sig: number = m * k + prevSig * (1 - k);
+    signalLine.push(sig);
+    prevSig = sig;
   }
   return { macd, signalLine };
 }
@@ -1130,8 +1358,6 @@ const klineOption = computed(() => {
   let buyPoints: SignalPoint[] = [];
   let sellPoints: SignalPoint[] = [];
   const backend = backendSignals.value;
-  const backendBuySet = new Set((backend.buyPoints ?? []).map(p => p.date));
-  const backendSellSet = new Set((backend.sellPoints ?? []).map(p => p.date));
   let localBuyPoints: SignalPoint[] = [];
   let localSellPoints: SignalPoint[] = [];
   try {
@@ -1171,6 +1397,7 @@ const klineOption = computed(() => {
     if (st === 'momentum') return signalFilterMomentum.value;
     return signalFilterBasic.value;
   };
+  // 统一使用后端信号（与回测一致）；有后端数据时仅展示后端，不再合并本地点
   if (useBackendSignals.value && (backend.buyPoints?.length > 0 || backend.sellPoints?.length > 0)) {
     buyPoints = (backend.buyPoints ?? [])
       .filter(p => showByType(p.signal_type))
@@ -1178,10 +1405,6 @@ const klineOption = computed(() => {
     sellPoints = (backend.sellPoints ?? [])
       .filter(p => showByType(p.signal_type))
       .map(p => toSellPoint(p, p.signal_type === 'momentum'));
-    const extraBuy = localBuyPoints.filter(p => !backendBuySet.has(p.coord[0]) && signalFilterBasic.value);
-    const extraSell = localSellPoints.filter(p => !backendSellSet.has(p.coord[0]) && signalFilterBasic.value);
-    buyPoints = [...buyPoints, ...extraBuy];
-    sellPoints = [...sellPoints, ...extraSell];
   } else {
     buyPoints = signalFilterBasic.value ? localBuyPoints : [];
     sellPoints = signalFilterBasic.value ? localSellPoints : [];
@@ -1647,6 +1870,46 @@ onBeforeUnmount(() => {
 
 .kline-chart-wrap {
   min-height: 600px;
+}
+
+.info-card {
+  margin-top: 16px;
+  margin-bottom: 0;
+}
+
+.detail-trend-section {
+  margin-top: 24px;
+}
+.detail-trend-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.detail-trend-chart {
+  height: 400px;
+  width: 100%;
+}
+
+.detail-signals-section,
+.detail-analysis-section {
+  margin-top: 24px;
+}
+.detail-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.detail-section-title .fa {
+  margin-right: 6px;
+}
+
+.price-up {
+  color: #f56c6c;
+  font-weight: bold;
+}
+.price-down {
+  color: #67c23a;
+  font-weight: bold;
 }
 
 .kline-toolbar {
