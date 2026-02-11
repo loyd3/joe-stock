@@ -16,18 +16,6 @@
           <el-button type="primary" @click="goToAIAnalysis">
             <i class="fa fa-magic"></i> AI分析
           </el-button>
-          <el-button type="primary" @click="openViewReportList">
-            <i class="fa fa-list-alt"></i> 查看报告
-          </el-button>
-          <el-button
-            :type="isFavorite ? 'success' : 'warning'"
-            :disabled="!stockCode"
-            :loading="favoriteLoading"
-            @click="toggleFavorite"
-          >
-            <i class="fa" :class="isFavorite ? 'fa-star' : 'fa-star-o'"></i>
-            {{ isFavorite ? '已收藏' : '收藏' }}
-          </el-button>
           <el-button @click="goBack">
             <i class="fa fa-arrow-left"></i> 返回
           </el-button>
@@ -67,22 +55,6 @@
               <el-checkbox v-model="signalFilterMomentum" size="small">动量三线</el-checkbox>
               <el-checkbox v-model="signalFilterBasic" size="small">基本信号</el-checkbox>
             </span>
-            <span class="ai-signal-options">
-              <el-checkbox v-model="useAiSignal" size="small">启用AI建议</el-checkbox>
-              <span class="ai-weight-wrap">
-                <span class="ai-weight-label">AI权重</span>
-                <el-slider
-                  v-model="aiSignalWeight"
-                  :min="0.1"
-                  :max="0.2"
-                  :step="0.01"
-                  :show-tooltip="true"
-                  size="small"
-                  class="ai-weight-slider"
-                />
-                <span class="ai-weight-pct">{{ Math.round(aiSignalWeight * 100) }}%</span>
-              </span>
-            </span>
             <el-select v-model="klineDays" size="small" style="width: 120px; margin-right: 10px" @change="loadData">
               <el-option label="30天" :value="30" />
               <el-option label="60天" :value="60" />
@@ -93,30 +65,9 @@
             <el-button size="small" :loading="klineLoading" @click="loadData(true)">
               <i class="fa fa-refresh"></i> 刷新并重新获取
             </el-button>
-            <el-button
-              type="success"
-              size="small"
-              :disabled="!stockCode || !klineData.length"
-              :loading="backtestLoading"
-              @click="runBacktest"
-            >
-              <i class="fa fa-line-chart"></i> 信号回测
-            </el-button>
           </div>
         </div>
       </template>
-      <div v-if="klineOption && Object.keys(klineOption).length > 0" class="kline-zoom-toolbar">
-        <span class="kline-zoom-label">图表缩放：</span>
-        <el-button size="small" :disabled="!canZoomIn" @click="klineZoomIn">
-          <i class="fa fa-search-plus"></i> 放大
-        </el-button>
-        <el-button size="small" :disabled="!canZoomOut" @click="klineZoomOut">
-          <i class="fa fa-search-minus"></i> 缩小
-        </el-button>
-        <el-button size="small" @click="klineZoomReset">
-          <i class="fa fa-compress"></i> 还原
-        </el-button>
-      </div>
       <div v-loading="klineLoading" class="chart-container">
         <v-chart
           v-if="klineOption && Object.keys(klineOption).length > 0"
@@ -308,22 +259,6 @@
       </template>
     </el-dialog>
 
-    <!-- 查看报告：历史报告列表（与股票详情一致） -->
-    <el-dialog
-      v-model="viewReportListDialogVisible"
-      title="查看报告"
-      width="560px"
-      destroy-on-close
-    >
-      <div v-loading="viewReportListLoading" class="view-report-list">
-        <el-empty v-if="!viewReportListLoading && viewReportList.length === 0" description="暂无该股票的报告" />
-        <el-table v-else :data="viewReportList" stripe max-height="360" @row-click="openReportContentFromList">
-          <el-table-column prop="created_at" label="生成时间" width="160" />
-          <el-table-column prop="name" label="报告名称" min-width="150" show-overflow-tooltip />
-        </el-table>
-      </div>
-    </el-dialog>
-
     <!-- 查看报告内容 -->
     <el-dialog
       v-model="viewReportContentDialogVisible"
@@ -341,44 +276,16 @@
       </div>
     </el-dialog>
 
-    <!-- 信号组合回测结果（与股票详情一致） -->
-    <el-dialog
-      v-model="backtestDialogVisible"
-      title="信号组合回测结果"
-      width="520px"
-      destroy-on-close
-    >
-      <template v-if="backtestResult">
-        <el-descriptions :column="1" border size="small">
-          <el-descriptions-item label="标的">{{ backtestResult.code || stockCode }}</el-descriptions-item>
-          <el-descriptions-item label="回测区间">{{ backtestResult.start_date }} ~ {{ backtestResult.end_date }}</el-descriptions-item>
-          <el-descriptions-item label="总交易次数">{{ backtestResult.total_trades }}</el-descriptions-item>
-          <el-descriptions-item label="胜率(%)">{{ backtestResult.win_rate_pct }}</el-descriptions-item>
-          <el-descriptions-item label="盈亏比">{{ backtestResult.risk_reward_ratio }}</el-descriptions-item>
-          <el-descriptions-item label="总收益率(%)">{{ backtestResult.total_return_pct }}</el-descriptions-item>
-          <el-descriptions-item label="最大回撤(%)">{{ backtestResult.max_drawdown_pct }}</el-descriptions-item>
-          <el-descriptions-item label="最终资金">{{ backtestResult.final_capital }}</el-descriptions-item>
-          <template v-if="backtestResult.signal_breakdown">
-            <el-descriptions-item label="VIP 买入">{{ backtestResult.signal_breakdown.vip_buy_count }} 次</el-descriptions-item>
-            <el-descriptions-item label="VIP 买点2（大仓位）">{{ backtestResult.signal_breakdown.vip_buy2_count }} 次</el-descriptions-item>
-            <el-descriptions-item label="动量卖出">{{ backtestResult.signal_breakdown.momentum_sell_count }} 次</el-descriptions-item>
-            <el-descriptions-item label="清仓信号（破通道中线）">{{ backtestResult.signal_breakdown.momentum_sell_step3_count }} 次</el-descriptions-item>
-          </template>
-        </el-descriptions>
-        <p class="backtest-tip">策略：以 VIP 分批买 + 动量三线卖出为主，辅以基本信号与 AI 建议（权重 10%-20%），顺势/RSI 过滤，仅供参考。</p>
-      </template>
-    </el-dialog>
-
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import VChart from 'vue-echarts';
 import http, { aiAnalysisHttp } from '@/api/http';
-import { getStockSignals, getStockBacktest, type BacktestResult } from '@/api/modules/stockData';
+import { getStockSignals } from '@/api/modules/stockData';
 
 interface Signal {
   date: string;
@@ -419,9 +326,6 @@ const trendType = ref('price');
 /** 信号显示开关 */
 const signalFilterMomentum = ref(true);
 const signalFilterBasic = ref(true);
-/** 启用 AI 建议（与股票详情一致，参与统一信号计算） */
-const useAiSignal = ref(false);
-const aiSignalWeight = ref(0.15);
 const trendLoading = ref(false);
 const indicatorsData = ref<any[]>([]);
 const analysisRecords = ref<any[]>([]);
@@ -435,20 +339,6 @@ const advancedReportResult = ref<{ report: string; download_url: string | null }
 const viewReportContentDialogVisible = ref(false);
 const currentViewReport = ref<{ report: string; name: string; created_at: string; download_url: string | null } | null>(null);
 const viewReportContentLoading = ref(false);
-/** 查看报告列表（与股票详情一致） */
-const viewReportListDialogVisible = ref(false);
-const viewReportList = ref<{ id: number; code: string; name: string; created_at: string }[]>([]);
-const viewReportListLoading = ref(false);
-/** 收藏 */
-const isFavorite = ref(false);
-const favoriteLoading = ref(false);
-/** 信号回测 */
-const backtestLoading = ref(false);
-const backtestDialogVisible = ref(false);
-const backtestResult = ref<BacktestResult | null>(null);
-/** K线图表缩放（与股票详情一致） */
-const klineZoomStart = ref(50);
-const klineZoomEnd = ref(100);
 
 /** 展示用股票名：优先 stockInfo.name，其次路由 query.name（从追踪列表带入），最后代码 */
 const displayStockName = computed(() =>
@@ -967,15 +857,15 @@ const klineOption = computed(() => {
     dataZoom: [
       {
         type: 'inside',
-        start: klineZoomStart.value,
-        end: klineZoomEnd.value
+        start: 50,
+        end: 100
       },
       {
         show: true,
         type: 'slider',
         top: '90%',
-        start: klineZoomStart.value,
-        end: klineZoomEnd.value
+        start: 50,
+        end: 100
       }
     ],
     series: [
@@ -1088,8 +978,7 @@ const loadData = async (forceRefresh = false) => {
         end_date: today,
         signal_threshold: 1,
         strategy_mode: 'momentum_three_line',
-        use_ai_signal: useAiSignal.value,
-        ai_signal_weight: aiSignalWeight.value
+        use_ai_signal: false
       }).catch(() => null)
     ]);
 
@@ -1123,7 +1012,7 @@ const loadData = async (forceRefresh = false) => {
     const indList = Array.isArray(series) ? series : (series ? [series] : []);
     indicatorsData.value = indList;
 
-    // 统一信号：与回测一致，仅使用后端 API 结果；API 失败或无数据时用本地计算兜底
+    // 买卖点信号：优先使用后端统一信号（与回测一致），失败则用本地计算
     const data = (sigRes as any)?.data;
     const backendBuy = (data?.buyPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic'; buy_point?: number | null }) => ({
       date: p.date,
@@ -1145,14 +1034,14 @@ const loadData = async (forceRefresh = false) => {
       signal_type: p.signal_type,
       sell_step: p.sell_step
     }));
-    const hasBackendSignals = backendBuy.length > 0 || backendSell.length > 0;
-    if (hasBackendSignals) {
-      buySignals.value = backendBuy;
-      sellSignals.value = backendSell;
-    } else {
-      if (indList.length >= 60) generateSignalsWithIndicators(indList);
-      else generateSignals();
-    }
+    const backendBuySet = new Set(backendBuy.map((p: { date: string }) => p.date));
+    const backendSellSet = new Set(backendSell.map((p: { date: string }) => p.date));
+    if (indList.length >= 60) generateSignalsWithIndicators(indList);
+    else generateSignals();
+    const localBuy = buySignals.value.filter((p: { date: string }) => !backendBuySet.has(p.date));
+    const localSell = sellSignals.value.filter((p: { date: string }) => !backendSellSet.has(p.date));
+    buySignals.value = backendBuy.length > 0 ? [...backendBuy, ...localBuy] : buySignals.value;
+    sellSignals.value = backendSell.length > 0 ? [...backendSell, ...localSell] : sellSignals.value;
   } catch (error: any) {
     ElMessage.error('加载数据失败: ' + (error?.message || '未知错误'));
   } finally {
@@ -1161,55 +1050,6 @@ const loadData = async (forceRefresh = false) => {
   }
 };
 
-// 仅重新拉取买卖点信号（切换 AI 建议或权重时调用，不重载 K 线）
-const refetchSignalsOnly = async () => {
-  if (!stockCode.value || !klineData.value?.length) return;
-  const today = new Date().toISOString().slice(0, 10);
-  const startDate = new Date(Date.now() - klineDays.value * 24 * 3600 * 1000).toISOString().slice(0, 10);
-  try {
-    const sigRes = await getStockSignals({
-      code: stockCode.value,
-      start_date: startDate,
-      end_date: today,
-      signal_threshold: 1,
-      strategy_mode: 'momentum_three_line',
-      use_ai_signal: useAiSignal.value,
-      ai_signal_weight: aiSignalWeight.value
-    }).catch(() => null);
-    const data = (sigRes as any)?.data;
-    const backendBuy = (data?.buyPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic'; buy_point?: number | null }) => ({
-      date: p.date,
-      type: 'buy' as const,
-      price: p.value,
-      indicator: p.signal_type === 'momentum' ? '买' : '基本信号',
-      reason: '与回测一致的统一信号',
-      strength: p.suggested_weight != null ? Math.min(5, Math.round(p.suggested_weight * 10)) : 2,
-      signal_type: p.signal_type,
-      buy_point: p.buy_point
-    }));
-    const backendSell = (data?.sellPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic'; sell_step?: number | null }) => ({
-      date: p.date,
-      type: 'sell' as const,
-      price: p.value,
-      indicator: p.signal_type === 'momentum' ? '卖' : '基本信号',
-      reason: '与回测一致的统一信号',
-      strength: p.suggested_weight != null ? Math.min(5, Math.round(p.suggested_weight * 10)) : 2,
-      signal_type: p.signal_type,
-      sell_step: p.sell_step
-    }));
-    const hasBackendSignals = backendBuy.length > 0 || backendSell.length > 0;
-    if (hasBackendSignals) {
-      buySignals.value = backendBuy;
-      sellSignals.value = backendSell;
-    }
-  } catch {
-    // 静默失败，保留当前信号
-  }
-};
-
-watch([useAiSignal, aiSignalWeight], () => {
-  refetchSignalsOnly();
-});
 
 // 使用技术指标序列生成买卖点信号（更准确、更全）
 const generateSignalsWithIndicators = (indicatorsSeries: any[]) => {
@@ -1729,25 +1569,6 @@ const runAdvancedReport = async () => {
   }
 };
 
-// 查看报告：打开历史列表（与股票详情一致）
-const openViewReportList = async () => {
-  if (!stockCode.value) return;
-  viewReportListDialogVisible.value = true;
-  viewReportList.value = [];
-  viewReportListLoading.value = true;
-  try {
-    const res = await http.get('/api/financial-report/stock-reports', { params: { code: stockCode.value } }) as { status?: string; list?: typeof viewReportList.value };
-    if (res?.status === 'success' && Array.isArray(res?.list)) viewReportList.value = res.list;
-  } catch {
-    ElMessage.error('获取报告列表失败');
-  } finally {
-    viewReportListLoading.value = false;
-  }
-};
-const openReportContentFromList = (row: { id: number }) => {
-  openReportContent(row);
-};
-
 // 查看报告内容
 const openReportContent = async (row: { id: number }) => {
   viewReportContentDialogVisible.value = true;
@@ -1775,97 +1596,6 @@ const openReportContent = async (row: { id: number }) => {
 function downloadReportPdf(url: string | null) {
   if (url) window.open(url, '_blank');
   else ElMessage.warning('暂无 PDF');
-}
-
-// 收藏（与股票详情一致）
-const checkFavoriteStatus = async () => {
-  if (!stockCode.value) return;
-  try {
-    const response = await http.get('/api/favorites');
-    if (response) {
-      if (Array.isArray(response)) {
-        isFavorite.value = response.some((fav: any) => fav.code === stockCode.value);
-      } else if ((response as any).data && Array.isArray((response as any).data)) {
-        isFavorite.value = (response as any).data.some((fav: any) => fav.code === stockCode.value);
-      } else {
-        isFavorite.value = false;
-      }
-    }
-  } catch {
-    isFavorite.value = false;
-  }
-};
-const toggleFavorite = async () => {
-  if (!stockCode.value) return;
-  favoriteLoading.value = true;
-  try {
-    const otype = isFavorite.value ? '1' : '0';
-    await http.get('/control/attention', { params: { otype, code: stockCode.value } });
-    isFavorite.value = !isFavorite.value;
-    ElMessage.success(isFavorite.value ? '已收藏' : '已取消收藏');
-  } catch {
-    ElMessage.error('收藏操作失败');
-  } finally {
-    favoriteLoading.value = false;
-  }
-};
-
-// 信号回测（与股票详情一致）
-function getBacktestDates(): { start_date: string; end_date: string } {
-  const end = new Date();
-  const start = new Date(end);
-  start.setDate(start.getDate() - klineDays.value);
-  return {
-    start_date: start.toISOString().slice(0, 10),
-    end_date: end.toISOString().slice(0, 10)
-  };
-}
-const runBacktest = async () => {
-  if (!stockCode.value) return;
-  backtestLoading.value = true;
-  backtestResult.value = null;
-  try {
-    const { start_date, end_date } = getBacktestDates();
-    const res = await getStockBacktest({
-      code: stockCode.value,
-      start_date,
-      end_date,
-      initial_capital: 100000,
-      signal_threshold: 1,
-      use_ai_signal: useAiSignal.value,
-      ai_signal_weight: aiSignalWeight.value
-    }) as { status?: string; data?: BacktestResult; message?: string };
-    if (res?.status === 'ok' && res?.data) {
-      backtestResult.value = res.data;
-      backtestDialogVisible.value = true;
-    } else {
-      ElMessage.warning(res?.message || '回测无数据或失败');
-    }
-  } catch {
-    ElMessage.error('回测请求失败');
-  } finally {
-    backtestLoading.value = false;
-  }
-};
-
-// K线图表缩放（与股票详情一致）
-const canZoomIn = computed(() => klineZoomEnd.value - klineZoomStart.value > 5);
-const canZoomOut = computed(() => klineZoomStart.value > 0 || klineZoomEnd.value < 100);
-function klineZoomIn() {
-  if (!canZoomIn.value) return;
-  const step = 8;
-  klineZoomStart.value = Math.min(klineZoomStart.value + step, klineZoomEnd.value - 5);
-  klineZoomEnd.value = Math.max(klineZoomEnd.value - step, klineZoomStart.value + 5);
-}
-function klineZoomOut() {
-  if (!canZoomOut.value) return;
-  const step = 8;
-  klineZoomStart.value = Math.max(0, klineZoomStart.value - step);
-  klineZoomEnd.value = Math.min(100, klineZoomEnd.value + step);
-}
-function klineZoomReset() {
-  klineZoomStart.value = 50;
-  klineZoomEnd.value = 100;
 }
 
 function escapeHtml(s: string): string {
@@ -1920,7 +1650,6 @@ const triggerAutoAnalysis = async () => {
 onMounted(async () => {
   stockCode.value = (route.params.code as string) || (route.query.code as string) || '';
   if (stockCode.value) {
-    checkFavoriteStatus();
     loadData();
     triggerAutoAnalysis();
     loadAnalysisRecords();
@@ -1988,17 +1717,6 @@ onMounted(async () => {
     }
   }
 
-  .kline-zoom-toolbar {
-    margin-bottom: 8px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    .kline-zoom-label {
-      font-size: 12px;
-      color: var(--el-text-color-secondary);
-    }
-  }
-
   .chart-card {
     margin-bottom: 20px;
 
@@ -2007,29 +1725,6 @@ onMounted(async () => {
       display: inline-flex;
       gap: 8px;
       align-items: center;
-    }
-    .ai-signal-options {
-      display: inline-flex;
-      align-items: center;
-      gap: 12px;
-      margin-right: 12px;
-      .ai-weight-wrap {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        .ai-weight-label {
-          font-size: 12px;
-          color: var(--el-text-color-secondary);
-        }
-        .ai-weight-slider {
-          width: 80px;
-          display: inline-block;
-        }
-        .ai-weight-pct {
-          font-size: 12px;
-          min-width: 28px;
-        }
-      }
     }
     .chart-header {
       display: flex;
@@ -2122,14 +1817,5 @@ onMounted(async () => {
   .markdown-content :deep(pre) { background: #f5f7fa; padding: 12px; border-radius: 6px; overflow-x: auto; }
   .markdown-content :deep(blockquote) { border-left: 4px solid #667eea; padding-left: 12px; margin: 1rem 0; color: #606266; }
   .markdown-content :deep(a) { color: #667eea; }
-
-  .backtest-tip {
-    margin-top: 12px;
-    font-size: 12px;
-    color: #909399;
-  }
-  .view-report-list {
-    min-height: 120px;
-  }
 }
 </style>
