@@ -1,7 +1,74 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-from sqlalchemy import DATE, NVARCHAR, FLOAT, BIGINT, SmallInteger, DATETIME, TEXT
+"""
+数据库表结构定义模块
+
+功能：
+1. 定义股票相关数据表结构：包括股票基本信息、ETF数据、资金流向、历史K线等
+2. 定义技术指标表结构：包含MACD、KDJ、RSI等多种技术指标
+3. 定义交易策略表结构：如放量上涨、均线多头、海龟交易法则等
+4. 定义K线形态识别表结构：包括两只乌鸦、十字星、锤头线等多种K线形态
+5. 定义AI分析相关表结构：用于存储AI分析结果和配置信息
+6. 提供辅助函数：用于获取字段信息和类型转换
+7. 支持从数据库加载配置：可通过数据库表动态配置表结构和策略
+
+使用方法：
+1. 导入模块
+   import joestock.core.tablestructure as tbs
+
+2. 使用表结构定义
+   # 获取股票基本信息表结构
+   stock_spot_table = tbs.TABLE_CN_STOCK_SPOT
+   
+   # 获取表名
+   table_name = stock_spot_table['name']
+   
+   # 获取字段定义
+   columns = stock_spot_table['columns']
+
+3. 使用辅助函数
+   # 获取字段的中文名称
+   field_cn_name = tbs.get_field_cn('code', tbs.TABLE_CN_STOCK_SPOT)
+   
+   # 获取所有字段的中文名称
+   field_cn_names = tbs.get_field_cns(tbs.TABLE_CN_STOCK_SPOT['columns'])
+   
+   # 获取字段类型
+   field_types = tbs.get_field_types(tbs.TABLE_CN_STOCK_SPOT['columns'])
+
+4. 使用策略定义
+   # 遍历所有策略
+   for strategy in tbs.TABLE_CN_STOCK_STRATEGIES:
+       strategy_name = strategy['name']
+       strategy_cn = strategy['cn']
+       strategy_func = strategy['func']
+       # 使用策略函数进行分析
+       # result = strategy_func(data)
+
+5. 使用K线形态定义
+   # 获取K线形态识别函数
+   kline_patterns = tbs.STOCK_KLINE_PATTERN_DATA['columns']
+   for pattern_name, pattern_info in kline_patterns.items():
+       pattern_func = pattern_info['func']
+       # 使用函数识别K线形态
+       # result = pattern_func(open, high, low, close)
+
+6. 从数据库加载配置（可选）
+   # 手动触发从数据库加载配置
+   # tbs.load_config_from_db()
+
+项目中主要被以下模块调用：
+- joestock.core.stockfetch: 数据获取模块
+- joestock.core.singleton_stock: 股票数据单例
+- joestock.web.*: Web处理模块
+- joestock.job.*: 定时任务模块
+- joestock.core.backtest: 回测模块
+"""
+
+import importlib
+import logging
+from sqlalchemy import DATE, NVARCHAR, FLOAT, BIGINT, SmallInteger, DATETIME, TEXT, INT
 from sqlalchemy.dialects.mysql import BIT
 import talib as tl
 from joestock.core.strategy import enter
@@ -16,16 +83,29 @@ from joestock.core.strategy import keep_increasing
 from joestock.core.strategy import high_tight_flag
 from joestock.core.strategy import n_shape_low_buy
 
-__author__ = 'joe '
-__date__ = '2023/3/10 '
+# 尝试导入数据库模块
+try:
+    from joestock.lib.database import executeSqlFetch, checkTableIsExist
+    DB_AVAILABLE = True
+except ImportError:
+    logging.warning("数据库模块导入失败，将使用默认配置")
+    DB_AVAILABLE = False
 
-RATE_FIELDS_COUNT = 100  # N日收益率字段数目，即N值
+# 配置缓存
+_config_loaded = False
+_table_structures_cache = {}
+_strategies_cache = []
+_kline_patterns_cache = {}
 
-TABLE_CN_STOCK_ATTENTION = {'name': 'cn_stock_attention', 'cn': '我的关注',
+# N日收益率字段数目，即N值
+RATE_FIELDS_COUNT = 100
+
+# 默认表结构定义
+_DEFAULT_TABLE_CN_STOCK_ATTENTION = {'name': 'cn_stock_attention', 'cn': '我的关注',
                             'columns': {'datetime': {'type': DATETIME, 'cn': '时间', 'size': 0},
                                         'code': {'type': NVARCHAR(6), 'cn': '代码', 'size': 60}}}
 
-TABLE_CN_ETF_SPOT = {'name': 'cn_etf_spot', 'cn': '每日ETF数据',
+_DEFAULT_TABLE_CN_ETF_SPOT = {'name': 'cn_etf_spot', 'cn': '每日ETF数据',
                      'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0},
                                  'code': {'type': NVARCHAR(6), 'cn': '代码', 'size': 60},
                                  'name': {'type': NVARCHAR(20), 'cn': '名称', 'size': 120},
@@ -42,7 +122,7 @@ TABLE_CN_ETF_SPOT = {'name': 'cn_etf_spot', 'cn': '每日ETF数据',
                                  'total_market_cap': {'type': BIGINT, 'cn': '总市值', 'size': 120},
                                  'free_cap': {'type': BIGINT, 'cn': '流通市值', 'size': 120}}}
 
-TABLE_CN_STOCK_SPOT = {'name': 'cn_stock_spot', 'cn': '每日股票数据',
+_DEFAULT_TABLE_CN_STOCK_SPOT = {'name': 'cn_stock_spot', 'cn': '每日股票数据',
                        'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0},
                                    'code': {'type': NVARCHAR(6), 'cn': '代码', 'size': 60},
                                    'name': {'type': NVARCHAR(20), 'cn': '名称', 'size': 70},
@@ -85,8 +165,458 @@ TABLE_CN_STOCK_SPOT = {'name': 'cn_stock_spot', 'cn': '每日股票数据',
                                    'industry': {'type': NVARCHAR(20), 'cn': '所处行业', 'size': 100},
                                    'listing_date': {'type': DATE, 'cn': '上市时间', 'size': 80}}}
 
+# 定义 _tmp_columns 变量
+_tmp_columns = {'date': {'type': DATE, 'cn': '日期', 'size': 0},
+                'code': {'type': NVARCHAR(6), 'cn': '代码', 'size': 60},
+                'name': {'type': NVARCHAR(20), 'cn': '名称', 'size': 70}}
+
+# 添加收益率字段
+for i in range(1, RATE_FIELDS_COUNT + 1):
+    _tmp_columns[f'rate_{i}'] = {'type': FLOAT, 'cn': f'{i}日收益率', 'size': 100}
+
+# 动态表结构变量（初始化为默认值）
+TABLE_CN_STOCK_ATTENTION = _DEFAULT_TABLE_CN_STOCK_ATTENTION
+TABLE_CN_ETF_SPOT = _DEFAULT_TABLE_CN_ETF_SPOT
+TABLE_CN_STOCK_SPOT = _DEFAULT_TABLE_CN_STOCK_SPOT
 TABLE_CN_STOCK_SPOT_BUY = {'name': 'cn_stock_spot_buy', 'cn': '基本面选股',
                            'columns': TABLE_CN_STOCK_SPOT['columns'].copy()}
+
+# 其他表结构变量初始化
+CN_STOCK_FUND_FLOW = ({'name': 'stock_individual_fund_flow_rank', 'cn': '今日',
+                       'columns': {'code': {'type': NVARCHAR(6), 'cn': '代码', 'size': 60},
+                                   'name': {'type': NVARCHAR(20), 'cn': '名称', 'size': 70},
+                                   'industry': {'type': NVARCHAR(20), 'cn': '行业', 'size': 100},
+                                   'free_cap': {'type': FLOAT, 'cn': '流通市值', 'size': 120},
+                                   'change_rate': {'type': FLOAT, 'cn': '涨跌幅', 'size': 70},
+                                   'ups_downs': {'type': FLOAT, 'cn': '涨跌额', 'size': 70},
+                                   'main_inflow': {'type': BIGINT, 'cn': '主力净流入', 'size': 120},
+                                   'main_inflow_ratio': {'type': FLOAT, 'cn': '主力净流入占比', 'size': 70},
+                                   'main_inflow_rate': {'type': FLOAT, 'cn': '主力净流入率', 'size': 70},
+                                   'retail_inflow': {'type': BIGINT, 'cn': '散户净流入', 'size': 120},
+                                   'retail_inflow_ratio': {'type': FLOAT, 'cn': '散户净流入占比', 'size': 70},
+                                   'retail_inflow_rate': {'type': FLOAT, 'cn': '散户净流入率', 'size': 70},
+                                   'large_inflow': {'type': BIGINT, 'cn': '超大单净流入', 'size': 120},
+                                   'large_inflow_ratio': {'type': FLOAT, 'cn': '超大单净流入占比', 'size': 70},
+                                   'large_inflow_rate': {'type': FLOAT, 'cn': '超大单净流入率', 'size': 70},
+                                   'big_inflow': {'type': BIGINT, 'cn': '大单净流入', 'size': 120},
+                                   'big_inflow_ratio': {'type': FLOAT, 'cn': '大单净流入占比', 'size': 70},
+                                   'big_inflow_rate': {'type': FLOAT, 'cn': '大单净流入率', 'size': 70},
+                                   'mid_inflow': {'type': BIGINT, 'cn': '中单净流入', 'size': 120},
+                                   'mid_inflow_ratio': {'type': FLOAT, 'cn': '中单净流入占比', 'size': 70},
+                                   'mid_inflow_rate': {'type': FLOAT, 'cn': '中单净流入率', 'size': 70},
+                                   'small_inflow': {'type': BIGINT, 'cn': '小单净流入', 'size': 120},
+                                   'small_inflow_ratio': {'type': FLOAT, 'cn': '小单净流入占比', 'size': 70},
+                                   'small_inflow_rate': {'type': FLOAT, 'cn': '小单净流入率', 'size': 70},
+                                   'buy_amount': {'type': BIGINT, 'cn': '主动买入', 'size': 120},
+                                   'sell_amount': {'type': BIGINT, 'cn': '主动卖出', 'size': 120},
+                                   'net_buy_amount': {'type': BIGINT, 'cn': '净主动买入', 'size': 120},
+                                   'market_time': {'type': DATETIME, 'cn': '市场时间', 'size': 80}}},
+                      {'name': 'stock_individual_fund_flow_rank_5', 'cn': '5日',
+                       'columns': {'code': {'type': NVARCHAR(6), 'cn': '代码', 'size': 60},
+                                   'name': {'type': NVARCHAR(20), 'cn': '名称', 'size': 70},
+                                   'industry': {'type': NVARCHAR(20), 'cn': '行业', 'size': 100},
+                                   'free_cap': {'type': FLOAT, 'cn': '流通市值', 'size': 120},
+                                   'change_rate': {'type': FLOAT, 'cn': '涨跌幅', 'size': 70},
+                                   'ups_downs': {'type': FLOAT, 'cn': '涨跌额', 'size': 70},
+                                   'main_inflow': {'type': BIGINT, 'cn': '主力净流入', 'size': 120},
+                                   'main_inflow_ratio': {'type': FLOAT, 'cn': '主力净流入占比', 'size': 70},
+                                   'main_inflow_rate': {'type': FLOAT, 'cn': '主力净流入率', 'size': 70},
+                                   'retail_inflow': {'type': BIGINT, 'cn': '散户净流入', 'size': 120},
+                                   'retail_inflow_ratio': {'type': FLOAT, 'cn': '散户净流入占比', 'size': 70},
+                                   'retail_inflow_rate': {'type': FLOAT, 'cn': '散户净流入率', 'size': 70},
+                                   'large_inflow': {'type': BIGINT, 'cn': '超大单净流入', 'size': 120},
+                                   'large_inflow_ratio': {'type': FLOAT, 'cn': '超大单净流入占比', 'size': 70},
+                                   'large_inflow_rate': {'type': FLOAT, 'cn': '超大单净流入率', 'size': 70},
+                                   'big_inflow': {'type': BIGINT, 'cn': '大单净流入', 'size': 120},
+                                   'big_inflow_ratio': {'type': FLOAT, 'cn': '大单净流入占比', 'size': 70},
+                                   'big_inflow_rate': {'type': FLOAT, 'cn': '大单净流入率', 'size': 70},
+                                   'mid_inflow': {'type': BIGINT, 'cn': '中单净流入', 'size': 120},
+                                   'mid_inflow_ratio': {'type': FLOAT, 'cn': '中单净流入占比', 'size': 70},
+                                   'mid_inflow_rate': {'type': FLOAT, 'cn': '中单净流入率', 'size': 70},
+                                   'small_inflow': {'type': BIGINT, 'cn': '小单净流入', 'size': 120},
+                                   'small_inflow_ratio': {'type': FLOAT, 'cn': '小单净流入占比', 'size': 70},
+                                   'small_inflow_rate': {'type': FLOAT, 'cn': '小单净流入率', 'size': 70},
+                                   'buy_amount': {'type': BIGINT, 'cn': '主动买入', 'size': 120},
+                                   'sell_amount': {'type': BIGINT, 'cn': '主动卖出', 'size': 120},
+                                   'net_buy_amount': {'type': BIGINT, 'cn': '净主动买入', 'size': 120},
+                                   'market_time': {'type': DATETIME, 'cn': '市场时间', 'size': 80}}},
+                      {'name': 'stock_individual_fund_flow_rank_10', 'cn': '10日',
+                       'columns': {'code': {'type': NVARCHAR(6), 'cn': '代码', 'size': 60},
+                                   'name': {'type': NVARCHAR(20), 'cn': '名称', 'size': 70},
+                                   'industry': {'type': NVARCHAR(20), 'cn': '行业', 'size': 100},
+                                   'free_cap': {'type': FLOAT, 'cn': '流通市值', 'size': 120},
+                                   'change_rate': {'type': FLOAT, 'cn': '涨跌幅', 'size': 70},
+                                   'ups_downs': {'type': FLOAT, 'cn': '涨跌额', 'size': 70},
+                                   'main_inflow': {'type': BIGINT, 'cn': '主力净流入', 'size': 120},
+                                   'main_inflow_ratio': {'type': FLOAT, 'cn': '主力净流入占比', 'size': 70},
+                                   'main_inflow_rate': {'type': FLOAT, 'cn': '主力净流入率', 'size': 70},
+                                   'retail_inflow': {'type': BIGINT, 'cn': '散户净流入', 'size': 120},
+                                   'retail_inflow_ratio': {'type': FLOAT, 'cn': '散户净流入占比', 'size': 70},
+                                   'retail_inflow_rate': {'type': FLOAT, 'cn': '散户净流入率', 'size': 70},
+                                   'large_inflow': {'type': BIGINT, 'cn': '超大单净流入', 'size': 120},
+                                   'large_inflow_ratio': {'type': FLOAT, 'cn': '超大单净流入占比', 'size': 70},
+                                   'large_inflow_rate': {'type': FLOAT, 'cn': '超大单净流入率', 'size': 70},
+                                   'big_inflow': {'type': BIGINT, 'cn': '大单净流入', 'size': 120},
+                                   'big_inflow_ratio': {'type': FLOAT, 'cn': '大单净流入占比', 'size': 70},
+                                   'big_inflow_rate': {'type': FLOAT, 'cn': '大单净流入率', 'size': 70},
+                                   'mid_inflow': {'type': BIGINT, 'cn': '中单净流入', 'size': 120},
+                                   'mid_inflow_ratio': {'type': FLOAT, 'cn': '中单净流入占比', 'size': 70},
+                                   'mid_inflow_rate': {'type': FLOAT, 'cn': '中单净流入率', 'size': 70},
+                                   'small_inflow': {'type': BIGINT, 'cn': '小单净流入', 'size': 120},
+                                   'small_inflow_ratio': {'type': FLOAT, 'cn': '小单净流入占比', 'size': 70},
+                                   'small_inflow_rate': {'type': FLOAT, 'cn': '小单净流入率', 'size': 70},
+                                   'buy_amount': {'type': BIGINT, 'cn': '主动买入', 'size': 120},
+                                   'sell_amount': {'type': BIGINT, 'cn': '主动卖出', 'size': 120},
+                                   'net_buy_amount': {'type': BIGINT, 'cn': '净主动买入', 'size': 120},
+                                   'market_time': {'type': DATETIME, 'cn': '市场时间', 'size': 80}}})
+
+# 策略和K线形态变量初始化
+TABLE_CN_STOCK_STRATEGIES = [
+    {'name': 'cn_stock_strategy_enter', 'cn': '放量上涨', 'func': enter.check_volume},
+    {'name': 'cn_stock_strategy_keep_increasing', 'cn': '均线多头', 'func': keep_increasing.check},
+    {'name': 'cn_stock_strategy_parking_apron', 'cn': '停机坪', 'func': parking_apron.check},
+    {'name': 'cn_stock_strategy_backtrace_ma250', 'cn': '回踩年线', 'func': backtrace_ma250.check},
+    {'name': 'cn_stock_strategy_breakthrough_platform', 'cn': '突破平台', 'func': breakthrough_platform.check},
+    {'name': 'cn_stock_strategy_low_backtrace_increase', 'cn': '无大幅回撤', 'func': low_backtrace_increase.check},
+    {'name': 'cn_stock_strategy_turtle_trade', 'cn': '海龟交易法则', 'func': turtle_trade.check_enter},
+    {'name': 'cn_stock_strategy_high_tight_flag', 'cn': '高而窄的旗形', 'func': high_tight_flag.check_high_tight},
+    {'name': 'cn_stock_strategy_climax_limitdown', 'cn': '放量跌停', 'func': climax_limitdown.check},
+    {'name': 'cn_stock_strategy_low_atr', 'cn': '低ATR成长', 'func': low_atr.check_low_increase},
+    {'name': 'cn_stock_strategy_n_shape_low_buy', 'cn': 'N型低吸模式', 'func': n_shape_low_buy.check}
+]
+
+# K线形态数据初始化
+STOCK_KLINE_PATTERN_DATA = {
+    'name': 'stock_kline_pattern',
+    'cn': 'K线形态',
+    'columns': {
+        'tow_crows': {'type': INT, 'cn': '两只乌鸦', 'size': 80},
+        'upside_gap_two_crows': {'type': INT, 'cn': '向上跳空的两只乌鸦', 'size': 80},
+        'three_black_crows': {'type': INT, 'cn': '三只乌鸦', 'size': 80},
+        'identical_three_crows': {'type': INT, 'cn': '三胞胎乌鸦', 'size': 80},
+        'three_line_strike': {'type': INT, 'cn': '三线打击', 'size': 80},
+        'dark_cloud_cover': {'type': INT, 'cn': '乌云压顶', 'size': 80},
+        'evening_doji_star': {'type': INT, 'cn': '十字暮星', 'size': 80},
+        'doji_Star': {'type': INT, 'cn': '十字星', 'size': 80},
+        'hanging_man': {'type': INT, 'cn': '上吊线', 'size': 80},
+        'hikkake_pattern': {'type': INT, 'cn': '陷阱', 'size': 80}
+    }
+}
+
+# 其他表结构变量初始化
+TABLE_CN_STOCK_FUND_FLOW = {'name': 'cn_stock_fund_flow', 'cn': '股票资金流向',
+                            'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0}}}
+
+TABLE_CN_STOCK_FUND_FLOW_INDUSTRY = {'name': 'cn_stock_fund_flow_industry', 'cn': '行业资金流向',
+                                    'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0}}}
+
+TABLE_CN_STOCK_FUND_FLOW_CONCEPT = {'name': 'cn_stock_fund_flow_concept', 'cn': '概念资金流向',
+                                    'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0}}}
+
+TABLE_CN_STOCK_BONUS = {'name': 'cn_stock_bonus', 'cn': '股票分红配送',
+                        'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0}}}
+
+TABLE_CN_STOCK_TOP = {'name': 'cn_stock_top', 'cn': '股票龙虎榜',
+                    'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0}}}
+
+TABLE_CN_STOCK_BLOCKTRADE = {'name': 'cn_stock_blocktrade', 'cn': '股票大宗交易',
+                            'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0}}}
+
+TABLE_CN_STOCK_FOREIGN_KEY = {'name': 'cn_stock_foreign_key', 'cn': '股票外键',
+                            'columns': {'code': {'type': NVARCHAR(6), 'cn': '代码', 'size': 60}}}
+
+TABLE_CN_STOCK_BACKTEST_DATA = {'name': 'cn_stock_backtest_data', 'cn': '股票回归测试数据',
+                                'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0}}}
+
+TABLE_CN_STOCK_INDICATORS = {'name': 'cn_stock_indicators', 'cn': '股票指标数据',
+                            'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0}}}
+
+TABLE_CN_STOCK_INDICATORS_BUY = {'name': 'cn_stock_indicators_buy', 'cn': '股票指标买入',
+                                'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0}}}
+
+TABLE_CN_STOCK_INDICATORS_SELL = {'name': 'cn_stock_indicators_sell', 'cn': '股票指标卖出',
+                                'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0}}}
+
+TABLE_AI_CONFIG = {'name': 'ai_config', 'cn': 'AI分析配置',
+                    'columns': {'config_key': {'type': NVARCHAR(50), 'cn': '配置键', 'size': 100}}}
+
+TABLE_CN_STOCK_AI_ANALYSIS = {'name': 'cn_stock_ai_analysis', 'cn': 'AI股票分析结果',
+                            'columns': {'date': {'type': DATE, 'cn': '日期', 'size': 0}}}
+
+TABLE_CHAT_CONVERSATION = {'name': 'chat_conversation', 'cn': '聊天对话',
+                        'columns': {'id': {'type': INT, 'cn': '对话ID', 'size': 80}}}
+
+TABLE_CHAT_MESSAGE = {'name': 'chat_message', 'cn': '聊天消息',
+                    'columns': {'id': {'type': INT, 'cn': '消息ID', 'size': 80}}}
+
+# 其他默认表结构将在后续代码中定义
+
+# 类型映射
+TYPE_MAP = {
+    'DATE': DATE,
+    'NVARCHAR': lambda size: NVARCHAR(size),
+    'FLOAT': FLOAT,
+    'BIGINT': BIGINT,
+    'SmallInteger': SmallInteger,
+    'DATETIME': DATETIME,
+    'TEXT': TEXT,
+    'BIT': BIT
+}
+
+# 从数据库加载配置
+def load_config_from_db():
+    """
+    从数据库加载配置
+    
+    Returns:
+        bool: 是否加载成功
+    """
+    global _config_loaded, _table_structures_cache, _strategies_cache, _kline_patterns_cache
+    
+    if not DB_AVAILABLE:
+        logging.warning("数据库不可用，无法加载配置")
+        return False
+    
+    try:
+        # 检查配置表是否存在
+        if not checkTableIsExist('config_table_def'):
+            logging.warning("配置表不存在，将使用默认配置")
+            return False
+        
+        # 加载表结构
+        _load_table_structures()
+        
+        # 加载策略
+        _load_strategies()
+        
+        # 加载K线形态
+        _load_kline_patterns()
+        
+        _config_loaded = True
+        logging.info("配置加载成功")
+        return True
+    except Exception as e:
+        logging.error(f"加载配置失败: {str(e)}")
+        return False
+
+def _load_table_structures():
+    """
+    从数据库加载表结构
+    """
+    global _table_structures_cache
+    
+    # 查询所有启用的表
+    tables_sql = "SELECT table_name, table_cn, description FROM config_table_def WHERE is_active = TRUE"
+    tables = executeSqlFetch(tables_sql)
+    
+    if not tables:
+        logging.warning("未找到表结构配置")
+        return
+    
+    for table in tables:
+        table_name, table_cn, description = table
+        table_struct = {
+            'name': table_name,
+            'cn': table_cn,
+            'columns': {}
+        }
+        
+        # 查询表的字段
+        fields_sql = "SELECT field_name, field_cn, field_type, field_size, is_required FROM config_field_def WHERE table_name = %s"
+        fields = executeSqlFetch(fields_sql, (table_name,))
+        
+        for field in fields:
+            field_name, field_cn, field_type, field_size, is_required = field
+            
+            # 处理字段类型
+            if field_type in TYPE_MAP:
+                if field_type == 'NVARCHAR':
+                    field_type_obj = TYPE_MAP[field_type](field_size)
+                else:
+                    field_type_obj = TYPE_MAP[field_type]
+            else:
+                field_type_obj = NVARCHAR(255)  # 默认类型
+            
+            table_struct['columns'][field_name] = {
+                'type': field_type_obj,
+                'cn': field_cn,
+                'size': field_size
+            }
+        
+        # 处理特殊表（如动态生成字段的表）
+        if table_name == 'cn_stock_backtest_data':
+            # 生成rate_%s字段
+            for i in range(1, 101):
+                table_struct['columns'][f'rate_{i}'] = {
+                    'type': FLOAT,
+                    'cn': f'{i}日收益率',
+                    'size': 100
+                }
+        
+        _table_structures_cache[table_name.upper()] = table_struct
+
+def _load_strategies():
+    """
+    从数据库加载策略
+    """
+    global _strategies_cache
+    
+    # 查询所有启用的策略
+    strategies_sql = "SELECT strategy_name, strategy_cn, func_path FROM config_strategy_def WHERE is_active = TRUE"
+    strategies = executeSqlFetch(strategies_sql)
+    
+    if not strategies:
+        logging.warning("未找到策略配置")
+        return
+    
+    for strategy in strategies:
+        strategy_name, strategy_cn, func_path = strategy
+        
+        try:
+            # 动态导入函数
+            module_path, func_name = func_path.rsplit('.', 1)
+            module = importlib.import_module(module_path)
+            func = getattr(module, func_name)
+            
+            _strategies_cache.append({
+                'name': strategy_name,
+                'cn': strategy_cn,
+                'size': 70,
+                'func': func,
+                'columns': _tmp_columns  # 从其他表结构获取
+            })
+        except Exception as e:
+            logging.error(f"加载策略 {strategy_name} 失败: {str(e)}")
+
+def _load_kline_patterns():
+    """
+    从数据库加载K线形态
+    """
+    global _kline_patterns_cache
+    
+    # 查询所有启用的K线形态
+    patterns_sql = "SELECT pattern_name, pattern_cn, func_name FROM config_kline_pattern_def WHERE is_active = TRUE"
+    patterns = executeSqlFetch(patterns_sql)
+    
+    if not patterns:
+        logging.warning("未找到K线形态配置")
+        return
+    
+    for pattern in patterns:
+        pattern_name, pattern_cn, func_name = pattern
+        
+        try:
+            # 从talib获取函数
+            func = getattr(tl, func_name)
+            
+            _kline_patterns_cache[pattern_name] = {
+                'type': SmallInteger,
+                'cn': pattern_cn,
+                'size': 70,
+                'func': func
+            }
+        except Exception as e:
+            logging.error(f"加载K线形态 {pattern_name} 失败: {str(e)}")
+
+# 获取表结构
+def get_table_structure(table_name):
+    """
+    获取表结构
+    
+    Args:
+        table_name: 表名
+    
+    Returns:
+        dict: 表结构
+    """
+    # 如果配置已加载，从缓存获取
+    if _config_loaded and table_name in _table_structures_cache:
+        return _table_structures_cache[table_name]
+    
+    # 否则返回默认配置
+    default_tables = {
+        'TABLE_CN_STOCK_ATTENTION': TABLE_CN_STOCK_ATTENTION,
+        'TABLE_CN_ETF_SPOT': TABLE_CN_ETF_SPOT,
+        'TABLE_CN_STOCK_SPOT': TABLE_CN_STOCK_SPOT,
+        'TABLE_CN_STOCK_SPOT_BUY': TABLE_CN_STOCK_SPOT_BUY,
+        'TABLE_CN_STOCK_FUND_FLOW': TABLE_CN_STOCK_FUND_FLOW,
+        'TABLE_CN_STOCK_FUND_FLOW_INDUSTRY': TABLE_CN_STOCK_FUND_FLOW_INDUSTRY,
+        'TABLE_CN_STOCK_FUND_FLOW_CONCEPT': TABLE_CN_STOCK_FUND_FLOW_CONCEPT,
+        'TABLE_CN_STOCK_BONUS': TABLE_CN_STOCK_BONUS,
+        'TABLE_CN_STOCK_TOP': TABLE_CN_STOCK_TOP,
+        'TABLE_CN_STOCK_BLOCKTRADE': TABLE_CN_STOCK_BLOCKTRADE,
+        'TABLE_CN_STOCK_FOREIGN_KEY': TABLE_CN_STOCK_FOREIGN_KEY,
+        'TABLE_CN_STOCK_BACKTEST_DATA': TABLE_CN_STOCK_BACKTEST_DATA,
+        'TABLE_CN_STOCK_INDICATORS': TABLE_CN_STOCK_INDICATORS,
+        'TABLE_CN_STOCK_INDICATORS_BUY': TABLE_CN_STOCK_INDICATORS_BUY,
+        'TABLE_CN_STOCK_INDICATORS_SELL': TABLE_CN_STOCK_INDICATORS_SELL,
+        'TABLE_AI_CONFIG': TABLE_AI_CONFIG,
+        'TABLE_CN_STOCK_AI_ANALYSIS': TABLE_CN_STOCK_AI_ANALYSIS,
+        'TABLE_CHAT_CONVERSATION': TABLE_CHAT_CONVERSATION,
+        'TABLE_CHAT_MESSAGE': TABLE_CHAT_MESSAGE
+    }
+    
+    return default_tables.get(table_name, {})
+
+# 获取策略列表
+def get_strategies():
+    """
+    获取策略列表
+    
+    Returns:
+        list: 策略列表
+    """
+    if _config_loaded and _strategies_cache:
+        return _strategies_cache
+    return TABLE_CN_STOCK_STRATEGIES
+
+# 获取K线形态
+def get_kline_patterns():
+    """
+    获取K线形态
+    
+    Returns:
+        dict: K线形态
+    """
+    if _config_loaded and _kline_patterns_cache:
+        return _kline_patterns_cache
+    return STOCK_KLINE_PATTERN_DATA['columns']
+
+# 更新动态表结构变量
+def _update_dynamic_variables():
+    """
+    更新动态表结构变量
+    """
+    global TABLE_CN_STOCK_ATTENTION, TABLE_CN_ETF_SPOT, TABLE_CN_STOCK_SPOT, TABLE_CN_STOCK_SPOT_BUY
+    global TABLE_CN_STOCK_FUND_FLOW, TABLE_CN_STOCK_FUND_FLOW_INDUSTRY, TABLE_CN_STOCK_FUND_FLOW_CONCEPT
+    global TABLE_CN_STOCK_BONUS, TABLE_CN_STOCK_TOP, TABLE_CN_STOCK_BLOCKTRADE
+    global TABLE_CN_STOCK_FOREIGN_KEY, TABLE_CN_STOCK_BACKTEST_DATA
+    global TABLE_CN_STOCK_INDICATORS, TABLE_CN_STOCK_INDICATORS_BUY, TABLE_CN_STOCK_INDICATORS_SELL
+    global TABLE_AI_CONFIG, TABLE_CN_STOCK_AI_ANALYSIS, TABLE_CHAT_CONVERSATION, TABLE_CHAT_MESSAGE
+    global TABLE_CN_STOCK_STRATEGIES, STOCK_KLINE_PATTERN_DATA
+    
+    # 更新表结构变量
+    if _config_loaded:
+        TABLE_CN_STOCK_ATTENTION = get_table_structure('TABLE_CN_STOCK_ATTENTION') or _DEFAULT_TABLE_CN_STOCK_ATTENTION
+        TABLE_CN_ETF_SPOT = get_table_structure('TABLE_CN_ETF_SPOT') or _DEFAULT_TABLE_CN_ETF_SPOT
+        TABLE_CN_STOCK_SPOT = get_table_structure('TABLE_CN_STOCK_SPOT') or _DEFAULT_TABLE_CN_STOCK_SPOT
+        TABLE_CN_STOCK_SPOT_BUY = {'name': 'cn_stock_spot_buy', 'cn': '基本面选股',
+                                   'columns': TABLE_CN_STOCK_SPOT['columns'].copy()}
+        
+        # 更新策略
+        global TABLE_CN_STOCK_STRATEGIES
+        TABLE_CN_STOCK_STRATEGIES = get_strategies()
+        
+        # 更新K线形态
+        if _kline_patterns_cache:
+            STOCK_KLINE_PATTERN_DATA['columns'] = _kline_patterns_cache
+
+# 尝试加载配置
+if load_config_from_db():
+    _update_dynamic_variables()
+
+__author__ = 'joe '
+__date__ = '2023/3/10 '
 
 CN_STOCK_FUND_FLOW = ({'name': 'stock_individual_fund_flow_rank', 'cn': '今日',
                        'columns': {'code': {'type': NVARCHAR(6), 'cn': '代码', 'size': 60},
