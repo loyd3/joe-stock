@@ -1,6 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+"""
+股票可视化引擎模块
+
+功能描述:
+1. 提供基于 Bokeh 的交互式 K 线图表生成 (get_plot_kline)，支持 60 多种形态识别标注和 30 多种技术指标切换。
+2. 提供标准化的指标数据封装 (get_indicator_data)，用于为前端渲染提供计算后的结构化数据。
+
+项目使用情况:
+1. 核心地位：作为项目中的“历史/备用可视化引擎”，集成了指标计算 (calculate_indicator.py) 和形态识别 (pattern_recognitions.py)。
+2. 前端集成：目前 Vue 前端主要使用 ECharts 方案实时绘图，本项目模块目前主要用于后端分析报告生成、离线查看或作为形态识别的可视化参考。
+3. 扩展性：如果需要在前端展示完整的 K 线形态标注，建议调用此模块的 get_indicator_data 接口。
+"""
 
 import numpy as np
 import logging

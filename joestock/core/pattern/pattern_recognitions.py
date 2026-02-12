@@ -1,6 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+"""
+K线形态识别核心模块
+
+功能描述:
+1. 封装了 TA-Lib 库的形态识别功能，用于识别 60 多种经典的 K 线形态（如两只乌鸦、十字星、锤头线等）。
+2. 提供批量识别接口 (get_pattern_recognitions)，对历史 K 线序列进行滑动窗口识别。
+3. 提供单点识别接口 (get_pattern_recognition)，识别指定日期或最新日期的形态特征。
+
+项目使用情况:
+1. 定时任务 (job/klinepattern_data_daily_job.py): 每日运行，计算所有股票的形态识别结果并持久化到数据库中。
+2. 可视化引擎 (core/kline/visualization.py): 在生成 Bokeh 交互图表时调用，将识别出的形态标注在 K 线图上。
+3. 回测系统 (core/backtest/multi_signal_backtest.py): 作为交易信号的一种来源，参与多信号组合回测。
+"""
+
 import logging
 
 __author__ = 'joe '
