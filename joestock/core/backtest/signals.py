@@ -228,6 +228,121 @@ def double_trouble_signal(df: pd.DataFrame, atr_period: int = 10, atr_mult: floa
     return df
 
 
+def kdj_signal(df: pd.DataFrame, n: int = 9, m1: int = 3, m2: int = 3) -> pd.DataFrame:
+    """
+    KDJ 指标信号。
+    1=K线向上穿过D线（金叉）且 D < 20；-1=K线向下穿过D线（死叉）且 D > 80。
+    """
+    df = _ensure_ohlc(df)
+    low_list = df['Low'].rolling(window=n).min()
+    high_list = df['High'].rolling(window=n).max()
+    rsv = (df['Close'] - low_list) / (high_list - low_list) * 100
+    df['K'] = rsv.ewm(com=m1 - 1, adjust=False).mean()
+    df['D'] = df['K'].ewm(com=m2 - 1, adjust=False).mean()
+    df['J'] = 3 * df['K'] - 2 * df['D']
+    
+    df['kdj_signal'] = 0
+    golden = (df['K'] > df['D']) & (df['K'].shift(1) <= df['D'].shift(1)) & (df['D'] < 30)
+    death = (df['K'] < df['D']) & (df['K'].shift(1) >= df['D'].shift(1)) & (df['D'] > 70)
+    df.loc[golden, 'kdj_signal'] = 1
+    df.loc[death, 'kdj_signal'] = -1
+    return df
+
+
+def bollinger_signal(df: pd.DataFrame, n: int = 20, k: float = 2.0) -> pd.DataFrame:
+    """
+    布林带信号。
+    1=收盘价由下向上穿过下轨；-1=收盘价由上向下穿过上轨。
+    """
+    df = _ensure_ohlc(df)
+    ma = df['Close'].rolling(window=n).mean()
+    std = df['Close'].rolling(window=n).std()
+    df['BB_upper'] = ma + k * std
+    df['BB_lower'] = ma - k * std
+    
+    df['bb_signal'] = 0
+    buy = (df['Close'] > df['BB_lower']) & (df['Close'].shift(1) <= df['BB_lower'].shift(1))
+    sell = (df['Close'] < df['BB_upper']) & (df['Close'].shift(1) >= df['BB_upper'].shift(1))
+    df.loc[buy, 'bb_signal'] = 1
+    df.loc[sell, 'bb_signal'] = -1
+    return df
+
+
+def volume_signal(df: pd.DataFrame, n: int = 5, multiplier: float = 2.0) -> pd.DataFrame:
+    """
+    成交量异常放大信号。
+    1=今日成交量 > 过去n日平均成交量的 multiplier 倍 且收阳线。
+    -1=今日成交量 > 过去n日平均成交量的 multiplier 倍 且收阴线。
+    """
+    vol_col = 'volume' if 'volume' in df.columns else ('Volume' if 'Volume' in df.columns else None)
+    if not vol_col:
+        return df
+    
+    df = _ensure_ohlc(df)
+    ma_vol = df[vol_col].rolling(window=n).mean().shift(1)
+    df['vol_signal'] = 0
+    unusual_vol = df[vol_col] > (ma_vol * multiplier)
+    df.loc[unusual_vol & (df['Close'] > df['Open']), 'vol_signal'] = 1
+    df.loc[unusual_vol & (df['Close'] < df['Open']), 'vol_signal'] = -1
+    return df
+
+
+def morning_evening_star_signal(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    早晨之星/黄昏之星形态。
+    早晨之星=1，黄昏之星=-1。
+    """
+    df = _ensure_ohlc(df)
+    df['star_signal'] = 0
+    o, c = df['Open'], df['Close']
+    o1, c1 = o.shift(2), c.shift(2)
+    o2, c2 = o.shift(1), c.shift(1)
+    
+    # 早晨之星：第一根长阴，第二根小实体跳空，第三根长阳回升
+    body = (c - o).abs()
+    body1 = (c1 - o1).abs()
+    body2 = (c2 - o2).abs()
+    
+    morning_star = (
+        (c1 < o1) & (body1 > body.rolling(10).mean()) &  # 第一根长阴
+        (body2 < body1 * 0.3) & (np.maximum(o2, c2) < np.minimum(o1, c1)) & # 第二根小实体且跳空
+        (c > o) & (c > (o1 + c1) / 2) # 第三根收阳且回升至第一根实体一半以上
+    )
+    
+    # 黄昏之星：第一根长阳，第二根小实体跳空，第三根长阴回落
+    evening_star = (
+        (c1 > o1) & (body1 > body.rolling(10).mean()) & # 第一根长阳
+        (body2 < body1 * 0.3) & (np.minimum(o2, c2) > np.maximum(o1, c1)) & # 第二根小实体且跳空
+        (c < o) & (c < (o1 + c1) / 2) # 第三根收阴且回落至第一根实体一半以上
+    )
+    
+    df.loc[morning_star, 'star_signal'] = 1
+    df.loc[evening_star, 'star_signal'] = -1
+    return df
+
+
+def soldiers_crows_signal(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    红三兵/三只乌鸦。
+    红三兵=1，三只乌鸦=-1。
+    """
+    df = _ensure_ohlc(df)
+    df['soldiers_crows_signal'] = 0
+    o, c = df['Open'], df['Close']
+    o1, c1 = o.shift(1), c.shift(1)
+    o2, c2 = o.shift(2), c.shift(2)
+    
+    # 红三兵：连续三根阳线，且每日收盘价递增
+    red_soldiers = (c > o) & (c1 > o1) & (c2 > o2) & (c > c1) & (c1 > c2) & (o > o1) & (o1 > o2)
+    
+    # 三只乌鸦：连续三根阴线，且每日收盘价递减
+    black_crows = (c < o) & (c1 < o1) & (c2 < o2) & (c < c1) & (c1 < c2) & (o < o1) & (o1 < o2)
+    
+    df.loc[red_soldiers, 'soldiers_crows_signal'] = 1
+    df.loc[black_crows, 'soldiers_crows_signal'] = -1
+    return df
+
+
 def platform_breakthrough_signal(df: pd.DataFrame, ma_period: int = 60) -> pd.DataFrame:
     """
     平台突破信号（来自系统策略 breakthrough_platform）。
@@ -270,8 +385,9 @@ def ma_trend_signal(df: pd.DataFrame,
 
 def add_all_signals_chart_aligned(df: pd.DataFrame) -> pd.DataFrame:
     """
-    与 K 线图上的 getBuySellSignals 完全一致：MA5/10 + MA20/60、RSI 30/70、
-    MACD 金叉死叉、吞没、锤子/上吊、十字星反转。用于信号回测与图表显示同一套逻辑。
+    与 K 线图上的 getBuySellSignals 保持基础一致，并增加了丰富的形态识别。
+    包含：MA5/10 + MA20/60、RSI 30/70、MACD、吞没、锤子、十字星、
+    KDJ、布林带、早晨/黄昏之星、红三兵/三只乌鸦。
     """
     df = ma_signal_fast_slow(df)
     df = rsi_signal(df, period=14, overbought=70, oversold=30)
@@ -279,6 +395,11 @@ def add_all_signals_chart_aligned(df: pd.DataFrame) -> pd.DataFrame:
     df = engulfing_signal(df)
     df = hammer_signal(df, body_ratio=0.3, ma_period=20)
     df = doji_reversal_signal(df, body_threshold=0.01, ma_period=20)
+    df = kdj_signal(df)
+    df = bollinger_signal(df)
+    df = morning_evening_star_signal(df)
+    df = soldiers_crows_signal(df)
+    df = volume_signal(df)
     return df
 
 
@@ -301,18 +422,24 @@ def add_all_signals(df: pd.DataFrame,
                     relaxed: bool = False,
                     use_strategy_signals: bool = True) -> pd.DataFrame:
     """
-    在 DataFrame 上依次添加 MA、RSI、吞没、双重麻烦 信号列（原地计算，返回 df）。
-    relaxed=True 时使用更易触发的参数（短周期 MA、放宽 RSI 区间、降低 ATR 倍数），便于回测产生交易。
-    use_strategy_signals=True 时叠加系统策略与选股逻辑：平台突破、均线多头/空头趋势。
+    在 DataFrame 上依次添加各类信号列。
+    relaxed=True 时使用更易触发的参数。
     """
     if relaxed:
         ma_short, ma_long = 5, 20
         rsi_oversold, rsi_overbought = 40, 60
         atr_mult = 1.5
+    
     df = ma_signal(df, short=ma_short, long_period=ma_long)
     df = rsi_signal(df, period=rsi_period, overbought=rsi_overbought, oversold=rsi_oversold)
     df = engulfing_signal(df)
     df = double_trouble_signal(df, atr_period=atr_period, atr_mult=atr_mult)
+    df = kdj_signal(df)
+    df = bollinger_signal(df)
+    df = morning_evening_star_signal(df)
+    df = soldiers_crows_signal(df)
+    df = volume_signal(df)
+    
     if use_strategy_signals:
         df = platform_breakthrough_signal(df, ma_period=60)
         df = ma_trend_signal(df, ma5_period=5, ma10_period=10, ma20_period=20, ma60_period=60)

@@ -52,7 +52,7 @@
             <el-option label="高风险" value="high" />
           </el-select>
         </el-form-item>
-        <el-form-item label="AI建议">
+        <el-form-item v-if="false" label="AI建议">
           <el-select
             v-model="filters.aiDecisionAction"
             placeholder="选择AI建议动作"
@@ -95,6 +95,7 @@
       <div v-if="recommendations.length > 0" class="batch-actions" style="margin-top: 16px; padding-top: 16px; border-top: 1px solid #EBEEF5;">
         <el-tag type="info">已选 {{ selectedStocks.length }} 项</el-tag>
         <el-button
+          v-if="false"
           type="primary"
           :disabled="selectedStocks.length === 0"
           @click="openBatchDialog"
@@ -225,7 +226,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="ai_reasoning" label="AI建议" min-width="300" show-overflow-tooltip>
+        <el-table-column v-if="false" prop="ai_reasoning" label="AI建议" min-width="300" show-overflow-tooltip>
           <template #default="{ row }">
             <div v-if="row.ai_decision_action || row.ai_reasoning" class="ai-reasoning-cell">
               <div v-if="row.ai_decision_action" class="ai-decision-tag-wrapper">

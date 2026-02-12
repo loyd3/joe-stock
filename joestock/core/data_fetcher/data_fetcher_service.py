@@ -97,7 +97,7 @@ class DataFetcherService:
     
     def get_stock_history(self, code: str, start_date: str = None, end_date: str = None,
                          use_cache: bool = True, save_to_db: bool = True,
-                         overwrite: bool = False) -> Optional[pd.DataFrame]:
+                         overwrite: bool = False, period: str = 'daily') -> Optional[pd.DataFrame]:
         """
         获取特定股票的历史数据
         
@@ -108,6 +108,7 @@ class DataFetcherService:
             use_cache: 是否使用缓存（优先从数据库获取）
             save_to_db: 如果从网络获取，是否保存到数据库
             overwrite: 保存时是否先删除该股票在该日期范围内旧数据再插入（覆盖）
+            period: 数据周期，默认为 'daily'，支持 '30', '60' 等分钟级别
             
         Returns:
             DataFrame: 历史数据，如果失败则返回None
@@ -127,13 +128,13 @@ class DataFetcherService:
             start_date_str = start_date_obj.strftime('%Y-%m-%d')
             end_date_str = end_date_obj.strftime('%Y-%m-%d')
             
-            logger.info(f"📊 [历史数据] 获取股票 {code} 的历史数据 ({start_date_str} 到 {end_date_str})")
+            logger.info(f"📊 [历史数据] 获取股票 {code} 的历史数据 ({start_date_str} 到 {end_date_str}, period={period})")
             
             # 初始化数据库数据变量
             db_data = None
             
-            # 1. 优先从数据库获取
-            if use_cache:
+            # 1. 优先从数据库获取（目前仅日线支持数据库缓存）
+            if use_cache and period == 'daily':
                 logger.info(f"📊 [历史数据] 尝试从数据库获取历史数据...")
                 db_data = self._get_history_from_database(code, start_date_str, end_date_str)
                 if db_data is not None and not db_data.empty:
@@ -164,12 +165,12 @@ class DataFetcherService:
                     logger.info(f"⚠️ [历史数据] 数据库中没有数据，将从外部获取")
             
             # 2. 从网络获取历史数据
-            logger.info(f"📊 [历史数据] 从网络获取历史数据...")
-            network_data = self._get_history_from_network(code, start_date_str, end_date_str)
+            logger.info(f"📊 [历史数据] 从网络获取历史数据 (period={period})...")
+            network_data = self._get_history_from_network(code, start_date_str, end_date_str, period=period)
             
             if network_data is not None and not network_data.empty:
-                # 3. 保存到数据库（overwrite 时先删除该股票该日期范围内旧数据再插入）
-                if save_to_db:
+                # 3. 保存到数据库（目前仅日线保存到数据库）
+                if save_to_db and period == 'daily':
                     logger.info(f"💾 [历史数据] 保存历史数据到数据库... (overwrite={overwrite})")
                     saved_count = self._save_history_to_database(
                         network_data, code,
@@ -420,7 +421,7 @@ class DataFetcherService:
             logger.error(f"从数据库获取历史数据失败: {e}", exc_info=True)
             return None
     
-    def _get_history_from_network(self, code: str, start_date: str, end_date: str) -> Optional[pd.DataFrame]:
+    def _get_history_from_network(self, code: str, start_date: str, end_date: str, period: str = 'daily') -> Optional[pd.DataFrame]:
         """
         从网络获取历史数据，多数据源：若某源返回的 high/open 等关键K线为 Null 则判定无效并换其他数据源。
         顺序：Tushare -> 东方财富(stockfetch) -> AKShare
@@ -435,33 +436,37 @@ class DataFetcherService:
             d = data.copy()
             d['date'] = pd.to_datetime(d['date'])
             d = d[(d['date'] >= start_dt) & (d['date'] <= end_dt)]
-            d['date'] = d['date'].dt.strftime('%Y-%m-%d')
+            # 分钟线不转换日期格式，保持 datetime
+            if period == 'daily':
+                d['date'] = d['date'].dt.strftime('%Y-%m-%d')
             return d
 
-        # 数据源1：Tushare
-        try:
-            from joestock.tradingagents.dataflows.tushare_utils import get_china_stock_data_tushare
-            ts_df = get_china_stock_data_tushare(code, start_date_formatted, end_date.replace('-', ''))
-            if ts_df is not None and not ts_df.empty:
-                ts_df = self._normalize_history_columns(ts_df)
-                if 'trade_date' in ts_df.columns and 'date' not in ts_df.columns:
-                    ts_df['date'] = pd.to_datetime(ts_df['trade_date']).dt.strftime('%Y-%m-%d')
-                ts_df = filter_date_range(ts_df)
-                if ts_df is not None and not ts_df.empty and self._is_history_data_valid(ts_df):
-                    if 'code' not in ts_df.columns:
-                        ts_df = ts_df.copy()
-                        ts_df['code'] = code
-                    logger.info(f"✅ [历史数据] 从Tushare获取有效数据: {len(ts_df)} 条")
-                    return ts_df
-                logger.warning(f"⚠️ [历史数据] Tushare数据无效(含Null等)，尝试下一数据源")
-        except Exception as e:
-            logger.warning(f"⚠️ [历史数据] Tushare获取异常: {e}，尝试下一数据源")
+        # 数据源1：Tushare (目前仅支持日线)
+        if period == 'daily':
+            try:
+                from joestock.tradingagents.dataflows.tushare_utils import get_china_stock_data_tushare
+                ts_df = get_china_stock_data_tushare(code, start_date_formatted, end_date.replace('-', ''))
+                if ts_df is not None and not ts_df.empty:
+                    ts_df = self._normalize_history_columns(ts_df)
+                    if 'trade_date' in ts_df.columns and 'date' not in ts_df.columns:
+                        ts_df['date'] = pd.to_datetime(ts_df['trade_date']).dt.strftime('%Y-%m-%d')
+                    ts_df = filter_date_range(ts_df)
+                    if ts_df is not None and not ts_df.empty and self._is_history_data_valid(ts_df):
+                        if 'code' not in ts_df.columns:
+                            ts_df = ts_df.copy()
+                            ts_df['code'] = code
+                        logger.info(f"✅ [历史数据] 从Tushare获取有效数据: {len(ts_df)} 条")
+                        return ts_df
+                    logger.warning(f"⚠️ [历史数据] Tushare数据无效(含Null等)，尝试下一数据源")
+            except Exception as e:
+                logger.warning(f"⚠️ [历史数据] Tushare获取异常: {e}，尝试下一数据源")
 
         # 数据源2：东方财富（当前 stockfetch）
         try:
             current_date = datetime.strptime(end_date, '%Y-%m-%d').date()
             data_base = (current_date, code)
-            hist_data = fetch_stock_hist(data_base, date_start=start_date_formatted, is_cache=True)
+            # 支持传递 period 参数
+            hist_data = fetch_stock_hist(data_base, date_start=start_date_formatted, is_cache=True, period=period)
             if hist_data is not None and not hist_data.empty:
                 if hist_data.index.name == 'date' or isinstance(hist_data.index, pd.DatetimeIndex):
                     hist_data = hist_data.reset_index()
@@ -471,7 +476,7 @@ class DataFetcherService:
                     if 'code' not in hist_data.columns:
                         hist_data = hist_data.copy()
                         hist_data['code'] = code
-                    logger.info(f"✅ [历史数据] 从东方财富获取有效数据: {len(hist_data)} 条")
+                    logger.info(f"✅ [历史数据] 从东方财富获取有效数据 (period={period}): {len(hist_data)} 条")
                     return hist_data
                 logger.warning(f"⚠️ [历史数据] 东方财富数据无效(含Null等)，尝试下一数据源")
         except Exception as e:

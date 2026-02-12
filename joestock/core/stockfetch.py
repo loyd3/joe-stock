@@ -424,7 +424,7 @@ def fetch_etf_hist(data_base, date_start=None, date_end=None, adjust='qfq'):
 
 
 # 读取股票历史数据
-def fetch_stock_hist(data_base, date_start=None, is_cache=True):
+def fetch_stock_hist(data_base, date_start=None, is_cache=True, period='daily'):
     date = data_base[0]
     code = data_base[1]
 
@@ -432,7 +432,7 @@ def fetch_stock_hist(data_base, date_start=None, is_cache=True):
         date_start, is_cache = trd.get_trade_hist_interval(date)  # 提高运行效率，只运行一次
         # date_end = date_end.strftime("%Y%m%d")
     try:
-        data = stock_hist_cache(code, date_start, None, is_cache, 'qfq')
+        data = stock_hist_cache(code, date_start, None, is_cache, 'qfq', period=period)
         if data is not None:
             data.loc[:, 'p_change'] = tl.ROC(data['close'].values, 1)
             data['p_change'].values[np.isnan(data['p_change'].values)] = 0.0
@@ -444,29 +444,48 @@ def fetch_stock_hist(data_base, date_start=None, is_cache=True):
 
 
 # 增加读取股票缓存方法。加快处理速度。多线程解决效率
-def stock_hist_cache(code, date_start, date_end=None, is_cache=True, adjust=''):
-    cache_dir = os.path.join(stock_hist_cache_path, date_start[0:6], date_start)
+def stock_hist_cache(code, date_start, date_end=None, is_cache=True, adjust='', period='daily'):
+    # 增加周期文件夹，区分日线和分钟线
+    period_dir = "daily" if period == "daily" else f"min_{period}"
+    cache_dir = os.path.join(stock_hist_cache_path, period_dir, date_start[0:6], date_start)
     # 如果没有文件夹创建一个。月文件夹和日文件夹。方便删除。
     try:
         if not os.path.exists(cache_dir):
             os.makedirs(cache_dir)
     except Exception:
         pass
-    cache_file = os.path.join(cache_dir, "%s%s.gzip.pickle" % (code, adjust))
+    cache_file = os.path.join(cache_dir, "%s%s_%s.gzip.pickle" % (code, adjust, period))
     # 如果缓存存在就直接返回缓存数据。压缩方式。
     try:
         if os.path.isfile(cache_file):
             return pd.read_pickle(cache_file, compression="gzip")
         else:
             if date_end is not None:
-                stock = she.stock_zh_a_hist(symbol=code, period="daily", start_date=date_start, end_date=date_end,
+                stock = she.stock_zh_a_hist(symbol=code, period=period, start_date=date_start, end_date=date_end,
                                             adjust=adjust)
             else:
-                stock = she.stock_zh_a_hist(symbol=code, period="daily", start_date=date_start, adjust=adjust)
+                stock = she.stock_zh_a_hist(symbol=code, period=period, start_date=date_start, adjust=adjust)
 
             if stock is None or len(stock.index) == 0:
                 return None
-            stock.columns = tuple(tbs.CN_STOCK_HIST_DATA['columns'])
+            
+            # 分钟线和日线的列名映射可能不同，统一映射
+            if period == 'daily':
+                stock.columns = tuple(tbs.CN_STOCK_HIST_DATA['columns'])
+            else:
+                # 分钟线数据列名处理（akshare 分钟线列名通常为：时间, 开盘, 收盘, 最高, 最低, 成交量, 成交额, 振幅, 涨跌幅, 涨跌额, 换手率）
+                col_map = {
+                    '时间': 'date', '开盘': 'open', '收盘': 'close', '最高': 'high', '最低': 'low',
+                    '成交量': 'volume', '成交额': 'amount', '振幅': 'amplitude', '涨跌幅': 'p_change',
+                    '涨跌额': 'price_change', '换手率': 'turnover'
+                }
+                stock = stock.rename(columns=col_map)
+                # 确保必要的列存在
+                required_cols = ['date', 'open', 'close', 'high', 'low', 'volume', 'amount']
+                for col in required_cols:
+                    if col not in stock.columns:
+                        logging.warning(f"分钟线数据缺少列: {col}")
+
             stock = stock.sort_index()  # 将数据按照日期排序下。
             try:
                 if is_cache:

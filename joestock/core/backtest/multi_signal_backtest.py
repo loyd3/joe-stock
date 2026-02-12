@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-多信号组合回测：数据获取、信号融合、策略收益与风险指标
+多信号组合回测核心模块：
+1. 信号融合：整合基础技术指标 (MA/RSI/MACD)、K线形态识别、中长期信号 (平台突破/均线趋势) 以及 AI 建议。
+2. 策略调度：支持基础模式 (Basic) 和动量三线模式 (Momentum Three Line)，后者支持 30 分钟线精细化卖出。
+3. 智能过滤：基于 MA20 趋势、RSI 超买超卖以及 K 线形态冲突（如看跌形态日不买入）进行信号过滤。
+4. 仓位管理：基于 ATR 波动率和信号强度动态计算建议仓位，支持核心买点 (VIP 买点2) 的大仓位配置。
+5. 性能评估：计算胜率、盈亏比、总收益、最大回撤及信号构成明细，为策略优化提供数据支持。
 """
 
 import logging
@@ -162,7 +167,7 @@ def _apply_trade_signal_and_filter(
         df.loc[buy_drop, 'trade_signal'] = 0
         sell_drop = (df['trade_signal'] == -1) & ((df['Close'] > ma20) | (rsi < WIN_RATE_RSI_SELL_MIN))
         df.loc[sell_drop, 'trade_signal'] = 0
-    # 技术形态融合：看跌形态日（两只乌鸦、三胞胎乌鸦等）不给出买信号；看涨形态日（晨星、吞噬等）不给出卖信号
+    # 技术形态融合：看跌形态日（两只乌鸦、三胞胎乌鸦等）不给出                             买信号；看涨形态日（晨星、吞噬等）不给出卖信号
     if 'pattern_adj' in df.columns:
         buy_drop_pat = (df['trade_signal'] == 1) & (df['pattern_adj'] == -1)
         sell_drop_pat = (df['trade_signal'] == -1) & (df['pattern_adj'] == 1)
@@ -198,11 +203,33 @@ def _compute_suggested_weight(
     total_signal = df.get('total_signal', pd.Series(0.0, index=df.index)).fillna(0).abs()
     strength = np.minimum(total_signal / 4.0, 1.0)
     strength_factor = 0.8 + 0.2 * strength
-    # 动量三线：买点2 大仓位（最高 35%）；基本信号模式无此列则全部用 base_weight
+
+    # 动量三线专用仓位逻辑
     vip_ret = df.get('vip_retracement_signal', pd.Series(0, index=df.index))
-    vip_buy2 = (df['trade_signal'] == 1) & (vip_ret == 2)
-    base = np.where(vip_buy2, vip_buy2_weight, base_weight)
-    cap = np.where(vip_buy2, 0.35, weight_max)
+    mom_sell = df.get('momentum_sell_signal', pd.Series(0, index=df.index))
+    
+    # 初始化基础权重和上限
+    base = np.full(len(df), base_weight)
+    cap = np.full(len(df), weight_max)
+    
+    # 动量买入点权重
+    # 买点1, 3 使用 base_weight
+    # 买点2 使用 vip_buy2_weight
+    base = np.where(vip_ret == 2, vip_buy2_weight, base)
+    cap = np.where(vip_ret == 2, 0.35, cap)
+    
+    # 动量卖出点权重建议 (反映减仓力度)
+    # 卖点1: 建议卖出 1/3 -> 0.33
+    # 卖点2: 建议卖出 2/3 -> 0.66
+    # 卖点3: 建议清仓 -> 1.0
+    sell_step = df.get('momentum_sell_step', pd.Series(0, index=df.index))
+    base = np.where(sell_step == 1, 0.33, base)
+    base = np.where(sell_step == 2, 0.66, base)
+    base = np.where(sell_step == 3, 1.0, base)
+    
+    # 对于卖出信号，cap 设为 1.0
+    cap = np.where(df['trade_signal'] == -1, 1.0, cap)
+
     w = base * vol_factor * strength_factor
     w = np.clip(w, weight_min, cap)
     out.loc[signal_mask] = w[signal_mask]
@@ -217,11 +244,25 @@ def _entry_weight_series(suggested_weight: pd.Series, position: pd.Series) -> pd
     return entry
 
 
-def _add_signals_by_strategy(df: pd.DataFrame, strategy_mode: str) -> pd.DataFrame:
+def _add_signals_by_strategy(df: pd.DataFrame, strategy_mode: str, code: Optional[str] = None) -> pd.DataFrame:
     """按策略模式叠加信号。"""
     df = add_basic_signals(df)
     if strategy_mode == STRATEGY_MOMENTUM_THREE_LINE:
-        df = add_momentum_three_line_signals(df)
+        df_30m = None
+        if code:
+            try:
+                from joestock.core.data_fetcher.data_fetcher_service import DataFetcherService
+                fetcher = DataFetcherService()
+                # 获取 30 分钟 K 线数据，范围与日线一致
+                start_date = str(df['Date'].min())[:10]
+                end_date = str(df['Date'].max())[:10]
+                df_30m = fetcher.get_stock_history(code=code, start_date=start_date, end_date=end_date, period='30')
+                if df_30m is not None and not df_30m.empty:
+                    logger.info(f"✅ [策略] 成功获取 {code} 的 30 分钟数据用于卖出参考")
+            except Exception as e:
+                logger.warning(f"⚠️ [策略] 获取 30 分钟数据失败，将降级使用日线信号: {e}")
+        
+        df = add_momentum_three_line_signals(df, df_30m=df_30m)
     return df
 
 
@@ -263,7 +304,7 @@ def get_signal_points(
         df = _prepare_ohlc_df(df)
         code = code or getattr(df, 'attrs', {}).get('code', '')
 
-    df = _add_signals_by_strategy(df, strategy_mode)
+    df = _add_signals_by_strategy(df, strategy_mode, code=code)
     df = _add_pattern_filter(df)
     df = _apply_trade_signal_and_filter(
         df, signal_threshold, strategy_mode, use_win_rate_filter,
@@ -299,7 +340,7 @@ def get_signal_points(
                 'date': str(dates.iloc[i]),
                 'value': float(df['Low'].iloc[i]),
                 'name': name,
-                'suggested_weight': None if is_momentum else (round(weight, 4) if weight is not None else None),
+                'suggested_weight': round(weight, 4) if weight is not None else None,
                 'signal_type': stype,
                 'buy_point': bp if (is_momentum and 1 <= bp <= 3) else None,
             })
@@ -316,7 +357,7 @@ def get_signal_points(
                 'date': str(dates.iloc[i]),
                 'value': float(df['High'].iloc[i]),
                 'name': name,
-                'suggested_weight': None if is_momentum else (round(weight, 4) if weight is not None else None),
+                'suggested_weight': round(weight, 4) if weight is not None else None,
                 'signal_type': stype,
                 'sell_step': sell_step,
             })
@@ -468,7 +509,7 @@ def multi_signal_backtest(
         df = _prepare_ohlc_df(df)
         code = code or getattr(df, 'attrs', {}).get('code', '')
 
-    df = _add_signals_by_strategy(df, strategy_mode)
+    df = _add_signals_by_strategy(df, strategy_mode, code=code)
     df = _add_pattern_filter(df)
     df = _apply_trade_signal_and_filter(
         df, signal_threshold, strategy_mode, use_win_rate_filter,

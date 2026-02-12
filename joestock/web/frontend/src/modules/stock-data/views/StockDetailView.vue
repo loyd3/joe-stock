@@ -150,7 +150,7 @@
               >
                 <i class="fa fa-refresh"></i> 刷新
               </el-button>
-              <span v-if="hasKlineData" class="kline-ai-options">
+              <span v-if="false" class="kline-ai-options">
                 <el-checkbox v-model="useAiSignal" size="small">启用AI建议</el-checkbox>
                 <span class="kline-ai-weight-wrap">
                   <span class="kline-ai-weight-label">AI权重</span>

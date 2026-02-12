@@ -12,7 +12,7 @@ import sys
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
 # 添加项目根目录到Python路径
-sys.path.insert(0, '/Users/loyd/Desktop/projects/joe-stock')
+sys.path.insert(0, '/projects/joe-stock')
 
 try:
     from joestock.lib.database import executeSql, checkTableIsExist
@@ -29,7 +29,7 @@ def create_config_tables():
     logging.info("创建配置表...")
     
     # 读取SQL文件
-    sql_file = '/Users/loyd/Desktop/projects/joe-stock/database/config_tables.sql'
+    sql_file = '/projects/joe-stock/database/config_tables.sql'
     
     try:
         with open(sql_file, 'r', encoding='utf-8') as f:
