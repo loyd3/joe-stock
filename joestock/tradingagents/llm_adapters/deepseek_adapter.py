@@ -62,7 +62,11 @@ class ChatDeepSeek(ChatOpenAI):
             api_key = get_api_key_from_db('deepseek', fallback_to_env=True)
             if not api_key:
                 raise ValueError("DeepSeek API密钥未找到。请设置DEEPSEEK_API_KEY环境变量或传入api_key参数。也可以在配置页面（右上角设置按钮）设置 'api_key_deepseek' 配置项。")
-        
+
+        # 移除 DeepSeek API 不支持的参数
+        # max_completion_tokens 不被支持，应该使用 max_tokens
+        kwargs.pop('max_completion_tokens', None)
+
         # 初始化父类
         super().__init__(
             model=model,
@@ -75,6 +79,21 @@ class ChatDeepSeek(ChatOpenAI):
         
         self.model_name = model
         
+    @property
+    def _default_params(self) -> Dict[str, Any]:
+        """获取默认参数，过滤掉 DeepSeek API 不支持的参数"""
+        params = super()._default_params
+        # 移除 max_completion_tokens，DeepSeek API 不支持此参数
+        params.pop('max_completion_tokens', None)
+        return params
+
+    def _get_invocation_params(self, **kwargs: Any) -> Dict[str, Any]:
+        """获取调用参数，过滤掉 DeepSeek API 不支持的参数"""
+        params = super()._get_invocation_params(**kwargs)
+        # 移除 max_completion_tokens，DeepSeek API 不支持此参数
+        params.pop('max_completion_tokens', None)
+        return params
+
     def _generate(
         self,
         messages: List[BaseMessage],
@@ -92,6 +111,10 @@ class ChatDeepSeek(ChatOpenAI):
         # 提取并移除自定义参数，避免传递给父类
         session_id = kwargs.pop('session_id', None)
         analysis_type = kwargs.pop('analysis_type', None)
+
+        # 移除 DeepSeek API 不支持的参数
+        # max_completion_tokens 不被支持，应该使用 max_tokens
+        kwargs.pop('max_completion_tokens', None)
 
         try:
             # 调用父类方法生成响应
