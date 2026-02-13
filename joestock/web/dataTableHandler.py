@@ -385,6 +385,13 @@ class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
 
         try:
             stock_web_list = self.db.query(sql)
+            # 调试：检查查询结果
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(f"DEBUG: 查询返回 {len(stock_web_list)} 条记录")
+            if stock_web_list:
+                logger.warning(f"DEBUG: 第一条记录类型: {type(stock_web_list[0])}")
+                logger.warning(f"DEBUG: 第一条记录内容: {stock_web_list[0]}")
         except Exception as e:
             # 如果查询失败，打印完整的 SQL 以便调试
             import logging
@@ -393,6 +400,7 @@ class GetStockDataSimpleHandler(webBase.BaseHandler, ABC):
             logger.error(f"Error: {e}")
             raise
         stock_web_size = self.db.query(count_sql)
+        logger.warning(f"DEBUG: 计数查询返回: {stock_web_size}")
 
         result = {
             "status": "success",

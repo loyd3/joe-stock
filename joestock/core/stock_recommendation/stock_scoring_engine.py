@@ -307,6 +307,7 @@ class StockScoringEngine:
         
         # 9. 构建详细评分信息
         details = {
+            'basic_data': basic_data,  # 包含成交额、涨跌幅等原始数据
             'fundamental': fundamental_details,
             'technical': technical_details,
             'capital': capital_details,
@@ -781,6 +782,7 @@ class StockScoringEngine:
                     'cn_stock_strategy_breakthrough_platform', # 突破平台策略（高价值，已优化：检查突破时效性）
                     'cn_stock_strategy_turtle_trade',          # 海龟交易法则（高价值，已优化：检查突破有效性、成交量）
                     'cn_stock_strategy_low_backtrace_increase', # 无大幅回撤策略（高价值，已优化：检查趋势强度、成交量）
+                    'cn_stock_strategy_leading_dragon',        # 龙头战法（高价值，核心龙头）
                 ]
                 
                 medium_value_strategies = [
@@ -859,6 +861,23 @@ class StockScoringEngine:
                             elif volume_ratio < 0.3 or volume_ratio > 1.5:
                                 quality_factor *= 0.8  # 成交量不合理，降分20%
                                 quality_reasons.append("整理阶段成交量异常")
+
+                        # 龙头战法（核心龙头）：应该有极高的人气和合力，成交额通常很大
+                        if 'cn_stock_strategy_leading_dragon' in strategy_matches:
+                            deal_amount = basic_data.get('deal_amount', 0)
+                            if deal_amount >= 1000000000: # 10亿以上
+                                quality_factor *= 1.2 # 超强人气，加分20%
+                                quality_reasons.append("核心龙头，超强人气（成交额>10亿）")
+                            elif deal_amount >= 500000000: # 5亿以上
+                                quality_factor *= 1.1 # 人气充足，加分10%
+                                quality_reasons.append("龙头标的，人气充足（成交额>5亿）")
+                            
+                            # 龙头股通常在MA5之上
+                            close = basic_data.get('new_price', 0)
+                            ma5 = basic_data.get('ma5', 0)
+                            if ma5 > 0 and close > ma5:
+                                quality_factor *= 1.1 # 趋势强势，加分10%
+                                quality_reasons.append("龙头趋势强势（在MA5之上）")
                         
                         # 其他策略：成交量应该在0.5-3倍之间
                         other_strategies = [s for s in strategy_matches if s not in [

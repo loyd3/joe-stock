@@ -521,6 +521,7 @@ class StockRecommendationHandler(webBase.BaseHandler):
                 'cn_stock_strategy_climax_limitdown',
                 'cn_stock_strategy_low_atr',
                 'cn_stock_strategy_n_shape_low_buy',
+                'cn_stock_strategy_leading_dragon',
             ]
             
             strategy_dict = {}

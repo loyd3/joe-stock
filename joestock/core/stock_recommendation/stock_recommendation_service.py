@@ -308,20 +308,30 @@ class StockRecommendationService:
 
     def format_recommendations_for_display(self, recommendations: List[StockScore]) -> List[Dict[str, Any]]:
         """格式化推荐结果用于前端显示"""
-        return [{
-            'code': rec.code,
-            'name': rec.name,
-            'date': rec.date,
-            'total_score': rec.total_score,
-            'fundamental_score': rec.fundamental_score,
-            'technical_score': rec.technical_score,
-            'capital_score': rec.capital_score,
-            'market_score': rec.market_score,
-            'risk_level': rec.risk_level,
-            'risk_level_cn': self._get_risk_level_cn(rec.risk_level),
-            **self._generate_comprehensive_recommendation(rec),
-            'details': rec.details,
-        } for rec in recommendations]
+        formatted = []
+        for rec in recommendations:
+            item = {
+                'code': rec.code,
+                'name': rec.name,
+                'date': rec.date,
+                'total_score': rec.total_score,
+                'fundamental_score': rec.fundamental_score,
+                'technical_score': rec.technical_score,
+                'capital_score': rec.capital_score,
+                'market_score': rec.market_score,
+                'risk_level': rec.risk_level,
+                'risk_level_cn': self._get_risk_level_cn(rec.risk_level),
+                **self._generate_comprehensive_recommendation(rec),
+                'details': rec.details,
+            }
+            
+            # 将 basic_data 中的字段合并到顶层，方便前端直接访问
+            if 'basic_data' in rec.details:
+                item.update(rec.details['basic_data'])
+                
+            formatted.append(item)
+            
+        return formatted
 
     def _generate_comprehensive_recommendation(self, rec: StockScore) -> Dict[str, Any]:
         """生成综合推荐理由"""

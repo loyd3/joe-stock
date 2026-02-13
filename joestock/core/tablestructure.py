@@ -82,6 +82,7 @@ from joestock.core.strategy import low_backtrace_increase
 from joestock.core.strategy import keep_increasing
 from joestock.core.strategy import high_tight_flag
 from joestock.core.strategy import n_shape_low_buy
+from joestock.core.strategy import leading_dragon
 
 # 尝试导入数据库模块
 try:
@@ -282,7 +283,8 @@ TABLE_CN_STOCK_STRATEGIES = [
     {'name': 'cn_stock_strategy_high_tight_flag', 'cn': '高而窄的旗形', 'func': high_tight_flag.check_high_tight},
     {'name': 'cn_stock_strategy_climax_limitdown', 'cn': '放量跌停', 'func': climax_limitdown.check},
     {'name': 'cn_stock_strategy_low_atr', 'cn': '低ATR成长', 'func': low_atr.check_low_increase},
-    {'name': 'cn_stock_strategy_n_shape_low_buy', 'cn': 'N型低吸模式', 'func': n_shape_low_buy.check}
+    {'name': 'cn_stock_strategy_n_shape_low_buy', 'cn': 'N型低吸模式', 'func': n_shape_low_buy.check},
+    {'name': 'cn_stock_strategy_leading_dragon', 'cn': '龙头战法', 'func': leading_dragon.check}
 ]
 
 # K线形态数据初始化
@@ -921,6 +923,8 @@ TABLE_CN_STOCK_STRATEGIES = [
     {'name': 'cn_stock_strategy_low_atr', 'cn': '低ATR成长', 'size': 70, 'func': low_atr.check_low_increase,
      'columns': _tmp_columns},
     {'name': 'cn_stock_strategy_n_shape_low_buy', 'cn': 'N型低吸模式', 'size': 70, 'func': n_shape_low_buy.check,
+     'columns': _tmp_columns},
+    {'name': 'cn_stock_strategy_leading_dragon', 'cn': '龙头战法', 'size': 70, 'func': leading_dragon.check,
      'columns': _tmp_columns}
 ]
 
