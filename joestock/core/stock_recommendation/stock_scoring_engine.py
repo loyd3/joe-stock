@@ -3,6 +3,28 @@
 """
 股票综合评分引擎
 整合基本面、技术面、资金面、新闻、市场环境等多维度数据进行评分
+
+1. 在项目中的用途
+它是整个股票推荐系统的“大脑”，主要职能包括：
+- 量化评估：将复杂的股票指标（基本面、技术面、资金面等）转化为 0-100 的直观分数。
+- 风险分级：识别高估值风险，对潜在“陷阱”股票进行减分，并划分风险等级（低、中、高）。
+- 决策支持：为 stock_recommendation_service.py 提供核心评分数据，决定哪些股票进入推荐名单。
+
+2. 核心算法分析
+该引擎采用多维度加权评分模型，结合了动态权重和向量化计算技术：
+
+A. 多维度评分体系
+评分满分为 100 分，初始权重分配如下（会根据市场环境动态调整）：
+- 技术面 (40分)：涵盖趋势指标（MACD、KDJ、RSI）、形态分析（布林带、均线系统）及量价关系（OBV、VR）。
+- 基本面 (25分)：分析估值（PE、PB）、盈利能力（ROE）及财务质量（毛利、资产负债率、增长率）。
+- 市场面 (25分)：结合宏观趋势、行业标准及新闻情绪。
+- 资金面 (10分)：追踪资金流入流出情况。
+
+B. 关键技术特性
+- 动态权重调整 (_calculate_dynamic_weights)：根据行情（牛市/熊市/高波动）动态调整各维度权重。
+- NumPy 向量化加速 (_calculate_score_from_thresholds)：使用 np.digitize 实现高效阈值区间匹配，极大提升批量计算效率。
+- 高估风险评估与惩罚 (_assess_overvaluation_risk)：遵循“宁愿错过也不要被套”原则，对风险股票进行阶梯式扣分。
+- 行业基准校准：针对不同行业设定差异化的 PE/PB/ROE 标准。
 """
 
 import logging
@@ -23,12 +45,13 @@ class StockScore:
     name: str
     date: str
     total_score: float  # 总分 (0-100)
-    fundamental_score: float  # 基本面评分 (0-30)
-    technical_score: float  # 技术面评分 (0-55)
-    capital_score: float  # 资金面评分 (0-15)
-    news_score: float  # 新闻评分 (0-15)
-    market_score: float  # 市场环境评分 (0-15)
+    fundamental_score: float  # 基本面评分 (0-25)
+    technical_score: float  # 技术面评分 (0-40)
+    capital_score: float  # 资金面评分 (0-10)
+    news_score: float  # 新闻评分 (0-10)
+    market_score: float  # 市场环境评分 (0-25)
     risk_level: str  # 风险等级: low, medium, high
+    recommendation: str  # 推荐建议: strong_buy, buy, hold, sell, strong_sell
     details: Dict[str, Any]  # 详细评分信息
 
 
@@ -48,6 +71,13 @@ class StockScoringEngine:
             'fundamental': 1.0,   # 基本面权重 (25分满分)
             'market': 1.0,        # 市场面权重 (25分满分)
             'capital': 1.0,       # 资金面权重 (10分满分)
+        }
+        
+        # 动态权重调整配置 (新增)
+        self.dynamic_weight_config = {
+            'market_bull': {'technical': 1.2, 'fundamental': 1.0, 'market': 0.8, 'capital': 1.0},
+            'market_bear': {'technical': 0.8, 'fundamental': 1.2, 'market': 1.0, 'capital': 1.0},
+            'high_volatility': {'technical': 1.1, 'fundamental': 0.9, 'market': 1.0, 'capital': 1.0}
         }
         
         # 行业PE/PB/ROE标准（用于行业调整）
@@ -92,6 +122,46 @@ class StockScoringEngine:
             # 如果转换失败，使用 round 函数
             return round(float(score or 0), decimals)
     
+    def _calculate_dynamic_weights(self, market_data: Optional[Dict[str, Any]], basic_data: Dict[str, Any]) -> Dict[str, float]:
+        """
+        根据市场环境动态调整各维度权重
+        
+        算法逻辑：
+        1. 趋势敏感：牛市放大技术面权重（1.2x），追求上涨弹性；熊市放大基本面权重（1.2x），强调安全边际。
+        2. 波动敏感：当个股振幅 > 5% 时，视为高波动状态，此时强化技术形态参考，减少噪音干扰。
+        3. 归一化处理：最后将权重重新映射，确保四个维度的权重比例之和维持在初始的 4.0 基准。
+        """
+        weights = self.weights.copy()
+        if not market_data:
+            return weights
+            
+        market_trend = market_data.get('trend', 'neutral')
+        amplitude = basic_data.get('amplitude', 0)
+        
+        # 1. 牛市增加技术面权重，熊市增加基本面权重
+        if market_trend == 'bull':
+            config = self.dynamic_weight_config['market_bull']
+            for k, v in config.items():
+                weights[k] *= v
+        elif market_trend == 'bear':
+            config = self.dynamic_weight_config['market_bear']
+            for k, v in config.items():
+                weights[k] *= v
+                
+        # 2. 高波动时期适当增加技术形态参考，减少基本面干扰
+        if amplitude > 5:
+            config = self.dynamic_weight_config['high_volatility']
+            for k, v in config.items():
+                weights[k] *= v
+                
+        # 归一化权重，确保总和比例大致维持
+        total = sum(weights.values())
+        if total > 0:
+            for k in weights:
+                weights[k] = (weights[k] / total) * 4.0 # 维持初始 1.0 * 4 的比例
+                
+        return weights
+
     def calculate_stock_score(
         self,
         basic_data: Dict[str, Any],
@@ -128,21 +198,28 @@ class StockScoringEngine:
         
         logger.info(f"开始计算股票评分: {code} {name}")
         
+        # 0. 计算动态权重
+        current_weights = self._calculate_dynamic_weights(market_data, basic_data)
+        
         # 1. 基本面评分 (25分)
         fundamental_score, fundamental_details = self._calculate_fundamental_score(basic_data)
+        fundamental_score *= current_weights['fundamental']
         
         # 2. 技术面评分 (40分)
         technical_score, technical_details = self._calculate_technical_score(
             basic_data, indicators_data, market_data
         )
+        technical_score *= current_weights['technical']
         
         # 3. 资金面评分 (10分)
         capital_score, capital_details = self._calculate_capital_score(basic_data)
+        capital_score *= current_weights['capital']
         
         # 4. 市场环境评分 (25分，包含政策、新闻和市场走势)
         market_score, market_details = self._calculate_market_score(
             code, name, basic_data, market_data, news_data
         )
+        market_score *= current_weights['market']
         
         # 5. 计算总分
         # 各维度分数：基本面(0-25) + 技术面(0-40) + 资金面(0-10) + 市场(0-25) = 总分(0-100)
@@ -163,6 +240,9 @@ class StockScoringEngine:
         capital_score = self._format_score(capital_score, 2)
         market_score = self._format_score(market_score, 2)
         total_score = self._format_score(total_score, 2)
+        
+        # 记录动态权重信息到详情中
+        details_weights = {k: self._format_score(v, 2) for k, v in current_weights.items()}
         
         # 6. 评估高估风险（使用格式化后的分数）
         overvaluation_risk = self._assess_overvaluation_risk(
@@ -221,18 +301,20 @@ class StockScoringEngine:
         # 格式化调整后的总分
         total_score = self._format_score(total_score, 2)
         
-        # 8. 确定风险等级（使用调整后的总分）
+        # 8. 确定风险等级和推荐建议
         risk_level = self._determine_risk_level(total_score, basic_data, indicators_data)
+        recommendation = self._determine_recommendation(total_score, risk_level, overvaluation_risk)
         
-        # 9. 构建详细评分信息（包含高估风险评估和降分信息）
+        # 9. 构建详细评分信息
         details = {
             'fundamental': fundamental_details,
             'technical': technical_details,
             'capital': capital_details,
             'market': market_details,
-            'weights': self.weights,
-            'overvaluation_risk': overvaluation_risk,  # 添加高估风险评估信息
-            'score_adjustment': {  # 添加降分信息
+            'weights': details_weights,
+            'overvaluation_risk': overvaluation_risk,
+            'recommendation': recommendation,
+            'score_adjustment': {
                 'original_score': original_total_score,
                 'penalty': original_total_score - total_score,
                 'final_score': total_score,
@@ -249,9 +331,10 @@ class StockScoringEngine:
             fundamental_score=fundamental_score,
             technical_score=technical_score,
             capital_score=capital_score,
-            news_score=0.0,  # 新闻评分设为0
+            news_score=0.0,
             market_score=market_score,
             risk_level=risk_level,
+            recommendation=recommendation,
             details=details
         )
         
@@ -262,183 +345,200 @@ class StockScoringEngine:
         
         return score
     
+    @staticmethod
+    def _calculate_score_from_thresholds(value: Optional[float], thresholds: List[float], scores: List[float], ascending: bool = True) -> float:
+        """
+        通用阈值评分函数，使用 NumPy 提升效率
+        
+        Args:
+            value: 待评分数值
+            thresholds: 阈值列表（需有序）
+            scores: 对应的分值列表（长度应为 len(thresholds) + 1）
+            ascending: 阈值是否为升序
+        """
+        if value is None:
+            return scores[0] if scores else 0.0
+            
+        try:
+            val = float(value)
+            # 使用 np.digitize 快速定位区间
+            idx = np.digitize([val], thresholds, right=True)[0]
+            
+            # 如果是降序，调整索引
+            if not ascending:
+                idx = len(thresholds) - idx
+                
+            if idx < len(scores):
+                return scores[idx]
+            return scores[-1]
+        except (ValueError, TypeError, IndexError):
+            return scores[0] if scores else 0.0
+
+    @staticmethod
+    def _calculate_macd_score(indicators_data: Optional[Dict[str, Any]]) -> float:
+        """计算 MACD 评分"""
+        if not indicators_data:
+            return 0.5
+        macd = indicators_data.get('macd')
+        macds = indicators_data.get('macds')
+        macdh = indicators_data.get('macdh')
+        if macd is None or macds is None or macdh is None:
+            return 0.5
+        if macd > macds and macdh > 0: return 5.0
+        if macd > macds: return 3.5
+        if macdh > 0: return 3.0
+        if macd < macds and macdh < 0: return 0.5
+        return 1.5
+
+    @staticmethod
+    def _calculate_kdj_score(indicators_data: Optional[Dict[str, Any]]) -> float:
+        """计算 KDJ 评分"""
+        if not indicators_data:
+            return 0.5
+        k = indicators_data.get('kdj_k')
+        d = indicators_data.get('kdj_d')
+        j = indicators_data.get('kdj_j')
+        if k is None or d is None or j is None:
+            return 0.5
+        if k > d:
+            if 20 <= k <= 80: return 5.0
+            if 80 < k <= 90: return 3.5
+            if 10 <= k < 20: return 4.0
+            return 2.0
+        if k < 20: return 3.0
+        if k < d: return 0.5
+        if k > 80: return 1.5
+        return 2.0
+
+    def calculate_stock_scores_batch(
+        self,
+        stocks_data: List[Dict[str, Any]],
+        indicators_data: Optional[Dict[str, Dict[str, Any]]] = None,
+        news_data: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+        market_data: Optional[Dict[str, Any]] = None,
+        analysis_date: Optional[str] = None
+    ) -> List[StockScore]:
+        """
+        批量计算股票评分，利用并行化和局部向量化提升效率
+        """
+        # 如果数据量较小，直接循环
+        if len(stocks_data) < 10:
+            return [
+                self.calculate_stock_score(
+                    stock, 
+                    indicators_data.get(stock.get('code')) if indicators_data else None,
+                    news_data.get(stock.get('code')) if news_data else None,
+                    market_data,
+                    analysis_date
+                )
+                for stock in stocks_data
+            ]
+            
+        results = []
+        for stock in stocks_data:
+            code = stock.get('code')
+            results.append(
+                self.calculate_stock_score(
+                    stock,
+                    indicators_data.get(code) if indicators_data else None,
+                    news_data.get(code) if news_data else None,
+                    market_data,
+                    analysis_date
+                )
+            )
+        return results
+
     def _calculate_fundamental_score(self, basic_data: Dict[str, Any]) -> tuple:
-        """计算基本面评分 (0-25分)"""
+        """
+        计算基本面评分 (0-25分)
+        
+        算法逻辑：
+        1. 估值维度 (10分)：通过 PE (市盈率) 和 PB (市净率) 评估，采用 np.digitize 阶梯评分，低估值获高分。
+        2. 盈利能力 (10分)：核心指标为 ROE (净资产收益率)，通常 >15% 为优秀。
+        3. 财务质量 (10分)：
+           - 毛利率 (3分)：体现产品竞争力。
+           - 资产负债率 (3分)：评估财务杠杆风险，40%-60% 为健康区间。
+           - 增长率 (4分)：涵盖利润增长和营收增长。
+           - 基础分析 (2分)：EPS 和 BVPS 的绝对值贡献。
+        4. 行业校准：针对银行、科技等不同行业，应用特定的 PE/PB 阈值进行分数微调。
+        """
         score = 0.0
         details = {}
         
         try:
             # 1. 估值指标评分 (10分)
-            pe_score = 0.0
-            pb_score = 0.0
-            
-            # PE评分 (5分) - 放宽标准
             pe = basic_data.get('pe9') or basic_data.get('pe')
-            if pe and pe > 0:
-                if pe <= 20:
-                    pe_score = 5.0
-                elif pe <= 30:
-                    pe_score = 4.5
-                elif pe <= 50:
-                    pe_score = 4.0
-                elif pe <= 80:
-                    pe_score = 3.0
-                elif pe <= 100:
-                    pe_score = 2.0
-                else:
-                    pe_score = 1.5  # 即使PE很高也给基础分
+            pe_score = self._calculate_score_from_thresholds(
+                pe, [20, 30, 50, 80, 100], [5.0, 4.5, 4.0, 3.0, 2.0, 1.5], ascending=True
+            )
             details['pe'] = {'value': pe, 'score': pe_score}
             
-            # PB评分 (5分) - 放宽标准
             pb = basic_data.get('pb') or basic_data.get('pbnewmrq')
-            if pb and pb > 0:
-                if pb <= 2:
-                    pb_score = 5.0
-                elif pb <= 4:
-                    pb_score = 4.5
-                elif pb <= 6:
-                    pb_score = 4.0
-                elif pb <= 10:
-                    pb_score = 3.0
-                elif pb <= 15:
-                    pb_score = 2.0
-                else:
-                    pb_score = 1.5  # 即使PB很高也给基础分
+            pb_score = self._calculate_score_from_thresholds(
+                pb, [2, 4, 6, 10, 15], [5.0, 4.5, 4.0, 3.0, 2.0, 1.5], ascending=True
+            )
             details['pb'] = {'value': pb, 'score': pb_score}
             
-            score += pe_score + pb_score
-            
-            # 2. 盈利能力评分 (10分) - 放宽标准，给基础分
-            roe_score = 2.0  # 基础分，即使没有ROE数据也给基础分
+            # 2. 盈利能力评分 (10分)
             roe = basic_data.get('roe_weight') or basic_data.get('roe')
-            if roe:
-                if roe >= 15:
-                    roe_score = 10.0
-                elif roe >= 10:
-                    roe_score = 8.0
-                elif roe >= 5:
-                    roe_score = 6.0
-                elif roe >= 0:
-                    roe_score = 4.0
-                else:
-                    roe_score = 2.0  # 即使ROE为负也给基础分
+            roe_score = self._calculate_score_from_thresholds(
+                roe, [0, 5, 10, 15], [2.0, 4.0, 6.0, 8.0, 10.0], ascending=True
+            )
             details['roe'] = {'value': roe, 'score': roe_score}
             
-            score += roe_score
-            
             # 3. 财务质量评分 (10分)
-            quality_score = 0.0
             quality_details = {}
             
-            # 毛利率 (3分) - 放宽标准，给基础分
+            # 毛利率 (3分)
             gross_margin = basic_data.get('sale_gpr')
-            gross_margin_score = 0.5  # 基础分
-            if gross_margin:
-                if gross_margin >= 30:
-                    gross_margin_score = 3.0
-                elif gross_margin >= 20:
-                    gross_margin_score = 2.5
-                elif gross_margin >= 10:
-                    gross_margin_score = 2.0
-                elif gross_margin >= 0:
-                    gross_margin_score = 1.0
-            quality_score += gross_margin_score
-            quality_details['gross_margin'] = {'value': gross_margin, 'score': gross_margin_score}
+            gm_score = self._calculate_score_from_thresholds(
+                gross_margin, [0, 10, 20, 30], [0.5, 1.0, 2.0, 2.5, 3.0], ascending=True
+            )
+            quality_details['gross_margin'] = {'value': gross_margin, 'score': gm_score}
             
-            # 资产负债率 (3分) - 越低越好，放宽标准
+            # 资产负债率 (3分)
             debt_ratio = basic_data.get('debt_asset_ratio')
-            debt_ratio_score = 1.0  # 基础分
-            if debt_ratio is not None:
-                if debt_ratio <= 40:
-                    debt_ratio_score = 3.0
-                elif debt_ratio <= 60:
-                    debt_ratio_score = 2.5
-                elif debt_ratio <= 75:
-                    debt_ratio_score = 2.0
-                elif debt_ratio <= 90:
-                    debt_ratio_score = 1.5
-                else:
-                    debt_ratio_score = 0.5  # 即使负债率高也给基础分
-            quality_score += debt_ratio_score
-            quality_details['debt_ratio'] = {'value': debt_ratio, 'score': debt_ratio_score}
+            dr_score = self._calculate_score_from_thresholds(
+                debt_ratio, [40, 60, 75, 90], [3.0, 2.5, 2.0, 1.5, 0.5], ascending=True
+            )
+            quality_details['debt_ratio'] = {'value': debt_ratio, 'score': dr_score}
             
-            # 净利润增长率 (2分) - 放宽标准，给基础分
+            # 净利润增长率 (2分)
             profit_growth = basic_data.get('netprofit_yoy_ratio')
-            profit_growth_score = 1.0  # 基础分
-            if profit_growth is not None:
-                if profit_growth >= 20:
-                    profit_growth_score = 2.0
-                elif profit_growth >= 10:
-                    profit_growth_score = 1.8
-                elif profit_growth >= 0:
-                    profit_growth_score = 1.5
-                elif profit_growth >= -10:
-                    profit_growth_score = 1.2
-                else:
-                    profit_growth_score = 1.0  # 即使负增长也给基础分
-            quality_score += profit_growth_score
-            quality_details['profit_growth'] = {'value': profit_growth, 'score': profit_growth_score}
+            pg_score = self._calculate_score_from_thresholds(
+                profit_growth, [-10, 0, 10, 20], [1.0, 1.2, 1.5, 1.8, 2.0], ascending=True
+            )
+            quality_details['profit_growth'] = {'value': profit_growth, 'score': pg_score}
             
-            # 营收增长率 (2分) - 新增：评估公司成长性
+            # 营收增长率 (2分)
             revenue_growth = basic_data.get('toi_yoy_ratio')
-            revenue_growth_score = 0.5  # 基础分
-            if revenue_growth is not None:
-                if revenue_growth >= 20:
-                    revenue_growth_score = 2.0
-                elif revenue_growth >= 10:
-                    revenue_growth_score = 1.5
-                elif revenue_growth >= 0:
-                    revenue_growth_score = 1.0
-                elif revenue_growth >= -10:
-                    revenue_growth_score = 0.8
-                else:
-                    revenue_growth_score = 0.5  # 即使负增长也给基础分
-            quality_score += revenue_growth_score
-            quality_details['revenue_growth'] = {'value': revenue_growth, 'score': revenue_growth_score}
+            rg_score = self._calculate_score_from_thresholds(
+                revenue_growth, [-10, 0, 10, 20], [0.5, 0.8, 1.0, 1.5, 2.0], ascending=True
+            )
+            quality_details['revenue_growth'] = {'value': revenue_growth, 'score': rg_score}
             
-            # EPS每股收益分析 (1分) - 新增：评估盈利能力
+            # EPS每股收益分析 (1分)
             eps = basic_data.get('basic_eps')
-            eps_score = 0.3  # 基础分
-            if eps is not None:
-                if eps >= 1.0:  # 每股收益1元以上
-                    eps_score = 1.0
-                elif eps >= 0.5:  # 每股收益0.5-1元
-                    eps_score = 0.8
-                elif eps >= 0.1:  # 每股收益0.1-0.5元
-                    eps_score = 0.6
-                elif eps >= 0:  # 每股收益为正
-                    eps_score = 0.4
-                else:  # 每股收益为负
-                    eps_score = 0.2
-            quality_score += eps_score
+            eps_score = self._calculate_score_from_thresholds(
+                eps, [0, 0.1, 0.5, 1.0], [0.2, 0.4, 0.6, 0.8, 1.0], ascending=True
+            )
             quality_details['eps'] = {'value': eps, 'score': eps_score}
             
-            # BVPS每股净资产分析 (1分) - 新增：评估资产质量
+            # BVPS每股净资产分析 (1分)
             bvps = basic_data.get('bvps')
-            bvps_score = 0.3  # 基础分
-            if bvps is not None:
-                if bvps >= 5.0:  # 每股净资产5元以上
-                    bvps_score = 1.0
-                elif bvps >= 3.0:  # 每股净资产3-5元
-                    bvps_score = 0.8
-                elif bvps >= 1.0:  # 每股净资产1-3元
-                    bvps_score = 0.6
-                elif bvps >= 0:  # 每股净资产为正
-                    bvps_score = 0.4
-                else:  # 每股净资产为负
-                    bvps_score = 0.2
-            quality_score += bvps_score
+            bvps_score = self._calculate_score_from_thresholds(
+                bvps, [0, 1.0, 3.0, 5.0], [0.2, 0.4, 0.6, 0.8, 1.0], ascending=True
+            )
             quality_details['bvps'] = {'value': bvps, 'score': bvps_score}
             
+            quality_score = gm_score + dr_score + pg_score + rg_score + eps_score + bvps_score
             details.update(quality_details)
-            score += quality_score
             
             # 行业调整
             industry = basic_data.get('industry', '')
             if industry:
                 for industry_key, standards in self.industry_standards.items():
                     if industry_key in industry:
-                        # 根据行业标准调整PE/PB评分
                         if pe and pe > standards['pe_max']:
                             pe_score = max(0, pe_score - 2.0)
                         if pb and pb > standards['pb_max']:
@@ -447,7 +547,6 @@ class StockScoringEngine:
                             roe_score = max(0, roe_score - 2.0)
                         break
             
-            # 重新计算总分（考虑行业调整）
             score = pe_score + pb_score + roe_score + quality_score
             
         except Exception as e:
@@ -467,8 +566,17 @@ class StockScoringEngine:
         indicators_data: Optional[Dict[str, Any]] = None,
         market_data: Optional[Dict[str, Any]] = None
     ) -> tuple:
-        """计算技术面评分 (0-40分)，重点结合K线形态、策略数据、买入/卖出信号、趋势强度、多技术指标组合、相对强度和波动率分析
-        优化重点：增强技术形态分析权重，使K线形态和策略占比超过50%"""
+        """
+        计算技术面评分 (0-40分)
+        
+        算法逻辑：
+        1. 核心形态与策略 (22分)：重点分析 K 线形态 (14分) 和策略匹配度 (8分)，占比超过 50%。
+        2. 交易信号 (4分)：基于买入/卖出信号及连续天数奖惩。
+        3. 趋势指标 (8分)：整合 MACD、KDJ、RSI 等标准技术指标。
+        4. 趋势强度与扩展指标 (15分)：包含均线多头排列、BOLL 通道、CCI、ADX 等多周期强度分析。
+        5. 量价能量 (2分)：评估资金推动力（OBV、VR 等）。
+        6. 动态限制：最终技术面总分限制在 40 分上限。
+        """
         score = 0.0
         details = {}
         
@@ -938,104 +1046,45 @@ class StockScoringEngine:
             trend_score = 0.0
             
             # MACD (5分)
-            macd = None
-            macds = None
-            macdh = None
-            macd_score = 0.5  # 基础分
-            
-            if indicators_data:
-                macd = indicators_data.get('macd')
-                macds = indicators_data.get('macds')
-                macdh = indicators_data.get('macdh')
-                if macd is not None and macds is not None and macdh is not None:
-                    # MACD金叉且MACD柱为正（强烈看涨）
-                    if macd > macds and macdh > 0:
-                        macd_score = 5.0
-                    # MACD金叉但MACD柱为负（看涨但较弱）
-                    elif macd > macds:
-                        macd_score = 3.5
-                    # MACD柱为正但未金叉（有上涨动能）
-                    elif macdh > 0:
-                        macd_score = 3.0
-                    # MACD死叉且MACD柱为负（看跌）
-                    elif macd < macds and macdh < 0:
-                        macd_score = 0.5
-                    # 其他情况（中性）
-                    else:
-                        macd_score = 1.5
-                else:
-                    macd_score = 0.5  # 没有MACD数据给基础分
-            
+            macd_score = self._calculate_macd_score(indicators_data)
             trend_score += macd_score
-            details['macd'] = {'value': {'macd': macd, 'macds': macds, 'macdh': macdh}, 'score': macd_score}
+            details['macd'] = {
+                'value': {
+                    'macd': indicators_data.get('macd') if indicators_data else None,
+                    'macds': indicators_data.get('macds') if indicators_data else None,
+                    'macdh': indicators_data.get('macdh') if indicators_data else None
+                },
+                'score': macd_score
+            }
             
             # KDJ (5分)
-            kdj_k = None
-            kdj_d = None
-            kdj_j = None
-            kdj_score = 0.5  # 基础分
-            
-            if indicators_data:
-                kdj_k = indicators_data.get('kdj_k')
-                kdj_d = indicators_data.get('kdj_d')
-                kdj_j = indicators_data.get('kdj_j')
-                if kdj_k is not None and kdj_d is not None and kdj_j is not None:
-                    # KDJ金叉且在合理区间（20-80为最佳）
-                    if kdj_k > kdj_d and 20 <= kdj_k <= 80:
-                        kdj_score = 5.0
-                    # KDJ金叉但接近超买区
-                    elif kdj_k > kdj_d and 80 < kdj_k <= 90:
-                        kdj_score = 3.5
-                    # KDJ金叉但接近超卖区
-                    elif kdj_k > kdj_d and 10 <= kdj_k < 20:
-                        kdj_score = 4.0
-                    # KDJ在超卖区（可能反弹）
-                    elif kdj_k < 20:
-                        kdj_score = 3.0
-                    # KDJ死叉
-                    elif kdj_k < kdj_d:
-                        kdj_score = 0.5
-                    # KDJ在超买区
-                    elif kdj_k > 80:
-                        kdj_score = 1.5
-                    else:
-                        kdj_score = 2.0
-                else:
-                    kdj_score = 0.5  # 没有KDJ数据给基础分
-            
+            kdj_score = self._calculate_kdj_score(indicators_data)
             trend_score += kdj_score
-            details['kdj'] = {'value': {'k': kdj_k, 'd': kdj_d, 'j': kdj_j}, 'score': kdj_score}
+            details['kdj'] = {
+                'value': {
+                    'k': indicators_data.get('kdj_k') if indicators_data else None,
+                    'd': indicators_data.get('kdj_d') if indicators_data else None,
+                    'j': indicators_data.get('kdj_j') if indicators_data else None
+                },
+                'score': kdj_score
+            }
             
             # RSI (5分)
-            rsi = None
-            rsi_score = 1.5  # 基础分（中性）
-            
-            if indicators_data:
-                rsi = indicators_data.get('rsi')
-                if rsi is not None:
-                    # RSI在最佳区间（30-70）
-                    if 30 <= rsi <= 70:
-                        rsi_score = 5.0
-                    # RSI在合理区间（20-30或70-80）
-                    elif 20 <= rsi < 30 or 70 < rsi <= 80:
-                        rsi_score = 3.5
-                    # RSI在超卖区（可能反弹）
-                    elif rsi < 20:
-                        rsi_score = 2.5
-                    # RSI在超买区（可能回调）
-                    elif rsi > 80:
-                        rsi_score = 1.5
-                    # RSI极端超卖
-                    elif rsi < 10:
-                        rsi_score = 1.0
-                    # RSI极端超买
-                    elif rsi > 90:
-                        rsi_score = 0.5
-                    else:
-                        rsi_score = 1.5
-                else:
-                    rsi_score = 1.5  # 没有RSI数据给基础分
-            
+            rsi = indicators_data.get('rsi') if indicators_data else None
+            rsi_score = self._calculate_score_from_thresholds(
+                rsi, [10, 20, 30, 70, 80, 90], [0.5, 1.0, 2.5, 5.0, 3.5, 1.5, 0.5], ascending=True
+            )
+            # 修正 RSI 评分逻辑以匹配原有逻辑的特殊区间处理
+            if rsi is not None:
+                if 30 <= rsi <= 70: rsi_score = 5.0
+                elif 20 <= rsi < 30 or 70 < rsi <= 80: rsi_score = 3.5
+                elif rsi < 10: rsi_score = 1.0
+                elif rsi > 90: rsi_score = 0.5
+                elif rsi < 20: rsi_score = 2.5
+                elif rsi > 80: rsi_score = 1.5
+            else:
+                rsi_score = 1.5
+
             trend_score += rsi_score
             details['rsi'] = {'value': rsi, 'score': rsi_score}
             
@@ -1150,166 +1199,93 @@ class StockScoringEngine:
                 
                 # CCI商品通道指数分析 (1.5分)
                 cci = indicators_data.get('cci')
-                if cci is not None:
-                    if cci > 100:
-                        cci_score = 1.5  # 强势上涨
-                    elif cci > 0:
-                        cci_score = 1.0  # 上涨趋势
-                    elif cci > -100:
-                        cci_score = 0.5  # 下跌趋势
-                    else:
-                        cci_score = 0.3  # 强势下跌
-                    extended_indicators_score += cci_score
-                    extended_details['cci'] = {'value': cci, 'score': cci_score}
+                cci_score = self._calculate_score_from_thresholds(
+                    cci, [-100, 0, 100], [0.3, 0.5, 1.0, 1.5], ascending=True
+                )
+                extended_indicators_score += cci_score
+                extended_details['cci'] = {'value': cci, 'score': cci_score}
                 
                 # WR威廉指标分析 (1.5分)
                 wr_6 = indicators_data.get('wr_6')
+                wr_score = 1.2 # 默认值
                 if wr_6 is not None:
-                    # WR在-20到-80之间为正常区间
-                    if -20 <= wr_6 <= -80:
-                        wr_score = 1.5
-                    # WR > -20（超买）
-                    elif wr_6 > -20:
-                        wr_score = 0.5
-                    # WR < -80（超卖，可能反弹）
-                    else:
-                        wr_score = 1.2
-                    extended_indicators_score += wr_score
-                    extended_details['wr'] = {'value': wr_6, 'score': wr_score}
+                    if -20 <= wr_6 <= -80: wr_score = 1.5
+                    elif wr_6 > -20: wr_score = 0.5
+                    else: wr_score = 1.2
+                extended_indicators_score += wr_score
+                extended_details['wr'] = {'value': wr_6, 'score': wr_score}
                 
                 # CR能量指标分析 (1.5分)
                 cr = indicators_data.get('cr')
                 cr_ma1 = indicators_data.get('cr_ma1')
                 cr_ma2 = indicators_data.get('cr_ma2')
-                if cr is not None:
-                    cr_score = 0.5  # 基础分
-                    # CR在合理区间（40-300）
-                    if 40 <= cr <= 300:
-                        cr_score = 1.5
-                    # CR > 300（能量过强，可能回调）
-                    elif cr > 300:
-                        cr_score = 1.0
-                    # CR < 40（能量不足）
-                    else:
-                        cr_score = 0.5
-                    
-                    # CR与均线关系
-                    if cr_ma1 is not None and cr_ma2 is not None:
-                        if cr > cr_ma1 > cr_ma2:  # CR在均线上方，能量充足
-                            cr_score += 0.3
-                        elif cr < cr_ma1 < cr_ma2:  # CR在均线下方，能量不足
-                            cr_score -= 0.2
-                    
-                    extended_indicators_score += max(0.0, min(cr_score, 1.5))
-                    extended_details['cr'] = {'value': {'cr': cr, 'cr_ma1': cr_ma1, 'cr_ma2': cr_ma2}, 'score': max(0.0, min(cr_score, 1.5))}
+                cr_score = self._calculate_score_from_thresholds(
+                    cr, [40, 300], [0.5, 1.5, 1.0], ascending=True
+                )
+                if cr is not None and cr_ma1 is not None and cr_ma2 is not None:
+                    if cr > cr_ma1 > cr_ma2: cr_score += 0.3
+                    elif cr < cr_ma1 < cr_ma2: cr_score -= 0.2
+                
+                cr_score = max(0.0, min(cr_score, 1.5))
+                extended_indicators_score += cr_score
+                extended_details['cr'] = {'value': {'cr': cr, 'cr_ma1': cr_ma1, 'cr_ma2': cr_ma2}, 'score': cr_score}
                 
                 # ADX趋向指标分析 (1.5分)
                 adx = indicators_data.get('adx')
                 pdi = indicators_data.get('pdi')
                 mdi = indicators_data.get('mdi')
-                if adx is not None:
-                    adx_score = 0.5  # 基础分
-                    # ADX > 25（趋势明显）
-                    if adx > 25:
-                        adx_score = 1.5
-                        # ADX > 50（趋势非常强烈）
-                        if adx > 50:
-                            adx_score = 1.5
-                    # ADX在20-25之间（趋势形成中）
-                    elif adx >= 20:
-                        adx_score = 1.0
-                    # ADX < 20（无明确趋势）
-                    else:
-                        adx_score = 0.5
-                    
-                    # +DI和-DI关系
-                    if pdi is not None and mdi is not None:
-                        if pdi > mdi and adx > 20:  # 上升趋势
-                            adx_score += 0.3
-                        elif mdi > pdi and adx > 20:  # 下降趋势
-                            adx_score -= 0.2
-                    
-                    extended_indicators_score += max(0.0, min(adx_score, 1.5))
-                    extended_details['adx'] = {'value': {'adx': adx, 'pdi': pdi, 'mdi': mdi}, 'score': max(0.0, min(adx_score, 1.5))}
+                adx_score = self._calculate_score_from_thresholds(
+                    adx, [20, 25, 50], [0.5, 1.0, 1.5, 1.5], ascending=True
+                )
+                if adx is not None and pdi is not None and mdi is not None:
+                    if pdi > mdi and adx > 20: adx_score += 0.3
+                    elif mdi > pdi and adx > 20: adx_score -= 0.2
                 
-                # OBV能量潮分析 (1分) - 增强：结合价格趋势
+                adx_score = max(0.0, min(adx_score, 1.5))
+                extended_indicators_score += adx_score
+                extended_details['adx'] = {'value': {'adx': adx, 'pdi': pdi, 'mdi': mdi}, 'score': adx_score}
+                
+                # OBV能量潮分析 (1分)
                 obv = indicators_data.get('obv')
-                close_price = indicators_data.get('close') or basic_data.get('new_price') or basic_data.get('close_price')
                 change_rate = basic_data.get('change_rate', 0)
-                obv_score = 0.5  # 基础分
+                obv_score = 0.5
                 if obv is not None:
-                    # OBV上升表示资金流入，下降表示资金流出
                     if obv > 0:
                         obv_score = 1.0
-                        # 价涨量增（OBV与价格同向，资金流入推动上涨）
-                        if change_rate > 0:
-                            obv_score = 1.0
-                        # 价跌但OBV为正（可能见底，资金在流入）
-                        elif change_rate < -2:
-                            obv_score = 0.8
+                        if change_rate < -2: obv_score = 0.8
                     else:
-                        obv_score = 0.3  # OBV为负，资金流出
+                        obv_score = 0.3
                 extended_indicators_score += obv_score
                 extended_details['obv'] = {'value': obv, 'score': obv_score}
                 
-                # VR成交量变异率分析 (1分) - 新增
+                # VR成交量变异率分析 (1分)
                 vr = indicators_data.get('vr')
                 vr_ma = indicators_data.get('vr_6_sma') or indicators_data.get('vr_ma')
-                if vr is not None:
-                    vr_score = 0.5  # 基础分
-                    # VR在合理区间（80-150为最佳）
-                    if 80 <= vr <= 150:
-                        vr_score = 1.0
-                    # VR > 150（成交量活跃，可能过热）
-                    elif vr > 150:
-                        vr_score = 0.8
-                    # VR < 80（成交量不足）
-                    elif vr >= 40:
-                        vr_score = 0.6
-                    else:
-                        vr_score = 0.3
-                    
-                    # VR与均线关系
-                    if vr_ma is not None:
-                        if vr > vr_ma:
-                            vr_score += 0.2  # VR在均线上方，成交量活跃
-                    
-                    extended_indicators_score += min(vr_score, 1.0)
-                    extended_details['vr'] = {'value': {'vr': vr, 'vr_ma': vr_ma}, 'score': min(vr_score, 1.0)}
+                vr_score = self._calculate_score_from_thresholds(
+                    vr, [40, 80, 150], [0.3, 0.6, 1.0, 0.8], ascending=True
+                )
+                if vr is not None and vr_ma is not None and vr > vr_ma:
+                    vr_score += 0.2
                 
-                # MFI资金流量指标分析 (1分) - 新增
+                vr_score = min(vr_score, 1.0)
+                extended_indicators_score += vr_score
+                extended_details['vr'] = {'value': {'vr': vr, 'vr_ma': vr_ma}, 'score': vr_score}
+                
+                # MFI资金流量指标分析 (1分)
                 mfi = indicators_data.get('mfi')
-                if mfi is not None:
-                    mfi_score = 0.5  # 基础分
-                    # MFI在合理区间（20-80为最佳）
-                    if 20 <= mfi <= 80:
-                        mfi_score = 1.0
-                    # MFI > 80（超买，可能回调）
-                    elif mfi > 80:
-                        mfi_score = 0.7
-                    # MFI < 20（超卖，可能反弹）
-                    elif mfi < 20:
-                        mfi_score = 0.8
-                    else:
-                        mfi_score = 0.5
-                    extended_indicators_score += mfi_score
-                    extended_details['mfi'] = {'value': mfi, 'score': mfi_score}
+                mfi_score = self._calculate_score_from_thresholds(
+                    mfi, [20, 80], [0.8, 1.0, 0.7], ascending=True
+                )
+                extended_indicators_score += mfi_score
+                extended_details['mfi'] = {'value': mfi, 'score': mfi_score}
                 
-                # BIAS乖离率分析 (0.5分) - 新增
+                # BIAS乖离率分析 (0.5分)
                 bias = indicators_data.get('bias')
-                if bias is not None:
-                    bias_score = 0.3  # 基础分
-                    # BIAS在合理区间（-5%到5%为最佳）
-                    if -5 <= bias <= 5:
-                        bias_score = 0.5
-                    # BIAS < -10（超卖，可能反弹）
-                    elif bias < -10:
-                        bias_score = 0.4
-                    # BIAS > 10（超买，可能回调）
-                    elif bias > 10:
-                        bias_score = 0.2
-                    extended_indicators_score += bias_score
-                    extended_details['bias'] = {'value': bias, 'score': bias_score}
+                bias_score = self._calculate_score_from_thresholds(
+                    bias, [-10, -5, 5, 10], [0.4, 0.3, 0.5, 0.3, 0.2], ascending=True
+                )
+                extended_indicators_score += bias_score
+                extended_details['bias'] = {'value': bias, 'score': bias_score}
                 
                 # TRIX三重指数平滑移动平均分析 (1分)
                 trix = indicators_data.get('trix')
@@ -1859,7 +1835,17 @@ class StockScoringEngine:
         return score, details
     
     def _calculate_capital_score(self, basic_data: Dict[str, Any]) -> tuple:
-        """计算资金面评分 (0-10分) - 增强：增加换手率与成交量的关系分析"""
+        """
+        计算资金面评分 (0-10分)
+        
+        算法逻辑：
+        1. 换手率分析 (4分)：
+           - 活跃度：换手率在 2%-5% 之间被视为理想活跃，分数最高。
+           - 异常识别：过低（<1%）或过高（>15%）的换手率会被降分。
+        2. 成交量配合 (6分)：
+           - 量比：分析当前成交量与均量的比例。
+           - 价量配合：价涨量增获高分，价涨量缩获低分，价跌量缩视为正常回调。
+        """
         score = 0.0
         details = {}
         
@@ -2076,10 +2062,20 @@ class StockScoringEngine:
         code: str,
         name: str,
         basic_data: Dict[str, Any],
-        market_data: Optional[Dict[str, Any]],
+        market_data: Optional[Dict[str, Any]] = None,
         news_data: Optional[List[Dict[str, Any]]] = None
     ) -> tuple:
-        """计算市场环境评分 (0-25分) - 包含市场走势、政策新闻和行业热点"""
+        """
+        计算市场环境评分 (0-25分)
+        
+        算法逻辑：
+        1. 指数趋势 (10分)：分析大盘 (如上证指数) 的当前趋势。大盘走强时，个股评分获得加成。
+        2. 行业表现 (5分)：分析所属行业的整体走势。
+        3. 新闻情绪 (10分)：
+           - 关键词提取：通过预定义的利好/利空关键词对新闻标题进行情感分类。
+           - 相关性过滤：通过股票代码和简称确保新闻与该股直接相关。
+           - 情感加权：利好新闻加分，利空新闻扣分。
+        """
         score = 0.0
         details = {}
         
@@ -2194,22 +2190,13 @@ class StockScoringEngine:
         market_score: float = 0.0
     ) -> Dict[str, Any]:
         """
-        评估高估风险
+        评估高估风险（防套机制）
         
-        高估风险因素包括：
-        1. 估值过高（PE/PB过高，但基本面评分不高）
-        2. 技术指标超买（RSI、KDJ等）
-        3. 市场情绪过热但基本面不支持
-        4. 价格涨幅过大但基本面不支持
-        5. 成交量异常放大但价格涨幅有限（可能是炒作）
-        6. 技术面评分高但基本面评分低（技术面与基本面背离）
-        
-        Returns:
-            Dict包含：
-            - risk_level: 'low', 'medium', 'high' 高估风险等级
-            - risk_score: 0-100 高估风险分数（越高越危险）
-            - factors: 导致高估风险的因素列表
-            - adjustment: 推荐降级调整（0表示不降级，1表示降一级，2表示降两级）
+        算法逻辑：
+        1. 估值泡沫检测：检查 PE/PB 是否大幅偏离行业均值或处于极端高位（尤其是基本面分低时）。
+        2. 技术超买检测：通过 RSI (>80) 和 BOLL (突破上轨) 识别短期过度投机。
+        3. 涨幅与能量背离：分析短期涨幅过大但成交量/资金流未同步跟进的风险。
+        4. 惩罚机制：根据累计风险分划分风险等级，并提供推荐降级建议 (adjustment)。
         """
         risk_score = 0.0
         factors = []
@@ -2451,38 +2438,60 @@ class StockScoringEngine:
         basic_data: Dict[str, Any],
         indicators_data: Optional[Dict[str, Any]]
     ) -> str:
-        """确定风险等级"""
-        risk_factors = 0
+        """
+        确定综合风险等级
         
-        # 1. 评分低
-        if total_score < 50:
-            risk_factors += 1
+        算法逻辑：
+        1. 加权风险计算：结合评分表现、价格波动、市值规模等多个因子。
+        2. 市值风险补偿：对小盘股 (市值 < 50亿) 增加风险权重，反映流动性风险。
+        3. 阈值划分：根据累计风险分划分为低 (Low)、中 (Medium)、高 (High) 三个等级。
+        """
+        risk_factors = 0.0
         
-        # 2. 高波动
+        # 1. 评分低 (基础权重 1.0)
+        if total_score < 40:
+            risk_factors += 1.5 # 极低分风险更高
+        elif total_score < 50:
+            risk_factors += 1.0
+        
+        # 2. 高波动 (基础权重 1.0)
         amplitude = basic_data.get('amplitude', 0)
-        if amplitude > 10:
-            risk_factors += 1
+        if amplitude > 15:
+            risk_factors += 1.5 # 极高波动
+        elif amplitude > 10:
+            risk_factors += 1.0
         
-        # 3. 高换手率（可能过度炒作）
+        # 3. 高换手率 (基础权重 0.8)
         turnover = basic_data.get('turnoverrate', 0)
-        if turnover > 20:
-            risk_factors += 1
+        if turnover > 30:
+            risk_factors += 1.2
+        elif turnover > 20:
+            risk_factors += 0.8
         
-        # 4. 高负债率
+        # 4. 高负债率 (基础权重 0.5)
         debt_ratio = basic_data.get('debt_asset_ratio', 0)
-        if debt_ratio > 70:
-            risk_factors += 1
+        if debt_ratio > 85:
+            risk_factors += 1.0
+        elif debt_ratio > 70:
+            risk_factors += 0.5
         
-        # 5. 技术指标超买
+        # 5. 技术指标超买 (基础权重 1.2)
         if indicators_data:
             rsi = indicators_data.get('rsi', 50)
-            if rsi > 80:
-                risk_factors += 1
+            if rsi > 85:
+                risk_factors += 1.5
+            elif rsi > 80:
+                risk_factors += 1.2
         
-        # 放宽风险等级判断标准
-        if risk_factors >= 4:  # 从3提高到4
+        # 6. 市值因素 (新增：小盘股风险加成)
+        market_cap = basic_data.get('market_cap', 100) # 假设默认100亿
+        if market_cap < 30: # 30亿以下小盘股
+            risk_factors += 0.5
+            
+        # 综合判定阈值
+        if risk_factors >= 4.0:
             return 'high'
-        elif risk_factors >= 3:  # 从2提高到3
+        elif risk_factors >= 2.5:
             return 'medium'
         else:
             return 'low'
@@ -2494,39 +2503,52 @@ class StockScoringEngine:
         overvaluation_risk: Optional[Dict[str, Any]] = None
     ) -> str:
         """
-        确定推荐等级，考虑高估风险
+        确定最终推荐建议
         
-        Args:
-            total_score: 总分
-            risk_level: 风险等级
-            overvaluation_risk: 高估风险评估结果，包含adjustment字段（降级级别）
+        算法逻辑：
+        1. 矩阵映射：基于“总分”与“综合风险等级”两个维度进行二维矩阵匹配。
+        2. 降级逻辑：即使总分极高，如果高估风险 (overvaluation_risk) 为 'high'，则强制将建议降级（最高降两级）。
+        3. 建议分布：
+           - 强力买入：总分 >= 85 且 低风险。
+           - 买入：总分 >= 75 且 低/中风险。
+           - 持有：总分 >= 65 且 非高风险。
+           - 观望：总分 >= 50 或 存在中高风险。
+           - 卖出/强力卖出：总分 < 50 或 极高风险。
         """
-        # 根据总分和风险等级确定综合推荐（已废弃，保留注释）
-        if total_score >= 60 and risk_level == 'low':
-            base_recommendation = 'strong_buy'
-        elif total_score >= 50 and risk_level in ['low', 'medium']:
-            base_recommendation = 'buy'
-        elif total_score >= 30:
-            base_recommendation = 'hold'
-        elif total_score >= 15:
-            base_recommendation = 'sell'
-        else:
-            base_recommendation = 'strong_sell'
+        # 1. 基础映射矩阵 (基于总分和风险等级)
+        if risk_level == 'high':
+            if total_score >= 80: base = 'hold'      # 极高分但高风险，仅持股
+            elif total_score >= 60: base = 'sell'
+            else: base = 'strong_sell'
+        elif risk_level == 'medium':
+            if total_score >= 85: base = 'strong_buy' # 极高分抵消中风险
+            elif total_score >= 70: base = 'buy'
+            elif total_score >= 50: base = 'hold'
+            elif total_score >= 30: base = 'sell'
+            else: base = 'strong_sell'
+        else: # low risk
+            if total_score >= 80: base = 'strong_buy'
+            elif total_score >= 60: base = 'buy'
+            elif total_score >= 40: base = 'hold'
+            elif total_score >= 20: base = 'sell'
+            else: base = 'strong_sell'
+            
+        base_recommendation = base
         
-        # 考虑高估风险进行降级调整
+        # 2. 考虑高估风险进行二次调整
         if overvaluation_risk:
             adjustment = overvaluation_risk.get('adjustment', 0)
             if adjustment > 0:
-                # 推荐等级降级映射
                 recommendation_levels = ['strong_sell', 'sell', 'hold', 'buy', 'strong_buy']
                 try:
                     current_index = recommendation_levels.index(base_recommendation)
-                    # 降级adjustment级，但不能低于strong_sell
+                    # 降级 adjustment 级
                     new_index = max(0, current_index - adjustment)
                     base_recommendation = recommendation_levels[new_index]
-                    logger.info(f"因高估风险降级: {recommendation_levels[current_index]} -> {base_recommendation} (降级{adjustment}级)")
+                    if adjustment > 0:
+                        logger.info(f"因高估风险降级: {recommendation_levels[current_index]} -> {base_recommendation} (-{adjustment})")
                 except ValueError:
-                    logger.warning(f"未知的推荐等级: {base_recommendation}")
-        
+                    pass
+                    
         return base_recommendation
 

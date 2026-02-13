@@ -1,6 +1,22 @@
 #!/usr/local/bin/python
 # -*- coding: utf-8 -*-
 
+"""
+策略名称：突破平台
+策略说明：筛选出在 60 日均线（MA60）附近进行长期横盘整理后，出现向上突破迹象的标的。
+
+1. 在项目中的用途
+- 爆发点捕捉：识别长期蓄势后的放量起涨点。
+- 策略选股：作为每日定时任务（strategy_data_daily_job）的一部分，筛选结果存入数据库表 cn_stock_strategy_breakthrough_platform。
+- 模块集成：通过 tablestructure.py 注册，并调用 enter.check_volume 进行放量验证。
+
+2. 算法逻辑
+- 整理周期：要求标的至少有 60 个交易日的数据。
+- 突破识别：股价从 MA60 下方以"穿透式"阳线向上突破。
+- 成交量确认：突破日必须伴随显著的成交量放大（通过 enter.check_volume 验证）。
+- 时效性：突破行为应发生在最近 5 个交易日内，确保信号的有效性。
+"""
+
 from datetime import datetime
 import numpy as np
 import talib as tl

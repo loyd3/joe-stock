@@ -1,6 +1,21 @@
 #!/usr/local/bin/python
 # -*- coding: utf-8 -*-
 
+"""
+策略名称：回踩年线
+策略说明：筛选出股价在突破 250 日均线（年线）后，进行缩量回调并企稳回升的标的。
+
+1. 在项目中的用途
+- 中长期底部挖掘：识别中长期趋势走牛后的首次介入机会。
+- 策略选股：作为每日定时任务（strategy_data_daily_job）的一部分，筛选结果存入数据库表 cn_stock_strategy_backtrace_ma250。
+- 模块集成：通过 tablestructure.py 注册，由 strategy_data_daily_job.py 统一调度。
+
+2. 算法逻辑
+- 趋势反转：股价必须在近期完成从年线下方到年线上方的突破。
+- 回调缩量：在突破后的回调过程中，成交量需明显萎缩（最高量/最低量 > 2），且回调幅度适中（20%以内）。
+- 企稳信号：回调后重新放量启动（调用 enter.check_volume 验证），确认买点。
+"""
+
 import numpy as np
 import talib as tl
 from datetime import datetime, timedelta

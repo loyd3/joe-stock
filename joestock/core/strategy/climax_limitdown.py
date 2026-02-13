@@ -1,6 +1,20 @@
 #!/usr/local/bin/python
 # -*- coding: utf-8 -*-
 
+"""
+策略名称：放量跌停
+策略说明：筛选出当日出现放量跌停特征的股票，通常用于风险警示或超跌反弹机会的储备观察。
+
+1. 在项目中的用途
+- 风险识别：识别市场中极度弱势的标的，作为反面教材或极端行情的研究样本。
+- 策略选股：作为每日定时任务（strategy_data_daily_job）的一部分，筛选结果存入数据库表 cn_stock_strategy_climax_limitdown。
+- 模块集成：通过 tablestructure.py 注册，由 strategy_data_daily_job.py 统一调度。
+
+2. 算法逻辑
+- 跌幅要求：当日跌幅必须超过 9.5%（接近或达到跌停）。
+- 成交活跃度：当日成交额不低于 2 亿元，确保有充足的流动性参与。
+- 放量特征：当日成交量至少是过去 5 日平均成交量的 4 倍以上，体现恐慌性抛售。
+"""
 
 import numpy as np
 import talib as tl

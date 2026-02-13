@@ -1,6 +1,21 @@
 #!/usr/local/bin/python
 # -*- coding: utf-8 -*-
 
+"""
+策略名称：停机坪 (Parking Apron)
+策略说明：筛选出放量涨停后，在高位进行窄幅缩量整理的标的，形态类似飞机在停机坪整装待发。
+
+1. 在项目中的用途
+- 强势股中继：捕获强势上涨过程中的整理中继形态，寻找二次爆发机会。
+- 策略选股：作为每日定时任务（strategy_data_daily_job）的一部分，筛选结果存入数据库表 cn_stock_strategy_parking_apron。
+- 模块集成：通过调用 turtle_trade.check_enter 确保涨停日伴随有效的突破特征。
+
+2. 算法逻辑
+- 爆发要求：最近 15 日内必须有放量涨停（涨幅 > 9.5%）。
+- 整理特征：涨停后的接连 3 个交易日，收盘价和开盘价必须始终维持在涨停日收盘价之上，且单日振幅限制在 3% 以内。
+- 稳定性：整理期间股价运行平稳，涨跌幅维持在 -5% 到 5% 之间，体现出极强的控盘特征。
+"""
+
 from datetime import datetime
 from joestock.core.strategy import turtle_trade
 
