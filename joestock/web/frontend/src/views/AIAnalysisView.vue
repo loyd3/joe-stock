@@ -1,20 +1,6 @@
 <template>
-  <!--
-    AIAnalysisView - AI智能股票分析视图
-
-    用途：基于大语言模型的深度股票分析页面
-    功能：
-    - 股票代码、名称、分析日期输入
-    - 市场类型选择（A股、港股、美股）
-    - LLM提供商选择（DashScope、DeepSeek、Ollama）
-    - 研究深度配置（快速、标准、深度）
-    - 分析师团队选择（市场、社交、新闻、基本面、量化）
-    - 执行AI分析并展示结果
-    - 投资决策展示（建议操作、目标价格、分析推理）
-    - 详细分析报告展示
-  -->
   <div class="ai-analysis-view">
-    <!-- 顶部横幅：页面标题和说明 -->
+    <!-- 顶部横幅 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -387,46 +373,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * AIAnalysisView AI智能股票分析视图组件
- *
- * 功能说明：
- * 本组件提供基于大语言模型的深度股票分析功能，支持多种LLM提供商和分析深度。
- *
- * 核心功能：
- * 1. 分析配置：
- *    - 股票代码、名称、分析日期输入
- *    - 市场类型选择（A股、港股、美股）
- *    - LLM提供商选择（DashScope、DeepSeek、Ollama）
- *    - 研究深度配置（1-3级）
- *    - 分析师团队选择（市场、社交、新闻、基本面、量化）
- *
- * 2. AI分析执行：
- *    - 提交分析请求到后端
- *    - 显示加载状态和倒计时
- *    - 支持取消分析
- *    - 超时处理
- *
- * 3. 分析结果展示：
- *    - 投资决策（建议操作、目标价格、分析推理）
- *    - 详细分析报告（多标签页展示）
- *    - 导出分析报告
- *
- * 4. 历史分析加载：
- *    - 自动加载已有的分析结果
- *    - 从路由参数初始化分析配置
- *
- * 数据流向：
- * 1. 用户配置分析参数
- * 2. 提交分析请求到后端API
- * 3. 轮询或等待分析结果
- * 4. 展示分析结果和报告
- *
- * 依赖API：
- * - analyzeStock: 执行股票分析
- * - getExistingAnalysis: 获取已有分析结果
- */
-
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';

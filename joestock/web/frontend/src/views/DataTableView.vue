@@ -1,16 +1,5 @@
 <template>
-  <!--
-    DataTableView - 数据表视图
-    用途：展示数据库表数据，支持筛选、排序、分页
-    功能：
-    - 数据筛选（关键词、日期、日期范围、代码、名称）
-    - 数据表格展示（支持排序、固定列）
-    - 分页功能
-    - 动态列宽计算
-    - 字段名自动转换为中文标签
-  -->
   <div class="data-table-view">
-    <!-- 筛选区域 -->
     <el-card shadow="never" class="page-section">
       <template #header>
         <div class="card-header filter-card-header">
@@ -139,39 +128,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * DataTableView 数据表视图组件
- * 
- * 功能说明：
- * 本组件用于展示数据库表数据，支持筛选、排序、分页等功能。
- * 
- * 核心功能：
- * 1. 数据筛选：
- *    - 关键词搜索
- *    - 日期选择（单日期、日期范围）
- *    - 股票代码筛选
- *    - 股票名称筛选
- * 
- * 2. 数据展示：
- *    - 动态表格列（根据后端返回的列信息）
- *    - 自动计算列宽
- *    - 字段名转换为中文标签
- *    - 支持排序和固定列
- * 
- * 3. 分页功能：
- *    - 页码切换
- *    - 每页条数选择
- * 
- * 数据流向：
- * 1. 通过菜单ID获取表元数据
- * 2. 根据筛选条件和分页参数获取数据
- * 3. 动态渲染表格列
- * 
- * 依赖API：
- * - fetchTableData: 获取表数据
- * - getModuleMetaByMenuId: 通过菜单ID获取模块元数据
- */
-
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';

@@ -1,18 +1,6 @@
 <template>
-  <!--
-    AIAnalysisStockListView - AI分析记录列表视图
-
-    用途：展示和管理AI分析记录，包括股票分析和市场分析
-    功能：
-    - 股票分析记录列表（股票代码、名称、最新决策、AI建议、分析次数）
-    - 市场分析记录列表（市场类型、分析日期、LLM提供商、研究深度）
-    - 搜索和筛选功能
-    - 批量AI分析功能
-    - 查看分析详情
-    - 删除分析记录
-  -->
   <div class="ai-analysis-stock-list-view">
-    <!-- 顶部横幅：页面标题和说明 -->
+    <!-- 顶部横幅 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -470,48 +458,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * AIAnalysisStockListView AI分析记录列表视图组件
- *
- * 功能说明：
- * 本组件用于展示和管理AI分析记录，支持股票分析和市场分析两种类型。
- *
- * 核心功能：
- * 1. 股票分析记录：
- *    - 展示股票代码、名称、最新决策、AI建议、分析次数
- *    - 支持搜索股票代码
- *    - 批量选择和分析
- *    - 分页展示
- *
- * 2. 市场分析记录：
- *    - 展示市场类型、分析日期、LLM提供商、研究深度
- *    - 支持搜索市场类型/日期
- *    - 展开查看详细分析
- *    - 分页展示
- *
- * 3. 批量AI分析：
- *    - 选择多个股票进行批量分析
- *    - 配置分析参数（市场类型、LLM提供商、研究深度、分析师）
- *    - 实时显示分析进度和结果
- *
- * 4. 记录管理：
- *    - 查看分析详情
- *    - 删除分析记录
- *
- * 数据流向：
- * 1. 组件挂载时加载股票分析列表
- * 2. 切换标签页时加载对应类型数据
- * 3. 搜索和筛选时重新加载数据
- * 4. 批量分析时逐个提交分析请求
- *
- * 依赖API：
- * - getAIAnalysisStockList: 获取股票分析列表
- * - getMarketAnalysisList: 获取市场分析列表
- * - deleteAIAnalysis: 删除股票分析
- * - deleteMarketAnalysis: 删除市场分析
- * - analyzeSingleStock: 单股票分析
- */
-
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';

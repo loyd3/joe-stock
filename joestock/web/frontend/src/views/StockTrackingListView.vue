@@ -1,17 +1,5 @@
 <template>
-  <!--
-    StockTrackingListView - 股票追踪列表视图
-    用途：管理用户追踪的股票列表，查看每日AI分析和K线买卖信号
-    功能：
-    - 展示追踪股票列表
-    - 显示股票基本信息（当前价格、涨跌幅）
-    - 展示最新AI分析结果
-    - 触发每日AI分析
-    - 查看股票追踪详情
-    - 取消追踪
-  -->
   <div class="stock-tracking-list-view">
-    <!-- 顶部横幅：页面标题和说明 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -93,36 +81,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * StockTrackingListView 股票追踪列表视图组件
- * 
- * 功能说明：
- * 本组件用于管理用户追踪的股票列表，展示每日AI分析和K线买卖信号。
- * 
- * 核心功能：
- * 1. 追踪列表：
- *    - 展示所有追踪的股票
- *    - 显示股票基本信息（当前价格、涨跌幅）
- *    - 展示最新AI分析结果
- * 
- * 2. 每日分析：
- *    - 手动触发每日AI分析
- *    - 批量分析追踪的股票
- * 
- * 3. 追踪管理：
- *    - 查看追踪详情
- *    - 取消追踪
- * 
- * 数据流向：
- * 1. 组件挂载时加载追踪列表
- * 2. 用户操作后更新数据
- * 
- * 依赖API：
- * - 获取追踪列表
- * - 触发每日分析
- * - 取消追踪
- */
-
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';

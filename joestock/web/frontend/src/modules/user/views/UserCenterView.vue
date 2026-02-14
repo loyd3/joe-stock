@@ -1,12 +1,5 @@
 <template>
-  <!--
-    UserCenterView - 用户中心视图
-
-    用途：作为用户模块的入口页面，提供用户相关功能的导航
-    功能：展示用户相关的功能模块卡片，点击跳转到对应页面
-  -->
   <div class="user-center-view">
-    <!-- 顶部横幅：页面标题和说明 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -52,63 +45,16 @@
 </template>
 
 <script setup lang="ts">
-/**
- * UserCenterView 用户中心视图组件
- *
- * 功能说明：
- * 本组件是用户模块的入口页面，提供用户相关功能的导航入口。
- * 采用卡片式布局，每个卡片对应一个功能模块。
- *
- * 核心功能：
- * 1. 模块导航：展示用户相关的功能模块
- * 2. 卡片布局：使用Element Plus的Card和Grid布局
- * 3. 路由跳转：点击卡片跳转到对应的功能页面
- *
- * 模块列表：
- * - 个人资料：查看和编辑个人信息
- * - 我的收藏：管理收藏的股票和数据
- * - 股票追踪：追踪关注股票的K线与AI分析
- *
- * 数据流向：
- * 1. 用户点击模块卡片
- * 2. 调用navigateTo方法进行路由跳转
- * 3. 跳转到对应的功能页面
- *
- * 依赖：
- * - Vue Router: 路由导航
- * - Element Plus: Card、Grid等UI组件
- */
-
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
 
-/**
- * 导航到指定路径
- * @param path - 目标路由路径
- */
 const navigateTo = (path: string) => {
   router.push(path);
 };
 </script>
 
 <style scoped>
-/**
- * UserCenterView 样式
- *
- * 布局特点：
- * - 整体采用卡片式布局
- * - 顶部为渐变色标题横幅（hero-banner）
- * - 下方为模块卡片网格布局（module-cards）
- * - 支持响应式设计，适配不同屏幕尺寸
- *
- * 样式分类：
- * 1. 布局样式：页面整体结构和间距
- * 2. 横幅样式：标题区域的渐变背景和文字样式
- * 3. 卡片样式：模块卡片的悬停效果和图标样式
- * 4. 响应式样式：移动端适配
- */
-
 .user-center-view {
   padding: 20px;
 }

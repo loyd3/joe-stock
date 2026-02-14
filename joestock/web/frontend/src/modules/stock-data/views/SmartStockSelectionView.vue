@@ -1,12 +1,5 @@
 <template>
-  <!--
-    SmartStockSelectionView - 智能选股视图
-    
-    用途：基于多维度数据分析和AI评分，为用户推荐优质股票
-    功能：设置筛选条件、生成推荐、查看结果、批量AI分析、导出数据等
-  -->
   <div class="smart-stock-selection-view">
-    <!-- 顶部横幅：显示页面标题和说明 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -883,40 +876,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * SmartStockSelectionView 智能选股视图组件
- *
- * 功能说明：
- * 本组件是智能选股功能的核心页面，基于多维度数据分析和AI评分，为用户推荐优质股票。
- *
- * 核心功能：
- * 1. 筛选条件设置：支持日期范围、市场类型、评分范围、推荐类型等条件
- * 2. AI分析配置：可配置AI分析范围、速度、模型等参数
- * 3. 智能推荐生成：调用后端API生成股票推荐列表
- * 4. 结果展示：以表格形式展示推荐结果，包含评分、技术指标等
- * 5. 批量AI分析：支持对推荐结果进行批量AI深度分析
- * 6. 数据导出：支持导出推荐结果到Excel
- * 7. 详情查看：点击股票查看详细信息和AI分析结论
- *
- * 数据流向：
- * 1. 用户设置筛选条件和AI分析参数
- * 2. 点击"生成推荐"调用getStockRecommendations API
- * 3. 后端返回推荐列表，更新recommendations数据
- * 4. 展示推荐结果，支持排序和筛选
- * 5. 可选择股票进行批量AI分析
- *
- * 使用场景：
- * - 日常选股：基于技术指标和基本面筛选优质股票
- * - AI辅助决策：使用AI分析获取投资建议
- * - 批量分析：对多只股票进行批量深度分析
- *
- * 依赖API：
- * - getStockRecommendations: 获取智能推荐列表
- * - analyzeSingleStock: 单只股票AI分析
- * - saveAIAnalysis: 保存AI分析结果
- * - exportStockRecommendations: 导出推荐结果
- */
-
 import { ref, reactive, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';

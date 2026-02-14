@@ -1,15 +1,5 @@
 <template>
-  <!--
-    IntroductionView - 功能导览视图
-    用途：展示平台功能介绍和使用指南
-    功能：
-    - 平台概览和核心功能介绍
-    - 功能模块卡片展示
-    - 快速导航到首页
-    - 统计数据展示
-  -->
   <div class="introduction-view">
-    <!-- 顶部横幅：平台介绍 -->
     <el-card shadow="always" class="hero-card">
       <div class="hero-content">
         <div>
@@ -23,6 +13,10 @@
             <el-button round @click="goHome">
               <i class="fa fa-home" /> 返回首页
             </el-button>
+            <!-- 隐藏数据管理按钮 -->
+            <!-- <el-button type="primary" round @click="goToManagement">
+              <i class="fa fa-cog" /> 数据管理
+            </el-button> -->
           </el-space>
         </div>
         <div class="hero-badges">
@@ -114,33 +108,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * IntroductionView 功能导览视图组件
- * 
- * 功能说明：
- * 本组件用于展示平台功能介绍和使用指南，帮助用户了解系统功能。
- * 
- * 核心功能：
- * 1. 平台介绍：
- *    - 展示平台核心理念
- *    - 统计数据展示
- * 
- * 2. 功能模块：
- *    - 数据抓取模块
- *    - 技术指标模块
- *    - 策略选股模块
- *    - 回测验证模块
- * 
- * 3. 快速导航：
- *    - 返回首页
- * 
- * 数据流向：
- * 1. 组件挂载时加载统计数据
- * 
- * 依赖API：
- * - fetchDashboardData: 获取仪表盘数据
- */
-
 import { useRouter } from 'vue-router';
 
 const router = useRouter();

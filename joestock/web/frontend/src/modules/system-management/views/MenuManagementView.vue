@@ -1,12 +1,5 @@
 <template>
-  <!--
-    MenuManagementView - 菜单管理视图
-    
-    用途：管理系统侧边栏菜单的层级结构、显示状态、排序和链接
-    功能：支持三级菜单结构（主页面/次页面/Tab），可拖拽排序、启用/禁用、编辑菜单属性
-  -->
   <div class="menu-management">
-    <!-- 顶部横幅：页面标题和说明 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title"><i class="fa fa-list banner-icon"></i> 菜单管理</h1>
@@ -237,52 +230,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * MenuManagementView 菜单管理视图组件
- *
- * 功能说明：
- * 本组件用于管理系统侧边栏菜单的层级结构、显示状态、排序和链接配置。
- * 支持三级菜单结构：一级菜单（主页面）、二级菜单（次页面）、三级菜单（Tab）。
- *
- * 核心功能：
- * 1. 树形菜单展示：使用Element Plus的Tree组件展示层级结构
- * 2. 菜单层级管理：
- *    - 一级菜单（主页面）：顶级菜单，可包含二级菜单
- *    - 二级菜单（次页面）：次顶级菜单，可包含三级菜单
- *    - 三级菜单（Tab）：叶子节点，关联数据库表
- * 3. 菜单编辑：支持新增、编辑、删除菜单
- * 4. 启用/禁用：通过Switch开关控制菜单显示状态
- * 5. 排序管理：通过order字段控制同级菜单的显示顺序
- * 6. 批量保存：支持一次性保存所有修改
- *
- * 数据流向：
- * 1. 组件挂载时调用load()从后端API获取菜单树形数据
- * 2. 用户对菜单进行增删改操作，修改treeData和rows数据
- * 3. 点击"保存所有"将修改后的数据批量提交到后端
- * 4. 保存成功后刷新菜单缓存
- *
- * 菜单字段说明：
- * - id: 菜单唯一标识
- * - name: 菜单显示名称
- * - type: 菜单类型（主页面/其他）
- * - parentId: 父菜单ID，null表示顶级菜单
- * - spaPath: 前端路由路径
- * - url: 外部链接（可选）
- * - icon: FontAwesome图标类名
- * - tableName: 关联的数据库表名（仅三级菜单）
- * - order: 排序序号，数字越小越靠前
- * - isEnabled: 是否启用（1启用，0禁用）
- * - isRealtime: 是否实时数据（1是，0否）
- * - orderBy: ORDER BY子句（仅三级菜单）
- *
- * 依赖API：
- * - GET /api/menu: 获取菜单树形数据
- * - POST /api/menu/create: 创建新菜单
- * - PUT /api/menu/:id: 更新菜单
- * - DELETE /api/menu/:id: 删除菜单
- * - invalidateMenuCache: 刷新菜单缓存
- */
-
 import { ref, onMounted, computed } from 'vue';
 import http from '@/api/http';
 import { invalidateMenuCache } from '@/api/modules/dashboard';
@@ -749,24 +696,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/**
- * MenuManagementView 样式
- * 
- * 布局特点：
- * - 整体采用卡片式布局
- * - 顶部为标题横幅（hero-banner）
- * - 中间为操作按钮栏和树形菜单区域
- * - 底部为菜单编辑对话框
- * - 支持响应式设计，适配移动端
- * 
- * 样式分类：
- * 1. 布局样式：页面整体结构和间距
- * 2. 树形菜单样式：不同层级节点的视觉区分
- * 3. 按钮样式：操作按钮的颜色和状态
- * 4. 对话框样式：编辑表单的布局和提示
- * 5. 响应式样式：移动端适配
- */
-
 .menu-management {
   max-width: 1200px;
   margin: 0 auto;

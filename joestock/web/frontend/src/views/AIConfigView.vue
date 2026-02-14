@@ -1,19 +1,6 @@
 <template>
-  <!--
-    AIConfigView - AI配置管理视图
-
-    用途：管理AI分析功能的各项配置，包括LLM提供商、模型、API密钥等设置
-    功能：
-    - 配置列表展示（配置键、值、类型、分类、描述、状态）
-    - 配置筛选（按分类、状态筛选）
-    - 新增/编辑配置
-    - 删除配置
-    - 配置模板应用（LLM提供商模板、数据源配置模板）
-    - 敏感信息掩码显示（API密钥等）
-  -->
   <div class="config-view">
     <PermissionGuard permission="config:view">
-    <!-- 顶部横幅：页面标题和统计信息 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -309,41 +296,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * AIConfigView AI配置管理视图组件
- *
- * 功能说明：
- * 本组件用于管理AI分析功能的各项配置，包括LLM提供商、模型、API密钥等设置。
- *
- * 核心功能：
- * 1. 配置列表管理：
- *    - 展示所有配置项（配置键、值、类型、分类、描述、状态）
- *    - 支持按分类和状态筛选
- *    - 敏感信息掩码显示（API密钥等）
- *
- * 2. 配置编辑：
- *    - 新增配置
- *    - 编辑现有配置
- *    - 删除配置
- *    - 表单验证
- *
- * 3. 配置模板：
- *    - LLM提供商模板（DashScope、DeepSeek、Ollama）
- *    - 数据源配置模板
- *    - 一键应用模板
- *
- * 数据流向：
- * 1. 组件挂载时加载配置列表和分类
- * 2. 用户操作（增删改）后更新后端
- * 3. 应用模板时批量创建配置项
- *
- * 依赖API：
- * - fetchAIConfigList: 获取配置列表
- * - fetchAIConfigCategories: 获取配置分类
- * - saveAIConfig: 保存配置
- * - deleteAIConfig: 删除配置
- */
-
 import { onMounted, reactive, ref, nextTick, computed } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import type { FormInstance, FormRules } from 'element-plus';

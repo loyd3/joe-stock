@@ -1,12 +1,6 @@
 <template>
-  <!--
-    SystemLogsView - 系统日志视图
-    
-    用途：查看和管理系统运行日志，监控系统状态和排查问题
-    功能：日志筛选、分页查看、日志级别过滤、关键词搜索、日志清空
-  -->
   <div class="system-logs-view">
-    <!-- 顶部横幅：页面标题和说明 -->
+    <!-- 顶部横幅 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -156,40 +150,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * SystemLogsView 系统日志视图组件
- *
- * 功能说明：
- * 本组件用于查看和管理系统运行日志，支持多种筛选条件和分页展示。
- *
- * 核心功能：
- * 1. 日志文件选择：支持切换不同的日志文件查看
- * 2. 日志级别过滤：支持ERROR、WARNING、INFO、DEBUG等级别筛选
- * 3. 关键词搜索：支持按关键词搜索日志内容
- * 4. 日期范围筛选：支持按时间范围筛选日志
- * 5. 分页展示：支持分页查看大量日志数据
- * 6. 日志清空：支持清空指定日志文件或所有日志
- * 7. 文件大小显示：显示各日志文件的大小信息
- *
- * 数据流向：
- * 1. 组件挂载时调用fetchLogs()获取日志列表和可用日志文件
- * 2. 用户修改筛选条件后重新调用fetchLogs()
- * 3. 分页参数变化时更新日志列表
- * 4. 清空日志后刷新日志列表和文件信息
- *
- * 日志字段说明：
- * - timestamp: 日志时间戳
- * - level: 日志级别（ERROR/WARNING/INFO/DEBUG）
- * - logger: 日志记录器名称
- * - message: 日志内容
- * - file: 日志来源文件
- * - raw: 原始日志行
- *
- * 依赖API：
- * - GET /api/system/logs: 获取日志列表
- * - DELETE /api/system/logs: 清空日志
- */
-
 import { ref, reactive, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import http from '@/api/http';
@@ -433,25 +393,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/**
- * SystemLogsView 样式
- * 
- * 布局特点：
- * - 整体采用卡片式布局
- * - 顶部为标题横幅（hero-banner）
- * - 中间为筛选条件卡片（filters-card）
- * - 底部为日志列表卡片（logs-card）
- * - 支持响应式设计
- * 
- * 样式分类：
- * 1. 布局样式：页面整体结构和间距
- * 2. 筛选表单样式：筛选条件的布局和对齐
- * 3. 表格样式：日志列表的展示样式
- * 4. 分页样式：分页组件的位置和间距
- * 5. 日志消息样式：不同级别日志的颜色区分
- * 6. 响应式样式：移动端适配
- */
-
 .system-logs-view {
   padding: 20px;
 }

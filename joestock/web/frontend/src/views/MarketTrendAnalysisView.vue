@@ -1,18 +1,6 @@
 <template>
-  <!--
-    MarketTrendAnalysisView - AI市场趋势分析视图
-    用途：基于大语言模型的大盘和市场趋势智能分析
-    功能：
-    - 市场类型选择（A股、港股、美股）
-    - 分析日期选择
-    - LLM提供商选择
-    - 研究深度配置
-    - 分析师团队选择
-    - 执行市场分析
-    - 展示分析结果（投资建议、市场情绪、趋势判断）
-  -->
   <div class="market-trend-analysis-view">
-    <!-- 顶部横幅：页面标题和说明 -->
+    <!-- 顶部横幅 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -558,40 +546,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * MarketTrendAnalysisView AI市场趋势分析视图组件
- *
- * 功能说明：
- * 本组件提供基于大语言模型的大盘和市场趋势智能分析功能。
- *
- * 核心功能：
- * 1. 分析配置：
- *    - 市场类型选择（A股、港股、美股）
- *    - 分析日期选择
- *    - LLM提供商选择
- *    - 研究深度配置
- *
- * 2. AI分析执行：
- *    - 提交市场分析请求
- *    - 显示加载状态
- *    - 支持取消分析
- *
- * 3. 分析结果展示：
- *    - 市场数据概览
- *    - 一周趋势分析
- *    - 主要指数表现
- *    - 投资建议
- *
- * 数据流向：
- * 1. 用户配置分析参数
- * 2. 提交分析请求到后端API
- * 3. 展示分析结果
- *
- * 依赖API：
- * - analyzeMarket: 执行市场分析
- * - getExistingMarketAnalysis: 获取已有分析结果
- */
-
 import { ElMessage } from 'element-plus';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';

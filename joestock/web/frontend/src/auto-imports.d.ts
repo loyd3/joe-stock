@@ -1,22 +1,3 @@
-/**
- * auto-imports.d.ts - 自动导入类型声明文件
- *
- * 用途：
- * 本文件由 unplugin-auto-import 插件自动生成，用于声明全局自动导入的 API 类型。
- * 使 TypeScript 能够识别和类型检查项目中自动导入的 Vue、Pinia、Vue Router 等 API。
- *
- * 功能：
- * - 自动声明 Vue 组合式 API 类型（ref、reactive、computed、watch 等）
- * - 自动声明 Vue 生命周期钩子类型（onMounted、onUnmounted 等）
- * - 自动声明 Pinia 状态管理 API 类型（defineStore、storeToRefs 等）
- * - 自动声明 Vue Router 路由 API 类型（useRoute、useRouter 等）
- *
- * 注意事项：
- * - 此文件为自动生成，请勿手动修改
- * - 配置在 vite.config.ts 中的 AutoImport 插件
- * - 使用这些 API 时无需手动导入，TypeScript 会自动识别类型
- */
-
 /* eslint-disable */
 /* prettier-ignore */
 // @ts-nocheck

@@ -1,12 +1,5 @@
 <template>
-  <!--
-    StockDetailView - 股票详情视图
-    
-    用途：展示单只股票的详细信息和分析功能
-    功能：查看股票信息、AI分析、高级分析、K线图、收藏管理、信号回测等
-  -->
   <div class="stock-detail-view">
-    <!-- 顶部横幅：显示股票代码标题 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -303,41 +296,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * StockDetailView 股票详情视图组件
- *
- * 功能说明：
- * 本组件用于展示单只股票的详细信息，包括基本信息、AI分析、高级分析、K线图、收藏管理和信号回测等功能。
- *
- * 核心功能：
- * 1. 股票信息展示：显示股票代码、名称等基本信息
- * 2. AI分析：调用AI分析接口获取股票分析和建议
- * 3. 高级分析：生成详细的研究报告，支持Markdown格式展示
- * 4. K线图：使用ECharts展示股票K线数据，支持多种时间区间和技术指标
- * 5. 买卖信号：基于技术指标计算买卖信号点，并在K线图上标注
- * 6. 信号回测：基于历史信号进行策略回测，评估策略收益
- * 7. 收藏管理：支持收藏/取消收藏股票
- * 8. 报告管理：查看历史生成的分析报告列表
- *
- * 数据流向：
- * 1. 从路由参数获取股票代码
- * 2. 加载K线数据（优先从数据库，支持强制刷新）
- * 3. 初始化ECharts图表并渲染K线
- * 4. 计算技术指标（MA、买卖信号等）
- * 5. 用户可进行AI分析、高级分析、回测等操作
- *
- * 使用场景：
- * - 查看单只股票的详细信息和走势
- * - 进行AI辅助的股票分析
- * - 基于技术指标进行买卖决策
- * - 回测交易策略的有效性
- *
- * 依赖库：
- * - ECharts: K线图绘制
- * - Element Plus: UI组件
- * - 自定义工具: signalUtils（信号计算）
- */
-
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';

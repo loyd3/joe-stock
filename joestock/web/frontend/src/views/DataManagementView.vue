@@ -1,18 +1,5 @@
 <template>
-  <!--
-    DataManagementView - 数据管理视图
-
-    用途：数据库概览与数据任务调度管理
-    功能：
-    - 数据库信息展示（表数量、库大小）
-    - 数据表列表展示（表名、记录数、大小、更新时间）
-    - 最新数据日期展示
-    - 数据任务执行（采集/回填任务）
-    - 任务状态监控
-    - 数据统计查看
-  -->
   <div class="management-view">
-    <!-- 顶部横幅：页面标题和数据库统计 -->
     <el-card shadow="always" class="hero-card">
       <div class="hero-content">
         <div>
@@ -207,43 +194,6 @@
 </template>
 
 <script setup lang="ts">
-/**
- * DataManagementView 数据管理视图组件
- *
- * 功能说明：
- * 本组件用于数据库概览和数据任务调度管理。
- *
- * 核心功能：
- * 1. 数据库概览：
- *    - 展示数据库信息（表数量、库大小）
- *    - 数据表列表（表名、记录数、大小、更新时间）
- *    - 最新数据日期展示
- *
- * 2. 数据任务：
- *    - 执行数据采集/回填任务
- *    - 任务类型选择（全部、基础数据、技术指标、K线形态、策略选股、回测数据）
- *    - 日期范围选择
- *    - 任务状态实时监控
- *
- * 3. 数据表操作：
- *    - 查看表数据
- *    - 导出表数据
- *    - 查看表统计信息
- *
- * 数据流向：
- * 1. 组件挂载时加载数据库信息
- * 2. 用户执行任务后轮询任务状态
- * 3. 任务完成后刷新数据
- *
- * 依赖API：
- * - fetchDatabaseInfo: 获取数据库信息
- * - fetchLatestDates: 获取最新数据日期
- * - executeTask: 执行任务
- * - fetchTaskStatus: 获取任务状态
- * - exportTableData: 导出表数据
- * - fetchStatistics: 获取表统计
- */
-
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
