@@ -1,4 +1,14 @@
 <template>
+<!--
+    StockTrackingDetailView - 股票追踪详情视图
+    用途：展示单个股票的追踪详情，包括K线图和技术指标买卖点信号
+    功能：
+    - 展示股票基本信息（当前价格、涨跌幅、成交量等）
+    - K线图展示
+    - 技术指标买卖点信号展示
+    - AI分析结果展示
+    - 快速跳转到AI分析页面
+  -->
   <div class="stock-tracking-detail-view">
     <!-- 顶部横幅 -->
     <el-card shadow="always" class="hero-banner">

@@ -1,4 +1,13 @@
 <template>
+<!--
+    LoginView - 登录视图
+    用途：用户登录和注册页面
+    功能：
+    - 用户登录（用户名、密码）
+    - 用户注册（用户名、密码、确认密码）
+    - 登录状态验证
+    - 登录成功后跳转到首页
+  -->
   <div class="login-view">
     <!-- 初始化加载状态 -->
     <div v-if="initializing" class="initializing-overlay">

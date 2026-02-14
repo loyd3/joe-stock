@@ -1,4 +1,15 @@
 <template>
+  <!--
+    AccountSettingsView - 账户设置视图
+
+    用途：用户个人资料管理页面，展示和编辑用户个人信息
+    功能：
+    - 展示用户基本信息（用户名、邮箱、昵称、头像）
+    - 编辑个人资料（邮箱、昵称、头像）
+    - 修改密码（当前密码验证、新密码设置、密码强度检测）
+    - 展示账户统计（收藏数量、AI分析次数、账户状态、最后登录时间）
+    - 退出登录功能
+  -->
   <div class="account-settings-view">
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">

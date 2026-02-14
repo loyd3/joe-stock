@@ -1,4 +1,17 @@
 <template>
+  <!--
+    AIConfigView - AI配置管理视图
+
+    用途：管理AI分析功能的各项配置，包括LLM提供商、模型、API密钥等设置
+    功能：
+    - 配置列表展示（配置键、值、类型、分类、描述、状态）
+    - 配置筛选（按分类、状态筛选）
+    - 新增/编辑配置
+    - 删除配置
+    - 配置模板应用（LLM提供商模板、数据源配置模板）
+    - 敏感信息掩码显示（API密钥等）
+  -->
+
   <div class="config-view">
     <PermissionGuard permission="config:view">
     <el-card shadow="always" class="hero-banner">

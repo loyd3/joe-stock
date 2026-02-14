@@ -1,4 +1,16 @@
 <template>
+  <!--
+    AIAnalysisStockListView - AI分析记录列表视图
+
+    用途：展示和管理AI分析记录，包括股票分析和市场分析
+    功能：
+    - 股票分析记录列表（股票代码、名称、最新决策、AI建议、分析次数）
+    - 市场分析记录列表（市场类型、分析日期、LLM提供商、研究深度）
+    - 搜索和筛选功能
+    - 批量AI分析功能
+    - 查看分析详情
+    - 删除分析记录
+  -->
   <div class="ai-analysis-stock-list-view">
     <!-- 顶部横幅 -->
     <el-card shadow="always" class="hero-banner">

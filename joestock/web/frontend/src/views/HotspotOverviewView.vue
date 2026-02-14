@@ -1,4 +1,14 @@
 <template>
+<!--
+    HotspotOverviewView - 热点一览视图
+    用途：展示全网热点新闻，帮助用户掌握市场动态
+    功能：
+    - 搜索关键词筛选热点新闻
+    - 按日期筛选新闻
+    - 设置展示新闻条数
+    - 新闻列表展示（标题、摘要、热度、发布时间）
+    - 新闻详情查看
+  -->
   <div class="hotspot-overview-view">
     <!-- 顶部横幅 -->
     <el-card shadow="always" class="hero-banner">

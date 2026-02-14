@@ -1,4 +1,13 @@
 <template>
+ <!--
+    IntroductionView - 功能导览视图
+    用途：展示平台功能介绍和使用指南
+    功能：
+    - 平台概览和核心功能介绍
+    - 功能模块卡片展示
+    - 快速导航到首页
+    - 统计数据展示
+  -->
   <div class="introduction-view">
     <el-card shadow="always" class="hero-card">
       <div class="hero-content">

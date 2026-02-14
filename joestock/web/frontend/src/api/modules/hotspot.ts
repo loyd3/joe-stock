@@ -2,6 +2,26 @@ import { aiAnalysisHttp } from '../http';
 
 /**
  * 热点模块 API
+ *
+ * 本模块提供热点数据相关的所有API接口，包括：
+ * - 热点概览数据获取
+ * - 热点搜索
+ * - 热门话题趋势
+ * - 数据日期范围查询
+ *
+ * 使用示例：
+ * ```typescript
+ * import { getHotspotOverview, searchHotspots, getTrendingTopics } from '@/api/modules/hotspot';
+ *
+ * // 获取热点概览
+ * const hotspots = await getHotspotOverview({ date: '2024-01-15', limit: 20 });
+ *
+ * // 搜索热点
+ * const results = await searchHotspots({ keyword: '人工智能', days: 7 });
+ *
+ * // 获取热门话题
+ * const topics = await getTrendingTopics({ top_n: 10 });
+ * ```
  */
 
 export interface HotspotOverviewParams {

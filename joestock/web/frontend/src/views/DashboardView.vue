@@ -1,4 +1,14 @@
 <template>
+  <!--
+    DashboardView - 仪表盘/首页视图
+
+    用途：系统首页，展示平台概览和快捷入口
+    功能：
+    - 顶部横幅展示平台名称和简介
+    - 统计卡片展示关键指标（技术指标数量等）
+    - 模块概览卡片展示各功能模块
+    - 快捷入口按钮快速导航到各功能
+  -->
   <div class="dashboard main-content-inner">
     <!-- 顶部横幅 -->
     <el-card shadow="always" class="hero-banner">

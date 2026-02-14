@@ -1,6 +1,28 @@
 import http from '../http';
 import type { MenuItem, MenuSection } from '@/types/menu';
-
+/**
+ * 仪表盘/数据管理模块 API
+ *
+ * 本模块提供数据管理和菜单相关的所有API接口，包括：
+ * - 数据表查询和管理
+ * - 菜单配置获取
+ * - 数据获取任务执行
+ * - 任务状态监控
+ *
+ * 使用示例：
+ * ```typescript
+ * import { fetchTableData, fetchMenuSections, executeDataFetch } from '@/api/modules/dashboard';
+ *
+ * // 获取表数据
+ * const data = await fetchTableData({ menuId: 1, page: 1, pageSize: 20 });
+ *
+ * // 获取菜单
+ * const sections = await fetchMenuSections();
+ *
+ * // 执行数据获取任务
+ * const task = await executeDataFetch({ date: '2024-01-15' });
+ * ```
+ */
 export interface TableQueryParams {
   tableName?: string;  // 向后兼容，但优先使用 menuId
   menuId?: number;     // 优先使用菜单ID（更安全，不暴露表名）
@@ -53,7 +75,7 @@ const buildSections = (items: MenuItem[] | any[]): MenuSection[] => {
   menuIdMap = {};
   const sections: MenuSection[] = [];
   const sectionMap = new Map<string, MenuSection>();
-  
+
   // 递归处理菜单项，提取tableName映射和menuId映射
   const extractMappings = (item: MenuItem) => {
     // 注意：由于菜单API不再返回 tableName，这里无法建立 tableName 映射
@@ -65,33 +87,33 @@ const buildSections = (items: MenuItem[] | any[]): MenuSection[] => {
       item.children.forEach(child => extractMappings(child));
     }
   };
-  
+
   // 处理根节点（parentId为null或undefined）
   items.forEach((it: any) => {
     const item = normalizeMenuItem(it || {});
-    
+
     // 提取所有映射
     extractMappings(item);
-    
+
     // 只处理根节点（parentId为null或undefined）
     if (!item.parentId) {
       // 对于"主页面"类型的根节点，使用其名称作为分组名
       // 例如：type="主页面", name="AI分析" -> 分组名="AI分析"
       // 对于其他类型的根节点，使用type作为分组名
       const sectionType = item.type === '主页面' ? item.name : item.type;
-      
+
       // 检查是否已存在该分组
       let target = sectionMap.get(sectionType);
       if (!target) {
-        target = { 
-          type: sectionType, 
-          icon: item.icon || '', 
-          items: [] 
+        target = {
+          type: sectionType,
+          icon: item.icon || '',
+          items: []
         };
         sectionMap.set(sectionType, target);
         sections.push(target);
       }
-      
+
       // 对于"主页面"类型，将其children（第二级菜单）添加到分组
       // 这样"AI分析"分组下直接显示"AI 智能分析"、"市场趋势分析"等第二级菜单（次页面）
       if (item.type === '主页面' && item.children && item.children.length > 0) {
@@ -100,12 +122,12 @@ const buildSections = (items: MenuItem[] | any[]): MenuSection[] => {
         // 重要：第三级菜单（Tab）不应该在侧边栏显示，所以清除children
         const existingIds = new Set(target.items.map(i => i.id?.toString()).filter(Boolean));
         const existingPaths = new Set(target.items.map(i => i.spaPath || i.url).filter(Boolean));
-        
+
         item.children.forEach((child: MenuItem) => {
           const childId = child.id?.toString();
           const childPath = child.spaPath || child.url;
           // 检查是否已存在（通过id或path）
-          const exists = (childId && existingIds.has(childId)) || 
+          const exists = (childId && existingIds.has(childId)) ||
                         (childPath && existingPaths.has(childPath));
           if (!exists) {
             // 创建第二级菜单项的副本，但清除children（第三级Tab不在侧边栏显示）
@@ -124,7 +146,7 @@ const buildSections = (items: MenuItem[] | any[]): MenuSection[] => {
         const existingPaths = new Set(target.items.map(i => i.spaPath || i.url).filter(Boolean));
         const itemId = item.id?.toString();
         const itemPath = item.spaPath || item.url;
-        const exists = (itemId && existingIds.has(itemId)) || 
+        const exists = (itemId && existingIds.has(itemId)) ||
                       (itemPath && existingPaths.has(itemPath));
         if (!exists) {
           target.items.push(item);
@@ -132,7 +154,7 @@ const buildSections = (items: MenuItem[] | any[]): MenuSection[] => {
       }
     }
   });
-  
+
   return sections;
 };
 
@@ -177,7 +199,7 @@ export const fetchTableData = async (params: TableQueryParams): Promise<TableQue
     sort_by: params.sortBy,
     sort_dir: params.sortDir
   };
-  
+
   // 强制使用 menuId（安全措施：不暴露表名）
   if (params.menuId) {
     requestParams.menu_id = params.menuId;
@@ -185,11 +207,11 @@ export const fetchTableData = async (params: TableQueryParams): Promise<TableQue
     // 不再支持直接传递 tableName，必须使用 menuId
     throw new Error('menuId 参数不能为空。为了安全，此接口不再接受表名参数，请使用菜单ID来获取数据。');
   }
-  
+
   if (params.keyword && params.keyword !== '') {
     requestParams.keyword = params.keyword;
   }
-  
+
   // 优先使用日期范围
   if (params.dateStart && params.dateEnd) {
     requestParams.date_start = params.dateStart;
@@ -197,7 +219,7 @@ export const fetchTableData = async (params: TableQueryParams): Promise<TableQue
   } else if (params.date) {
     requestParams.date = params.date;
   }
-  
+
   try {
     // 注意：http 拦截器已经返回了 response.data，所以 response 就是后端返回的数据
     const response = await http.get('/api/data/simple', {
@@ -212,7 +234,7 @@ export const fetchTableData = async (params: TableQueryParams): Promise<TableQue
 
     // 处理不同的响应格式
     let data: any = response;
-    
+
     // 如果响应是 AxiosResponse 对象，提取 data
     if (response && typeof response === 'object' && 'data' in response && !('status' in response)) {
       data = (response as any).data;
@@ -323,7 +345,7 @@ export const getModuleMetaByMenuId = async (menuId: number): Promise<MenuItem | 
     if (menuIdMap[menuId]) {
       return menuIdMap[menuId];
     }
-    
+
     // 如果缓存中没有，重新加载菜单
     await fetchMenuSections();
     return menuIdMap[menuId];
@@ -350,17 +372,17 @@ export const fetchTabsByParentId = async (parentId: number | string): Promise<Me
       console.error(`fetchTabsByParentId: 无效的父菜单ID: ${parentId}`);
       return [];
     }
-    
+
     const response = await http.get<{ status: string; data?: MenuItem[]; message?: string }>('/api/menu/tabs-by-parent-id', {
       params: { parent_id: parentIdNum }
     });
-    
+
     if (response && typeof response === 'object' && 'status' in response) {
       if (response.status === 'success' && response.data && Array.isArray(response.data)) {
         return response.data.map(normalizeMenuItem);
       }
     }
-    
+
     console.warn(`fetchTabsByParentId: 未找到父菜单ID ${parentIdNum} 对应的tabs`);
     return [];
   } catch (error) {
@@ -418,11 +440,11 @@ export const executeDataFetch = async (
     }
     // 调用封装 execute_daily_job.py 的专用接口；不传日期时脚本使用 get_trade_date_last()
     const response = await http.post<{ status: string; task_id?: string; message?: string; has_new_data?: boolean }>('/api/data/execute-daily-job', body);
-    
+
     if (!response) {
       throw new Error('服务器返回空响应');
     }
-    
+
     let data: any = response;
     if (response && typeof response === 'object' && 'data' in response) {
       data = (response as any).data;
@@ -466,18 +488,18 @@ export const fetchTaskStatus = async (taskId: string): Promise<any> => {
     const response = await http.get<any>('/api/task/status', {
       params: { task_id: taskId }
     });
-    
+
     // 检查响应是否存在
     if (!response) {
       console.error('fetchTaskStatus: 响应为空');
       return null;
     }
-    
+
     // 如果响应有 data 字段，返回 data；否则返回整个响应
     if (response && typeof response === 'object' && 'data' in response) {
       return response.data;
     }
-    
+
     // 如果响应本身就是要返回的数据
     return response;
   } catch (error: any) {

@@ -1,3 +1,19 @@
+/**
+ * AI聊天机器人组件
+ *
+ * 功能特性：
+ * - 浮动聊天图标，点击展开/收起聊天面板
+ * - 支持多对话管理（创建、切换、删除、重命名）
+ * - 消息支持Markdown渲染（代码块、表格、列表等）
+ * - 支持多种AI模型切换（DeepSeek、Qwen、Claude、Ollama等）
+ * - 支持联网搜索功能
+ * - 流式消息传输，实时显示AI回复
+ * - 可拖动调整面板宽度
+ * - 键盘快捷键支持（Enter发送、Shift+Enter换行、Ctrl+K新对话）
+ * - 响应式设计，适配移动端
+ */
+
+
 <template>
   <div class="ai-chatbot" :class="{ 'chatbot-open': isOpen }">
     <!-- 右下角聊天图标 -->

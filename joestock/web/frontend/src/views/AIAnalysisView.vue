@@ -1,4 +1,18 @@
 <template>
+  <!--
+    AIAnalysisView - AI智能股票分析视图
+
+    用途：基于大语言模型的深度股票分析页面
+    功能：
+    - 股票代码、名称、分析日期输入
+    - 市场类型选择（A股、港股、美股）
+    - LLM提供商选择（DashScope、DeepSeek、Ollama）
+    - 研究深度配置（快速、标准、深度）
+    - 分析师团队选择（市场、社交、新闻、基本面、量化）
+    - 执行AI分析并展示结果
+    - 投资决策展示（建议操作、目标价格、分析推理）
+    - 详细分析报告展示
+  -->
   <div class="ai-analysis-view">
     <!-- 顶部横幅 -->
     <el-card shadow="always" class="hero-banner">

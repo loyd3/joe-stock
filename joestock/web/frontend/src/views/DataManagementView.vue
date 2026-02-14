@@ -1,4 +1,16 @@
 <template>
+  <!--
+    DataManagementView - 数据管理视图
+
+    用途：数据库概览与数据任务调度管理
+    功能：
+    - 数据库信息展示（表数量、库大小）
+    - 数据表列表展示（表名、记录数、大小、更新时间）
+    - 最新数据日期展示
+    - 数据任务执行（采集/回填任务）
+    - 任务状态监控
+    - 数据统计查看
+  -->
   <div class="management-view">
     <el-card shadow="always" class="hero-card">
       <div class="hero-content">

@@ -1,4 +1,15 @@
 <template>
+ <!--
+    StockTrackingListView - 股票追踪列表视图
+    用途：管理用户追踪的股票列表，查看每日AI分析和K线买卖信号
+    功能：
+    - 展示追踪股票列表
+    - 显示股票基本信息（当前价格、涨跌幅）
+    - 展示最新AI分析结果
+    - 触发每日AI分析
+    - 查看股票追踪详情
+    - 取消追踪
+  -->
   <div class="stock-tracking-list-view">
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">

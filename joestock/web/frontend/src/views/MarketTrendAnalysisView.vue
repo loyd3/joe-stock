@@ -1,4 +1,16 @@
 <template>
+ <!--
+    MarketTrendAnalysisView - AI市场趋势分析视图
+    用途：基于大语言模型的大盘和市场趋势智能分析
+    功能：
+    - 市场类型选择（A股、港股、美股）
+    - 分析日期选择
+    - LLM提供商选择
+    - 研究深度配置
+    - 分析师团队选择
+    - 执行市场分析
+    - 展示分析结果（投资建议、市场情绪、趋势判断）
+  -->
   <div class="market-trend-analysis-view">
     <!-- 顶部横幅 -->
     <el-card shadow="always" class="hero-banner">
