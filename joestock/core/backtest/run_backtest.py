@@ -24,6 +24,9 @@ def main():
     parser.add_argument('--end', '-e', default=None, help='结束日期 YYYY-MM-DD，默认今天')
     parser.add_argument('--capital', type=float, default=100000, help='初始资金')
     parser.add_argument('--threshold', type=int, default=2, help='至少几个信号一致才交易 (1~4)')
+    parser.add_argument('--strategy', default='momentum_three_line',
+                        choices=['basic', 'momentum_three_line', 'chen_xiaoqun'],
+                        help='策略模式: basic=基本信号, momentum_three_line=动量三线, chen_xiaoqun=陈小群龙头')
     args = parser.parse_args()
 
     perf, df = multi_signal_backtest(
@@ -32,6 +35,7 @@ def main():
         end_date=args.end,
         initial_capital=args.capital,
         signal_threshold=min(4, max(1, args.threshold)),
+        strategy_mode=args.strategy,
         use_fetcher=True,
     )
     if df.empty and perf.get('error'):

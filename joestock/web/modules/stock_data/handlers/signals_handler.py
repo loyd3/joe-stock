@@ -9,7 +9,7 @@ import logging
 from tornado import gen
 
 import joestock.web.base as webBase
-from joestock.core.backtest import get_signal_points, STRATEGY_BASIC, STRATEGY_MOMENTUM_THREE_LINE
+from joestock.core.backtest import get_signal_points, STRATEGY_BASIC, STRATEGY_MOMENTUM_THREE_LINE, STRATEGY_CHEN_XIAOQUN
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +28,7 @@ class StockSignalsHandler(webBase.BaseHandler):
             end_date = self.get_argument('end_date', default=None, strip=True)
             signal_threshold = int(self.get_argument('signal_threshold', default='1', strip=True))
             strategy_mode = self.get_argument('strategy_mode', default=STRATEGY_MOMENTUM_THREE_LINE, strip=True)
-            if strategy_mode not in (STRATEGY_BASIC, STRATEGY_MOMENTUM_THREE_LINE):
+            if strategy_mode not in (STRATEGY_BASIC, STRATEGY_MOMENTUM_THREE_LINE, STRATEGY_CHEN_XIAOQUN):
                 strategy_mode = STRATEGY_MOMENTUM_THREE_LINE
             use_win_rate_filter = self.get_argument('use_win_rate_filter', default='true', strip=True).lower() == 'true'
             use_ai_signal = self.get_argument('use_ai_signal', default='false', strip=True).lower() == 'true'

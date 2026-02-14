@@ -378,22 +378,126 @@ class MultiSourceStockSpotFetcher:
                     stock_basic_fields = tushare_config.get('stock_basic_fields', 'ts_code,symbol,name')
                     stock_basic_exchange = tushare_config.get('stock_basic_exchange', '')
                     stock_basic_list_status = tushare_config.get('stock_basic_list_status', 'L')
-                    
+
                     stock_basic = pro.stock_basic(
                         exchange=stock_basic_exchange,
                         list_status=stock_basic_list_status,
                         fields=stock_basic_fields
                     )
                     if stock_basic is not None and not stock_basic.empty:
-                        df = df.merge(stock_basic, on='ts_code', how='left')
-                except:
-                    pass
+                        # 合并前记录原始数据量
+                        original_count = len(df)
+                        df = df.merge(stock_basic[['ts_code', 'name']], on='ts_code', how='left')
+                        logger.info(f"Tushare: 成功合并股票名称，原始数据 {original_count} 条，合并后 {len(df)} 条")
+                    else:
+                        logger.warning("Tushare: stock_basic返回空数据，尝试从数据库补充股票名称")
+                        df = self._补充股票名称_from_database(df)
+                except Exception as e:
+                    logger.error(f"Tushare: 获取股票基本信息失败: {e}，尝试从数据库补充股票名称")
+                    df = self._补充股票名称_from_database(df)
             
             return df
         except Exception as e:
             logger.error(f"Tushare数据获取失败: {e}")
             return None
-    
+
+    def _补充股票名称_from_database(self, df: pd.DataFrame) -> pd.DataFrame:
+        """从数据库补充股票名称"""
+        try:
+            import joestock.lib.database as mdb
+
+            if df is None or df.empty:
+                return df
+
+            # 确定代码字段名
+            code_field = 'ts_code' if 'ts_code' in df.columns else 'code'
+
+            if code_field not in df.columns:
+                logger.warning("DataFrame中没有代码字段，无法补充股票名称")
+                return df
+
+            # 如果已经有name字段且不全为空，则不需要补充
+            if 'name' in df.columns and df['name'].notna().any():
+                missing_count = df['name'].isna().sum()
+                if missing_count == 0:
+                    logger.info("所有股票都已有名称，无需补充")
+                    return df
+                logger.info(f"有 {missing_count} 个股票缺少名称，从数据库补充")
+
+            # 从数据库查询股票名称
+            # 使用cn_stock_spot表或stock_basic表
+            codes = df[code_field].unique().tolist()
+
+            # 处理tushare格式的代码（去除.SZ/.SH后缀）
+            clean_codes = []
+            for code in codes:
+                if isinstance(code, str):
+                    clean_code = code.replace('.SZ', '').replace('.SH', '').replace('.SS', '')
+                    clean_codes.append(clean_code)
+                else:
+                    clean_codes.append(code)
+
+            if not clean_codes:
+                logger.warning("没有有效的股票代码，无法补充名称")
+                return df
+
+            # 构建SQL查询（批量查询）
+            codes_str = "','".join([str(c) for c in clean_codes])
+            sql = f"SELECT DISTINCT code, name FROM cn_stock_spot WHERE code IN ('{codes_str}') AND name IS NOT NULL ORDER BY date DESC"
+
+            try:
+                stock_names = mdb.executeSql(sql)
+                if stock_names and len(stock_names) > 0:
+                    # 转换为DataFrame
+                    name_df = pd.DataFrame(stock_names, columns=['code', 'name'])
+
+                    # 去重（保留最新的记录）
+                    name_df = name_df.drop_duplicates(subset=['code'], keep='first')
+
+                    # 创建代码映射（处理tushare格式）
+                    if code_field == 'ts_code':
+                        # 为tushare格式的代码创建映射
+                        code_map = {}
+                        for _, row in name_df.iterrows():
+                            code = row['code']
+                            name = row['name']
+                            # 尝试匹配不同的后缀
+                            for suffix in ['.SZ', '.SH', '.SS']:
+                                code_map[code + suffix] = name
+                            code_map[code] = name
+
+                        # 补充名称
+                        if 'name' not in df.columns:
+                            df['name'] = None
+
+                        for idx, row in df.iterrows():
+                            if pd.isna(row.get('name')):
+                                ts_code = row[code_field]
+                                if ts_code in code_map:
+                                    df.at[idx, 'name'] = code_map[ts_code]
+                    else:
+                        # 直接合并
+                        if 'name' in df.columns:
+                            # 只更新缺失的名称
+                            df = df.merge(name_df, on='code', how='left', suffixes=('', '_new'))
+                            df['name'] = df['name'].fillna(df['name_new'])
+                            df = df.drop(columns=['name_new'])
+                        else:
+                            df = df.merge(name_df, on='code', how='left')
+
+                    补充数量 = df['name'].notna().sum()
+                    logger.info(f"从数据库成功补充 {补充数量} 个股票名称")
+                else:
+                    logger.warning("数据库中没有找到股票名称数据")
+            except Exception as db_e:
+                logger.error(f"从数据库查询股票名称失败: {db_e}")
+
+            return df
+
+        except Exception as e:
+            logger.error(f"补充股票名称失败: {e}", exc_info=True)
+            return df
+
     def _fetch_from_database(self, date_str: str) -> Optional[pd.DataFrame]:
         """从数据库获取缓存数据"""
         try:

@@ -20,6 +20,7 @@ from .signals import (
     add_basic_signals,
     calculate_atr,
     _ensure_ohlc,
+    chen_xiaoqun_signal,
 )
 from .momentum_three_line_signals import (
     vip_retracement_signal,
@@ -34,17 +35,29 @@ logger = logging.getLogger(__name__)
 WIN_RATE_RSI_BUY_MAX = 58
 WIN_RATE_RSI_SELL_MIN = 42
 
-# 策略模式：basic=基本信号，momentum_three_line=动量三线买卖
+# 策略模式：basic=基本信号，momentum_three_line=动量三线买卖，chen_xiaoqun=陈小群龙头战法
 STRATEGY_BASIC = 'basic'
 STRATEGY_MOMENTUM_THREE_LINE = 'momentum_three_line'
+STRATEGY_CHEN_XIAOQUN = 'chen_xiaoqun'
 
-# 基本信号：6 类基础信号 + 中长期信号（平台突破、均线趋势）
-BASIC_SIGNAL_COLS = [
+# 基本信号（纯技术指标，不含陈小群信号）：6 类基础信号 + 中长期信号（平台突破、均线趋势）
+BASIC_SIGNAL_COLS_PURE = [
     'ma_fast_signal', 'ma_slow_signal', 'rsi_signal', 'macd_signal',
     'engulfing_signal', 'hammer_signal', 'doji_signal',
     'platform_signal', 'ma_trend_signal',
 ]
-BASIC_SIGNAL_WEIGHTS = {col: 1 for col in BASIC_SIGNAL_COLS}
+BASIC_SIGNAL_WEIGHTS_PURE = {col: 1 for col in BASIC_SIGNAL_COLS_PURE}
+
+# 陈小群龙头战法信号（独立测试）
+CHEN_XIAOQUN_SIGNAL_COLS = ['chen_xq_buy_signal', 'chen_xq_sell_signal']
+CHEN_XIAOQUN_SIGNAL_WEIGHTS = {
+    'chen_xq_buy_signal': 3,
+    'chen_xq_sell_signal': 3,
+}
+
+# 基本信号（含陈小群）：用于动量三线模式
+BASIC_SIGNAL_COLS = BASIC_SIGNAL_COLS_PURE + CHEN_XIAOQUN_SIGNAL_COLS
+BASIC_SIGNAL_WEIGHTS = {**BASIC_SIGNAL_WEIGHTS_PURE, **CHEN_XIAOQUN_SIGNAL_WEIGHTS}
 
 # 动量三线买卖：基本信号 + VIP 分批买 + 动量三线卖出
 MOMENTUM_SIGNAL_COLS = BASIC_SIGNAL_COLS + ['vip_retracement_signal', 'momentum_sell_signal']
@@ -77,7 +90,12 @@ def _get_signal_config(strategy_mode: str):
     """根据策略模式返回信号列和权重。"""
     if strategy_mode == STRATEGY_MOMENTUM_THREE_LINE:
         return MOMENTUM_SIGNAL_COLS, MOMENTUM_SIGNAL_WEIGHTS
-    return BASIC_SIGNAL_COLS, BASIC_SIGNAL_WEIGHTS
+    elif strategy_mode == STRATEGY_CHEN_XIAOQUN:
+        return CHEN_XIAOQUN_SIGNAL_COLS, CHEN_XIAOQUN_SIGNAL_WEIGHTS
+    elif strategy_mode == STRATEGY_BASIC:
+        return BASIC_SIGNAL_COLS_PURE, BASIC_SIGNAL_WEIGHTS_PURE
+    # 默认返回基本信号（纯技术指标）
+    return BASIC_SIGNAL_COLS_PURE, BASIC_SIGNAL_WEIGHTS_PURE
 
 
 def _add_pattern_filter(df: pd.DataFrame) -> pd.DataFrame:
@@ -247,6 +265,10 @@ def _entry_weight_series(suggested_weight: pd.Series, position: pd.Series) -> pd
 def _add_signals_by_strategy(df: pd.DataFrame, strategy_mode: str, code: Optional[str] = None) -> pd.DataFrame:
     """按策略模式叠加信号。"""
     df = add_basic_signals(df)
+
+    # 添加陈小群信号（所有策略模式都可用）
+    df = chen_xiaoqun_signal(df)
+
     if strategy_mode == STRATEGY_MOMENTUM_THREE_LINE:
         df_30m = None
         if code:
@@ -261,8 +283,13 @@ def _add_signals_by_strategy(df: pd.DataFrame, strategy_mode: str, code: Optiona
                     logger.info(f"✅ [策略] 成功获取 {code} 的 30 分钟数据用于卖出参考")
             except Exception as e:
                 logger.warning(f"⚠️ [策略] 获取 30 分钟数据失败，将降级使用日线信号: {e}")
-        
+
         df = add_momentum_three_line_signals(df, df_30m=df_30m)
+
+    elif strategy_mode == STRATEGY_CHEN_XIAOQUN:
+        # 陈小群模式：主要使用陈小群信号，辅以基本信号
+        logger.info(f"✅ [策略] 使用陈小群龙头战法信号")
+
     return df
 
 
@@ -325,15 +352,33 @@ def get_signal_points(
     sell_step_col = df.get('momentum_sell_step', pd.Series(0, index=df.index))
     plat_col = df.get('platform_signal', pd.Series(0, index=df.index))
     ma_trend_col = df.get('ma_trend_signal', pd.Series(0, index=df.index))
+    chen_xq_buy_col = df.get('chen_xq_buy_signal', pd.Series(0, index=df.index))
+    chen_xq_sell_col = df.get('chen_xq_sell_signal', pd.Series(0, index=df.index))
+
     for i in range(len(df)):
         ts = df['trade_signal'].iloc[i]
         weight = float(suggested.iloc[i]) if suggested.iloc[i] > 0 else None
+
+        # 检查是否有陈小群信号
+        has_chen_xq_buy = int(chen_xq_buy_col.iloc[i] or 0) > 0
+        has_chen_xq_sell = int(chen_xq_sell_col.iloc[i] or 0) < 0
+
         if ts == 1:
             is_momentum = int(vip_col.iloc[i] or 0) > 0
             plat_val = int(plat_col.iloc[i] or 0)
             ma_tr_val = int(ma_trend_col.iloc[i] or 0)
             is_medium = not is_momentum and (plat_val > 0 or ma_tr_val > 0)
-            stype = 'momentum' if is_momentum else ('medium_term' if is_medium else 'basic')
+
+            # 优先判断陈小群信号
+            if has_chen_xq_buy:
+                stype = 'chen_xiaoqun'
+            elif is_momentum:
+                stype = 'momentum'
+            elif is_medium:
+                stype = 'medium_term'
+            else:
+                stype = 'basic'
+
             bp = int(buy_point_col.iloc[i] or 0)
             name = '买'
             buy_points.append({
@@ -349,7 +394,17 @@ def get_signal_points(
             plat_val = int(plat_col.iloc[i] or 0)
             ma_tr_val = int(ma_trend_col.iloc[i] or 0)
             is_medium = not is_momentum and (plat_val < 0 or ma_tr_val < 0)
-            stype = 'momentum' if is_momentum else ('medium_term' if is_medium else 'basic')
+
+            # 优先判断陈小群信号
+            if has_chen_xq_sell:
+                stype = 'chen_xiaoqun'
+            elif is_momentum:
+                stype = 'momentum'
+            elif is_medium:
+                stype = 'medium_term'
+            else:
+                stype = 'basic'
+
             ss = int(sell_step_col.iloc[i] or 0)
             sell_step = ss if (ss and 1 <= ss <= 3) else None
             name = '卖'

@@ -64,6 +64,7 @@
             <span class="signal-filters">
               <el-checkbox v-model="signalFilterMomentum" size="small">动量三线</el-checkbox>
               <el-checkbox v-model="signalFilterBasic" size="small">基本信号</el-checkbox>
+              <el-checkbox v-model="signalFilterChenXQ" size="small">陈小群龙头</el-checkbox>
             </span>
             <el-select v-model="klineDays" size="small" style="width: 120px; margin-right: 10px" @change="loadData">
               <el-option label="30天" :value="30" />
@@ -73,7 +74,7 @@
               <el-option label="360天" :value="360" />
             </el-select>
             <el-button size="small" :loading="klineLoading" @click="loadData(true)">
-              <i class="fa fa-refresh"></i> 刷新并重新获取
+              <i class="fa fa-refresh"></i> 刷新
             </el-button>
           </div>
         </div>
@@ -305,8 +306,8 @@ interface Signal {
   indicator: string;
   reason: string;
   strength: number;
-  /** 信号类型：momentum=动量三线，basic=基本信号，medium_term=中期信号 */
-  signal_type?: 'momentum' | 'basic' | 'medium_term';
+  /** 信号类型：momentum=动量三线，basic=基本信号，chen_xiaoqun=陈小群龙头 */
+  signal_type?: 'momentum' | 'basic' | 'chen_xiaoqun';
   /** 动量三线买点1/2/3 */
   buy_point?: number | null;
   /** 动量三线卖点1/2/3 */
@@ -336,7 +337,8 @@ const sellSignals = ref<Signal[]>([]);
 const trendType = ref('price');
 /** 信号显示开关 */
 const signalFilterMomentum = ref(true);
-const signalFilterBasic = ref(true);
+const signalFilterBasic = ref(false);  // 默认不显示基础信号
+const signalFilterChenXQ = ref(true);
 const trendLoading = ref(false);
 const indicatorsData = ref<any[]>([]);
 const analysisRecords = ref<any[]>([]);
@@ -358,6 +360,7 @@ const displayStockName = computed(() =>
 
 const showSignalByType = (st: string | undefined) => {
   if (st === 'momentum') return signalFilterMomentum.value;
+  if (st === 'chen_xiaoqun') return signalFilterChenXQ.value;
   return signalFilterBasic.value;
 };
 const filteredBuySignals = computed(() =>
@@ -779,6 +782,7 @@ const klineOption = computed(() => {
     const index = dates.indexOf(signal.date);
     if (index >= 0) {
       const isMomentum = signal.signal_type === 'momentum';
+      const isChenXQ = signal.signal_type === 'chen_xiaoqun';
       const strLabel = isMomentum
         ? '买'
         : (signal.strength >= 1 ? `买(${signal.strength})` : '买');
@@ -786,17 +790,17 @@ const klineOption = computed(() => {
         coord: [index, signal.price],
         value: signal.price,
         itemStyle: {
-          color: isMomentum ? '#389e0d' : '#67C23A',
-          borderColor: isMomentum ? '#389e0d' : '#67C23A',
-          borderWidth: isMomentum ? 2 : 1
+          color: isChenXQ ? '#ff6b00' : (isMomentum ? '#389e0d' : '#67C23A'),
+          borderColor: isChenXQ ? '#ff6b00' : (isMomentum ? '#389e0d' : '#67C23A'),
+          borderWidth: isChenXQ ? 3 : (isMomentum ? 2 : 1)
         },
-        symbol: isMomentum ? 'diamond' : 'triangle',
-        symbolSize: isMomentum ? 20 : 18,
+        symbol: isChenXQ ? 'star' : (isMomentum ? 'diamond' : 'triangle'),
+        symbolSize: isChenXQ ? 24 : (isMomentum ? 20 : 18),
         label: {
           show: true,
           position: 'bottom',
           formatter: strLabel,
-          color: isMomentum ? '#389e0d' : '#67C23A',
+          color: isChenXQ ? '#ff6b00' : (isMomentum ? '#389e0d' : '#67C23A'),
           fontSize: isMomentum ? 10 : 11,
           fontWeight: 'bold'
         }
@@ -808,6 +812,7 @@ const klineOption = computed(() => {
     const index = dates.indexOf(signal.date);
     if (index >= 0) {
       const isMomentum = signal.signal_type === 'momentum';
+      const isChenXQ = signal.signal_type === 'chen_xiaoqun';
       const strLabel = isMomentum
           ? '卖'
           : (signal.strength >= 1 ? `卖(${signal.strength})` : '卖');
@@ -815,18 +820,18 @@ const klineOption = computed(() => {
         coord: [index, signal.price],
         value: signal.price,
         itemStyle: {
-          color: isMomentum ? '#cf1322' : '#F56C6C',
-          borderColor: isMomentum ? '#cf1322' : '#F56C6C',
-          borderWidth: isMomentum ? 2 : 1
+          color: isChenXQ ? '#d4380d' : (isMomentum ? '#cf1322' : '#F56C6C'),
+          borderColor: isChenXQ ? '#d4380d' : (isMomentum ? '#cf1322' : '#F56C6C'),
+          borderWidth: isChenXQ ? 3 : (isMomentum ? 2 : 1)
         },
-        symbol: isMomentum ? 'diamond' : 'triangle',
+        symbol: isChenXQ ? 'star' : (isMomentum ? 'diamond' : 'triangle'),
         symbolRotate: 180,
-        symbolSize: isMomentum ? 20 : 18,
+        symbolSize: isChenXQ ? 24 : (isMomentum ? 20 : 18),
         label: {
           show: true,
           position: 'top',
           formatter: strLabel,
-          color: isMomentum ? '#cf1322' : '#F56C6C',
+          color: isChenXQ ? '#d4380d' : (isMomentum ? '#cf1322' : '#F56C6C'),
           fontSize: isMomentum ? 10 : 11,
           fontWeight: 'bold'
         }
@@ -988,8 +993,8 @@ const loadData = async (forceRefresh = false) => {
         start_date: startDate,
         end_date: today,
         signal_threshold: 1,
-        strategy_mode: 'momentum_three_line',
-        use_ai_signal: false
+        use_ai_signal: false,
+        ai_signal_weight: 0.15
       }).catch(() => null)
     ]);
 
@@ -1025,21 +1030,21 @@ const loadData = async (forceRefresh = false) => {
 
     // 买卖点信号：优先使用后端统一信号（与回测一致），失败则用本地计算
     const data = (sigRes as any)?.data;
-    const backendBuy = (data?.buyPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic'; buy_point?: number | null }) => ({
+    const backendBuy = (data?.buyPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic' | 'chen_xiaoqun'; buy_point?: number | null }) => ({
       date: p.date,
       type: 'buy' as const,
       price: p.value,
-      indicator: p.signal_type === 'momentum' ? '买' : '基本信号',
+      indicator: p.signal_type === 'momentum' ? '动量三线' : (p.signal_type === 'chen_xiaoqun' ? '陈小群龙头' : '基本信号'),
       reason: '与回测一致的统一信号',
       strength: p.suggested_weight != null ? Math.min(5, Math.round(p.suggested_weight * 10)) : 2,
       signal_type: p.signal_type,
       buy_point: p.buy_point
     }));
-    const backendSell = (data?.sellPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic'; sell_step?: number | null }) => ({
+    const backendSell = (data?.sellPoints || []).map((p: { date: string; value: number; suggested_weight?: number | null; signal_type?: 'momentum' | 'basic' | 'chen_xiaoqun'; sell_step?: number | null }) => ({
       date: p.date,
       type: 'sell' as const,
       price: p.value,
-      indicator: p.signal_type === 'momentum' ? '卖' : '基本信号',
+      indicator: p.signal_type === 'momentum' ? '动量三线' : (p.signal_type === 'chen_xiaoqun' ? '陈小群龙头' : '基本信号'),
       reason: '与回测一致的统一信号',
       strength: p.suggested_weight != null ? Math.min(5, Math.round(p.suggested_weight * 10)) : 2,
       signal_type: p.signal_type,

@@ -19,6 +19,7 @@ from .signals import (
     add_all_signals,
     add_all_signals_chart_aligned,
     add_basic_signals,
+    chen_xiaoqun_signal,
 )
 from .momentum_three_line_signals import (
     vip_retracement_signal,
@@ -30,6 +31,7 @@ from .multi_signal_backtest import (
     get_signal_points,
     STRATEGY_BASIC,
     STRATEGY_MOMENTUM_THREE_LINE,
+    STRATEGY_CHEN_XIAOQUN,
 )
 
 __all__ = [
@@ -47,6 +49,7 @@ __all__ = [
     'add_all_signals',
     'add_all_signals_chart_aligned',
     'add_basic_signals',
+    'chen_xiaoqun_signal',
     'vip_retracement_signal',
     'momentum_three_line_sell_signal',
     'add_momentum_three_line_signals',
@@ -54,4 +57,5 @@ __all__ = [
     'get_signal_points',
     'STRATEGY_BASIC',
     'STRATEGY_MOMENTUM_THREE_LINE',
+    'STRATEGY_CHEN_XIAOQUN',
 ]

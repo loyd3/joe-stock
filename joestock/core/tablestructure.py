@@ -273,6 +273,8 @@ CN_STOCK_FUND_FLOW = ({'name': 'stock_individual_fund_flow_rank', 'cn': '今日'
 
 # 策略和K线形态变量初始化
 TABLE_CN_STOCK_STRATEGIES = [
+    {'name': 'cn_stock_strategy_leading_dragon', 'cn': '龙头战法', 'func': leading_dragon.check},
+    {'name': 'cn_stock_strategy_leading_dragon_potential', 'cn': '龙头预警', 'func': leading_dragon.check_potential},
     {'name': 'cn_stock_strategy_enter', 'cn': '放量上涨', 'func': enter.check_volume},
     {'name': 'cn_stock_strategy_keep_increasing', 'cn': '均线多头', 'func': keep_increasing.check},
     {'name': 'cn_stock_strategy_parking_apron', 'cn': '停机坪', 'func': parking_apron.check},
@@ -283,8 +285,7 @@ TABLE_CN_STOCK_STRATEGIES = [
     {'name': 'cn_stock_strategy_high_tight_flag', 'cn': '高而窄的旗形', 'func': high_tight_flag.check_high_tight},
     {'name': 'cn_stock_strategy_climax_limitdown', 'cn': '放量跌停', 'func': climax_limitdown.check},
     {'name': 'cn_stock_strategy_low_atr', 'cn': '低ATR成长', 'func': low_atr.check_low_increase},
-    {'name': 'cn_stock_strategy_n_shape_low_buy', 'cn': 'N型低吸模式', 'func': n_shape_low_buy.check},
-    {'name': 'cn_stock_strategy_leading_dragon', 'cn': '龙头战法', 'func': leading_dragon.check}
+    {'name': 'cn_stock_strategy_n_shape_low_buy', 'cn': 'N型低吸模式', 'func': n_shape_low_buy.check}
 ]
 
 # K线形态数据初始化
@@ -925,6 +926,8 @@ TABLE_CN_STOCK_STRATEGIES = [
     {'name': 'cn_stock_strategy_n_shape_low_buy', 'cn': 'N型低吸模式', 'size': 70, 'func': n_shape_low_buy.check,
      'columns': _tmp_columns},
     {'name': 'cn_stock_strategy_leading_dragon', 'cn': '龙头战法', 'size': 70, 'func': leading_dragon.check,
+     'columns': _tmp_columns},
+    {'name': 'cn_stock_strategy_leading_dragon_potential', 'cn': '龙头预警', 'size': 70, 'func': leading_dragon.check_potential,
      'columns': _tmp_columns}
 ]
 

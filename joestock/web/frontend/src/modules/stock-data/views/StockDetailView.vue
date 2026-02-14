@@ -134,11 +134,12 @@
                       <p><strong>同一天既有买又有卖：</strong>不同指标可能方向相反，可优先参考多信号共振再决策，仅供参考。</p>
                     </div>
                   </template>
-                  <span class="kline-signal-tip">图例：◆ 动量三线；▲ 基本/中期；同天买卖为多指标分歧</span>
+                  <span class="kline-signal-tip">图例：◆ 动量三线；▲ 基本/中期；★ 陈小群龙头；同天买卖为多指标分歧</span>
                 </el-tooltip>
                 <span class="kline-signal-filters">
                   <el-checkbox v-model="signalFilterMomentum" size="small">动量三线</el-checkbox>
                   <el-checkbox v-model="signalFilterBasic" size="small">基本信号</el-checkbox>
+                  <el-checkbox v-model="signalFilterChenXQ" size="small">陈小群龙头</el-checkbox>
                 </span>
               </div>
               <el-button
@@ -251,11 +252,11 @@
         <p class="progress-hint">预计需要数分钟，请勿关闭页面</p>
       </div>
       <template v-else-if="advancedReportResult">
-        <div class="advanced-report-toolbar">
+        <!-- <div class="advanced-report-toolbar">
           <el-button v-if="advancedReportResult.download_url" type="primary" size="small" @click="downloadReportPdf(advancedReportResult.download_url)">
             <i class="fa fa-download"></i> 下载 PDF
           </el-button>
-        </div>
+        </div> -->
         <div class="advanced-report-body markdown-content" v-html="formatReportMarkdown(advancedReportResult.report)"></div>
       </template>
     </el-dialog>
@@ -362,7 +363,8 @@ const useBackendSignals = ref(true);
 
 /** 信号显示开关：动量三线、基本信号 */
 const signalFilterMomentum = ref(true);
-const signalFilterBasic = ref(true);
+const signalFilterBasic = ref(false);  // 默认不显示基础信号
+const signalFilterChenXQ = ref(true);
 
 const stockCode = computed(() => {
   return (route.params.code as string) || (route.query.code as string) || '';
@@ -928,43 +930,44 @@ const klineOption = computed(() => {
   } catch {
     /* ignore */
   }
-  const toBuyPoint = (p: { date: string; value: number; name: string; suggested_weight?: number | null; signal_type?: string }, isMomentum: boolean) => ({
+  const toBuyPoint = (p: { date: string; value: number; name: string; suggested_weight?: number | null; signal_type?: string }, isMomentum: boolean, isChenXQ: boolean) => ({
     name: p.name,
     coord: [p.date, p.value] as [string, number],
     value: `${p.name}${p.suggested_weight != null ? ` ${(p.suggested_weight * 100).toFixed(0)}%` : ''}`,
     itemStyle: {
-      color: isMomentum ? '#389e0d' : '#26a69a',
-      borderColor: isMomentum ? '#389e0d' : '#26a69a',
-      borderWidth: isMomentum ? 2 : 1
+      color: isChenXQ ? '#ff6b00' : (isMomentum ? '#389e0d' : '#26a69a'),
+      borderColor: isChenXQ ? '#ff6b00' : (isMomentum ? '#389e0d' : '#26a69a'),
+      borderWidth: isChenXQ ? 3 : (isMomentum ? 2 : 1)
     },
-    symbol: isMomentum ? ('diamond' as const) : ('triangle' as const),
-    symbolSize: isMomentum ? 22 : 20,
+    symbol: isChenXQ ? ('star' as const) : (isMomentum ? ('diamond' as const) : ('triangle' as const)),
+    symbolSize: isChenXQ ? 24 : (isMomentum ? 22 : 20),
     symbolRotate: 0
   });
-  const toSellPoint = (p: { date: string; value: number; name: string; suggested_weight?: number | null; signal_type?: string }, isMomentum: boolean) => ({
+  const toSellPoint = (p: { date: string; value: number; name: string; suggested_weight?: number | null; signal_type?: string }, isMomentum: boolean, isChenXQ: boolean) => ({
     name: p.name,
     coord: [p.date, p.value] as [string, number],
     value: `${p.name}${p.suggested_weight != null ? ` ${(p.suggested_weight * 100).toFixed(0)}%` : ''}`,
     itemStyle: {
-      color: isMomentum ? '#cf1322' : '#ef5350',
-      borderColor: isMomentum ? '#cf1322' : '#ef5350',
-      borderWidth: isMomentum ? 2 : 1
+      color: isChenXQ ? '#d4380d' : (isMomentum ? '#cf1322' : '#ef5350'),
+      borderColor: isChenXQ ? '#d4380d' : (isMomentum ? '#cf1322' : '#ef5350'),
+      borderWidth: isChenXQ ? 3 : (isMomentum ? 2 : 1)
     },
-    symbol: isMomentum ? ('diamond' as const) : ('triangle' as const),
-    symbolSize: isMomentum ? 22 : 20,
+    symbol: isChenXQ ? ('star' as const) : (isMomentum ? ('diamond' as const) : ('triangle' as const)),
+    symbolSize: isChenXQ ? 24 : (isMomentum ? 22 : 20),
     symbolRotate: 180
   });
   const showByType = (st: string | undefined) => {
     if (st === 'momentum') return signalFilterMomentum.value;
+    if (st === 'chen_xiaoqun') return signalFilterChenXQ.value;
     return signalFilterBasic.value;
   };
   if (useBackendSignals.value && (backend.buyPoints?.length > 0 || backend.sellPoints?.length > 0)) {
     buyPoints = (backend.buyPoints ?? [])
       .filter(p => showByType(p.signal_type))
-      .map(p => toBuyPoint(p, p.signal_type === 'momentum'));
+      .map(p => toBuyPoint(p, p.signal_type === 'momentum', p.signal_type === 'chen_xiaoqun'));
     sellPoints = (backend.sellPoints ?? [])
       .filter(p => showByType(p.signal_type))
-      .map(p => toSellPoint(p, p.signal_type === 'momentum'));
+      .map(p => toSellPoint(p, p.signal_type === 'momentum', p.signal_type === 'chen_xiaoqun'));
     const extraBuy = localBuyPoints.filter(p => !backendBuySet.has(p.coord[0]) && signalFilterBasic.value);
     const extraSell = localSellPoints.filter(p => !backendSellSet.has(p.coord[0]) && signalFilterBasic.value);
     buyPoints = [...buyPoints, ...extraBuy];
@@ -1826,7 +1829,7 @@ onBeforeUnmount(() => {
 .advanced-report-body {
   max-height: 72vh;
   overflow-y: auto;
-  padding: 12px 4px 24px 0;
+  padding: 24px;
   line-height: 1.75;
 }
 .advanced-report-body::-webkit-scrollbar {
