@@ -1,6 +1,15 @@
 <template>
+  <!--
+    LoginView - 登录视图
+    用途：用户登录和注册页面
+    功能：
+    - 用户登录（用户名、密码）
+    - 用户注册（用户名、密码、确认密码）
+    - 登录状态验证
+    - 登录成功后跳转到首页
+  -->
   <div class="login-view">
-    <!-- 初始化加载状态 -->
+    <!-- 初始化加载状态：验证登录状态 -->
     <div v-if="initializing" class="initializing-overlay">
       <el-card shadow="always" class="loading-card">
         <div class="loading-content">
@@ -191,12 +200,46 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * LoginView 登录视图组件
+ * 
+ * 功能说明：
+ * 本组件用于用户登录和注册，验证用户身份。
+ * 
+ * 核心功能：
+ * 1. 登录功能：
+ *    - 用户名和密码验证
+ *    - 表单验证
+ *    - 登录成功后保存Token
+ * 
+ * 2. 注册功能：
+ *    - 用户名、密码、确认密码验证
+ *    - 密码强度检查
+ *    - 注册成功后自动登录
+ * 
+ * 3. 状态验证：
+ *    - 组件挂载时验证登录状态
+ *    - 已登录用户自动跳转到首页
+ * 
+ * 数据流向：
+ * 1. 用户输入登录/注册信息
+ * 2. 提交到后端API验证
+ * 3. 成功后保存Token到Cookie
+ * 4. 跳转到首页
+ * 
+ * 依赖API：
+ * - login: 用户登录
+ * - register: 用户注册
+ * - getCurrentUser: 获取当前用户信息
+ */
+
 import { ref, reactive, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
-import { ElMessage, FormInstance, FormRules } from 'element-plus';
+import { ElMessage } from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
+import { useUserStore } from '@/stores/user';
 import { Loading } from '@element-plus/icons-vue';
 import { login, register } from '@/api/modules/account';
-import { useUserStore } from '@/stores/user';
 
 const router = useRouter();
 const route = useRoute();

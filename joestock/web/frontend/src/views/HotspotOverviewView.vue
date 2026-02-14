@@ -1,6 +1,16 @@
 <template>
+  <!--
+    HotspotOverviewView - 热点一览视图
+    用途：展示全网热点新闻，帮助用户掌握市场动态
+    功能：
+    - 搜索关键词筛选热点新闻
+    - 按日期筛选新闻
+    - 设置展示新闻条数
+    - 新闻列表展示（标题、摘要、热度、发布时间）
+    - 新闻详情查看
+  -->
   <div class="hotspot-overview-view">
-    <!-- 顶部横幅 -->
+    <!-- 顶部横幅：页面标题和说明 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -169,6 +179,32 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * HotspotOverviewView 热点一览视图组件
+ * 
+ * 功能说明：
+ * 本组件用于展示全网热点新闻，帮助用户掌握市场动态。
+ * 
+ * 核心功能：
+ * 1. 新闻搜索：
+ *    - 关键词搜索
+ *    - 日期筛选
+ *    - 新闻条数限制
+ * 
+ * 2. 新闻列表：
+ *    - 展示新闻标题、摘要、热度、发布时间
+ *    - 支持点击查看详情
+ * 
+ * 数据流向：
+ * 1. 组件挂载时加载热点新闻
+ * 2. 用户筛选条件变化时重新加载
+ * 
+ * 依赖API：
+ * - getHotspotOverview: 获取热点新闻列表
+ * - searchHotspots: 搜索热点新闻
+ * - getTrendingTopics: 获取热门话题
+ */
+
 import { ref, onMounted, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getHotspotOverview, searchHotspots, getTrendingTopics } from '@/api/modules/hotspot';

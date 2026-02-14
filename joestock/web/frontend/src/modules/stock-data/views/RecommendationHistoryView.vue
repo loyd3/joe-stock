@@ -1,5 +1,12 @@
 <template>
+  <!--
+    RecommendationHistoryView - 推荐记录视图
+    
+    用途：查看和管理历史股票推荐记录，支持筛选、排序、批量操作和AI分析
+    功能：展示推荐记录列表、查看详情、批量AI分析、删除记录等
+  -->
   <div class="recommendation-history-view">
+    <!-- 顶部横幅：显示页面标题和说明 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -467,6 +474,38 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * RecommendationHistoryView 推荐记录视图组件
+ *
+ * 功能说明：
+ * 本组件用于查看和管理历史股票推荐记录。支持多种筛选条件、排序、批量操作和AI分析功能。
+ *
+ * 核心功能：
+ * 1. 推荐记录列表：展示历史推荐记录，支持分页和排序
+ * 2. 筛选功能：支持按日期、推荐类型、风险等级、AI决策等条件筛选
+ * 3. 批量操作：支持多选股票进行批量AI分析
+ * 4. 详情查看：点击记录查看详细信息
+ * 5. 删除功能：支持删除单条或批量删除推荐记录
+ * 6. 统计分析：实时计算并展示推荐记录的统计数据
+ *
+ * 数据流向：
+ * 1. 组件挂载时调用loadRecommendations获取推荐记录列表
+ * 2. 用户修改筛选条件后重新加载数据
+ * 3. 选择记录后可进行批量AI分析
+ * 4. 分析结果实时更新到batchResults中展示
+ *
+ * 使用场景：
+ * - 查看历史AI选股推荐结果
+ * - 对历史推荐进行批量重新分析
+ * - 管理和清理推荐记录
+ *
+ * 依赖API：
+ * - getStockRecommendationHistory: 获取推荐历史列表
+ * - deleteStockRecommendation: 删除推荐记录
+ * - analyzeSingleStock: 单只股票AI分析
+ * - saveAIAnalysis: 保存AI分析结果
+ */
+
 import { ref, reactive, onMounted, computed } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { getStockRecommendationHistory, deleteStockRecommendation } from '@/api/modules/stockData';
@@ -475,7 +514,7 @@ import { useRouter } from 'vue-router';
 
 const router = useRouter();
 
-// 数据
+// 数据状态
 const loading = ref(false);
 const recommendations = ref<any[]>([]);
 const selectedStock = ref<any>(null);

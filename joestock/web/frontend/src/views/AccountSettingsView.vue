@@ -1,5 +1,17 @@
 <template>
+  <!--
+    AccountSettingsView - 账户设置视图
+
+    用途：用户个人资料管理页面，展示和编辑用户个人信息
+    功能：
+    - 展示用户基本信息（用户名、邮箱、昵称、头像）
+    - 编辑个人资料（邮箱、昵称、头像）
+    - 修改密码（当前密码验证、新密码设置、密码强度检测）
+    - 展示账户统计（收藏数量、AI分析次数、账户状态、最后登录时间）
+    - 退出登录功能
+  -->
   <div class="account-settings-view">
+    <!-- 顶部横幅：页面标题和说明 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -237,6 +249,44 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * AccountSettingsView 账户设置视图组件
+ *
+ * 功能说明：
+ * 本组件是用户个人资料管理页面，提供用户信息的查看和编辑功能。
+ *
+ * 核心功能：
+ * 1. 用户信息展示：
+ *    - 展示用户头像、用户名、邮箱、昵称
+ *    - 展示账户统计（收藏数量、AI分析次数、账户状态、最后登录时间）
+ *
+ * 2. 个人资料编辑：
+ *    - 编辑邮箱、昵称、头像URL
+ *    - 支持Gravatar头像
+ *    - 表单验证
+ *
+ * 3. 密码修改：
+ *    - 验证当前密码
+ *    - 设置新密码（密码强度检测）
+ *    - 确认密码验证
+ *
+ * 4. 账户操作：
+ *    - 退出登录
+ *
+ * 数据流向：
+ * 1. 组件挂载时加载用户信息和账户统计
+ * 2. 用户编辑资料后提交到后端API
+ * 3. 修改密码需要验证当前密码
+ * 4. 退出登录清除用户状态
+ *
+ * 依赖API：
+ * - getCurrentUser: 获取当前用户信息
+ * - updateProfile: 更新用户资料
+ * - changePassword: 修改密码
+ * - getAccountStats: 获取账户统计
+ * - logout: 用户登出
+ */
+
 import { ref, reactive, onMounted, computed } from 'vue';
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from 'element-plus';
 import { updateProfile as updateUserProfile, changePassword as changeUserPassword, getAccountStats, type AccountStats } from '@/api/modules/account';
@@ -529,6 +579,27 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/**
+ * AccountSettingsView 样式
+ *
+ * 布局特点：
+ * - 整体采用卡片式布局
+ * - 顶部为渐变色标题横幅（hero-banner）
+ * - 用户信息概览卡片（overview-card）
+ * - 基本信息编辑卡片（settings-card）
+ * - 账户操作卡片
+ * - 支持响应式设计
+ *
+ * 样式分类：
+ * 1. 布局样式：页面整体结构和间距
+ * 2. 横幅样式：标题区域的渐变背景和文字样式
+ * 3. 用户信息样式：头像、用户名、元信息展示
+ * 4. 统计卡片样式：账户统计数据的展示
+ * 5. 表单样式：编辑模式下的表单布局
+ * 6. 密码强度样式：密码强度指示器
+ * 7. 响应式样式：移动端适配
+ */
+
 .account-settings-view {
   padding: 20px;
   margin: 0 auto;

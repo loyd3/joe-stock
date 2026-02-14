@@ -1,6 +1,16 @@
 <template>
+  <!--
+    StockTrackingDetailView - 股票追踪详情视图
+    用途：展示单个股票的追踪详情，包括K线图和技术指标买卖点信号
+    功能：
+    - 展示股票基本信息（当前价格、涨跌幅、成交量等）
+    - K线图展示
+    - 技术指标买卖点信号展示
+    - AI分析结果展示
+    - 快速跳转到AI分析页面
+  -->
   <div class="stock-tracking-detail-view">
-    <!-- 顶部横幅 -->
+    <!-- 顶部横幅：股票名称和操作按钮 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <div class="banner-left">
@@ -280,6 +290,36 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * StockTrackingDetailView 股票追踪详情视图组件
+ * 
+ * 功能说明：
+ * 本组件用于展示单个股票的追踪详情，包括K线图和技术指标买卖点信号。
+ * 
+ * 核心功能：
+ * 1. 股票信息：
+ *    - 展示股票基本信息（当前价格、涨跌幅、成交量、成交额等）
+ *    - 展示财务指标（市盈率、市净率、ROE等）
+ * 
+ * 2. K线图：
+ *    - 展示K线走势
+ *    - 技术指标买卖点信号标记
+ * 
+ * 3. AI分析：
+ *    - 展示AI分析结果
+ *    - 快速跳转到AI分析页面
+ * 
+ * 数据流向：
+ * 1. 从路由参数获取股票代码
+ * 2. 加载股票信息和追踪数据
+ * 3. 展示K线图和买卖点信号
+ * 
+ * 依赖API：
+ * - 获取股票信息
+ * - 获取追踪详情
+ * - 获取K线数据
+ */
+
 import { ref, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';

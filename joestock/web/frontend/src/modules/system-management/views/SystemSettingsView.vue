@@ -1,6 +1,12 @@
 <template>
+  <!--
+    SystemSettingsView - 系统设置视图
+    
+    用途：管理系统配置和菜单设置
+    功能：配置菜单项、管理系统参数、保存系统配置
+  -->
   <div class="system-settings-view">
-    <!-- 顶部横幅 -->
+    <!-- 顶部横幅：页面标题和说明 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -138,6 +144,46 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * SystemSettingsView 系统设置视图组件
+ *
+ * 功能说明：
+ * 本组件用于管理系统配置和菜单设置，提供可视化的配置界面。
+ *
+ * 核心功能：
+ * 1. 菜单管理：以表格形式展示和编辑菜单配置
+ * 2. 菜单项编辑：支持修改菜单类型、名称、图标、URL、SPA路径、排序等
+ * 3. 菜单启用/禁用：通过Switch开关控制菜单显示状态
+ * 4. 菜单添加：支持添加新的菜单项
+ * 5. 菜单删除：支持删除不需要的菜单项
+ * 6. 配置保存：将修改后的配置保存到后端
+ * 7. 数据验证：保存前验证菜单数据的完整性
+ *
+ * 数据流向：
+ * 1. 组件挂载时调用fetchMenuSettings()获取菜单配置
+ * 2. 用户在表格中编辑菜单项数据
+ * 3. 点击"保存配置"将修改后的数据提交到后端
+ * 4. 保存成功后刷新菜单配置
+ *
+ * 菜单字段说明：
+ * - id: 菜单唯一标识
+ * - type: 菜单类型
+ * - name: 菜单显示名称
+ * - url: 菜单URL
+ * - icon: FontAwesome图标类名
+ * - table_name: 关联的数据库表名
+ * - spa_path: 前端路由路径
+ * - order: 排序序号
+ * - is_enabled: 是否启用（1启用，0禁用）
+ * - is_realtime: 是否实时数据
+ * - order_columns: 排序字段
+ * - order_by: ORDER BY子句
+ *
+ * 依赖API：
+ * - GET /api/system/settings?action=menu: 获取菜单配置
+ * - POST /api/system/settings: 保存菜单配置
+ */
+
 import { ref, reactive, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Plus, Refresh } from '@element-plus/icons-vue';
@@ -278,6 +324,24 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/**
+ * SystemSettingsView 样式
+ *
+ * 布局特点：
+ * - 整体采用卡片式布局
+ * - 顶部为标题横幅（hero-banner）
+ * - 中间为设置标签页（settings-card）
+ * - 标签页内包含菜单管理表格
+ * - 支持响应式设计
+ *
+ * 样式分类：
+ * 1. 布局样式：页面整体结构和间距
+ * 2. 操作栏样式：按钮组的布局和对齐
+ * 3. 表格样式：菜单列表的展示和编辑样式
+ * 4. 输入框样式：表格内输入框的边框和焦点样式
+ * 5. 响应式样式：移动端适配
+ */
+
 .system-settings-view {
   padding: 20px;
 }

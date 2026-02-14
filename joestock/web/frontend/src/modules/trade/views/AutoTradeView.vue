@@ -1,6 +1,12 @@
 <template>
+  <!--
+    AutoTradeView - 自动交易管理视图
+
+    用途：基于策略选股的自动交易系统，支持风险控制和实时监控
+    功能：交易配置管理、订单管理、持仓管理、交易统计、交易日志
+  -->
   <div class="auto-trade-view">
-    <!-- 顶部横幅 -->
+    <!-- 顶部横幅：页面标题和说明 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -705,6 +711,58 @@ bash joestock/bin/run_trade.sh</code></pre>
 </template>
 
 <script setup lang="ts">
+/**
+ * AutoTradeView 自动交易管理视图组件
+ *
+ * 功能说明：
+ * 本组件是自动交易系统的管理界面，支持策略配置、订单管理、持仓监控、交易统计和日志查看。
+ *
+ * 核心功能：
+ * 1. 交易配置管理：
+ *    - 支持多种券商类型（东方财富、同花顺、华泰证券等）
+ *    - 配置客户端连接方式（exe_path或账号密码）
+ *    - 设置风险控制参数（最大持仓、仓位比例、止损止盈等）
+ *    - 启用/禁用交易配置
+ *
+ * 2. 订单管理：
+ *    - 查看所有交易订单
+ *    - 按状态筛选订单（待成交、已成交、部分成交、已取消、失败）
+ *    - 分页展示订单列表
+ *
+ * 3. 持仓管理：
+ *    - 查看当前持仓情况
+ *    - 显示成本价、当前价、盈亏金额和比例
+ *
+ * 4. 交易统计：
+ *    - 展示今日交易次数、盈亏、持仓数量、总资产
+ *    - 历史交易统计
+ *
+ * 5. 交易日志：
+ *    - 查看交易、错误、警告、信息日志
+ *    - 按类型筛选日志
+ *    - 分页展示日志列表
+ *
+ * 6. 操作指南：
+ *    - 提供详细的自动交易操作步骤
+ *    - 券商配置说明
+ *    - 风险提示
+ *
+ * 数据流向：
+ * 1. 组件挂载时获取交易配置列表
+ * 2. 切换标签页时加载对应数据（订单、持仓、统计、日志）
+ * 3. 用户修改配置后保存到后端
+ * 4. 实时更新交易状态和统计数据
+ *
+ * 依赖API：
+ * - getTradeConfigs: 获取交易配置列表
+ * - saveTradeConfig: 保存交易配置
+ * - deleteTradeConfig: 删除交易配置
+ * - getTradeOrders: 获取交易订单
+ * - getTradePositions: 获取持仓列表
+ * - getTradeStatistics: 获取交易统计
+ * - getTradeLogs: 获取交易日志
+ */
+
 import { ref, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
@@ -1131,6 +1189,28 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/**
+ * AutoTradeView 样式
+ *
+ * 布局特点：
+ * - 整体采用卡片式布局
+ * - 顶部为标题横幅（hero-banner）
+ * - 操作指南卡片（help-card）可折叠显示
+ * - 交易功能标签页（trade-card）包含多个功能模块
+ * - 支持响应式设计，适配移动端
+ *
+ * 样式分类：
+ * 1. 布局样式：页面整体结构和间距
+ * 2. 横幅样式：标题区域的背景和文字样式
+ * 3. 操作指南样式：步骤条、提示信息、警告列表
+ * 4. 标签页样式：功能模块的分区展示
+ * 5. 表格样式：配置、订单、持仓、日志的列表展示
+ * 6. 统计卡片样式：今日交易统计的展示
+ * 7. 分页样式：订单和日志的分页组件
+ * 8. 表单样式：配置编辑对话框的表单布局
+ * 9. 响应式样式：移动端适配
+ */
+
 .auto-trade-view {
   padding: 20px;
   background-color: var(--el-bg-color-page);

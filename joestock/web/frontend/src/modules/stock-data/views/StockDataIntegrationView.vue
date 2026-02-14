@@ -1,4 +1,10 @@
 <template>
+  <!--
+    StockDataIntegrationView - 股票数据整合视图
+    
+    用途：整合股票基本数据和技术指标数据，为AI选股提供完整的数据源
+    功能：选择数据源、设置筛选条件、执行数据整合、预览和导出整合结果
+  -->
   <div class="stock-data-integration-view">
     <!-- 顶部说明卡片 -->
     <el-card shadow="always" class="hero-banner">
@@ -186,11 +192,45 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * StockDataIntegrationView 股票数据整合视图组件
+ *
+ * 功能说明：
+ * 本组件用于整合股票基本数据和技术指标数据，为AI选股提供完整的数据源。
+ * 用户可以选择数据源、设置筛选条件，然后执行数据整合操作。
+ *
+ * 核心功能：
+ * 1. 数据源选择：支持选择基本数据和技术指标数据源
+ * 2. 筛选条件：支持按日期、日期范围、市场类型筛选
+ * 3. 数据整合：调用后端API执行数据整合
+ * 4. 结果预览：以表格和JSON格式展示整合结果
+ * 5. 数据导出：支持导出整合后的数据
+ *
+ * 数据流向：
+ * 1. 用户选择数据源和设置筛选条件
+ * 2. 点击"整合数据"按钮调用integrateStockData API
+ * 3. 后端返回整合结果，更新integratedData
+ * 4. 在统计卡片和数据表格中展示结果
+ * 5. 可选择导出数据
+ *
+ * 使用场景：
+ * - AI选股前的数据准备工作
+ * - 多维度股票数据整合
+ * - 数据导出供外部使用
+ *
+ * 依赖组件：
+ * - Element Plus: Card、Form、Table、Tabs等UI组件
+ * - 自定义API: integrateStockData, exportIntegratedData
+ */
+
 import { ref, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import { integrateStockData, exportIntegratedData } from '@/api/modules/stockData';
 
-// 数据源配置
+/**
+ * 数据源配置
+ * 定义可用的数据源选项，包括基本数据和技术指标
+ */
 const dataSources = [
   {
     key: 'basic',
@@ -206,9 +246,16 @@ const dataSources = [
   }
 ];
 
+/**
+ * 响应式数据：选中的数据源
+ * 默认选中所有数据源
+ */
 const selectedDataSources = ref(['basic', 'indicators']);
 
-// 筛选条件
+/**
+ * 响应式数据：筛选条件
+ * 包括股票代码、名称、日期、日期范围和市场类型
+ */
 const filters = ref({
   code: '',
   name: '',
@@ -217,13 +264,34 @@ const filters = ref({
   marketType: ''
 });
 
-// 整合状态
+/**
+ * 响应式数据：整合状态
+ * 控制整合按钮的loading状态
+ */
 const integrating = ref(false);
+
+/**
+ * 响应式数据：加载状态
+ * 控制数据表格的loading状态
+ */
 const loading = ref(false);
+
+/**
+ * 响应式数据：整合结果
+ * 存储后端返回的整合数据
+ */
 const integratedData = ref<any>(null);
+
+/**
+ * 响应式数据：当前激活的Tab
+ * 控制数据预览的Tab切换
+ */
 const activeTab = ref('basic');
 
-// 表格列配置
+/**
+ * 基本数据表格列配置
+ * 定义基本数据表格的列结构和宽度
+ */
 const basicDataColumns = [
   { prop: 'code', label: '代码', width: 100 },
   { prop: 'name', label: '名称', width: 120 },
@@ -245,6 +313,10 @@ const basicDataColumns = [
   { prop: 'industry', label: '行业', width: 120 }
 ];
 
+/**
+ * 技术指标表格列配置
+ * 定义技术指标表格的列结构和宽度
+ */
 const indicatorColumns = [
   { prop: 'code', label: '代码', width: 100 },
   { prop: 'name', label: '名称', width: 120 },
@@ -267,13 +339,28 @@ const indicatorColumns = [
   { prop: 'obv', label: 'OBV', width: 100 }
 ];
 
-// JSON预览
+/**
+ * 计算属性：JSON预览
+ * 将整合结果格式化为JSON字符串供预览
+ */
 const jsonPreview = computed(() => {
   if (!integratedData.value) return '';
   return JSON.stringify(integratedData.value, null, 2);
 });
 
-// 整合数据
+/**
+ * 执行数据整合
+ *
+ * 实现逻辑：
+ * 1. 验证至少选择了一个数据源
+ * 2. 验证必填的日期和市场类型
+ * 3. 构建请求参数，移除undefined值
+ * 4. 调用integrateStockData API
+ * 5. 更新integratedData并显示成功消息
+ * 6. 错误处理
+ *
+ * @async
+ */
 const handleIntegrate = async () => {
   if (selectedDataSources.value.length === 0) {
     ElMessage.warning('请至少选择一个数据源');
@@ -325,7 +412,10 @@ const handleIntegrate = async () => {
   }
 };
 
-// 重置筛选条件
+/**
+ * 重置筛选条件
+ * 将所有筛选条件重置为初始值
+ */
 const resetFilters = () => {
   filters.value = {
     code: '',
@@ -336,7 +426,16 @@ const resetFilters = () => {
   };
 };
 
-// 导出数据
+/**
+ * 导出整合数据
+ *
+ * 实现逻辑：
+ * 1. 验证是否有整合数据
+ * 2. 调用exportIntegratedData API导出数据
+ * 3. 显示成功或失败消息
+ *
+ * @async
+ */
 const exportData = async () => {
   if (!integratedData.value) {
     ElMessage.warning('请先整合数据');
@@ -353,18 +452,32 @@ const exportData = async () => {
 </script>
 
 <style scoped>
+/**
+ * StockDataIntegrationView 样式
+ * 
+ * 布局特点：
+ * - 整体采用卡片式布局
+ * - 顶部为标题横幅（hero-banner）
+ * - 中间为数据源选择和筛选条件卡片
+ * - 底部为整合结果展示（统计卡片和数据表格）
+ * - 支持响应式设计
+ */
+
+/* 主容器 */
 .stock-data-integration-view {
   padding: 20px;
 }
 
 /* hero-content 样式已移至全局样式文件 @/styles/hero-content.css */
 
+/* 数据源卡片、筛选卡片、结果卡片通用样式 */
 .data-sources-card,
 .filters-card,
 .results-card {
   margin-bottom: 24px;
 }
 
+/* 卡片头部样式 */
 .card-header {
   display: flex;
   align-items: center;
@@ -373,25 +486,30 @@ const exportData = async () => {
   font-weight: 600;
 }
 
+/* 卡片头部图标样式 */
 .card-header i {
   color: var(--color-primary);
 }
 
+/* 头部操作按钮区域 */
 .header-actions {
   margin-left: auto;
   display: flex;
   gap: 12px;
 }
 
+/* 数据源组样式 */
 .data-sources-group {
   width: 100%;
 }
 
+/* 数据源复选框样式 */
 .data-source-checkbox {
   width: 100%;
   margin-bottom: 16px;
 }
 
+/* 复选框内容样式 */
 .checkbox-content {
   display: flex;
   align-items: center;
@@ -399,6 +517,7 @@ const exportData = async () => {
   width: 100%;
 }
 
+/* 数据源图标样式 */
 .source-icon {
   font-size: 2rem;
   color: var(--color-primary);
@@ -406,34 +525,41 @@ const exportData = async () => {
   text-align: center;
 }
 
+/* 数据源信息区域 */
 .source-info {
   flex: 1;
 }
 
+/* 数据源名称样式 */
 .source-name {
   font-size: 1rem;
   font-weight: 600;
   margin-bottom: 4px;
 }
 
+/* 数据源描述样式 */
 .source-desc {
   font-size: 0.85rem;
   color: #666;
 }
 
+/* 统计行样式 */
 .stats-row {
   margin-bottom: 24px;
 }
 
+/* 数据Tab样式 */
 .data-tabs {
   margin-top: 24px;
 }
 
+/* JSON预览样式 */
 .json-preview {
   font-family: 'Courier New', monospace;
   font-size: 0.9rem;
 }
 
+/* 响应式设计：小屏幕适配 */
 @media (max-width: 768px) {
   .banner-title {
     font-size: 1.8rem;
@@ -453,4 +579,3 @@ const exportData = async () => {
   }
 }
 </style>
-

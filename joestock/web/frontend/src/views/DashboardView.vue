@@ -1,6 +1,16 @@
 <template>
+  <!--
+    DashboardView - 仪表盘/首页视图
+
+    用途：系统首页，展示平台概览和快捷入口
+    功能：
+    - 顶部横幅展示平台名称和简介
+    - 统计卡片展示关键指标（技术指标数量等）
+    - 模块概览卡片展示各功能模块
+    - 快捷入口按钮快速导航到各功能
+  -->
   <div class="dashboard main-content-inner">
-    <!-- 顶部横幅 -->
+    <!-- 顶部横幅：平台名称和简介 -->
     <el-card shadow="always" class="hero-banner">
       <div class="hero-content">
         <h1 class="banner-title">
@@ -98,6 +108,35 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * DashboardView 仪表盘/首页视图组件
+ *
+ * 功能说明：
+ * 本组件是系统首页，展示平台概览和各功能模块的快捷入口。
+ *
+ * 核心功能：
+ * 1. 平台概览：
+ *    - 展示平台名称和简介
+ *    - 展示关键统计数据
+ *
+ * 2. 模块导航：
+ *    - 展示各功能模块卡片
+ *    - 模块统计数据
+ *    - 快捷入口按钮
+ *
+ * 3. 快速跳转：
+ *    - 点击模块卡片进入对应功能
+ *    - 快捷操作按钮
+ *
+ * 数据流向：
+ * 1. 组件挂载时加载仪表盘数据
+ * 2. 展示统计数据和模块信息
+ * 3. 用户点击后跳转到对应页面
+ *
+ * 依赖API：
+ * - fetchDashboardData: 获取仪表盘数据
+ */
+
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { modules } from '@/config/modules';
