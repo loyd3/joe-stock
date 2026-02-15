@@ -266,6 +266,203 @@ class DataAggregator:
         logger.info(f"完成历史数据聚合，共 {len(history_data)} 天（已过滤非交易日）")
         return history_data
 
+    def aggregate_frequent_items(self, days: int = None, start_date: str = None, end_date: str = None) -> Dict[str, Any]:
+        """
+        统计历史时间范围内高频出现的股票、ETF、题材和板块
+
+        Args:
+            days: 查询最近多少天的数据
+            start_date: 开始日期，格式 YYYY-MM-DD
+            end_date: 结束日期，格式 YYYY-MM-DD
+
+        Returns:
+            包含高频股票、ETF、行业、概念的统计数据
+        """
+        # 确定查询条件
+        if start_date and end_date:
+            logger.info(f"开始统计日期范围 {start_date} 到 {end_date} 的高频项")
+            date_condition = "date >= %s AND date <= %s"
+            date_params = (start_date, end_date)
+        else:
+            if days is None:
+                days = 30
+            logger.info(f"开始统计最近 {days} 天的高频项")
+            date_condition = "date >= DATE_SUB(CURDATE(), INTERVAL %s DAY)"
+            date_params = (days,)
+
+        # 统计龙虎榜高频股票（按上榜次数）
+        dragon_stocks_sql = f"""
+            SELECT
+                code,
+                name,
+                COUNT(*) as appearance_count,
+                SUM(net_amount) as total_net_amount,
+                AVG(net_amount) as avg_net_amount
+            FROM cn_stock_top
+            WHERE {date_condition}
+            GROUP BY code, name
+            ORDER BY appearance_count DESC, total_net_amount DESC
+            LIMIT 10
+        """
+
+        dragon_stocks = mdb.executeSqlFetch(dragon_stocks_sql, date_params)
+
+        # 统计资金流入高频股票（在TOP10中出现次数）
+        fund_flow_stocks_sql = f"""
+            SELECT
+                code,
+                name,
+                COUNT(*) as appearance_count,
+                AVG(fund_amount) as avg_fund_amount,
+                MAX(fund_amount) as max_fund_amount
+            FROM (
+                SELECT
+                    code,
+                    name,
+                    date,
+                    fund_amount,
+                    ROW_NUMBER() OVER (PARTITION BY date ORDER BY fund_amount DESC) as rn
+                FROM cn_stock_fund_flow
+                WHERE {date_condition}
+            ) ranked
+            WHERE rn <= 10
+            GROUP BY code, name
+            ORDER BY appearance_count DESC, avg_fund_amount DESC
+            LIMIT 10
+        """
+
+        fund_flow_stocks = mdb.executeSqlFetch(fund_flow_stocks_sql, date_params)
+
+        # 统计高频行业
+        industries_sql = f"""
+            SELECT
+                name,
+                COUNT(*) as appearance_count,
+                AVG(net_inflow) as avg_net_inflow,
+                SUM(net_inflow) as total_net_inflow
+            FROM (
+                SELECT
+                    name,
+                    date,
+                    net_inflow,
+                    ROW_NUMBER() OVER (PARTITION BY date ORDER BY net_inflow DESC) as rn
+                FROM cn_stock_fund_flow_industry
+                WHERE {date_condition}
+            ) ranked
+            WHERE rn <= 10
+            GROUP BY name
+            ORDER BY appearance_count DESC, avg_net_inflow DESC
+            LIMIT 10
+        """
+
+        industries = mdb.executeSqlFetch(industries_sql, date_params)
+
+        # 统计高频概念
+        concepts_sql = f"""
+            SELECT
+                name,
+                COUNT(*) as appearance_count,
+                AVG(net_inflow) as avg_net_inflow,
+                SUM(net_inflow) as total_net_inflow
+            FROM (
+                SELECT
+                    name,
+                    date,
+                    net_inflow,
+                    ROW_NUMBER() OVER (PARTITION BY date ORDER BY net_inflow DESC) as rn
+                FROM cn_stock_fund_flow_concept
+                WHERE {date_condition}
+            ) ranked
+            WHERE rn <= 10
+            GROUP BY name
+            ORDER BY appearance_count DESC, avg_net_inflow DESC
+            LIMIT 10
+        """
+
+        concepts = mdb.executeSqlFetch(concepts_sql, date_params)
+
+        # 统计高频ETF（在涨幅榜或成交额榜中出现）
+        etf_sql = f"""
+            SELECT
+                code,
+                name,
+                COUNT(*) as appearance_count,
+                AVG(change_rate) as avg_change_rate,
+                AVG(deal_amount) as avg_deal_amount
+            FROM (
+                SELECT
+                    code,
+                    name,
+                    date,
+                    change_rate,
+                    deal_amount,
+                    ROW_NUMBER() OVER (PARTITION BY date ORDER BY deal_amount DESC) as rn_amount
+                FROM cn_etf_spot
+                WHERE {date_condition}
+            ) ranked
+            WHERE rn_amount <= 10
+            GROUP BY code, name
+            ORDER BY appearance_count DESC, avg_deal_amount DESC
+            LIMIT 10
+        """
+
+        etfs = mdb.executeSqlFetch(etf_sql, date_params)
+
+        # 格式化结果
+        result = {
+            'dragon_stocks': [
+                {
+                    'code': item[0],
+                    'name': item[1],
+                    'appearance_count': int(item[2] or 0),
+                    'total_net_amount': float(item[3] or 0),
+                    'avg_net_amount': float(item[4] or 0)
+                }
+                for item in (dragon_stocks or [])
+            ],
+            'fund_flow_stocks': [
+                {
+                    'code': item[0],
+                    'name': item[1],
+                    'appearance_count': int(item[2] or 0),
+                    'avg_fund_amount': float(item[3] or 0),
+                    'max_fund_amount': float(item[4] or 0)
+                }
+                for item in (fund_flow_stocks or [])
+            ],
+            'industries': [
+                {
+                    'name': item[0],
+                    'appearance_count': int(item[1] or 0),
+                    'avg_net_inflow': float(item[2] or 0),
+                    'total_net_inflow': float(item[3] or 0)
+                }
+                for item in (industries or [])
+            ],
+            'concepts': [
+                {
+                    'name': item[0],
+                    'appearance_count': int(item[1] or 0),
+                    'avg_net_inflow': float(item[2] or 0),
+                    'total_net_inflow': float(item[3] or 0)
+                }
+                for item in (concepts or [])
+            ],
+            'etfs': [
+                {
+                    'code': item[0],
+                    'name': item[1],
+                    'appearance_count': int(item[2] or 0),
+                    'avg_change_rate': round(float(item[3] or 0), 2),
+                    'avg_deal_amount': float(item[4] or 0)
+                }
+                for item in (etfs or [])
+            ]
+        }
+
+        logger.info(f"完成高频项统计")
+        return result
+
     def aggregate_market_summary(self, target_date: date) -> Dict[str, Any]:
         """
         聚合市场概览数据

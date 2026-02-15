@@ -325,6 +325,12 @@ class HistoryTrendHandler(BaseHandler):
                     end_date=end_date_str
                 )
 
+                # 统计高频项
+                frequent_items = self.aggregator.aggregate_frequent_items(
+                    start_date=start_date_str,
+                    end_date=end_date_str
+                )
+
                 self.set_header('Content-Type', 'application/json; charset=utf-8')
                 self.write(json.dumps({
                     'status': 'success',
@@ -332,7 +338,8 @@ class HistoryTrendHandler(BaseHandler):
                         'start_date': start_date_str,
                         'end_date': end_date_str,
                         'total': len(history_data),
-                        'history': history_data
+                        'history': history_data,
+                        'frequent_items': frequent_items
                     }
                 }, ensure_ascii=False))
 
@@ -350,13 +357,17 @@ class HistoryTrendHandler(BaseHandler):
                 logger.info(f"开始获取最近 {days} 天的历史趋势数据")
                 history_data = self.aggregator.aggregate_history(days=days)
 
+                # 统计高频项
+                frequent_items = self.aggregator.aggregate_frequent_items(days=days)
+
                 self.set_header('Content-Type', 'application/json; charset=utf-8')
                 self.write(json.dumps({
                     'status': 'success',
                     'data': {
                         'days': days,
                         'total': len(history_data),
-                        'history': history_data
+                        'history': history_data,
+                        'frequent_items': frequent_items
                     }
                 }, ensure_ascii=False))
 

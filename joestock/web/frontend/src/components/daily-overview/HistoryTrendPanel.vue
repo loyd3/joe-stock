@@ -40,8 +40,139 @@
       <el-skeleton :rows="8" animated />
     </div>
 
-    <!-- 图表展示 -->
-    <div v-else-if="historyData && historyData.length > 0" class="charts-container">
+    <!-- 数据展示 -->
+    <div v-else-if="historyData && historyData.length > 0">
+      <!-- 高频项统计 -->
+      <div v-if="frequentItems" class="frequent-items-section">
+        <div class="section-header">
+          <i class="fa fa-star"></i>
+          <span class="section-title">高频统计（期间内出现次数最多）</span>
+        </div>
+
+        <div class="frequent-cards">
+          <!-- 高频龙虎榜股票 -->
+          <el-card shadow="hover" class="frequent-card">
+            <template #header>
+              <div class="card-header">
+                <i class="fa fa-trophy" style="color: #f56c6c;"></i>
+                <span>高频龙虎榜股票</span>
+              </div>
+            </template>
+            <el-table :data="frequentItems.dragon_stocks.slice(0, 5)" size="small" :show-header="true">
+              <el-table-column prop="name" label="股票" width="80" show-overflow-tooltip />
+              <el-table-column prop="appearance_count" label="上榜次数" width="70" align="center">
+                <template #default="{ row }">
+                  <el-tag type="danger" size="small">{{ row.appearance_count }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="total_net_amount" label="累计净额" align="right">
+                <template #default="{ row }">
+                  <span :class="row.total_net_amount >= 0 ? 'positive' : 'negative'">
+                    {{ formatAmount(row.total_net_amount) }}
+                  </span>
+                </template>
+              </el-table-column>
+            </el-table>
+          </el-card>
+
+          <!-- 高频资金流入股票 -->
+          <el-card shadow="hover" class="frequent-card">
+            <template #header>
+              <div class="card-header">
+                <i class="fa fa-line-chart" style="color: #e6a23c;"></i>
+                <span>高频资金流入股票</span>
+              </div>
+            </template>
+            <el-table :data="frequentItems.fund_flow_stocks.slice(0, 5)" size="small" :show-header="true">
+              <el-table-column prop="name" label="股票" width="80" show-overflow-tooltip />
+              <el-table-column prop="appearance_count" label="上榜次数" width="70" align="center">
+                <template #default="{ row }">
+                  <el-tag type="warning" size="small">{{ row.appearance_count }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="avg_fund_amount" label="平均流入" align="right">
+                <template #default="{ row }">
+                  {{ formatAmount(row.avg_fund_amount) }}
+                </template>
+              </el-table-column>
+            </el-table>
+          </el-card>
+
+          <!-- 高频行业 -->
+          <el-card shadow="hover" class="frequent-card">
+            <template #header>
+              <div class="card-header">
+                <i class="fa fa-industry" style="color: #409eff;"></i>
+                <span>高频热门行业</span>
+              </div>
+            </template>
+            <el-table :data="frequentItems.industries.slice(0, 5)" size="small" :show-header="true">
+              <el-table-column prop="name" label="行业" width="100" show-overflow-tooltip />
+              <el-table-column prop="appearance_count" label="上榜次数" width="70" align="center">
+                <template #default="{ row }">
+                  <el-tag type="primary" size="small">{{ row.appearance_count }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="avg_net_inflow" label="平均流入" align="right">
+                <template #default="{ row }">
+                  {{ formatAmount(row.avg_net_inflow) }}
+                </template>
+              </el-table-column>
+            </el-table>
+          </el-card>
+
+          <!-- 高频概念 -->
+          <el-card shadow="hover" class="frequent-card">
+            <template #header>
+              <div class="card-header">
+                <i class="fa fa-lightbulb-o" style="color: #67c23a;"></i>
+                <span>高频热门概念</span>
+              </div>
+            </template>
+            <el-table :data="frequentItems.concepts.slice(0, 5)" size="small" :show-header="true">
+              <el-table-column prop="name" label="概念" width="100" show-overflow-tooltip />
+              <el-table-column prop="appearance_count" label="上榜次数" width="70" align="center">
+                <template #default="{ row }">
+                  <el-tag type="success" size="small">{{ row.appearance_count }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="avg_net_inflow" label="平均流入" align="right">
+                <template #default="{ row }">
+                  {{ formatAmount(row.avg_net_inflow) }}
+                </template>
+              </el-table-column>
+            </el-table>
+          </el-card>
+
+          <!-- 高频ETF -->
+          <el-card shadow="hover" class="frequent-card">
+            <template #header>
+              <div class="card-header">
+                <i class="fa fa-cubes" style="color: #909399;"></i>
+                <span>高频活跃ETF</span>
+              </div>
+            </template>
+            <el-table :data="frequentItems.etfs.slice(0, 5)" size="small" :show-header="true">
+              <el-table-column prop="name" label="ETF" width="100" show-overflow-tooltip />
+              <el-table-column prop="appearance_count" label="上榜次数" width="70" align="center">
+                <template #default="{ row }">
+                  <el-tag type="info" size="small">{{ row.appearance_count }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="avg_change_rate" label="平均涨跌" align="right">
+                <template #default="{ row }">
+                  <span :class="row.avg_change_rate >= 0 ? 'positive' : 'negative'">
+                    {{ row.avg_change_rate }}%
+                  </span>
+                </template>
+              </el-table-column>
+            </el-table>
+          </el-card>
+        </div>
+      </div>
+
+      <!-- 图表展示 -->
+      <div class="charts-container">
       <!-- 市场涨跌趋势图 -->
       <div class="chart-item">
         <div class="chart-title">市场涨跌趋势</div>
@@ -77,6 +208,7 @@
         <div class="chart-title">龙虎榜趋势</div>
         <div ref="dragonTrendChart" class="chart"></div>
       </div>
+      </div>
     </div>
 
     <!-- 无数据提示 -->
@@ -88,7 +220,7 @@
 import { ref, onMounted, onUnmounted, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import * as echarts from 'echarts';
-import { getHistoryTrend, type HistoryTrendItem } from '@/api/modules/dailyOverview';
+import { getHistoryTrend, type HistoryTrendItem, type FrequentItems } from '@/api/modules/dailyOverview';
 
 // 响应式数据
 const dateMode = ref<'quick' | 'custom'>('quick');
@@ -96,6 +228,7 @@ const selectedDays = ref<number>(30);
 const dateRange = ref<[string, string] | null>(null);
 const loading = ref(false);
 const historyData = ref<HistoryTrendItem[]>([]);
+const frequentItems = ref<FrequentItems | null>(null);
 
 // 图表实例
 const marketTrendChart = ref<HTMLElement>();
@@ -135,6 +268,7 @@ const loadHistoryTrend = async () => {
 
     if (response.status === 'success') {
       historyData.value = response.data.history;
+      frequentItems.value = response.data.frequent_items;
 
       // 等待DOM更新后初始化图表
       setTimeout(() => {
@@ -185,6 +319,16 @@ const handleDateRangeChange = () => {
   if (dateRange.value && dateRange.value.length === 2) {
     loadHistoryTrend();
   }
+};
+
+// 格式化金额
+const formatAmount = (amount: number): string => {
+  if (amount >= 100000000) {
+    return (amount / 100000000).toFixed(2) + '亿';
+  } else if (amount >= 10000) {
+    return (amount / 10000).toFixed(2) + '万';
+  }
+  return amount.toFixed(2);
 };
 
 // 初始化所有图表
@@ -770,8 +914,65 @@ onUnmounted(() => {
   height: 280px;
 }
 
+/* 高频项统计区域 */
+.frequent-items-section {
+  margin-bottom: 30px;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 15px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #e4e7ed;
+}
+
+.section-title {
+  font-size: 16px;
+  font-weight: bold;
+  color: #303133;
+}
+
+.frequent-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 15px;
+}
+
+.frequent-card {
+  transition: transform 0.3s;
+}
+
+.frequent-card:hover {
+  transform: translateY(-3px);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: bold;
+  color: #606266;
+}
+
+.positive {
+  color: #f56c6c;
+  font-weight: bold;
+}
+
+.negative {
+  color: #67c23a;
+  font-weight: bold;
+}
+
 @media (max-width: 1200px) {
   .charts-container {
+    grid-template-columns: 1fr;
+  }
+
+  .frequent-cards {
     grid-template-columns: 1fr;
   }
 }

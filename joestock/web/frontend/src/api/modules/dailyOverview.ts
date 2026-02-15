@@ -268,13 +268,56 @@ export interface HistoryTrendItem {
   dragon_total_net: number;
 }
 
+export interface FrequentStock {
+  code: string;
+  name: string;
+  appearance_count: number;
+  total_net_amount?: number;
+  avg_net_amount?: number;
+  avg_fund_amount?: number;
+  max_fund_amount?: number;
+}
+
+export interface FrequentIndustry {
+  name: string;
+  appearance_count: number;
+  avg_net_inflow: number;
+  total_net_inflow: number;
+}
+
+export interface FrequentConcept {
+  name: string;
+  appearance_count: number;
+  avg_net_inflow: number;
+  total_net_inflow: number;
+}
+
+export interface FrequentETF {
+  code: string;
+  name: string;
+  appearance_count: number;
+  avg_change_rate: number;
+  avg_deal_amount: number;
+}
+
+export interface FrequentItems {
+  dragon_stocks: FrequentStock[];
+  fund_flow_stocks: FrequentStock[];
+  industries: FrequentIndustry[];
+  concepts: FrequentConcept[];
+  etfs: FrequentETF[];
+}
+
 export interface HistoryTrendResponse {
   status: string;
   message?: string;
   data: {
-    days: number;
+    days?: number;
+    start_date?: string;
+    end_date?: string;
     total: number;
     history: HistoryTrendItem[];
+    frequent_items: FrequentItems;
   };
 }
 
