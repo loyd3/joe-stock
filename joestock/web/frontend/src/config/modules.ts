@@ -204,6 +204,36 @@ const hotspotModule: ModuleConfig = {
 };
 
 /**
+ * 每日数据概况模块配置
+ */
+const dailyOverviewModule: ModuleConfig = {
+  id: 'daily-overview',
+  name: '数据概况',
+  icon: 'fa fa-dashboard',
+  path: '/data-overview',
+  description: '市场数据概况和监控',
+  routes: [
+    {
+      path: '/data-overview',
+      name: 'data-overview',
+      component: () => import('@/views/DailyOverviewView.vue'),
+      meta: { title: '今日概况', icon: 'fa fa-dashboard' }
+    },
+    {
+      path: '/data-overview/history-trend',
+      name: 'history-trend',
+      component: () => import('@/views/HistoryTrendView.vue'),
+      meta: { title: '历史数据变迁', icon: 'fa fa-line-chart' }
+    }
+  ],
+  menuItems: [
+    { path: '/data-overview', name: '今日概况', icon: 'fa fa-dashboard', order: 1 },
+    { path: '/data-overview/history-trend', name: '历史数据变迁', icon: 'fa fa-line-chart', order: 2 }
+  ],
+  apiModule: 'dailyOverview'
+};
+
+/**
  * 系统管理模块配置
  */
 const systemManagementModule: ModuleConfig = {
@@ -391,6 +421,7 @@ export const modules: ModuleConfig[] = [
   stockDataModule,
   aiAnalysisModule,
   hotspotModule,
+  dailyOverviewModule,
   systemManagementModule,
   userModule,
   tradeModule
