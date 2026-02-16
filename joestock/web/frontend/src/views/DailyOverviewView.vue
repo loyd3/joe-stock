@@ -156,9 +156,6 @@
       <!-- 龙头股票面板 -->
       <LeadingStocksPanel :leading-stocks-data="overviewData.leading_stocks" />
 
-      <!-- 历史趋势分析面板 -->
-      <HistoryTrendPanel />
-
       <!-- 缓存信息 -->
       <div v-if="overviewData.cache_info" class="cache-info">
         <el-text size="small" type="info">

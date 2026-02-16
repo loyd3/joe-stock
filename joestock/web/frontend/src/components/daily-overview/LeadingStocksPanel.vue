@@ -22,18 +22,18 @@
           class="stocks-table"
           @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="60" align="center" />
-          <el-table-column prop="stock_code" label="代码" width="100">
+          <el-table-column type="index" label="排名" align="center" />
+          <el-table-column prop="stock_code" label="代码">
             <template #default="{ row }">
               <span class="stock-code" @click.stop="goToDetail(row.stock_code)">{{ formatStockCode(row.stock_code) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="stock_name" label="名称" min-width="120" show-overflow-tooltip>
+          <el-table-column prop="stock_name" label="名称" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="stock-name" @click.stop="goToDetail(row.stock_code)">{{ row.stock_name }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="100" align="center">
+          <el-table-column label="操作" align="center">
             <template #default="{ row }">
               <el-button type="primary" size="small" text @click.stop="goToDetail(row.stock_code)">
                 详情
@@ -53,18 +53,18 @@
           class="stocks-table potential-table"
           @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="60" align="center" />
-          <el-table-column prop="stock_code" label="代码" width="100">
+          <el-table-column type="index" label="排名" align="center" />
+          <el-table-column prop="stock_code" label="代码">
             <template #default="{ row }">
               <span class="stock-code" @click.stop="goToDetail(row.stock_code)">{{ formatStockCode(row.stock_code) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="stock_name" label="名称" min-width="120" show-overflow-tooltip>
+          <el-table-column prop="stock_name" label="名称" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="stock-name" @click.stop="goToDetail(row.stock_code)">{{ row.stock_name }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="100" align="center">
+          <el-table-column label="操作" align="center">
             <template #default="{ row }">
               <el-button type="warning" size="small" text @click.stop="goToDetail(row.stock_code)">
                 详情

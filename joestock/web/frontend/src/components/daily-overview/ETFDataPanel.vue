@@ -76,28 +76,28 @@
           class="ranking-table"
           @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="60" align="center" />
-          <el-table-column prop="code" label="代码" width="100">
+          <el-table-column type="index" label="排名" align="center" />
+          <el-table-column prop="code" label="代码">
             <template #default="{ row }">
               <span class="stock-code" @click.stop="goToDetail(row.code)">{{ formatStockCode(row.code) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip>
+          <el-table-column prop="name" label="名称" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="stock-name" @click.stop="goToDetail(row.code)">{{ row.name }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="change_rate" label="涨幅" width="100" align="right" sortable>
+          <el-table-column prop="change_rate" label="涨幅" align="right" sortable>
             <template #default="{ row }">
               <span class="rate-up">{{ formatPercent(row.change_rate) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="price" label="现价" width="90" align="right">
+          <el-table-column prop="price" label="现价" align="right">
             <template #default="{ row }">
               {{ formatPrice(row.price) }}
             </template>
           </el-table-column>
-          <el-table-column prop="amount" label="成交额" min-width="100" align="right" sortable>
+          <el-table-column prop="amount" label="成交额" align="right" sortable>
             <template #default="{ row }">
               {{ formatAmount(row.amount) }}
             </template>
@@ -118,28 +118,28 @@
           class="ranking-table"
           @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="60" align="center" />
-          <el-table-column prop="code" label="代码" width="100">
+          <el-table-column type="index" label="排名" align="center" />
+          <el-table-column prop="code" label="代码">
             <template #default="{ row }">
               <span class="stock-code" @click.stop="goToDetail(row.code)">{{ formatStockCode(row.code) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip>
+          <el-table-column prop="name" label="名称" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="stock-name" @click.stop="goToDetail(row.code)">{{ row.name }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="change_rate" label="跌幅" width="100" align="right" sortable>
+          <el-table-column prop="change_rate" label="跌幅" align="right" sortable>
             <template #default="{ row }">
               <span class="rate-down">{{ formatPercent(row.change_rate) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="price" label="现价" width="90" align="right">
+          <el-table-column prop="price" label="现价" align="right">
             <template #default="{ row }">
               {{ formatPrice(row.price) }}
             </template>
           </el-table-column>
-          <el-table-column prop="amount" label="成交额" min-width="100" align="right" sortable>
+          <el-table-column prop="amount" label="成交额" align="right" sortable>
             <template #default="{ row }">
               {{ formatAmount(row.amount) }}
             </template>
@@ -160,30 +160,30 @@
           class="ranking-table"
           @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="60" align="center" />
-          <el-table-column prop="code" label="代码" width="100">
+          <el-table-column type="index" label="排名" align="center" />
+          <el-table-column prop="code" label="代码">
             <template #default="{ row }">
               <span class="stock-code" @click.stop="goToDetail(row.code)">{{ formatStockCode(row.code) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip>
+          <el-table-column prop="name" label="名称" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="stock-name" @click.stop="goToDetail(row.code)">{{ row.name }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="change_rate" label="涨跌" width="100" align="right" sortable>
+          <el-table-column prop="change_rate" label="涨跌" align="right" sortable>
             <template #default="{ row }">
               <span :class="row.change_rate >= 0 ? 'rate-up' : 'rate-down'">
                 {{ formatPercent(row.change_rate) }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column prop="price" label="现价" width="90" align="right">
+          <el-table-column prop="price" label="现价" align="right">
             <template #default="{ row }">
               {{ formatPrice(row.price) }}
             </template>
           </el-table-column>
-          <el-table-column prop="amount" label="成交额" min-width="100" align="right" sortable>
+          <el-table-column prop="amount" label="成交额" align="right" sortable>
             <template #default="{ row }">
               {{ formatAmount(row.amount) }}
             </template>

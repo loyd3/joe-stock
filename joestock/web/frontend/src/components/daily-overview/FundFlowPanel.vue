@@ -57,32 +57,32 @@
           class="flow-table"
           @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="60" align="center" />
-          <el-table-column prop="stock_code" label="代码" width="100">
+          <el-table-column type="index" label="排名" align="center" />
+          <el-table-column prop="stock_code" label="代码" >
             <template #default="{ row }">
               <span class="stock-code" @click.stop="goToDetail(row.stock_code)">{{ formatStockCode(row.stock_code) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="stock_name" label="名称" min-width="100" show-overflow-tooltip>
+          <el-table-column prop="stock_name" label="名称" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="stock-name" @click.stop="goToDetail(row.stock_code)">{{ row.stock_name }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="main_inflow" label="主力净流入" min-width="110" align="right" sortable>
+          <el-table-column prop="main_inflow" label="主力净流入" align="right" sortable>
             <template #default="{ row }">
               <span :class="row.main_inflow >= 0 ? 'positive' : 'negative'">
                 {{ formatAmount(row.main_inflow) }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column prop="main_inflow_rate" label="净流入率" width="100" align="right" sortable>
+          <el-table-column prop="main_inflow_rate" label="净流入率" align="right" sortable>
             <template #default="{ row }">
               <span :class="row.main_inflow_rate >= 0 ? 'positive' : 'negative'">
                 {{ formatPercent(row.main_inflow_rate, 2, false) }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column prop="change_rate" label="涨跌幅" width="90" align="right" sortable>
+          <el-table-column prop="change_rate" label="涨跌幅" align="right" sortable>
             <template #default="{ row }">
               <span :class="row.change_rate >= 0 ? 'positive' : 'negative'">
                 {{ formatPercent(row.change_rate, 2, false) }}
@@ -100,32 +100,32 @@
           class="flow-table"
           @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="60" align="center" />
-          <el-table-column prop="stock_code" label="代码" width="100">
+          <el-table-column type="index" label="排名" align="center" />
+          <el-table-column prop="stock_code" label="代码" >
             <template #default="{ row }">
               <span class="stock-code" @click.stop="goToDetail(row.stock_code)">{{ formatStockCode(row.stock_code) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="stock_name" label="名称" min-width="100" show-overflow-tooltip>
+          <el-table-column prop="stock_name" label="名称" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="stock-name" @click.stop="goToDetail(row.stock_code)">{{ row.stock_name }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="main_inflow" label="主力净流入" min-width="110" align="right" sortable>
+          <el-table-column prop="main_inflow" label="主力净流入" align="right" sortable>
             <template #default="{ row }">
               <span :class="row.main_inflow >= 0 ? 'positive' : 'negative'">
                 {{ formatAmount(row.main_inflow) }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column prop="main_inflow_rate" label="净流入率" width="100" align="right" sortable>
+          <el-table-column prop="main_inflow_rate" label="净流入率" align="right" sortable>
             <template #default="{ row }">
               <span :class="row.main_inflow_rate >= 0 ? 'positive' : 'negative'">
                 {{ formatPercent(row.main_inflow_rate, 2, false) }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column prop="change_rate" label="涨跌幅" width="90" align="right" sortable>
+          <el-table-column prop="change_rate" label="涨跌幅" align="right" sortable>
             <template #default="{ row }">
               <span :class="row.change_rate >= 0 ? 'positive' : 'negative'">
                 {{ formatPercent(row.change_rate, 2, false) }}
