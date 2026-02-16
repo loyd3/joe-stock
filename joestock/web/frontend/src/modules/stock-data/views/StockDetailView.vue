@@ -20,22 +20,22 @@
           :disabled="!stockCode"
           @click="goToAIAnalysis"
         >
-          <i class="fa fa-magic"></i> AI分析
+          <i class="fa fa-magic" style="margin-right: 5px;"></i> AI分析
         </el-button>
         <el-button
-          type="primary"
+          type="success"
           :disabled="!stockCode"
           :loading="advancedReportLoading"
           @click="runAdvancedReport"
         >
-          <i class="fa fa-file-text-o"></i> 高级分析
+          <i class="fa fa-file-text-o" style="margin-right: 5px;"></i> 高级分析
         </el-button>
         <el-button
           type="info"
           :disabled="!stockCode"
           @click="openViewReportList"
         >
-          <i class="fa fa-list-alt"></i> 查看报告
+          <i class="fa fa-list-alt" style="margin-right: 5px;"></i> 查看报告
         </el-button>
         <el-button
           :type="isFavorite ? 'success' : 'warning'"
@@ -43,17 +43,17 @@
           :loading="favoriteLoading"
           @click="toggleFavorite"
         >
-          <i class="fa" :class="isFavorite ? 'fa-star' : 'fa-star-o'"></i>
+          <i class="fa" :class="isFavorite ? 'fa-star' : 'fa-star-o'" style="margin-right: 5px;"></i>
           {{ isFavorite ? '已收藏' : '收藏' }}
         </el-button>
-        <el-button
+        <!-- <el-button
           type="primary"
           :disabled="!stockCode"
           :loading="klineLoading"
           @click="fetchKlineRecentYear"
         >
           <i class="fa fa-line-chart"></i> 获取近一年K线
-        </el-button>
+        </el-button> -->
       </div>
     </el-card>
 

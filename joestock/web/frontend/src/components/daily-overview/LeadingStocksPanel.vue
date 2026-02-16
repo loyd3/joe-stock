@@ -1,19 +1,29 @@
 <template>
   <el-card shadow="hover" class="leading-stocks-panel">
     <template #header>
-      <div class="card-header">
-        <span>
+      <div class="panel-header">
+        <div class="header-left">
           <i class="fa fa-star"></i>
-          龙头股票
-        </span>
-        <el-tag type="info" size="small">
-          已爆发: {{ leadingStocksData.leading_count }} | 潜在: {{ leadingStocksData.potential_count }}
-        </el-tag>
+          <span class="panel-title">龙头股票</span>
+        </div>
+        <div class="header-right">
+          <el-tag type="danger" size="small">
+            已爆发: {{ leadingStocksData.leading_count }}
+          </el-tag>
+          <el-tag type="warning" size="small">
+            潜在: {{ leadingStocksData.potential_count }}
+          </el-tag>
+        </div>
       </div>
     </template>
 
-    <el-tabs v-model="activeTab" class="stocks-tabs">
-      <el-tab-pane :label="`已爆发龙头 (${leadingStocksData.leading_count})`" name="leading">
+    <div class="stocks-container">
+      <!-- 已爆发龙头 -->
+      <div class="stock-section">
+        <div class="section-title">
+          <i class="fa fa-rocket" style="color: #f56c6c;"></i>
+          <span>已爆发龙头 ({{ leadingStocksData.leading_count }})</span>
+        </div>
         <el-table
           v-if="leadingStocksData.leading_stocks.length > 0"
           :data="leadingStocksData.leading_stocks"
@@ -22,8 +32,8 @@
           class="stocks-table"
           @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" align="center" />
-          <el-table-column prop="stock_code" label="代码">
+          <el-table-column type="index" label="排名" align="center" width="60" />
+          <el-table-column prop="stock_code" label="代码" width="100">
             <template #default="{ row }">
               <span class="stock-code" @click.stop="goToDetail(row.stock_code)">{{ formatStockCode(row.stock_code) }}</span>
             </template>
@@ -33,7 +43,7 @@
               <span class="stock-name" @click.stop="goToDetail(row.stock_code)">{{ row.stock_name }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" align="center">
+          <el-table-column label="操作" align="center" width="80">
             <template #default="{ row }">
               <el-button type="primary" size="small" text @click.stop="goToDetail(row.stock_code)">
                 详情
@@ -42,9 +52,14 @@
           </el-table-column>
         </el-table>
         <el-empty v-else description="暂无已爆发龙头股票" :image-size="100" />
-      </el-tab-pane>
+      </div>
 
-      <el-tab-pane :label="`潜在龙头 (${leadingStocksData.potential_count})`" name="potential">
+      <!-- 潜在龙头 -->
+      <div class="stock-section">
+        <div class="section-title">
+          <i class="fa fa-star-o" style="color: #e6a23c;"></i>
+          <span>潜在龙头 ({{ leadingStocksData.potential_count }})</span>
+        </div>
         <el-table
           v-if="leadingStocksData.potential_stocks.length > 0"
           :data="leadingStocksData.potential_stocks"
@@ -53,8 +68,8 @@
           class="stocks-table potential-table"
           @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" align="center" />
-          <el-table-column prop="stock_code" label="代码">
+          <el-table-column type="index" label="排名" align="center" width="60" />
+          <el-table-column prop="stock_code" label="代码" width="100">
             <template #default="{ row }">
               <span class="stock-code" @click.stop="goToDetail(row.stock_code)">{{ formatStockCode(row.stock_code) }}</span>
             </template>
@@ -64,7 +79,7 @@
               <span class="stock-name" @click.stop="goToDetail(row.stock_code)">{{ row.stock_name }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" align="center">
+          <el-table-column label="操作" align="center" width="80">
             <template #default="{ row }">
               <el-button type="warning" size="small" text @click.stop="goToDetail(row.stock_code)">
                 详情
@@ -73,13 +88,12 @@
           </el-table-column>
         </el-table>
         <el-empty v-else description="暂无潜在龙头股票" :image-size="100" />
-      </el-tab-pane>
-    </el-tabs>
+      </div>
+    </div>
   </el-card>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import type { LeadingStocksData } from '@/api/modules/dailyOverview';
 import { formatStockCode } from '@/utils/formatters';
@@ -90,7 +104,6 @@ interface Props {
 
 defineProps<Props>();
 
-const activeTab = ref('leading');
 const router = useRouter();
 
 const goToDetail = (stockCode: string) => {
@@ -104,23 +117,67 @@ const handleRowClick = (row: { stock_code: string }) => {
 
 <style scoped>
 .leading-stocks-panel {
-  height: 100%;
+  margin-bottom: 24px;
 }
 
-.card-header {
+.panel-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-weight: bold;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.panel-title {
   font-size: 16px;
+  font-weight: bold;
+  color: #303133;
 }
 
-.card-header i {
-  margin-right: 8px;
+.header-right {
+  display: flex;
+  gap: 10px;
 }
 
-.stocks-tabs {
-  margin-top: 10px;
+/* 股票容器 - 响应式布局 */
+.stocks-container {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 24px;
+}
+
+/* 大屏幕：2列 */
+@media (min-width: 1200px) {
+  .stocks-container {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* 小屏幕：1列 */
+@media (max-width: 1199px) {
+  .stocks-container {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stock-section {
+  min-width: 0;
+}
+
+.section-title {
+  font-size: 14px;
+  font-weight: bold;
+  color: #606266;
+  margin-bottom: 12px;
+  padding-left: 12px;
+  border-left: 3px solid #409eff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .stocks-table {
@@ -129,6 +186,7 @@ const handleRowClick = (row: { stock_code: string }) => {
 
 .stocks-table :deep(.el-table__row) {
   cursor: pointer;
+  transition: background-color 0.2s;
 }
 
 .stocks-table :deep(.el-table__row:hover) {

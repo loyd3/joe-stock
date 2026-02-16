@@ -471,11 +471,25 @@ const handleDragonRowClick = (row: { code: string }) => {
   color: #909399;
 }
 
-/* 排名表格 */
+/* 排名表格 - 响应式布局 */
 .rankings-container {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
   gap: 24px;
+}
+
+/* 大屏幕：2列 */
+@media (min-width: 1200px) {
+  .rankings-container {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* 小屏幕：1列 */
+@media (max-width: 1199px) {
+  .rankings-container {
+    grid-template-columns: 1fr;
+  }
 }
 
 .ranking-section {

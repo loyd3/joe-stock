@@ -439,20 +439,6 @@ onMounted(() => {
   color: #67c23a;
 }
 
-/* 底部双栏布局 */
-.bottom-panels {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  margin-bottom: 20px;
-}
-
-@media (max-width: 1200px) {
-  .bottom-panels {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* 缓存信息 */
 .cache-info {
   text-align: center;
