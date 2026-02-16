@@ -59,12 +59,13 @@
               </div>
             </template>
             <el-table :data="(frequentItems?.dragon_stocks || [])" size="small" :show-header="true">
-              <el-table-column prop="name" label="股票" show-overflow-tooltip sortable />
-              <el-table-column prop="appearance_count" label="上榜次数" align="center" sortable>
+              <el-table-column prop="name" label="股票" show-overflow-tooltip sortable min-width="120">
                 <template #default="{ row }">
-                  <el-tag type="danger" size="small">{{ row.appearance_count }}</el-tag>
+                  <span class="stock-link" @click="goToDetail(row.code)">{{ row.name }}</span>
+                  <!-- <span class="stock-code-small">{{ formatStockCode(row.code) }}</span> -->
                 </template>
               </el-table-column>
+              <el-table-column prop="appearance_count" label="上榜次数" align="center" sortable width="100" />
               <el-table-column prop="total_net_amount" label="累计净额" align="right" sortable>
                 <template #default="{ row }">
                   <span :class="row.total_net_amount >= 0 ? 'positive' : 'negative'">
@@ -72,6 +73,11 @@
                   </span>
                 </template>
               </el-table-column>
+              <!-- <el-table-column label="操作" align="center" width="70">
+                <template #default="{ row }">
+                  <el-button type="primary" size="small" text @click="goToDetail(row.code)">详情</el-button>
+                </template>
+              </el-table-column> -->
             </el-table>
           </el-card>
 
@@ -84,17 +90,23 @@
               </div>
             </template>
             <el-table :data="(frequentItems?.fund_flow_stocks || [])" size="small" :show-header="true">
-              <el-table-column prop="name" label="股票" show-overflow-tooltip sortable />
-              <el-table-column prop="appearance_count" label="上榜次数" align="center" sortable>
+              <el-table-column prop="name" label="股票" show-overflow-tooltip sortable min-width="120">
                 <template #default="{ row }">
-                  <el-tag type="warning" size="small">{{ row.appearance_count }}</el-tag>
+                  <span class="stock-link" @click="goToDetail(row.code)">{{ row.name }}</span>
+                  <!-- <span class="stock-code-small">{{ formatStockCode(row.code) }}</span> -->
                 </template>
               </el-table-column>
+              <el-table-column prop="appearance_count" label="上榜次数" align="center" sortable width="100" />
               <el-table-column prop="avg_fund_amount" label="平均流入" align="right" sortable>
                 <template #default="{ row }">
                   {{ formatAmount(row.avg_fund_amount) }}
                 </template>
               </el-table-column>
+              <!-- <el-table-column label="操作" align="center" width="70">
+                <template #default="{ row }">
+                  <el-button type="primary" size="small" text @click="goToDetail(row.code)">详情</el-button>
+                </template>
+              </el-table-column> -->
             </el-table>
           </el-card>
 
@@ -153,12 +165,13 @@
               </div>
             </template>
             <el-table :data="(frequentItems?.etfs || [])" size="small" :show-header="true">
-              <el-table-column prop="name" label="ETF" show-overflow-tooltip sortable />
-              <el-table-column prop="appearance_count" label="上榜次数" align="center" sortable>
+              <el-table-column prop="name" label="ETF" show-overflow-tooltip sortable min-width="120">
                 <template #default="{ row }">
-                  <el-tag type="info" size="small">{{ row.appearance_count }}</el-tag>
+                  <span class="stock-link" @click="goToDetail(row.code)">{{ row.name }}</span>
+                  <!-- <span class="stock-code-small">{{ formatStockCode(row.code) }}</span> -->
                 </template>
               </el-table-column>
+              <el-table-column prop="appearance_count" label="上榜次数" align="center" sortable width="100" />
               <el-table-column prop="avg_change_rate" label="平均涨跌" align="right" sortable>
                 <template #default="{ row }">
                   <span :class="row.avg_change_rate >= 0 ? 'positive' : 'negative'">
@@ -166,6 +179,11 @@
                   </span>
                 </template>
               </el-table-column>
+              <!-- <el-table-column label="操作" align="center" width="70">
+                <template #default="{ row }">
+                  <el-button type="primary" size="small" text @click="goToDetail(row.code)">详情</el-button>
+                </template>
+              </el-table-column> -->
             </el-table>
           </el-card>
         </div>
@@ -220,8 +238,14 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { ElMessage } from 'element-plus';
 import * as echarts from 'echarts';
+import { useRouter } from 'vue-router';
 import { getHistoryTrend, type HistoryTrendItem, type FrequentItems, type GetHistoryTrendParams } from '@/api/modules/dailyOverview';
-import { formatAmount } from '@/utils/formatters';
+import { formatAmount, formatStockCode } from '@/utils/formatters';
+
+const router = useRouter();
+const goToDetail = (code: string) => {
+  router.push(`/stock-data/detail/${formatStockCode(code)}`);
+};
 
 // 趋势图移动平均周期（突出趋势、弱化日波动）
 const MA_PERIOD = 5;
@@ -1009,6 +1033,20 @@ onUnmounted(() => {
 .negative {
   color: #67c23a;
   font-weight: bold;
+}
+
+/* 股票/ETF 可点击跳转详情 */
+.stock-link {
+  color: #409eff;
+  cursor: pointer;
+}
+.stock-link:hover {
+  text-decoration: underline;
+}
+.stock-code-small {
+  margin-left: 6px;
+  font-size: 12px;
+  color: #909399;
 }
 
 @media (max-width: 1200px) {
