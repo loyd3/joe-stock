@@ -40,10 +40,10 @@
       <el-skeleton :rows="8" animated />
     </div>
 
-    <!-- 数据展示 -->
-    <div v-else-if="historyData && historyData.length > 0">
+    <!-- 数据展示：有历史趋势或高频统计任一即展示 -->
+    <div v-show="!loading && hasAnyData">
       <!-- 高频项统计 -->
-      <div v-if="frequentItems" class="frequent-items-section">
+      <div v-if="hasFrequentItems" class="frequent-items-section">
         <div class="section-header">
           <i class="fa fa-star"></i>
           <span class="section-title">高频统计（期间内出现次数最多）</span>
@@ -58,9 +58,9 @@
                 <span>高频龙虎榜股票</span>
               </div>
             </template>
-            <el-table :data="frequentItems.dragon_stocks.slice(0, 5)" size="small" :show-header="true">
-              <el-table-column prop="name" label="股票" width="80" show-overflow-tooltip />
-              <el-table-column prop="appearance_count" label="上榜次数" width="70" align="center">
+            <el-table :data="(frequentItems?.dragon_stocks || [])" size="small" :show-header="true">
+              <el-table-column prop="name" label="股票" show-overflow-tooltip />
+              <el-table-column prop="appearance_count" label="上榜次数" align="center">
                 <template #default="{ row }">
                   <el-tag type="danger" size="small">{{ row.appearance_count }}</el-tag>
                 </template>
@@ -83,9 +83,9 @@
                 <span>高频资金流入股票</span>
               </div>
             </template>
-            <el-table :data="frequentItems.fund_flow_stocks.slice(0, 5)" size="small" :show-header="true">
-              <el-table-column prop="name" label="股票" width="80" show-overflow-tooltip />
-              <el-table-column prop="appearance_count" label="上榜次数" width="70" align="center">
+            <el-table :data="(frequentItems?.fund_flow_stocks || [])" size="small" :show-header="true">
+              <el-table-column prop="name" label="股票" show-overflow-tooltip />
+              <el-table-column prop="appearance_count" label="上榜次数" align="center">
                 <template #default="{ row }">
                   <el-tag type="warning" size="small">{{ row.appearance_count }}</el-tag>
                 </template>
@@ -106,9 +106,9 @@
                 <span>高频热门行业</span>
               </div>
             </template>
-            <el-table :data="frequentItems.industries.slice(0, 5)" size="small" :show-header="true">
-              <el-table-column prop="name" label="行业" width="100" show-overflow-tooltip />
-              <el-table-column prop="appearance_count" label="上榜次数" width="70" align="center">
+            <el-table :data="(frequentItems?.industries || [])" size="small" :show-header="true">
+              <el-table-column prop="name" label="行业" show-overflow-tooltip />
+              <el-table-column prop="appearance_count" label="上榜次数" align="center">
                 <template #default="{ row }">
                   <el-tag type="primary" size="small">{{ row.appearance_count }}</el-tag>
                 </template>
@@ -129,9 +129,9 @@
                 <span>高频热门概念</span>
               </div>
             </template>
-            <el-table :data="frequentItems.concepts.slice(0, 5)" size="small" :show-header="true">
-              <el-table-column prop="name" label="概念" width="100" show-overflow-tooltip />
-              <el-table-column prop="appearance_count" label="上榜次数" width="70" align="center">
+            <el-table :data="(frequentItems?.concepts || [])" size="small" :show-header="true">
+              <el-table-column prop="name" label="概念" show-overflow-tooltip />
+              <el-table-column prop="appearance_count" label="上榜次数" align="center">
                 <template #default="{ row }">
                   <el-tag type="success" size="small">{{ row.appearance_count }}</el-tag>
                 </template>
@@ -152,9 +152,9 @@
                 <span>高频活跃ETF</span>
               </div>
             </template>
-            <el-table :data="frequentItems.etfs.slice(0, 5)" size="small" :show-header="true">
-              <el-table-column prop="name" label="ETF" width="100" show-overflow-tooltip />
-              <el-table-column prop="appearance_count" label="上榜次数" width="70" align="center">
+            <el-table :data="(frequentItems?.etfs || [])" size="small" :show-header="true">
+              <el-table-column prop="name" label="ETF" show-overflow-tooltip />
+              <el-table-column prop="appearance_count" label="上榜次数" align="center">
                 <template #default="{ row }">
                   <el-tag type="info" size="small">{{ row.appearance_count }}</el-tag>
                 </template>
@@ -171,8 +171,8 @@
         </div>
       </div>
 
-      <!-- 图表展示 -->
-      <div class="charts-container">
+      <!-- 图表展示：仅在有历史数据时显示 -->
+      <div v-if="historyData && historyData.length > 0" class="charts-container">
       <!-- 市场涨跌趋势图 -->
       <div class="chart-item">
         <div class="chart-title">市场涨跌趋势</div>
@@ -211,16 +211,33 @@
       </div>
     </div>
 
-    <!-- 无数据提示 -->
-    <el-empty v-else description="暂无历史数据" />
+    <!-- 无数据提示：仅当既无历史也无高频统计时显示 -->
+    <el-empty v-show="!loading && !hasAnyData" description="暂无历史数据" />
   </el-card>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { ElMessage } from 'element-plus';
 import * as echarts from 'echarts';
 import { getHistoryTrend, type HistoryTrendItem, type FrequentItems } from '@/api/modules/dailyOverview';
+import { formatAmount } from '@/utils/formatters';
+
+// 是否有高频统计数据（无 history 时也可仅展示高频统计）
+const hasFrequentItems = computed(() => {
+  const fi = frequentItems.value;
+  if (!fi || typeof fi !== 'object') return false;
+  return (
+    (fi.dragon_stocks?.length ?? 0) > 0 ||
+    (fi.fund_flow_stocks?.length ?? 0) > 0 ||
+    (fi.industries?.length ?? 0) > 0 ||
+    (fi.concepts?.length ?? 0) > 0 ||
+    (fi.etfs?.length ?? 0) > 0
+  );
+});
+
+// 是否有可展示内容（历史趋势或高频统计任一即可）
+const hasAnyData = computed(() => (historyData.value?.length ?? 0) > 0 || hasFrequentItems.value);
 
 // 响应式数据
 const dateMode = ref<'quick' | 'custom'>('quick');
@@ -267,13 +284,27 @@ const loadHistoryTrend = async () => {
     const response = await getHistoryTrend(params);
 
     if (response.status === 'success') {
-      historyData.value = response.data.history;
-      frequentItems.value = response.data.frequent_items;
+      const data = response.data ?? {};
+      historyData.value = Array.isArray(data.history) ? data.history : [];
+      frequentItems.value = data.frequent_items && typeof data.frequent_items === 'object'
+        ? {
+            dragon_stocks: data.frequent_items.dragon_stocks ?? [],
+            fund_flow_stocks: data.frequent_items.fund_flow_stocks ?? [],
+            industries: data.frequent_items.industries ?? [],
+            concepts: data.frequent_items.concepts ?? [],
+            etfs: data.frequent_items.etfs ?? []
+          }
+        : { dragon_stocks: [], fund_flow_stocks: [], industries: [], concepts: [], etfs: [] };
 
-      // 等待DOM更新后初始化图表
-      setTimeout(() => {
+      // 先关闭 loading，让图表容器所在区域变为可见，否则容器宽高为 0，ECharts 无法正确渲染
+      loading.value = false;
+      // 等待 DOM 更新且图表容器已参与布局后再初始化
+      await nextTick();
+      if (historyData.value.length > 0) {
         initCharts();
-      }, 100);
+        // 布局稳定后再 resize 一次，确保尺寸正确
+        setTimeout(handleResize, 200);
+      }
     } else {
       ElMessage.error(response.message || '加载历史趋势数据失败');
     }
@@ -321,17 +352,6 @@ const handleDateRangeChange = () => {
   }
 };
 
-// 格式化金额
-const formatAmount = (amount: number): string => {
-  if (amount >= 100000000) {
-    return (amount / 100000000).toFixed(2) + '亿';
-  } else if (amount >= 10000) {
-    return (amount / 10000).toFixed(2) + '万';
-  }
-  return amount.toFixed(2);
-};
-
-// 初始化所有图表
 const initCharts = () => {
   if (!historyData.value || historyData.value.length === 0) return;
 
@@ -353,10 +373,10 @@ const initMarketTrendChart = () => {
 
   marketChartInstance = echarts.init(marketTrendChart.value);
 
-  const dates = historyData.value.map(item => item.date);
-  const upCounts = historyData.value.map(item => item.up_count);
-  const downCounts = historyData.value.map(item => item.down_count);
-  const avgChangeRates = historyData.value.map(item => item.avg_change_rate);
+  const dates = historyData.value.map(item => (item.date && typeof item.date === 'string') ? item.date : String(item.date ?? ''));
+  const upCounts = historyData.value.map(item => Number(item.up_count) || 0);
+  const downCounts = historyData.value.map(item => Number(item.down_count) || 0);
+  const avgChangeRates = historyData.value.map(item => Number(item.avg_change_rate) || 0);
 
   const option = {
     tooltip: {
@@ -448,9 +468,9 @@ const initFundFlowChart = () => {
 
   fundChartInstance = echarts.init(fundFlowChart.value);
 
-  const dates = historyData.value.map(item => item.date);
-  const mainInflows = historyData.value.map(item => (item.main_inflow / 100000000).toFixed(2));
-  const retailInflows = historyData.value.map(item => (item.retail_inflow / 100000000).toFixed(2));
+  const dates = historyData.value.map(item => (item.date && typeof item.date === 'string') ? item.date : String(item.date ?? ''));
+  const mainInflows = historyData.value.map(item => Number((Number(item.main_inflow) / 100000000).toFixed(2)));
+  const retailInflows = historyData.value.map(item => Number((Number(item.retail_inflow) / 100000000).toFixed(2)));
 
   const option = {
     tooltip: {
@@ -524,9 +544,9 @@ const initLimitTrendChart = () => {
 
   limitChartInstance = echarts.init(limitTrendChart.value);
 
-  const dates = historyData.value.map(item => item.date);
-  const limitUpCounts = historyData.value.map(item => item.limit_up_count);
-  const limitDownCounts = historyData.value.map(item => item.limit_down_count);
+  const dates = historyData.value.map(item => (item.date && typeof item.date === 'string') ? item.date : String(item.date ?? ''));
+  const limitUpCounts = historyData.value.map(item => Number(item.limit_up_count) || 0);
+  const limitDownCounts = historyData.value.map(item => Number(item.limit_down_count) || 0);
 
   const option = {
     tooltip: {
@@ -585,9 +605,9 @@ const initVolumeTrendChart = () => {
 
   volumeChartInstance = echarts.init(volumeTrendChart.value);
 
-  const dates = historyData.value.map(item => item.date);
-  const volumes = historyData.value.map(item => (item.total_volume / 100000000).toFixed(2));
-  const amounts = historyData.value.map(item => (item.total_amount / 100000000).toFixed(2));
+  const dates = historyData.value.map(item => (item.date && typeof item.date === 'string') ? item.date : String(item.date ?? ''));
+  const volumes = historyData.value.map(item => Number((Number(item.total_volume) / 100000000).toFixed(2)));
+  const amounts = historyData.value.map(item => Number((Number(item.total_amount) / 100000000).toFixed(2)));
 
   const option = {
     tooltip: {
@@ -657,10 +677,10 @@ const initEtfTrendChart = () => {
 
   etfChartInstance = echarts.init(etfTrendChart.value);
 
-  const dates = historyData.value.map(item => item.date);
-  const etfCounts = historyData.value.map(item => item.etf_count);
-  const etfAvgChangeRates = historyData.value.map(item => item.etf_avg_change_rate);
-  const etfAmounts = historyData.value.map(item => (item.etf_total_amount / 100000000).toFixed(2));
+  const dates = historyData.value.map(item => (item.date && typeof item.date === 'string') ? item.date : String(item.date ?? ''));
+  const etfCounts = historyData.value.map(item => Number(item.etf_count) || 0);
+  const etfAvgChangeRates = historyData.value.map(item => Number(item.etf_avg_change_rate) || 0);
+  const etfAmounts = historyData.value.map(item => Number((Number(item.etf_total_amount) / 100000000).toFixed(2)));
 
   const option = {
     tooltip: {
@@ -753,11 +773,11 @@ const initDragonTrendChart = () => {
 
   dragonChartInstance = echarts.init(dragonTrendChart.value);
 
-  const dates = historyData.value.map(item => item.date);
-  const dragonTotalCounts = historyData.value.map(item => item.dragon_total_count);
-  const dragonNetBuyCounts = historyData.value.map(item => item.dragon_net_buy_count);
-  const dragonNetSellCounts = historyData.value.map(item => item.dragon_net_sell_count);
-  const dragonTotalNets = historyData.value.map(item => (item.dragon_total_net / 100000000).toFixed(2));
+  const dates = historyData.value.map(item => (item.date && typeof item.date === 'string') ? item.date : String(item.date ?? ''));
+  const dragonTotalCounts = historyData.value.map(item => Number(item.dragon_total_count) || 0);
+  const dragonNetBuyCounts = historyData.value.map(item => Number(item.dragon_net_buy_count) || 0);
+  const dragonNetSellCounts = historyData.value.map(item => Number(item.dragon_net_sell_count) || 0);
+  const dragonTotalNets = historyData.value.map(item => Number((Number(item.dragon_total_net) / 100000000).toFixed(2)));
 
   const option = {
     tooltip: {
