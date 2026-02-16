@@ -7,7 +7,7 @@
           <span class="panel-title">历史趋势分析</span>
         </div>
         <div class="header-right">
-          <el-radio-group v-model="dateMode" size="small" @change="handleDateModeChange" style="margin-right: 10px;">
+          <el-radio-group v-model="dateMode" size="small" style="margin-right: 10px;" @change="handleDateModeChange">
             <el-radio-button label="quick">快捷选择</el-radio-button>
             <el-radio-button label="custom">自定义日期</el-radio-button>
           </el-radio-group>
@@ -27,9 +27,9 @@
             end-placeholder="结束日期"
             format="YYYY-MM-DD"
             value-format="YYYY-MM-DD"
+            size="small"
             :disabled-date="disabledDate"
             @change="handleDateRangeChange"
-            size="small"
           />
         </div>
       </div>
@@ -59,13 +59,13 @@
               </div>
             </template>
             <el-table :data="(frequentItems?.dragon_stocks || [])" size="small" :show-header="true">
-              <el-table-column prop="name" label="股票" show-overflow-tooltip />
-              <el-table-column prop="appearance_count" label="上榜次数" align="center">
+              <el-table-column prop="name" label="股票" show-overflow-tooltip sortable />
+              <el-table-column prop="appearance_count" label="上榜次数" align="center" sortable>
                 <template #default="{ row }">
                   <el-tag type="danger" size="small">{{ row.appearance_count }}</el-tag>
                 </template>
               </el-table-column>
-              <el-table-column prop="total_net_amount" label="累计净额" align="right">
+              <el-table-column prop="total_net_amount" label="累计净额" align="right" sortable>
                 <template #default="{ row }">
                   <span :class="row.total_net_amount >= 0 ? 'positive' : 'negative'">
                     {{ formatAmount(row.total_net_amount) }}
@@ -84,13 +84,13 @@
               </div>
             </template>
             <el-table :data="(frequentItems?.fund_flow_stocks || [])" size="small" :show-header="true">
-              <el-table-column prop="name" label="股票" show-overflow-tooltip />
-              <el-table-column prop="appearance_count" label="上榜次数" align="center">
+              <el-table-column prop="name" label="股票" show-overflow-tooltip sortable />
+              <el-table-column prop="appearance_count" label="上榜次数" align="center" sortable>
                 <template #default="{ row }">
                   <el-tag type="warning" size="small">{{ row.appearance_count }}</el-tag>
                 </template>
               </el-table-column>
-              <el-table-column prop="avg_fund_amount" label="平均流入" align="right">
+              <el-table-column prop="avg_fund_amount" label="平均流入" align="right" sortable>
                 <template #default="{ row }">
                   {{ formatAmount(row.avg_fund_amount) }}
                 </template>
@@ -107,13 +107,13 @@
               </div>
             </template>
             <el-table :data="(frequentItems?.industries || [])" size="small" :show-header="true">
-              <el-table-column prop="name" label="行业" show-overflow-tooltip />
-              <el-table-column prop="appearance_count" label="上榜次数" align="center">
+              <el-table-column prop="name" label="行业" show-overflow-tooltip sortable />
+              <el-table-column prop="appearance_count" label="上榜次数" align="center" sortable>
                 <template #default="{ row }">
                   <el-tag type="primary" size="small">{{ row.appearance_count }}</el-tag>
                 </template>
               </el-table-column>
-              <el-table-column prop="avg_net_inflow" label="平均流入" align="right">
+              <el-table-column prop="avg_net_inflow" label="平均流入" align="right" sortable>
                 <template #default="{ row }">
                   {{ formatAmount(row.avg_net_inflow) }}
                 </template>
@@ -130,13 +130,13 @@
               </div>
             </template>
             <el-table :data="(frequentItems?.concepts || [])" size="small" :show-header="true">
-              <el-table-column prop="name" label="概念" show-overflow-tooltip />
-              <el-table-column prop="appearance_count" label="上榜次数" align="center">
+              <el-table-column prop="name" label="概念" show-overflow-tooltip sortable />
+              <el-table-column prop="appearance_count" label="上榜次数" align="center" sortable>
                 <template #default="{ row }">
                   <el-tag type="success" size="small">{{ row.appearance_count }}</el-tag>
                 </template>
               </el-table-column>
-              <el-table-column prop="avg_net_inflow" label="平均流入" align="right">
+              <el-table-column prop="avg_net_inflow" label="平均流入" align="right" sortable>
                 <template #default="{ row }">
                   {{ formatAmount(row.avg_net_inflow) }}
                 </template>
@@ -153,13 +153,13 @@
               </div>
             </template>
             <el-table :data="(frequentItems?.etfs || [])" size="small" :show-header="true">
-              <el-table-column prop="name" label="ETF" show-overflow-tooltip />
-              <el-table-column prop="appearance_count" label="上榜次数" align="center">
+              <el-table-column prop="name" label="ETF" show-overflow-tooltip sortable />
+              <el-table-column prop="appearance_count" label="上榜次数" align="center" sortable>
                 <template #default="{ row }">
                   <el-tag type="info" size="small">{{ row.appearance_count }}</el-tag>
                 </template>
               </el-table-column>
-              <el-table-column prop="avg_change_rate" label="平均涨跌" align="right">
+              <el-table-column prop="avg_change_rate" label="平均涨跌" align="right" sortable>
                 <template #default="{ row }">
                   <span :class="row.avg_change_rate >= 0 ? 'positive' : 'negative'">
                     {{ row.avg_change_rate }}%
@@ -220,8 +220,46 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { ElMessage } from 'element-plus';
 import * as echarts from 'echarts';
-import { getHistoryTrend, type HistoryTrendItem, type FrequentItems } from '@/api/modules/dailyOverview';
+import { getHistoryTrend, type HistoryTrendItem, type FrequentItems, type GetHistoryTrendParams } from '@/api/modules/dailyOverview';
 import { formatAmount } from '@/utils/formatters';
+
+// 趋势图移动平均周期（突出趋势、弱化日波动）
+const MA_PERIOD = 5;
+
+/** 计算简单移动平均，前 (period-1) 项为 null，便于图表只绘制有效段 */
+function movingAverage(values: number[], period: number): (number | null)[] {
+  if (period < 1 || values.length === 0) return values.map(() => null);
+  const result: (number | null)[] = [];
+  for (let i = 0; i < values.length; i++) {
+    if (i < period - 1) {
+      result.push(null);
+    } else {
+      let sum = 0;
+      for (let j = 0; j < period; j++) sum += values[i - j];
+      result.push(Number((sum / period).toFixed(4)));
+    }
+  }
+  return result;
+}
+
+/** 计算累计和（用于资金等累计趋势） */
+function cumulativeSum(values: number[]): number[] {
+  const result: number[] = [];
+  let sum = 0;
+  for (const v of values) {
+    sum += v;
+    result.push(Number(sum.toFixed(2)));
+  }
+  return result;
+}
+
+/** 日期显示格式：超过 20 个点用 MM-dd，否则用 YYYY-MM-DD */
+function formatChartDate(dateStr: string, total: number): string {
+  if (!dateStr) return '';
+  const d = dateStr.slice(0, 10);
+  if (total > 20) return d.slice(5); // MM-DD
+  return d;
+}
 
 // 是否有高频统计数据（无 history 时也可仅展示高频统计）
 const hasFrequentItems = computed(() => {
@@ -267,19 +305,9 @@ const loadHistoryTrend = async () => {
   loading.value = true;
 
   try {
-    let params: any = {};
-
-    // 根据日期模式构建参数
-    if (dateMode.value === 'custom' && dateRange.value) {
-      params = {
-        start_date: dateRange.value[0],
-        end_date: dateRange.value[1]
-      };
-    } else {
-      params = {
-        days: selectedDays.value
-      };
-    }
+    const params: GetHistoryTrendParams = dateMode.value === 'custom' && dateRange.value
+      ? { start_date: dateRange.value[0], end_date: dateRange.value[1] }
+      : { days: selectedDays.value };
 
     const response = await getHistoryTrend(params);
 
@@ -308,8 +336,8 @@ const loadHistoryTrend = async () => {
     } else {
       ElMessage.error(response.message || '加载历史趋势数据失败');
     }
-  } catch (err: any) {
-    ElMessage.error(err.message || '网络请求失败');
+  } catch (err: unknown) {
+    ElMessage.error(err instanceof Error ? err.message : '网络请求失败');
   } finally {
     loading.value = false;
   }
@@ -363,7 +391,7 @@ const initCharts = () => {
   initDragonTrendChart();
 };
 
-// 初始化市场涨跌趋势图
+// 初始化市场涨跌趋势图：净涨家数 + 平均涨跌幅，突出 5 日趋势线
 const initMarketTrendChart = () => {
   if (!marketTrendChart.value) return;
 
@@ -373,84 +401,82 @@ const initMarketTrendChart = () => {
 
   marketChartInstance = echarts.init(marketTrendChart.value);
 
-  const dates = historyData.value.map(item => (item.date && typeof item.date === 'string') ? item.date : String(item.date ?? ''));
-  const upCounts = historyData.value.map(item => Number(item.up_count) || 0);
-  const downCounts = historyData.value.map(item => Number(item.down_count) || 0);
-  const avgChangeRates = historyData.value.map(item => Number(item.avg_change_rate) || 0);
+  const raw = historyData.value;
+  const dates = raw.map(item => formatChartDate(String(item?.date ?? ''), raw.length));
+  const upCounts = raw.map(item => Number(item.up_count) || 0);
+  const downCounts = raw.map(item => Number(item.down_count) || 0);
+  const netUp = upCounts.map((u, i) => u - downCounts[i]); // 净涨家数：正=偏多
+  const avgChangeRates = raw.map(item => Number(item.avg_change_rate) || 0);
+
+  const netUpMA = movingAverage(netUp, MA_PERIOD);
+  const avgRateMA = movingAverage(avgChangeRates, MA_PERIOD);
 
   const option = {
     tooltip: {
       trigger: 'axis',
-      axisPointer: {
-        type: 'cross'
+      axisPointer: { type: 'cross' },
+      formatter: (items: Array<{ dataIndex?: number; seriesName?: string; marker?: string; value?: number | string }>) => {
+        const i = items?.[0]?.dataIndex;
+        if (i == null) return '';
+        const d = raw[i]?.date ?? dates[i];
+        let s = `${d}<br/>`;
+        items.forEach((it) => { s += `${it.marker} ${it.seriesName}: ${it.value ?? '-'}<br/>`; });
+        return s;
       }
     },
     legend: {
-      data: ['上涨家数', '下跌家数', '平均涨跌幅']
+      data: ['净涨家数', '净涨家数(5日均)', '平均涨跌幅(%)', '平均涨跌幅(5日均)'],
+      bottom: 0
     },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
-      containLabel: true
-    },
+    grid: { left: '3%', right: '4%', bottom: '15%', top: '8%', containLabel: true },
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: dates
+      data: dates,
+      axisLabel: { rotate: raw.length > 25 ? 35 : 0, interval: raw.length > 30 ? Math.ceil(raw.length / 10) : 0 }
     },
     yAxis: [
-      {
-        type: 'value',
-        name: '家数',
-        position: 'left'
-      },
-      {
-        type: 'value',
-        name: '涨跌幅(%)',
-        position: 'right'
-      }
+      { type: 'value', name: '净涨家数', position: 'left', axisLine: { show: true }, splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } } },
+      { type: 'value', name: '涨跌幅(%)', position: 'right', axisLine: { show: true }, splitLine: { show: false } }
     ],
     series: [
       {
-        name: '上涨家数',
-        type: 'line',
-        data: upCounts,
-        smooth: true,
+        name: '净涨家数',
+        type: 'bar',
+        data: netUp,
         itemStyle: {
-          color: '#f56c6c'
-        },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(245, 108, 108, 0.3)' },
-            { offset: 1, color: 'rgba(245, 108, 108, 0.1)' }
-          ])
+          color: (p: { value?: number }) => ((p.value ?? 0) >= 0 ? 'rgba(245,108,108,0.5)' : 'rgba(103,194,58,0.5)')
         }
       },
       {
-        name: '下跌家数',
+        name: '净涨家数(5日均)',
         type: 'line',
-        data: downCounts,
+        data: netUpMA,
         smooth: true,
-        itemStyle: {
-          color: '#67c23a'
-        },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(103, 194, 58, 0.3)' },
-            { offset: 1, color: 'rgba(103, 194, 58, 0.1)' }
-          ])
-        }
+        symbol: 'none',
+        lineStyle: { width: 3, color: '#f56c6c' },
+        itemStyle: { color: '#f56c6c' }
       },
       {
-        name: '平均涨跌幅',
+        name: '平均涨跌幅(%)',
         type: 'line',
         yAxisIndex: 1,
         data: avgChangeRates,
         smooth: true,
-        itemStyle: {
-          color: '#409eff'
-        }
+        symbol: 'circle',
+        symbolSize: 4,
+        itemStyle: { color: '#409eff' },
+        lineStyle: { width: 1, opacity: 0.7 }
+      },
+      {
+        name: '平均涨跌幅(5日均)',
+        type: 'line',
+        yAxisIndex: 1,
+        data: avgRateMA,
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { width: 3, color: '#409eff' },
+        itemStyle: { color: '#409eff' }
       }
     ]
   };
@@ -458,7 +484,7 @@ const initMarketTrendChart = () => {
   marketChartInstance.setOption(option);
 };
 
-// 初始化资金流向趋势图
+// 初始化资金流向趋势图：每日主力/散户 + 5日均线 + 累计主力净流入（趋势）
 const initFundFlowChart = () => {
   if (!fundFlowChart.value) return;
 
@@ -468,65 +494,83 @@ const initFundFlowChart = () => {
 
   fundChartInstance = echarts.init(fundFlowChart.value);
 
-  const dates = historyData.value.map(item => (item.date && typeof item.date === 'string') ? item.date : String(item.date ?? ''));
-  const mainInflows = historyData.value.map(item => Number((Number(item.main_inflow) / 100000000).toFixed(2)));
-  const retailInflows = historyData.value.map(item => Number((Number(item.retail_inflow) / 100000000).toFixed(2)));
+  const raw = historyData.value;
+  const dates = raw.map(item => formatChartDate(String(item?.date ?? ''), raw.length));
+  const mainInflows = raw.map(item => Number((Number(item.main_inflow) / 100000000).toFixed(2)));
+  const retailInflows = raw.map(item => Number((Number(item.retail_inflow) / 100000000).toFixed(2)));
+  const mainMA = movingAverage(mainInflows, MA_PERIOD);
+  const retailMA = movingAverage(retailInflows, MA_PERIOD);
+  const mainCumulative = cumulativeSum(mainInflows);
 
   const option = {
     tooltip: {
       trigger: 'axis',
-      axisPointer: {
-        type: 'cross'
+      axisPointer: { type: 'cross' },
+      formatter: (items: Array<{ dataIndex?: number; seriesName?: string; marker?: string; value?: number | string }>) => {
+        const i = items?.[0]?.dataIndex;
+        if (i == null) return '';
+        let s = `${raw[i]?.date ?? dates[i]}<br/>`;
+        items.forEach((it) => { s += `${it.marker} ${it.seriesName}: ${it.value != null ? it.value + ' 亿元' : '-'}<br/>`; });
+        return s;
       }
     },
     legend: {
-      data: ['主力资金', '散户资金']
+      data: ['主力净流入(日)', '主力(5日均)', '散户净流入(日)', '散户(5日均)', '累计主力净流入'],
+      bottom: 0
     },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
-      containLabel: true
-    },
+    grid: { left: '3%', right: '4%', bottom: '18%', top: '8%', containLabel: true },
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: dates
+      data: dates,
+      axisLabel: { rotate: raw.length > 25 ? 35 : 0, interval: raw.length > 30 ? Math.ceil(raw.length / 10) : 0 }
     },
-    yAxis: {
-      type: 'value',
-      name: '资金流向(亿元)'
-    },
+    yAxis: [
+      { type: 'value', name: '当日(亿元)', position: 'left', splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } } },
+      { type: 'value', name: '累计(亿元)', position: 'right', splitLine: { show: false } }
+    ],
     series: [
       {
-        name: '主力资金',
-        type: 'line',
+        name: '主力净流入(日)',
+        type: 'bar',
         data: mainInflows,
-        smooth: true,
-        itemStyle: {
-          color: '#e6a23c'
-        },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(230, 162, 60, 0.3)' },
-            { offset: 1, color: 'rgba(230, 162, 60, 0.1)' }
-          ])
-        }
+        itemStyle: { color: (p: { value?: number }) => ((p.value ?? 0) >= 0 ? 'rgba(230,162,60,0.6)' : 'rgba(230,162,60,0.3)') }
       },
       {
-        name: '散户资金',
+        name: '主力(5日均)',
+        type: 'line',
+        data: mainMA,
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { width: 3, color: '#e6a23c' }
+      },
+      {
+        name: '散户净流入(日)',
         type: 'line',
         data: retailInflows,
         smooth: true,
-        itemStyle: {
-          color: '#909399'
-        },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(144, 147, 153, 0.3)' },
-            { offset: 1, color: 'rgba(144, 147, 153, 0.1)' }
-          ])
-        }
+        symbol: 'circle',
+        symbolSize: 3,
+        lineStyle: { width: 1, opacity: 0.6 },
+        itemStyle: { color: '#909399' }
+      },
+      {
+        name: '散户(5日均)',
+        type: 'line',
+        data: retailMA,
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { width: 2, color: '#909399' }
+      },
+      {
+        name: '累计主力净流入',
+        type: 'line',
+        yAxisIndex: 1,
+        data: mainCumulative,
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { width: 2, type: 'dashed', color: '#b8860b' },
+        itemStyle: { color: '#b8860b' }
       }
     ]
   };
@@ -534,7 +578,7 @@ const initFundFlowChart = () => {
   fundChartInstance.setOption(option);
 };
 
-// 初始化涨停跌停趋势图
+// 初始化涨停跌停趋势图：柱状 + 涨停-跌停 情绪线及 5 日均线
 const initLimitTrendChart = () => {
   if (!limitTrendChart.value) return;
 
@@ -544,50 +588,54 @@ const initLimitTrendChart = () => {
 
   limitChartInstance = echarts.init(limitTrendChart.value);
 
-  const dates = historyData.value.map(item => (item.date && typeof item.date === 'string') ? item.date : String(item.date ?? ''));
-  const limitUpCounts = historyData.value.map(item => Number(item.limit_up_count) || 0);
-  const limitDownCounts = historyData.value.map(item => Number(item.limit_down_count) || 0);
+  const raw = historyData.value;
+  const dates = raw.map(item => formatChartDate(String(item?.date ?? ''), raw.length));
+  const limitUpCounts = raw.map(item => Number(item.limit_up_count) || 0);
+  const limitDownCounts = raw.map(item => Number(item.limit_down_count) || 0);
+  const limitDiff = limitUpCounts.map((u, i) => u - limitDownCounts[i]);
+  const limitDiffMA = movingAverage(limitDiff, MA_PERIOD);
 
   const option = {
     tooltip: {
       trigger: 'axis',
-      axisPointer: {
-        type: 'shadow'
-      }
+      axisPointer: { type: 'cross' }
     },
     legend: {
-      data: ['涨停', '跌停']
+      data: ['涨停', '跌停', '涨停-跌停(情绪)', '情绪(5日均)'],
+      bottom: 0
     },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
-      containLabel: true
-    },
+    grid: { left: '3%', right: '4%', bottom: '15%', top: '8%', containLabel: true },
     xAxis: {
       type: 'category',
-      data: dates
+      data: dates,
+      axisLabel: { rotate: raw.length > 25 ? 35 : 0, interval: raw.length > 30 ? Math.ceil(raw.length / 10) : 0 }
     },
-    yAxis: {
-      type: 'value',
-      name: '家数'
-    },
+    yAxis: [
+      { type: 'value', name: '家数', position: 'left', splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } } },
+      { type: 'value', name: '情绪(正=偏多)', position: 'right', splitLine: { show: false } }
+    ],
     series: [
+      { name: '涨停', type: 'bar', data: limitUpCounts, itemStyle: { color: '#f56c6c' } },
+      { name: '跌停', type: 'bar', data: limitDownCounts, itemStyle: { color: '#67c23a' } },
       {
-        name: '涨停',
-        type: 'bar',
-        data: limitUpCounts,
-        itemStyle: {
-          color: '#f56c6c'
-        }
+        name: '涨停-跌停(情绪)',
+        type: 'line',
+        yAxisIndex: 1,
+        data: limitDiff,
+        symbol: 'circle',
+        symbolSize: 4,
+        lineStyle: { width: 1, opacity: 0.7 },
+        itemStyle: { color: '#909399' }
       },
       {
-        name: '跌停',
-        type: 'bar',
-        data: limitDownCounts,
-        itemStyle: {
-          color: '#67c23a'
-        }
+        name: '情绪(5日均)',
+        type: 'line',
+        yAxisIndex: 1,
+        data: limitDiffMA,
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { width: 3, color: '#303133' },
+        itemStyle: { color: '#303133' }
       }
     ]
   };
@@ -595,7 +643,7 @@ const initLimitTrendChart = () => {
   limitChartInstance.setOption(option);
 };
 
-// 初始化成交量趋势图
+// 初始化成交量趋势图：成交量柱状 + 成交量/成交额 5 日均线突出趋势
 const initVolumeTrendChart = () => {
   if (!volumeTrendChart.value) return;
 
@@ -605,61 +653,66 @@ const initVolumeTrendChart = () => {
 
   volumeChartInstance = echarts.init(volumeTrendChart.value);
 
-  const dates = historyData.value.map(item => (item.date && typeof item.date === 'string') ? item.date : String(item.date ?? ''));
-  const volumes = historyData.value.map(item => Number((Number(item.total_volume) / 100000000).toFixed(2)));
-  const amounts = historyData.value.map(item => Number((Number(item.total_amount) / 100000000).toFixed(2)));
+  const raw = historyData.value;
+  const dates = raw.map(item => formatChartDate(String(item?.date ?? ''), raw.length));
+  const volumes = raw.map(item => Number((Number(item.total_volume) / 100000000).toFixed(2)));
+  const amounts = raw.map(item => Number((Number(item.total_amount) / 100000000).toFixed(2)));
+  const volumeMA = movingAverage(volumes, MA_PERIOD);
+  const amountMA = movingAverage(amounts, MA_PERIOD);
 
   const option = {
     tooltip: {
       trigger: 'axis',
-      axisPointer: {
-        type: 'cross'
-      }
+      axisPointer: { type: 'cross' }
     },
     legend: {
-      data: ['成交量', '成交额']
+      data: ['成交量(亿股)', '成交量(5日均)', '成交额(亿元)', '成交额(5日均)'],
+      bottom: 0
     },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
-      containLabel: true
-    },
+    grid: { left: '3%', right: '4%', bottom: '15%', top: '8%', containLabel: true },
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: dates
+      data: dates,
+      axisLabel: { rotate: raw.length > 25 ? 35 : 0, interval: raw.length > 30 ? Math.ceil(raw.length / 10) : 0 }
     },
     yAxis: [
-      {
-        type: 'value',
-        name: '成交量(亿股)',
-        position: 'left'
-      },
-      {
-        type: 'value',
-        name: '成交额(亿元)',
-        position: 'right'
-      }
+      { type: 'value', name: '成交量(亿股)', position: 'left', splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } } },
+      { type: 'value', name: '成交额(亿元)', position: 'right', splitLine: { show: false } }
     ],
     series: [
       {
-        name: '成交量',
+        name: '成交量(亿股)',
         type: 'bar',
         data: volumes,
-        itemStyle: {
-          color: '#409eff'
-        }
+        itemStyle: { color: 'rgba(64,158,255,0.6)' }
       },
       {
-        name: '成交额',
+        name: '成交量(5日均)',
+        type: 'line',
+        data: volumeMA,
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { width: 3, color: '#409eff' }
+      },
+      {
+        name: '成交额(亿元)',
         type: 'line',
         yAxisIndex: 1,
         data: amounts,
+        symbol: 'circle',
+        symbolSize: 3,
+        lineStyle: { width: 1, opacity: 0.6 },
+        itemStyle: { color: '#e6a23c' }
+      },
+      {
+        name: '成交额(5日均)',
+        type: 'line',
+        yAxisIndex: 1,
+        data: amountMA,
         smooth: true,
-        itemStyle: {
-          color: '#e6a23c'
-        }
+        symbol: 'none',
+        lineStyle: { width: 3, color: '#e6a23c' }
       }
     ]
   };
@@ -667,7 +720,7 @@ const initVolumeTrendChart = () => {
   volumeChartInstance.setOption(option);
 };
 
-// 初始化ETF市场趋势图
+// 初始化ETF市场趋势图：平均涨跌幅 + 5日均线（主趋势），成交额 5 日均线（右轴）
 const initEtfTrendChart = () => {
   if (!etfTrendChart.value) return;
 
@@ -677,85 +730,69 @@ const initEtfTrendChart = () => {
 
   etfChartInstance = echarts.init(etfTrendChart.value);
 
-  const dates = historyData.value.map(item => (item.date && typeof item.date === 'string') ? item.date : String(item.date ?? ''));
-  const etfCounts = historyData.value.map(item => Number(item.etf_count) || 0);
-  const etfAvgChangeRates = historyData.value.map(item => Number(item.etf_avg_change_rate) || 0);
-  const etfAmounts = historyData.value.map(item => Number((Number(item.etf_total_amount) / 100000000).toFixed(2)));
+  const raw = historyData.value;
+  const dates = raw.map(item => formatChartDate(String(item?.date ?? ''), raw.length));
+  const etfAvgChangeRates = raw.map(item => Number(item.etf_avg_change_rate) || 0);
+  const etfAmounts = raw.map(item => Number((Number(item.etf_total_amount) / 100000000).toFixed(2)));
+  const rateMA = movingAverage(etfAvgChangeRates, MA_PERIOD);
+  const amountMA = movingAverage(etfAmounts, MA_PERIOD);
 
   const option = {
     tooltip: {
       trigger: 'axis',
-      axisPointer: {
-        type: 'cross'
-      }
+      axisPointer: { type: 'cross' }
     },
     legend: {
-      data: ['ETF数量', 'ETF平均涨跌幅', 'ETF成交额']
+      data: ['ETF平均涨跌幅(%)', '涨跌幅(5日均)', 'ETF成交额(亿元)', '成交额(5日均)'],
+      bottom: 0
     },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
-      containLabel: true
-    },
+    grid: { left: '3%', right: '4%', bottom: '15%', top: '8%', containLabel: true },
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: dates
+      data: dates,
+      axisLabel: { rotate: raw.length > 25 ? 35 : 0, interval: raw.length > 30 ? Math.ceil(raw.length / 10) : 0 }
     },
     yAxis: [
-      {
-        type: 'value',
-        name: 'ETF数量',
-        position: 'left'
-      },
-      {
-        type: 'value',
-        name: '涨跌幅(%)',
-        position: 'right'
-      },
-      {
-        type: 'value',
-        name: '成交额(亿元)',
-        position: 'right',
-        offset: 60
-      }
+      { type: 'value', name: '涨跌幅(%)', position: 'left', splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } } },
+      { type: 'value', name: '成交额(亿元)', position: 'right', splitLine: { show: false } }
     ],
     series: [
       {
-        name: 'ETF数量',
+        name: 'ETF平均涨跌幅(%)',
         type: 'line',
-        data: etfCounts,
-        smooth: true,
-        itemStyle: {
-          color: '#409eff'
-        }
+        data: etfAvgChangeRates,
+        symbol: 'circle',
+        symbolSize: 3,
+        lineStyle: { width: 1, opacity: 0.7 },
+        itemStyle: { color: '#e6a23c' }
       },
       {
-        name: 'ETF平均涨跌幅',
+        name: '涨跌幅(5日均)',
+        type: 'line',
+        data: rateMA,
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { width: 3, color: '#e6a23c' }
+      },
+      {
+        name: 'ETF成交额(亿元)',
         type: 'line',
         yAxisIndex: 1,
-        data: etfAvgChangeRates,
-        smooth: true,
-        itemStyle: {
-          color: '#e6a23c'
-        }
+        data: etfAmounts,
+        symbol: 'circle',
+        symbolSize: 3,
+        lineStyle: { width: 1, opacity: 0.6 },
+        itemStyle: { color: '#67c23a' }
       },
       {
-        name: 'ETF成交额',
+        name: '成交额(5日均)',
         type: 'line',
-        yAxisIndex: 2,
-        data: etfAmounts,
+        yAxisIndex: 1,
+        data: amountMA,
         smooth: true,
-        itemStyle: {
-          color: '#67c23a'
-        },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(103, 194, 58, 0.3)' },
-            { offset: 1, color: 'rgba(103, 194, 58, 0.1)' }
-          ])
-        }
+        symbol: 'none',
+        lineStyle: { width: 3, color: '#67c23a' }
       }
     ]
   };
@@ -763,7 +800,7 @@ const initEtfTrendChart = () => {
   etfChartInstance.setOption(option);
 };
 
-// 初始化龙虎榜趋势图
+// 初始化龙虎榜趋势图：总净额柱状 + 5日均线；净买-净卖 情绪线 + 5日均线
 const initDragonTrendChart = () => {
   if (!dragonTrendChart.value) return;
 
@@ -773,81 +810,68 @@ const initDragonTrendChart = () => {
 
   dragonChartInstance = echarts.init(dragonTrendChart.value);
 
-  const dates = historyData.value.map(item => (item.date && typeof item.date === 'string') ? item.date : String(item.date ?? ''));
-  const dragonTotalCounts = historyData.value.map(item => Number(item.dragon_total_count) || 0);
-  const dragonNetBuyCounts = historyData.value.map(item => Number(item.dragon_net_buy_count) || 0);
-  const dragonNetSellCounts = historyData.value.map(item => Number(item.dragon_net_sell_count) || 0);
-  const dragonTotalNets = historyData.value.map(item => Number((Number(item.dragon_total_net) / 100000000).toFixed(2)));
+  const raw = historyData.value;
+  const dates = raw.map(item => formatChartDate(String(item?.date ?? ''), raw.length));
+  const dragonTotalNets = raw.map(item => Number((Number(item.dragon_total_net) / 100000000).toFixed(2)));
+  const dragonNetBuyCounts = raw.map(item => Number(item.dragon_net_buy_count) || 0);
+  const dragonNetSellCounts = raw.map(item => Number(item.dragon_net_sell_count) || 0);
+  const netBuySellDiff = dragonNetBuyCounts.map((b, i) => b - dragonNetSellCounts[i]);
+  const netAmountMA = movingAverage(dragonTotalNets, MA_PERIOD);
+  const netBuySellMA = movingAverage(netBuySellDiff, MA_PERIOD);
 
   const option = {
     tooltip: {
       trigger: 'axis',
-      axisPointer: {
-        type: 'cross'
-      }
+      axisPointer: { type: 'cross' }
     },
     legend: {
-      data: ['上榜总数', '净买入数', '净卖出数', '总净额']
+      data: ['总净额(亿元)', '总净额(5日均)', '净买-净卖(家数)', '净买-净卖(5日均)'],
+      bottom: 0
     },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
-      containLabel: true
-    },
+    grid: { left: '3%', right: '4%', bottom: '15%', top: '8%', containLabel: true },
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: dates
+      data: dates,
+      axisLabel: { rotate: raw.length > 25 ? 35 : 0, interval: raw.length > 30 ? Math.ceil(raw.length / 10) : 0 }
     },
     yAxis: [
-      {
-        type: 'value',
-        name: '股票数量',
-        position: 'left'
-      },
-      {
-        type: 'value',
-        name: '净额(亿元)',
-        position: 'right'
-      }
+      { type: 'value', name: '净额(亿元)', position: 'left', splitLine: { lineStyle: { type: 'dashed', opacity: 0.4 } } },
+      { type: 'value', name: '净买-净卖(家)', position: 'right', splitLine: { show: false } }
     ],
     series: [
       {
-        name: '上榜总数',
-        type: 'line',
-        data: dragonTotalCounts,
-        smooth: true,
-        itemStyle: {
-          color: '#409eff'
-        }
-      },
-      {
-        name: '净买入数',
-        type: 'line',
-        data: dragonNetBuyCounts,
-        smooth: true,
-        itemStyle: {
-          color: '#f56c6c'
-        }
-      },
-      {
-        name: '净卖出数',
-        type: 'line',
-        data: dragonNetSellCounts,
-        smooth: true,
-        itemStyle: {
-          color: '#67c23a'
-        }
-      },
-      {
-        name: '总净额',
+        name: '总净额(亿元)',
         type: 'bar',
-        yAxisIndex: 1,
         data: dragonTotalNets,
-        itemStyle: {
-          color: '#e6a23c'
-        }
+        itemStyle: { color: (p: { value?: number }) => ((p.value ?? 0) >= 0 ? 'rgba(230,162,60,0.7)' : 'rgba(103,194,58,0.5)') }
+      },
+      {
+        name: '总净额(5日均)',
+        type: 'line',
+        data: netAmountMA,
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { width: 3, color: '#e6a23c' }
+      },
+      {
+        name: '净买-净卖(家数)',
+        type: 'line',
+        yAxisIndex: 1,
+        data: netBuySellDiff,
+        symbol: 'circle',
+        symbolSize: 3,
+        lineStyle: { width: 1, opacity: 0.6 },
+        itemStyle: { color: '#909399' }
+      },
+      {
+        name: '净买-净卖(5日均)',
+        type: 'line',
+        yAxisIndex: 1,
+        data: netBuySellMA,
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { width: 2, color: '#303133' }
       }
     ]
   };
