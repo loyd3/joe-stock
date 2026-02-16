@@ -11,66 +11,76 @@
 
     <el-tabs v-model="activeTab" class="topics-tabs">
       <el-tab-pane label="热门行业 TOP5" name="industry">
-        <div v-if="hotTopicsData.hot_industries.length > 0" class="topics-list">
-          <div
-            v-for="(topic, index) in hotTopicsData.hot_industries"
-            :key="index"
-            class="topic-item"
-          >
-            <div class="topic-rank" :class="getRankClass(index)">{{ index + 1 }}</div>
-            <div class="topic-info">
-              <div class="topic-name">{{ topic.name }}</div>
-              <div class="topic-stats">
-                <span class="stat-item">
-                  <i class="fa fa-arrow-up"></i> {{ topic.up_count }}
-                </span>
-                <span class="stat-item">
-                  <i class="fa fa-arrow-down"></i> {{ topic.down_count }}
-                </span>
-              </div>
-            </div>
-            <div class="topic-flow">
-              <div class="flow-amount" :class="topic.net_inflow >= 0 ? 'positive' : 'negative'">
-                {{ formatAmount(topic.net_inflow) }}
-              </div>
-              <div class="flow-rate" :class="topic.net_inflow_rate >= 0 ? 'positive' : 'negative'">
-                {{ topic.net_inflow_rate.toFixed(2) }}%
-              </div>
-            </div>
-          </div>
-        </div>
+        <el-table
+          v-if="hotTopicsData.hot_industries.length > 0"
+          :data="hotTopicsData.hot_industries"
+          stripe
+          size="small"
+          class="topics-table"
+        >
+          <el-table-column type="index" label="排名" width="60" align="center">
+            <template #default="{ $index }">
+              <div class="topic-rank" :class="getRankClass($index)">{{ $index + 1 }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="name" label="行业" min-width="100" show-overflow-tooltip />
+          <el-table-column label="涨/跌" width="80" align="center">
+            <template #default="{ row }">
+              <span class="up-count">{{ row.up_count }}</span>/<span class="down-count">{{ row.down_count }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="net_inflow" label="净流入" min-width="100" align="right" sortable>
+            <template #default="{ row }">
+              <span :class="row.net_inflow >= 0 ? 'positive' : 'negative'">
+                {{ formatAmount(row.net_inflow) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="net_inflow_rate" label="净流入率" width="100" align="right" sortable>
+            <template #default="{ row }">
+              <span :class="row.net_inflow_rate >= 0 ? 'positive' : 'negative'">
+                {{ formatPercent(row.net_inflow_rate, 2, false) }}
+              </span>
+            </template>
+          </el-table-column>
+        </el-table>
         <el-empty v-else description="暂无热门行业数据" :image-size="100" />
       </el-tab-pane>
 
       <el-tab-pane label="热门概念 TOP5" name="concept">
-        <div v-if="hotTopicsData.hot_concepts.length > 0" class="topics-list">
-          <div
-            v-for="(topic, index) in hotTopicsData.hot_concepts"
-            :key="index"
-            class="topic-item"
-          >
-            <div class="topic-rank" :class="getRankClass(index)">{{ index + 1 }}</div>
-            <div class="topic-info">
-              <div class="topic-name">{{ topic.name }}</div>
-              <div class="topic-stats">
-                <span class="stat-item">
-                  <i class="fa fa-arrow-up"></i> {{ topic.up_count }}
-                </span>
-                <span class="stat-item">
-                  <i class="fa fa-arrow-down"></i> {{ topic.down_count }}
-                </span>
-              </div>
-            </div>
-            <div class="topic-flow">
-              <div class="flow-amount" :class="topic.net_inflow >= 0 ? 'positive' : 'negative'">
-                {{ formatAmount(topic.net_inflow) }}
-              </div>
-              <div class="flow-rate" :class="topic.net_inflow_rate >= 0 ? 'positive' : 'negative'">
-                {{ topic.net_inflow_rate.toFixed(2) }}%
-              </div>
-            </div>
-          </div>
-        </div>
+        <el-table
+          v-if="hotTopicsData.hot_concepts.length > 0"
+          :data="hotTopicsData.hot_concepts"
+          stripe
+          size="small"
+          class="topics-table"
+        >
+          <el-table-column type="index" label="排名" width="60" align="center">
+            <template #default="{ $index }">
+              <div class="topic-rank" :class="getRankClass($index)">{{ $index + 1 }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="name" label="概念" min-width="100" show-overflow-tooltip />
+          <el-table-column label="涨/跌" width="80" align="center">
+            <template #default="{ row }">
+              <span class="up-count">{{ row.up_count }}</span>/<span class="down-count">{{ row.down_count }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="net_inflow" label="净流入" min-width="100" align="right" sortable>
+            <template #default="{ row }">
+              <span :class="row.net_inflow >= 0 ? 'positive' : 'negative'">
+                {{ formatAmount(row.net_inflow) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="net_inflow_rate" label="净流入率" width="100" align="right" sortable>
+            <template #default="{ row }">
+              <span :class="row.net_inflow_rate >= 0 ? 'positive' : 'negative'">
+                {{ formatPercent(row.net_inflow_rate, 2, false) }}
+              </span>
+            </template>
+          </el-table-column>
+        </el-table>
         <el-empty v-else description="暂无热门概念数据" :image-size="100" />
       </el-tab-pane>
 
@@ -98,39 +108,21 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import type { HotTopicsData } from '@/api/modules/dailyOverview';
+import { formatAmount, formatPercent } from '@/utils/formatters';
 
-// Props
 interface Props {
   hotTopicsData: HotTopicsData;
 }
 
 defineProps<Props>();
 
-// 响应式数据
 const activeTab = ref('industry');
 
-// 获取排名样式类
 const getRankClass = (index: number): string => {
   if (index === 0) return 'rank-1';
   if (index === 1) return 'rank-2';
   if (index === 2) return 'rank-3';
   return '';
-};
-
-// 格式化金额
-const formatAmount = (amount: number): string => {
-  const absAmount = Math.abs(amount);
-  let formatted = '';
-
-  if (absAmount >= 100000000) {
-    formatted = (absAmount / 100000000).toFixed(2) + '亿';
-  } else if (absAmount >= 10000) {
-    formatted = (absAmount / 10000).toFixed(2) + '万';
-  } else {
-    formatted = absAmount.toFixed(2);
-  }
-
-  return amount >= 0 ? '+' + formatted : '-' + formatted;
 };
 </script>
 
@@ -155,39 +147,21 @@ const formatAmount = (amount: number): string => {
   margin-top: 10px;
 }
 
-/* 题材列表 */
-.topics-list {
-  max-height: 500px;
-  overflow-y: auto;
-}
-
-.topic-item {
-  display: flex;
-  align-items: center;
-  padding: 15px;
-  margin-bottom: 10px;
-  background-color: #f5f7fa;
-  border-radius: 8px;
-  transition: all 0.3s;
-}
-
-.topic-item:hover {
-  background-color: #e8eaf0;
-  transform: translateX(5px);
+.topics-table {
+  width: 100%;
 }
 
 .topic-rank {
-  width: 40px;
-  height: 40px;
-  display: flex;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   background-color: #909399;
   color: white;
   border-radius: 50%;
   font-weight: bold;
-  font-size: 16px;
-  margin-right: 15px;
+  font-size: 14px;
 }
 
 .topic-rank.rank-1 {
@@ -202,43 +176,14 @@ const formatAmount = (amount: number): string => {
   background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
 }
 
-.topic-info {
-  flex: 1;
+.up-count {
+  color: #f56c6c;
+  font-weight: 500;
 }
 
-.topic-name {
-  font-size: 16px;
-  font-weight: bold;
-  color: #303133;
-  margin-bottom: 8px;
-}
-
-.topic-stats {
-  display: flex;
-  gap: 15px;
-}
-
-.stat-item {
-  font-size: 14px;
-  color: #909399;
-}
-
-.stat-item i {
-  margin-right: 4px;
-}
-
-.topic-flow {
-  text-align: right;
-}
-
-.flow-amount {
-  font-size: 16px;
-  font-weight: bold;
-  margin-bottom: 4px;
-}
-
-.flow-rate {
-  font-size: 14px;
+.down-count {
+  color: #67c23a;
+  font-weight: 500;
 }
 
 .positive {
@@ -249,7 +194,6 @@ const formatAmount = (amount: number): string => {
   color: #67c23a;
 }
 
-/* 新闻列表 */
 .news-list {
   max-height: 500px;
   overflow-y: auto;

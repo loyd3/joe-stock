@@ -17,7 +17,7 @@
         </div>
         <div class="card-info">
           <div class="card-label">ETF总数</div>
-          <div class="card-value">{{ etfData.summary.total_count }}</div>
+          <div class="card-value">{{ formatNumber(etfData.summary.total_count) }}</div>
           <div class="card-detail">
             涨: <span class="up-count">{{ etfData.summary.up_count }}</span> /
             跌: <span class="down-count">{{ etfData.summary.down_count }}</span>
@@ -32,7 +32,7 @@
         <div class="card-info">
           <div class="card-label">平均涨跌幅</div>
           <div class="card-value" :class="etfData.summary.avg_change_rate >= 0 ? 'rate-up' : 'rate-down'">
-            {{ etfData.summary.avg_change_rate }}%
+            {{ formatPercent(etfData.summary.avg_change_rate) }}
           </div>
           <div class="card-detail">
             平盘: {{ etfData.summary.flat_count }}
@@ -73,23 +73,31 @@
           :data="etfData.top_gainers"
           stripe
           size="small"
-          :show-header="true"
           class="ranking-table"
+          @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="50" align="center" />
-          <el-table-column prop="code" label="代码" width="80" />
-          <el-table-column prop="name" label="名称" width="120" show-overflow-tooltip />
-          <el-table-column prop="change_rate" label="涨幅" width="80" align="right">
+          <el-table-column type="index" label="排名" width="60" align="center" />
+          <el-table-column prop="code" label="代码" width="100">
             <template #default="{ row }">
-              <span class="rate-up">{{ row.change_rate }}%</span>
+              <span class="stock-code" @click.stop="goToDetail(row.code)">{{ formatStockCode(row.code) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="price" label="现价" width="80" align="right">
+          <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip>
             <template #default="{ row }">
-              {{ row.price.toFixed(2) }}
+              <span class="stock-name" @click.stop="goToDetail(row.code)">{{ row.name }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="amount" label="成交额" align="right">
+          <el-table-column prop="change_rate" label="涨幅" width="100" align="right" sortable>
+            <template #default="{ row }">
+              <span class="rate-up">{{ formatPercent(row.change_rate) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="price" label="现价" width="90" align="right">
+            <template #default="{ row }">
+              {{ formatPrice(row.price) }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="amount" label="成交额" min-width="100" align="right" sortable>
             <template #default="{ row }">
               {{ formatAmount(row.amount) }}
             </template>
@@ -107,23 +115,31 @@
           :data="etfData.top_losers"
           stripe
           size="small"
-          :show-header="true"
           class="ranking-table"
+          @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="50" align="center" />
-          <el-table-column prop="code" label="代码" width="80" />
-          <el-table-column prop="name" label="名称" width="120" show-overflow-tooltip />
-          <el-table-column prop="change_rate" label="跌幅" width="80" align="right">
+          <el-table-column type="index" label="排名" width="60" align="center" />
+          <el-table-column prop="code" label="代码" width="100">
             <template #default="{ row }">
-              <span class="rate-down">{{ row.change_rate }}%</span>
+              <span class="stock-code" @click.stop="goToDetail(row.code)">{{ formatStockCode(row.code) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="price" label="现价" width="80" align="right">
+          <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip>
             <template #default="{ row }">
-              {{ row.price.toFixed(2) }}
+              <span class="stock-name" @click.stop="goToDetail(row.code)">{{ row.name }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="amount" label="成交额" align="right">
+          <el-table-column prop="change_rate" label="跌幅" width="100" align="right" sortable>
+            <template #default="{ row }">
+              <span class="rate-down">{{ formatPercent(row.change_rate) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="price" label="现价" width="90" align="right">
+            <template #default="{ row }">
+              {{ formatPrice(row.price) }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="amount" label="成交额" min-width="100" align="right" sortable>
             <template #default="{ row }">
               {{ formatAmount(row.amount) }}
             </template>
@@ -141,25 +157,33 @@
           :data="etfData.top_volume"
           stripe
           size="small"
-          :show-header="true"
           class="ranking-table"
+          @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="50" align="center" />
-          <el-table-column prop="code" label="代码" width="80" />
-          <el-table-column prop="name" label="名称" width="120" show-overflow-tooltip />
-          <el-table-column prop="change_rate" label="涨跌" width="80" align="right">
+          <el-table-column type="index" label="排名" width="60" align="center" />
+          <el-table-column prop="code" label="代码" width="100">
+            <template #default="{ row }">
+              <span class="stock-code" @click.stop="goToDetail(row.code)">{{ formatStockCode(row.code) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="stock-name" @click.stop="goToDetail(row.code)">{{ row.name }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="change_rate" label="涨跌" width="100" align="right" sortable>
             <template #default="{ row }">
               <span :class="row.change_rate >= 0 ? 'rate-up' : 'rate-down'">
-                {{ row.change_rate }}%
+                {{ formatPercent(row.change_rate) }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column prop="price" label="现价" width="80" align="right">
+          <el-table-column prop="price" label="现价" width="90" align="right">
             <template #default="{ row }">
-              {{ row.price.toFixed(2) }}
+              {{ formatPrice(row.price) }}
             </template>
           </el-table-column>
-          <el-table-column prop="amount" label="成交额" align="right">
+          <el-table-column prop="amount" label="成交额" min-width="100" align="right" sortable>
             <template #default="{ row }">
               {{ formatAmount(row.amount) }}
             </template>
@@ -171,37 +195,29 @@
 </template>
 
 <script setup lang="ts">
+import { useRouter } from 'vue-router';
 import type { ETFData } from '@/api/modules/dailyOverview';
+import { formatAmount, formatVolume, formatPercent, formatPrice, formatNumber, formatStockCode } from '@/utils/formatters';
 
 // Props
 defineProps<{
   etfData: ETFData;
 }>();
 
-// 格式化成交量
-const formatVolume = (volume: number): string => {
-  if (volume >= 100000000) {
-    return (volume / 100000000).toFixed(2) + '亿';
-  } else if (volume >= 10000) {
-    return (volume / 10000).toFixed(2) + '万';
-  }
-  return volume.toString();
+const router = useRouter();
+
+const goToDetail = (code: string) => {
+  router.push(`/stock-data/detail/${formatStockCode(code)}`);
 };
 
-// 格式化成交额
-const formatAmount = (amount: number): string => {
-  if (amount >= 100000000) {
-    return (amount / 100000000).toFixed(2) + '亿';
-  } else if (amount >= 10000) {
-    return (amount / 10000).toFixed(2) + '万';
-  }
-  return amount.toFixed(2);
+const handleRowClick = (row: { code: string }) => {
+  goToDetail(row.code);
 };
 </script>
 
 <style scoped>
 .etf-data-panel {
-  margin-bottom: 20px;
+  margin-bottom: 24px;
 }
 
 .panel-header {
@@ -225,23 +241,24 @@ const formatAmount = (amount: number): string => {
 /* ETF概览卡片 */
 .etf-summary-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 15px;
-  margin-bottom: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
 }
 
 .summary-card {
   display: flex;
   align-items: center;
   gap: 15px;
-  padding: 15px;
+  padding: 16px;
   background: #f9f9f9;
   border-radius: 8px;
-  transition: transform 0.3s;
+  transition: transform 0.3s, box-shadow 0.3s;
 }
 
 .summary-card:hover {
   transform: translateY(-3px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
 .card-icon {
@@ -287,10 +304,10 @@ const formatAmount = (amount: number): string => {
 
 /* 排行榜 */
 .rankings-container {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  margin-top: 24px;
 }
 
 .ranking-section {
@@ -301,8 +318,8 @@ const formatAmount = (amount: number): string => {
   font-size: 14px;
   font-weight: bold;
   color: #606266;
-  margin-bottom: 10px;
-  padding-left: 10px;
+  margin-bottom: 12px;
+  padding-left: 12px;
   border-left: 3px solid #409eff;
   display: flex;
   align-items: center;
@@ -313,6 +330,28 @@ const formatAmount = (amount: number): string => {
   width: 100%;
 }
 
+.ranking-table :deep(.el-table__row) {
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.ranking-table :deep(.el-table__row:hover) {
+  background-color: #f5f7fa;
+}
+
+.stock-code,
+.stock-name {
+  color: #409eff;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.stock-code:hover,
+.stock-name:hover {
+  color: #66b1ff;
+  text-decoration: underline;
+}
+
 .rate-up {
   color: #f56c6c;
   font-weight: bold;
@@ -321,11 +360,5 @@ const formatAmount = (amount: number): string => {
 .rate-down {
   color: #67c23a;
   font-weight: bold;
-}
-
-@media (max-width: 1400px) {
-  .rankings-container {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

@@ -14,42 +14,64 @@
 
     <el-tabs v-model="activeTab" class="stocks-tabs">
       <el-tab-pane :label="`已爆发龙头 (${leadingStocksData.leading_count})`" name="leading">
-        <div v-if="leadingStocksData.leading_stocks.length > 0" class="stocks-list">
-          <div
-            v-for="(stock, index) in leadingStocksData.leading_stocks"
-            :key="index"
-            class="stock-item"
-          >
-            <div class="stock-rank">{{ index + 1 }}</div>
-            <div class="stock-info">
-              <div class="stock-name">{{ stock.stock_name }}</div>
-              <div class="stock-code">{{ stock.stock_code }}</div>
-            </div>
-            <el-button type="primary" size="small" text @click="viewStockDetail(stock.stock_code)">
-              查看详情
-            </el-button>
-          </div>
-        </div>
+        <el-table
+          v-if="leadingStocksData.leading_stocks.length > 0"
+          :data="leadingStocksData.leading_stocks"
+          stripe
+          size="small"
+          class="stocks-table"
+          @row-click="handleRowClick"
+        >
+          <el-table-column type="index" label="排名" width="60" align="center" />
+          <el-table-column prop="stock_code" label="代码" width="100">
+            <template #default="{ row }">
+              <span class="stock-code" @click.stop="goToDetail(row.stock_code)">{{ formatStockCode(row.stock_code) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="stock_name" label="名称" min-width="120" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="stock-name" @click.stop="goToDetail(row.stock_code)">{{ row.stock_name }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="100" align="center">
+            <template #default="{ row }">
+              <el-button type="primary" size="small" text @click.stop="goToDetail(row.stock_code)">
+                详情
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
         <el-empty v-else description="暂无已爆发龙头股票" :image-size="100" />
       </el-tab-pane>
 
       <el-tab-pane :label="`潜在龙头 (${leadingStocksData.potential_count})`" name="potential">
-        <div v-if="leadingStocksData.potential_stocks.length > 0" class="stocks-list">
-          <div
-            v-for="(stock, index) in leadingStocksData.potential_stocks"
-            :key="index"
-            class="stock-item potential"
-          >
-            <div class="stock-rank">{{ index + 1 }}</div>
-            <div class="stock-info">
-              <div class="stock-name">{{ stock.stock_name }}</div>
-              <div class="stock-code">{{ stock.stock_code }}</div>
-            </div>
-            <el-button type="warning" size="small" text @click="viewStockDetail(stock.stock_code)">
-              查看详情
-            </el-button>
-          </div>
-        </div>
+        <el-table
+          v-if="leadingStocksData.potential_stocks.length > 0"
+          :data="leadingStocksData.potential_stocks"
+          stripe
+          size="small"
+          class="stocks-table potential-table"
+          @row-click="handleRowClick"
+        >
+          <el-table-column type="index" label="排名" width="60" align="center" />
+          <el-table-column prop="stock_code" label="代码" width="100">
+            <template #default="{ row }">
+              <span class="stock-code" @click.stop="goToDetail(row.stock_code)">{{ formatStockCode(row.stock_code) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="stock_name" label="名称" min-width="120" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="stock-name" @click.stop="goToDetail(row.stock_code)">{{ row.stock_name }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="100" align="center">
+            <template #default="{ row }">
+              <el-button type="warning" size="small" text @click.stop="goToDetail(row.stock_code)">
+                详情
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
         <el-empty v-else description="暂无潜在龙头股票" :image-size="100" />
       </el-tab-pane>
     </el-tabs>
@@ -60,21 +82,23 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import type { LeadingStocksData } from '@/api/modules/dailyOverview';
+import { formatStockCode } from '@/utils/formatters';
 
-// Props
 interface Props {
   leadingStocksData: LeadingStocksData;
 }
 
 defineProps<Props>();
 
-// 响应式数据
 const activeTab = ref('leading');
 const router = useRouter();
 
-// 查看股票详情
-const viewStockDetail = (stockCode: string) => {
-  router.push(`/stock-data/detail/${stockCode}`);
+const goToDetail = (stockCode: string) => {
+  router.push(`/stock-data/detail/${formatStockCode(stockCode)}`);
+};
+
+const handleRowClick = (row: { stock_code: string }) => {
+  goToDetail(row.stock_code);
 };
 </script>
 
@@ -99,57 +123,32 @@ const viewStockDetail = (stockCode: string) => {
   margin-top: 10px;
 }
 
-.stocks-list {
-  max-height: 500px;
-  overflow-y: auto;
+.stocks-table {
+  width: 100%;
 }
 
-.stock-item {
-  display: flex;
-  align-items: center;
-  padding: 12px;
-  margin-bottom: 10px;
-  background-color: #f5f7fa;
-  border-radius: 8px;
-  transition: all 0.3s;
+.stocks-table :deep(.el-table__row) {
+  cursor: pointer;
 }
 
-.stock-item:hover {
-  background-color: #e8eaf0;
-  transform: translateX(5px);
+.stocks-table :deep(.el-table__row:hover) {
+  background-color: #ecf5ff;
 }
 
-.stock-item.potential {
-  border-left: 3px solid #e6a23c;
-}
-
-.stock-rank {
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  border-radius: 50%;
-  font-weight: bold;
-  font-size: 16px;
-  margin-right: 15px;
-}
-
-.stock-info {
-  flex: 1;
-}
-
+.stock-code,
 .stock-name {
-  font-size: 16px;
-  font-weight: bold;
-  color: #303133;
-  margin-bottom: 4px;
+  color: #409eff;
+  cursor: pointer;
+  transition: color 0.2s;
 }
 
-.stock-code {
-  font-size: 14px;
-  color: #909399;
+.stock-code:hover,
+.stock-name:hover {
+  color: #66b1ff;
+  text-decoration: underline;
+}
+
+.potential-table :deep(.el-table__row) {
+  border-left: 3px solid #e6a23c;
 }
 </style>

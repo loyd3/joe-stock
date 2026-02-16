@@ -20,23 +20,31 @@
           :data="marketRankingsData.top_gainers"
           stripe
           size="small"
-          :show-header="true"
           class="ranking-table"
+          @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="50" align="center" />
-          <el-table-column prop="code" label="代码" width="80" />
-          <el-table-column prop="name" label="名称" width="100" show-overflow-tooltip />
-          <el-table-column prop="change_rate" label="涨幅" width="80" align="right">
+          <el-table-column type="index" label="排名" width="60" align="center" />
+          <el-table-column prop="code" label="代码" width="90">
             <template #default="{ row }">
-              <span class="rate-up">{{ row.change_rate }}%</span>
+              <span class="stock-code" @click.stop="goToDetail(row.code)">{{ formatStockCode(row.code) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="price" label="现价" width="80" align="right">
+          <el-table-column prop="name" label="名称" min-width="120" show-overflow-tooltip>
             <template #default="{ row }">
-              {{ row.price.toFixed(2) }}
+              <span class="stock-name" @click.stop="goToDetail(row.code)">{{ row.name }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="amount" label="成交额" align="right">
+          <el-table-column prop="change_rate" label="涨幅" width="100" align="right" sortable>
+            <template #default="{ row }">
+              <span class="rate-up">{{ formatPercent(row.change_rate) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="price" label="现价" width="90" align="right">
+            <template #default="{ row }">
+              {{ formatPrice(row.price) }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="amount" label="成交额" min-width="100" align="right" sortable>
             <template #default="{ row }">
               {{ formatAmount(row.amount) }}
             </template>
@@ -54,23 +62,31 @@
           :data="marketRankingsData.top_losers"
           stripe
           size="small"
-          :show-header="true"
           class="ranking-table"
+          @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="50" align="center" />
-          <el-table-column prop="code" label="代码" width="80" />
-          <el-table-column prop="name" label="名称" width="100" show-overflow-tooltip />
-          <el-table-column prop="change_rate" label="跌幅" width="80" align="right">
+          <el-table-column type="index" label="排名" width="60" align="center" />
+          <el-table-column prop="code" label="代码" width="90">
             <template #default="{ row }">
-              <span class="rate-down">{{ row.change_rate }}%</span>
+              <span class="stock-code" @click.stop="goToDetail(row.code)">{{ formatStockCode(row.code) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="price" label="现价" width="80" align="right">
+          <el-table-column prop="name" label="名称" min-width="120" show-overflow-tooltip>
             <template #default="{ row }">
-              {{ row.price.toFixed(2) }}
+              <span class="stock-name" @click.stop="goToDetail(row.code)">{{ row.name }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="amount" label="成交额" align="right">
+          <el-table-column prop="change_rate" label="跌幅" width="100" align="right" sortable>
+            <template #default="{ row }">
+              <span class="rate-down">{{ formatPercent(row.change_rate) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="price" label="现价" width="90" align="right">
+            <template #default="{ row }">
+              {{ formatPrice(row.price) }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="amount" label="成交额" min-width="100" align="right" sortable>
             <template #default="{ row }">
               {{ formatAmount(row.amount) }}
             </template>
@@ -88,25 +104,33 @@
           :data="marketRankingsData.top_volume"
           stripe
           size="small"
-          :show-header="true"
           class="ranking-table"
+          @row-click="handleRowClick"
         >
-          <el-table-column type="index" label="排名" width="50" align="center" />
-          <el-table-column prop="code" label="代码" width="80" />
-          <el-table-column prop="name" label="名称" width="100" show-overflow-tooltip />
-          <el-table-column prop="change_rate" label="涨跌" width="80" align="right">
+          <el-table-column type="index" label="排名" width="60" align="center" />
+          <el-table-column prop="code" label="代码" width="90">
+            <template #default="{ row }">
+              <span class="stock-code" @click.stop="goToDetail(row.code)">{{ formatStockCode(row.code) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="name" label="名称" min-width="120" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="stock-name" @click.stop="goToDetail(row.code)">{{ row.name }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="change_rate" label="涨跌" width="100" align="right" sortable>
             <template #default="{ row }">
               <span :class="row.change_rate >= 0 ? 'rate-up' : 'rate-down'">
-                {{ row.change_rate }}%
+                {{ formatPercent(row.change_rate) }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column prop="price" label="现价" width="80" align="right">
+          <el-table-column prop="price" label="现价" width="90" align="right">
             <template #default="{ row }">
-              {{ row.price.toFixed(2) }}
+              {{ formatPrice(row.price) }}
             </template>
           </el-table-column>
-          <el-table-column prop="amount" label="成交额" align="right">
+          <el-table-column prop="amount" label="成交额" min-width="100" align="right" sortable>
             <template #default="{ row }">
               {{ formatAmount(row.amount) }}
             </template>
@@ -118,27 +142,29 @@
 </template>
 
 <script setup lang="ts">
+import { useRouter } from 'vue-router';
 import type { MarketRankingsData } from '@/api/modules/dailyOverview';
+import { formatAmount, formatPercent, formatPrice, formatStockCode } from '@/utils/formatters';
 
 // Props
 defineProps<{
   marketRankingsData: MarketRankingsData;
 }>();
 
-// 格式化成交额
-const formatAmount = (amount: number): string => {
-  if (amount >= 100000000) {
-    return (amount / 100000000).toFixed(2) + '亿';
-  } else if (amount >= 10000) {
-    return (amount / 10000).toFixed(2) + '万';
-  }
-  return amount.toFixed(2);
+const router = useRouter();
+
+const goToDetail = (code: string) => {
+  router.push(`/stock-data/detail/${formatStockCode(code)}`);
+};
+
+const handleRowClick = (row: { code: string }) => {
+  goToDetail(row.code);
 };
 </script>
 
 <style scoped>
 .market-rankings-panel {
-  margin-bottom: 20px;
+  margin-bottom: 24px;
 }
 
 .panel-header {
@@ -160,9 +186,9 @@ const formatAmount = (amount: number): string => {
 }
 
 .rankings-container {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
 }
 
 .ranking-section {
@@ -173,8 +199,8 @@ const formatAmount = (amount: number): string => {
   font-size: 14px;
   font-weight: bold;
   color: #606266;
-  margin-bottom: 10px;
-  padding-left: 10px;
+  margin-bottom: 12px;
+  padding-left: 12px;
   border-left: 3px solid #409eff;
   display: flex;
   align-items: center;
@@ -185,6 +211,28 @@ const formatAmount = (amount: number): string => {
   width: 100%;
 }
 
+.ranking-table :deep(.el-table__row) {
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.ranking-table :deep(.el-table__row:hover) {
+  background-color: #f5f7fa;
+}
+
+.stock-code,
+.stock-name {
+  color: #409eff;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.stock-code:hover,
+.stock-name:hover {
+  color: #66b1ff;
+  text-decoration: underline;
+}
+
 .rate-up {
   color: #f56c6c;
   font-weight: bold;
@@ -193,11 +241,5 @@ const formatAmount = (amount: number): string => {
 .rate-down {
   color: #67c23a;
   font-weight: bold;
-}
-
-@media (max-width: 1400px) {
-  .rankings-container {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

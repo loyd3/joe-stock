@@ -84,24 +84,38 @@
                 <i class="fa fa-arrow-up" style="color: #f56c6c;"></i>
                 <span>主力净流入 TOP10</span>
               </div>
-              <el-table :data="fundFlowData.top_inflow" stripe size="small" class="ranking-table">
-                <el-table-column type="index" label="排名" width="50" align="center" />
-                <el-table-column prop="stock_code" label="代码" width="80" />
-                <el-table-column prop="stock_name" label="名称" width="100" show-overflow-tooltip />
-                <el-table-column prop="main_inflow" label="主力净流入" align="right">
+              <el-table 
+                :data="fundFlowData.top_inflow" 
+                stripe 
+                size="small" 
+                class="ranking-table"
+                @row-click="handleFundFlowRowClick"
+              >
+                <el-table-column type="index" label="排名" width="60" align="center" />
+                <el-table-column prop="stock_code" label="代码" width="100">
+                  <template #default="{ row }">
+                    <span class="stock-code" @click.stop="goToDetail(row.stock_code)">{{ formatStockCode(row.stock_code) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="stock_name" label="名称" min-width="120" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <span class="stock-name" @click.stop="goToDetail(row.stock_code)">{{ row.stock_name }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="main_inflow" label="主力净流入" min-width="110" align="right" sortable>
                   <template #default="{ row }">
                     <span class="positive">{{ formatAmount(row.main_inflow) }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="main_inflow_rate" label="净流入率" width="90" align="right">
+                <el-table-column prop="main_inflow_rate" label="净流入率" width="100" align="right" sortable>
                   <template #default="{ row }">
-                    <span class="positive">{{ row.main_inflow_rate }}%</span>
+                    <span class="positive">{{ formatPercent(row.main_inflow_rate, 2, false) }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="change_rate" label="涨跌幅" width="80" align="right">
+                <el-table-column prop="change_rate" label="涨跌幅" width="100" align="right" sortable>
                   <template #default="{ row }">
                     <span :class="row.change_rate >= 0 ? 'positive' : 'negative'">
-                      {{ row.change_rate }}%
+                      {{ formatPercent(row.change_rate) }}
                     </span>
                   </template>
                 </el-table-column>
@@ -113,24 +127,38 @@
                 <i class="fa fa-arrow-down" style="color: #67c23a;"></i>
                 <span>主力净流出 TOP10</span>
               </div>
-              <el-table :data="fundFlowData.top_outflow" stripe size="small" class="ranking-table">
-                <el-table-column type="index" label="排名" width="50" align="center" />
-                <el-table-column prop="stock_code" label="代码" width="80" />
-                <el-table-column prop="stock_name" label="名称" width="100" show-overflow-tooltip />
-                <el-table-column prop="main_inflow" label="主力净流出" align="right">
+              <el-table 
+                :data="fundFlowData.top_outflow" 
+                stripe 
+                size="small" 
+                class="ranking-table"
+                @row-click="handleFundFlowRowClick"
+              >
+                <el-table-column type="index" label="排名" width="60" align="center" />
+                <el-table-column prop="stock_code" label="代码" width="100">
+                  <template #default="{ row }">
+                    <span class="stock-code" @click.stop="goToDetail(row.stock_code)">{{ formatStockCode(row.stock_code) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="stock_name" label="名称" min-width="120" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <span class="stock-name" @click.stop="goToDetail(row.stock_code)">{{ row.stock_name }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="main_inflow" label="主力净流出" min-width="110" align="right" sortable>
                   <template #default="{ row }">
                     <span class="negative">{{ formatAmount(row.main_inflow) }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="main_inflow_rate" label="净流出率" width="90" align="right">
+                <el-table-column prop="main_inflow_rate" label="净流出率" width="100" align="right" sortable>
                   <template #default="{ row }">
-                    <span class="negative">{{ row.main_inflow_rate }}%</span>
+                    <span class="negative">{{ formatPercent(row.main_inflow_rate, 2, false) }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="change_rate" label="涨跌幅" width="80" align="right">
+                <el-table-column prop="change_rate" label="涨跌幅" width="100" align="right" sortable>
                   <template #default="{ row }">
                     <span :class="row.change_rate >= 0 ? 'positive' : 'negative'">
-                      {{ row.change_rate }}%
+                      {{ formatPercent(row.change_rate) }}
                     </span>
                   </template>
                 </el-table-column>
@@ -154,7 +182,7 @@
           <div class="dragon-stats-cards">
             <div class="stat-card">
               <div class="stat-label">上榜总数</div>
-              <div class="stat-value">{{ dragonTigerListData.stats.total_count }}</div>
+              <div class="stat-value">{{ formatNumber(dragonTigerListData.stats.total_count) }}</div>
             </div>
             <div class="stat-card">
               <div class="stat-label">净买入股票</div>
@@ -186,22 +214,36 @@
               <i class="fa fa-list"></i>
               <span>龙虎榜上榜股票（按净额排序）</span>
             </div>
-            <el-table :data="dragonTigerListData.top_list" stripe size="small" class="dragon-table">
-              <el-table-column type="index" label="排名" width="50" align="center" />
-              <el-table-column prop="code" label="代码" width="80" />
-              <el-table-column prop="name" label="名称" width="100" show-overflow-tooltip />
-              <el-table-column prop="ranking_times" label="上榜次数" width="90" align="center" />
-              <el-table-column prop="sum_buy" label="买入额" align="right">
+            <el-table 
+              :data="dragonTigerListData.top_list" 
+              stripe 
+              size="small" 
+              class="dragon-table"
+              @row-click="handleDragonRowClick"
+            >
+              <el-table-column type="index" label="排名" width="60" align="center" />
+              <el-table-column prop="code" label="代码" width="100">
+                <template #default="{ row }">
+                  <span class="stock-code" @click.stop="goToDetail(row.code)">{{ formatStockCode(row.code) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="name" label="名称" min-width="120" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <span class="stock-name" @click.stop="goToDetail(row.code)">{{ row.name }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="ranking_times" label="上榜次数" width="90" align="center" sortable />
+              <el-table-column prop="sum_buy" label="买入额" min-width="100" align="right" sortable>
                 <template #default="{ row }">
                   {{ formatAmount(row.sum_buy) }}
                 </template>
               </el-table-column>
-              <el-table-column prop="sum_sell" label="卖出额" align="right">
+              <el-table-column prop="sum_sell" label="卖出额" min-width="100" align="right" sortable>
                 <template #default="{ row }">
                   {{ formatAmount(row.sum_sell) }}
                 </template>
               </el-table-column>
-              <el-table-column prop="net_amount" label="净额" align="right">
+              <el-table-column prop="net_amount" label="净额" min-width="100" align="right" sortable>
                 <template #default="{ row }">
                   <span :class="row.net_amount >= 0 ? 'positive' : 'negative'">
                     {{ formatAmount(row.net_amount) }}
@@ -230,26 +272,26 @@
             <span>热门行业资金流向 TOP10</span>
           </div>
           <el-table :data="hotTopicsData.hot_industries" stripe size="small" class="topic-table">
-            <el-table-column type="index" label="排名" width="50" align="center" />
-            <el-table-column prop="name" label="行业名称" width="150" show-overflow-tooltip />
-            <el-table-column prop="net_inflow" label="净流入" align="right">
+            <el-table-column type="index" label="排名" width="60" align="center" />
+            <el-table-column prop="name" label="行业名称" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="net_inflow" label="净流入" min-width="110" align="right" sortable>
               <template #default="{ row }">
                 <span :class="row.net_inflow >= 0 ? 'positive' : 'negative'">
                   {{ formatAmount(row.net_inflow) }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="net_inflow_rate" label="净流入率" width="100" align="right">
+            <el-table-column prop="net_inflow_rate" label="净流入率" width="100" align="right" sortable>
               <template #default="{ row }">
                 <span :class="row.net_inflow_rate >= 0 ? 'positive' : 'negative'">
-                  {{ row.net_inflow_rate }}%
+                  {{ formatPercent(row.net_inflow_rate, 2, false) }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="资金流向" align="center">
+            <el-table-column label="资金流向" min-width="150" align="center">
               <template #default="{ row }">
                 <el-progress
-                  :percentage="Math.abs(row.net_inflow_rate)"
+                  :percentage="Math.min(Math.abs(row.net_inflow_rate), 100)"
                   :color="row.net_inflow_rate >= 0 ? '#f56c6c' : '#67c23a'"
                   :format="() => ''"
                 />
@@ -274,26 +316,26 @@
             <span>热门概念资金流向 TOP10</span>
           </div>
           <el-table :data="hotTopicsData.hot_concepts" stripe size="small" class="topic-table">
-            <el-table-column type="index" label="排名" width="50" align="center" />
-            <el-table-column prop="name" label="概念名称" width="150" show-overflow-tooltip />
-            <el-table-column prop="net_inflow" label="净流入" align="right">
+            <el-table-column type="index" label="排名" width="60" align="center" />
+            <el-table-column prop="name" label="概念名称" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="net_inflow" label="净流入" min-width="110" align="right" sortable>
               <template #default="{ row }">
                 <span :class="row.net_inflow >= 0 ? 'positive' : 'negative'">
                   {{ formatAmount(row.net_inflow) }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="net_inflow_rate" label="净流入率" width="100" align="right">
+            <el-table-column prop="net_inflow_rate" label="净流入率" width="100" align="right" sortable>
               <template #default="{ row }">
                 <span :class="row.net_inflow_rate >= 0 ? 'positive' : 'negative'">
-                  {{ row.net_inflow_rate }}%
+                  {{ formatPercent(row.net_inflow_rate, 2, false) }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="资金流向" align="center">
+            <el-table-column label="资金流向" min-width="150" align="center">
               <template #default="{ row }">
                 <el-progress
-                  :percentage="Math.abs(row.net_inflow_rate)"
+                  :percentage="Math.min(Math.abs(row.net_inflow_rate), 100)"
                   :color="row.net_inflow_rate >= 0 ? '#f56c6c' : '#67c23a'"
                   :format="() => ''"
                 />
@@ -308,7 +350,9 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useRouter } from 'vue-router';
 import type { FundFlowData, DragonTigerListData, HotTopicsData } from '@/api/modules/dailyOverview';
+import { formatAmount, formatPercent, formatNumber, formatStockCode } from '@/utils/formatters';
 
 // Props
 defineProps<{
@@ -317,23 +361,27 @@ defineProps<{
   hotTopicsData: HotTopicsData;
 }>();
 
+const router = useRouter();
+
 // 当前激活的Tab
 const activeTab = ref('stock');
 
-// 格式化金额
-const formatAmount = (amount: number): string => {
-  if (amount >= 100000000) {
-    return (amount / 100000000).toFixed(2) + '亿';
-  } else if (amount >= 10000) {
-    return (amount / 10000).toFixed(2) + '万';
-  }
-  return amount.toFixed(2);
+const goToDetail = (code: string) => {
+  router.push(`/stock-data/detail/${formatStockCode(code)}`);
+};
+
+const handleFundFlowRowClick = (row: { stock_code: string }) => {
+  goToDetail(row.stock_code);
+};
+
+const handleDragonRowClick = (row: { code: string }) => {
+  goToDetail(row.code);
 };
 </script>
 
 <style scoped>
 .comprehensive-fund-flow-panel {
-  margin-bottom: 20px;
+  margin-bottom: 24px;
 }
 
 .panel-header {
@@ -365,29 +413,30 @@ const formatAmount = (amount: number): string => {
 }
 
 .tab-content {
-  padding: 10px 0;
+  padding: 12px 0;
 }
 
 /* 资金流向概览卡片 */
 .fund-summary-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 15px;
-  margin-bottom: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
 }
 
 .summary-card {
   display: flex;
   align-items: center;
   gap: 15px;
-  padding: 15px;
+  padding: 16px;
   background: #f9f9f9;
   border-radius: 8px;
-  transition: transform 0.3s;
+  transition: transform 0.3s, box-shadow 0.3s;
 }
 
 .summary-card:hover {
   transform: translateY(-3px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
 .card-icon {
@@ -424,9 +473,9 @@ const formatAmount = (amount: number): string => {
 
 /* 排名表格 */
 .rankings-container {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
 }
 
 .ranking-section {
@@ -437,8 +486,8 @@ const formatAmount = (amount: number): string => {
   font-size: 14px;
   font-weight: bold;
   color: #606266;
-  margin-bottom: 10px;
-  padding-left: 10px;
+  margin-bottom: 12px;
+  padding-left: 12px;
   border-left: 3px solid #409eff;
   display: flex;
   align-items: center;
@@ -449,16 +498,40 @@ const formatAmount = (amount: number): string => {
   width: 100%;
 }
 
+.ranking-table :deep(.el-table__row),
+.dragon-table :deep(.el-table__row) {
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.ranking-table :deep(.el-table__row:hover),
+.dragon-table :deep(.el-table__row:hover) {
+  background-color: #f5f7fa;
+}
+
+.stock-code,
+.stock-name {
+  color: #409eff;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.stock-code:hover,
+.stock-name:hover {
+  color: #66b1ff;
+  text-decoration: underline;
+}
+
 /* 龙虎榜统计卡片 */
 .dragon-stats-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 15px;
-  margin-bottom: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
 }
 
 .stat-card {
-  padding: 15px;
+  padding: 16px;
   background: #f9f9f9;
   border-radius: 8px;
   text-align: center;
@@ -478,7 +551,7 @@ const formatAmount = (amount: number): string => {
 
 /* 龙虎榜列表 */
 .dragon-list-section {
-  margin-top: 20px;
+  margin-top: 24px;
 }
 
 .dragon-table {
@@ -499,11 +572,5 @@ const formatAmount = (amount: number): string => {
 .negative {
   color: #67c23a;
   font-weight: bold;
-}
-
-@media (max-width: 1200px) {
-  .rankings-container {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

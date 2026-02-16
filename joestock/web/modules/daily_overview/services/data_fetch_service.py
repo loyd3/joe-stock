@@ -8,6 +8,7 @@ from datetime import date
 from typing import Optional, Dict
 import pandas as pd
 import joestock.lib.database as mdb
+import joestock.core.tablestructure as tbs
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +43,8 @@ class DataFetchService:
                 return False
 
             # 保存到数据库
-            success = mdb.insert_db_from_df(data, 'cn_stock_spot', 'stock')
+            cols_type = tbs.get_field_types(tbs.TABLE_CN_STOCK_SPOT['columns'])
+            success = mdb.insert_db_from_df(data, 'cn_stock_spot', cols_type, False, "`date`,`code`")
 
             if success:
                 logger.info(f"成功保存 {len(data)} 条股票现货数据到数据库: {target_date}")
@@ -84,7 +86,8 @@ class DataFetchService:
                 data.insert(0, 'date', date_str)
 
             # 保存到数据库
-            success = mdb.insert_db_from_df(data, 'cn_stock_fund_flow', 'stock')
+            cols_type = tbs.get_field_types(tbs.TABLE_CN_STOCK_FUND_FLOW['columns'])
+            success = mdb.insert_db_from_df(data, 'cn_stock_fund_flow', cols_type, False, "`date`,`code`")
 
             if success:
                 logger.info(f"成功保存 {len(data)} 条个股资金流向数据到数据库: {target_date}")
@@ -125,7 +128,8 @@ class DataFetchService:
                         industry_data.insert(0, 'date', date_str)
 
                     # 保存到数据库
-                    if mdb.insert_db_from_df(industry_data, 'cn_stock_fund_flow_industry', 'stock'):
+                    cols_type = tbs.get_field_types(tbs.TABLE_CN_STOCK_FUND_FLOW_INDUSTRY['columns'])
+                    if mdb.insert_db_from_df(industry_data, 'cn_stock_fund_flow_industry', cols_type, False, "`date`,`name`"):
                         logger.info(f"成功保存 {len(industry_data)} 条行业资金流向数据: {target_date}")
                         success_count += 1
             except Exception as e:
@@ -140,7 +144,8 @@ class DataFetchService:
                         concept_data.insert(0, 'date', date_str)
 
                     # 保存到数据库
-                    if mdb.insert_db_from_df(concept_data, 'cn_stock_fund_flow_concept', 'stock'):
+                    cols_type = tbs.get_field_types(tbs.TABLE_CN_STOCK_FUND_FLOW_CONCEPT['columns'])
+                    if mdb.insert_db_from_df(concept_data, 'cn_stock_fund_flow_concept', cols_type, False, "`date`,`name`"):
                         logger.info(f"成功保存 {len(concept_data)} 条概念资金流向数据: {target_date}")
                         success_count += 1
             except Exception as e:

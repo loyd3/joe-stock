@@ -54,7 +54,8 @@ class DataAggregator:
         result = {
             'date': date_str,
             'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            'is_trading_day': is_trading_day
+            'is_trading_day': is_trading_day,
+            'has_data': False
         }
 
         for key, future in futures.items():
@@ -63,6 +64,10 @@ class DataAggregator:
             except Exception as e:
                 logger.error(f"聚合 {key} 数据失败: {str(e)}", exc_info=True)
                 result[key] = self._get_empty_data(key)
+
+        # 检查是否有有效数据（基于市场概览数据判断）
+        market_summary = result.get('market_summary', {})
+        result['has_data'] = market_summary.get('total_count', 0) > 0
 
         logger.info(f"完成 {date_str} 的数据聚合")
         return result
@@ -338,14 +343,14 @@ class DataAggregator:
             SELECT
                 name,
                 COUNT(*) as appearance_count,
-                AVG(net_inflow) as avg_net_inflow,
-                SUM(net_inflow) as total_net_inflow
+                AVG(fund_amount) as avg_net_inflow,
+                SUM(fund_amount) as total_net_inflow
             FROM (
                 SELECT
                     name,
                     date,
-                    net_inflow,
-                    ROW_NUMBER() OVER (PARTITION BY date ORDER BY net_inflow DESC) as rn
+                    fund_amount,
+                    ROW_NUMBER() OVER (PARTITION BY date ORDER BY fund_amount DESC) as rn
                 FROM cn_stock_fund_flow_industry
                 WHERE {date_condition}
             ) ranked
@@ -362,14 +367,14 @@ class DataAggregator:
             SELECT
                 name,
                 COUNT(*) as appearance_count,
-                AVG(net_inflow) as avg_net_inflow,
-                SUM(net_inflow) as total_net_inflow
+                AVG(fund_amount) as avg_net_inflow,
+                SUM(fund_amount) as total_net_inflow
             FROM (
                 SELECT
                     name,
                     date,
-                    net_inflow,
-                    ROW_NUMBER() OVER (PARTITION BY date ORDER BY net_inflow DESC) as rn
+                    fund_amount,
+                    ROW_NUMBER() OVER (PARTITION BY date ORDER BY fund_amount DESC) as rn
                 FROM cn_stock_fund_flow_concept
                 WHERE {date_condition}
             ) ranked

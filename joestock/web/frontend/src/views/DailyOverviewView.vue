@@ -51,6 +51,20 @@
         </template>
       </el-alert>
 
+      <!-- 交易日但数据未更新提示 -->
+      <el-alert
+        v-else-if="overviewData.is_trading_day === true && overviewData.has_data === false"
+        title="数据未更新"
+        type="info"
+        :closable="false"
+        show-icon
+        class="no-data-alert"
+      >
+        <template #default>
+          当前查询日期（{{ overviewData.date }}）是交易日，但数据尚未更新。请尝试点击"刷新数据"按钮获取最新数据，或稍后再试。
+        </template>
+      </el-alert>
+
       <!-- 市场概览卡片区 -->
       <div class="market-summary-cards">
         <el-card shadow="hover" class="summary-card">
@@ -142,6 +156,9 @@
       <!-- 龙头股票面板 -->
       <LeadingStocksPanel :leading-stocks-data="overviewData.leading_stocks" />
 
+      <!-- 历史趋势分析面板 -->
+      <HistoryTrendPanel />
+
       <!-- 缓存信息 -->
       <div v-if="overviewData.cache_info" class="cache-info">
         <el-text size="small" type="info">
@@ -174,6 +191,7 @@ import ComprehensiveFundFlowPanel from '@/components/daily-overview/Comprehensiv
 import LeadingStocksPanel from '@/components/daily-overview/LeadingStocksPanel.vue';
 import MarketRankingsPanel from '@/components/daily-overview/MarketRankingsPanel.vue';
 import ETFDataPanel from '@/components/daily-overview/ETFDataPanel.vue';
+import HistoryTrendPanel from '@/components/daily-overview/HistoryTrendPanel.vue';
 
 // 响应式数据
 const selectedDate = ref<string>('');
@@ -447,6 +465,11 @@ onMounted(() => {
 
 /* 非交易日提示 */
 .non-trading-day-alert {
+  margin-bottom: 20px;
+}
+
+/* 数据未更新提示 */
+.no-data-alert {
   margin-bottom: 20px;
 }
 

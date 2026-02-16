@@ -178,6 +178,7 @@ export interface DailyOverviewData {
   date: string;
   generated_at: string;
   is_trading_day: boolean;
+  has_data: boolean;
   market_summary: MarketSummary;
   fund_flow: FundFlowData;
   leading_stocks: LeadingStocksData;
