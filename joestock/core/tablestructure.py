@@ -83,6 +83,7 @@ from joestock.core.strategy import keep_increasing
 from joestock.core.strategy import high_tight_flag
 from joestock.core.strategy import n_shape_low_buy
 from joestock.core.strategy import leading_dragon
+from joestock.core.strategy import momentum_three_line
 
 # 尝试导入数据库模块
 try:
@@ -275,6 +276,7 @@ CN_STOCK_FUND_FLOW = ({'name': 'stock_individual_fund_flow_rank', 'cn': '今日'
 TABLE_CN_STOCK_STRATEGIES = [
     {'name': 'cn_stock_strategy_leading_dragon', 'cn': '龙头战法', 'func': leading_dragon.check},
     {'name': 'cn_stock_strategy_leading_dragon_potential', 'cn': '龙头预警', 'func': leading_dragon.check_potential},
+    {'name': 'cn_stock_strategy_momentum_three_line', 'cn': '动量三线', 'func': momentum_three_line.check},
     {'name': 'cn_stock_strategy_enter', 'cn': '放量上涨', 'func': enter.check_volume},
     {'name': 'cn_stock_strategy_keep_increasing', 'cn': '均线多头', 'func': keep_increasing.check},
     {'name': 'cn_stock_strategy_parking_apron', 'cn': '停机坪', 'func': parking_apron.check},
@@ -928,6 +930,8 @@ TABLE_CN_STOCK_STRATEGIES = [
     {'name': 'cn_stock_strategy_leading_dragon', 'cn': '龙头战法', 'size': 70, 'func': leading_dragon.check,
      'columns': _tmp_columns},
     {'name': 'cn_stock_strategy_leading_dragon_potential', 'cn': '龙头预警', 'size': 70, 'func': leading_dragon.check_potential,
+     'columns': _tmp_columns},
+    {'name': 'cn_stock_strategy_momentum_three_line', 'cn': '动量三线', 'size': 70, 'func': momentum_three_line.check,
      'columns': _tmp_columns}
 ]
 

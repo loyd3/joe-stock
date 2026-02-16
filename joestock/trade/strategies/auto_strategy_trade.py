@@ -392,6 +392,9 @@ class Strategy(StrategyTemplate):
             # 从各个策略表中获取选股结果
             strategy_tables = [
                 ('cn_stock_spot_buy', '基本面选股'),
+                ('cn_stock_strategy_leading_dragon', '龙头战法'),
+                ('cn_stock_strategy_leading_dragon_potential', '龙头预警'),
+                ('cn_stock_strategy_momentum_three_line', '动量三线'),
                 ('cn_stock_strategy_enter', '放量上涨'),
                 ('cn_stock_strategy_keep_increasing', '均线多头'),
                 ('cn_stock_strategy_parking_apron', '停机坪'),
@@ -449,19 +452,73 @@ class Strategy(StrategyTemplate):
             self.log.error(f"获取策略选股结果失败: {e}", exc_info=True)
             return []
     
+    def _check_momentum_sell_signal(self, code: str, data: pd.DataFrame) -> tuple:
+        """
+        检查动量三线卖出信号
+
+        Args:
+            code: 股票代码
+            data: 股票历史数据
+
+        Returns:
+            (sell_step, reason): 卖出步骤（0=不卖，1=预警，2=减仓，3=清仓）和原因
+        """
+        try:
+            if data is None or data.empty or len(data) < 40:
+                return 0, ""
+
+            # 计算均线
+            import talib as tl
+            data = data.copy()
+            data.loc[:, 'ma7'] = tl.MA(data['close'].values, timeperiod=7)
+            data.loc[:, 'ma13'] = tl.MA(data['close'].values, timeperiod=13)
+            data.loc[:, 'ma40'] = tl.MA(data['close'].values, timeperiod=40)
+
+            # 通道中线（黑线）
+            data.loc[:, 'ma_mid_channel'] = (data['ma13'] + data['ma40']) / 2
+
+            last_close = data.iloc[-1]['close']
+            prev_close = data.iloc[-2]['close']
+            curr_ma7 = data.iloc[-1]['ma7']
+            prev_ma7 = data.iloc[-2]['ma7']
+            curr_ma13 = data.iloc[-1]['ma13']
+            prev_ma13 = data.iloc[-2]['ma13']
+            curr_ma_mid = data.iloc[-1]['ma_mid_channel']
+            prev_ma_mid = data.iloc[-2]['ma_mid_channel']
+
+            # 第三步：跌破通道中线（最严重，清仓）
+            if prev_close >= prev_ma_mid and last_close < curr_ma_mid:
+                return 3, f"动量三线清仓信号：跌破通道中线 ({last_close:.2f} < {curr_ma_mid:.2f})"
+
+            # 第二步：跌破13日均线（减仓）
+            if prev_close >= prev_ma13 and last_close < curr_ma13:
+                return 2, f"动量三线减仓信号：跌破13日均线 ({last_close:.2f} < {curr_ma13:.2f})"
+
+            # 第一步：7日线死叉13日线（预警）
+            if prev_ma7 >= prev_ma13 and curr_ma7 < curr_ma13:
+                # 同时要求13日线向上（预防性卖出）
+                if curr_ma13 > prev_ma13:
+                    return 1, f"动量三线预警信号：7日线死叉13日线"
+
+            return 0, ""
+
+        except Exception as e:
+            self.log.error(f"检查动量三线卖出信号失败: {e}", exc_info=True)
+            return 0, ""
+
     def _check_positions_for_sell(self, trade_engine=None):
-        """检查持仓，执行止盈止损"""
+        """检查持仓，执行止盈止损和动量三线卖出"""
         # 如果没有指定交易引擎，使用默认的
         if trade_engine is None:
             trade_engine = self.trade_engine if hasattr(self, 'trade_engine') else None
-        
+
         if not trade_engine:
             return
-        
+
         try:
             # 获取持仓
             positions = trade_engine.get_positions_from_broker()
-            
+
             for pos in positions:
                 code = pos['code']
                 name = pos['name']
@@ -469,10 +526,49 @@ class Strategy(StrategyTemplate):
                 current_price = Decimal(str(pos['current_price']))
                 amount = pos['available_amount']
                 profit_loss_ratio = Decimal(str(pos['profit_loss_ratio']))
-                
+
                 if amount <= 0:
                     continue
-                
+
+                # 优先检查动量三线卖出信号
+                try:
+                    # 获取股票历史数据
+                    from joestock.core.singleton_stock import stock_hist_data
+                    today = dt.date.today()
+                    stocks_data = stock_hist_data(date=today).get_data()
+
+                    if stocks_data and (today, code) in stocks_data:
+                        stock_data = stocks_data[(today, code)]
+                        sell_step, sell_reason = self._check_momentum_sell_signal(code, stock_data)
+
+                        if sell_step > 0:
+                            # 根据卖出步骤决定卖出数量
+                            if sell_step == 1:
+                                # 预警：卖出1/3仓位
+                                sell_amount = int(amount / 3 / 100) * 100
+                                if sell_amount < 100:
+                                    sell_amount = 0
+                            elif sell_step == 2:
+                                # 减仓：卖出1/2仓位
+                                sell_amount = int(amount / 2 / 100) * 100
+                                if sell_amount < 100:
+                                    sell_amount = amount  # 如果不足100股，全部卖出
+                            else:  # sell_step == 3
+                                # 清仓：全部卖出
+                                sell_amount = amount
+
+                            if sell_amount > 0:
+                                success, message, order_id = trade_engine.execute_sell(
+                                    code, name, current_price, sell_amount, 'momentum_three_line', sell_reason
+                                )
+                                if success:
+                                    self.log.info(f"动量三线卖出: {code} {name}, {message}")
+                                else:
+                                    self.log.warn(f"动量三线卖出失败: {code} {name}, {message}")
+                                continue  # 已经执行卖出，跳过后续检查
+                except Exception as e:
+                    self.log.error(f"检查动量三线信号失败 {code}: {e}")
+
                 # 检查止盈
                 if profit_loss_ratio >= self.sell_profit_ratio * 100:
                     reason = f"止盈卖出，盈利比例: {profit_loss_ratio:.2f}%"
@@ -483,7 +579,7 @@ class Strategy(StrategyTemplate):
                         self.log.info(f"止盈卖出: {code} {name}, {message}")
                     else:
                         self.log.warn(f"止盈卖出失败: {code} {name}, {message}")
-                
+
                 # 检查止损
                 elif profit_loss_ratio <= self.sell_loss_ratio * 100:
                     reason = f"止损卖出，亏损比例: {profit_loss_ratio:.2f}%"
@@ -494,7 +590,7 @@ class Strategy(StrategyTemplate):
                         self.log.info(f"止损卖出: {code} {name}, {message}")
                     else:
                         self.log.warn(f"止损卖出失败: {code} {name}, {message}")
-                        
+
         except Exception as e:
             self.log.error(f"检查持仓失败: {e}", exc_info=True)
     

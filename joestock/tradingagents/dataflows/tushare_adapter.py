@@ -267,6 +267,10 @@ class TushareDataAdapter:
                 standardized['涨跌幅'] = standardized['pct_change']
                 logger.debug("✅ [数据标准化] 涨跌幅列添加完成")
 
+            # 添加股票名称（如果缺失）
+            if self.provider and self.provider.connected:
+                standardized = self._add_stock_names_to_data(standardized)
+
             logger.info("✅ [数据标准化] 数据标准化完成")
             return standardized
 
@@ -301,6 +305,62 @@ class TushareDataAdapter:
 
         except Exception as e:
             logger.error(f"❌ [数据标准化] 添加备用列失败: {e}")
+
+    def _add_stock_names_to_data(self, data: pd.DataFrame) -> pd.DataFrame:
+        """为数据添加股票名称（从Tushare获取）"""
+        if data.empty:
+            return data
+
+        # 如果已经有 name 列且没有空值，则不需要添加
+        if 'name' in data.columns and data['name'].notna().all():
+            return data
+
+        try:
+            # 确定股票代码列
+            if 'code' in data.columns:
+                symbol_col = 'code'
+            elif 'ts_code' in data.columns:
+                symbol_col = 'ts_code'
+            else:
+                logger.debug("🔍 [股票名称] 数据中没有股票代码列，无法添加股票名称")
+                return data
+
+            # 获取唯一的股票代码
+            unique_symbols = data[symbol_col].unique()
+
+            # 批量获取股票名称
+            symbol_name_map = {}
+            for symbol in unique_symbols:
+                if not symbol or pd.isna(symbol):
+                    continue
+
+                try:
+                    info = self.provider.get_stock_info(str(symbol))
+                    name = info.get('name', '')
+                    symbol_name_map[symbol] = name
+                    if name:
+                        logger.debug(f"✅ [股票名称] {symbol} -> {name}")
+                except Exception as e:
+                    logger.debug(f"⚠️ [股票名称] 获取股票 {symbol} 名称失败: {e}")
+                    symbol_name_map[symbol] = ''
+
+            # 添加或更新股票名称列
+            data = data.copy()
+            if 'name' not in data.columns:
+                data['name'] = data[symbol_col].map(symbol_name_map)
+                logger.info(f"✅ [股票名称] 已为 {len(unique_symbols)} 只股票添加名称")
+            else:
+                # 只更新空值
+                mask = data['name'].isna()
+                if mask.any():
+                    data.loc[mask, 'name'] = data.loc[mask, symbol_col].map(symbol_name_map)
+                    logger.info(f"✅ [股票名称] 已更新 {mask.sum()} 条记录的股票名称")
+
+            return data
+
+        except Exception as e:
+            logger.error(f"❌ [股票名称] 添加股票名称失败: {e}")
+            return data
 
     def _standardize_data(self, data: pd.DataFrame) -> pd.DataFrame:
         """标准化数据格式 - 保持向后兼容性，调用增强版本"""
