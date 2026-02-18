@@ -27,6 +27,9 @@ def main():
     parser.add_argument('--strategy', default='momentum_three_line',
                         choices=['basic', 'momentum_three_line', 'chen_xiaoqun'],
                         help='策略模式: basic=基本信号, momentum_three_line=动量三线, chen_xiaoqun=陈小群龙头')
+    parser.add_argument('--no-win-rate-filter', action='store_true', help='关闭顺势/RSI胜率过滤')
+    parser.add_argument('--commission', type=float, default=0, help='单边手续费率，如 0.0003 表示万三')
+    parser.add_argument('--slippage', type=float, default=0, help='单边滑点率，如 0.001 表示0.1%%')
     args = parser.parse_args()
 
     perf, df = multi_signal_backtest(
@@ -37,6 +40,9 @@ def main():
         signal_threshold=min(4, max(1, args.threshold)),
         strategy_mode=args.strategy,
         use_fetcher=True,
+        use_win_rate_filter=not args.no_win_rate_filter,
+        commission_pct=max(0, min(args.commission, 0.01)),
+        slippage_pct=max(0, min(args.slippage, 0.01)),
     )
     if df.empty and perf.get('error'):
         logger.error('回测失败: %s', perf.get('error', '无数据'))

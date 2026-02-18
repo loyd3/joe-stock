@@ -446,28 +446,30 @@ def add_all_signals(df: pd.DataFrame,
     return df
 
 
+def _compute_rsi_if_missing(df: pd.DataFrame, period: int = 14) -> pd.Series:
+    """若 df 无 RSI 列则用收盘价计算 RSI，供陈小群等信号使用。"""
+    if 'RSI' in df.columns and df['RSI'].notna().any():
+        return df['RSI'].reindex(df.index).fillna(50.0)
+    delta = df['Close'].diff(1)
+    gain = delta.where(delta > 0, 0.0)
+    loss = (-delta).where(delta < 0, 0.0)
+    avg_gain = gain.rolling(window=period).mean()
+    avg_loss = loss.rolling(window=period).mean()
+    rs = np.where(avg_loss != 0, avg_gain / avg_loss, np.nan)
+    rsi = 100 - (100 / (1 + rs))
+    return pd.Series(np.where(np.isfinite(rsi), rsi, 50.0), index=df.index)
+
+
 def chen_xiaoqun_signal(df: pd.DataFrame, lookback: int = 10) -> pd.DataFrame:
     """
-    陈小群龙头战法买卖信号（基于情绪龙头理论）- 优化版
+    陈小群龙头战法买卖信号（基于情绪龙头理论）- 优化版 v2
 
-    买入信号（chen_xq_buy_signal = 1）：
-    1. 强势涨停：涨停且成交额放大（>1亿）
-    2. 回踩买点：涨停后回踩MA10不破，且有承接
-    3. 二次启动：炸板后快速修复，重新站上均线且放量
-    4. 突破买点：放量突破前高，站上均线
+    优化目标：提高龙头辨识度、降低假买（危险度）、减少卖飞。
+    买：增加趋势与 RSI 过滤（非涨停买需 MA5>MA10、站上 MA20、RSI 不追高）。
+    卖：增加确认条件与 RSI 过滤（RSI 超卖时不卖，减少卖飞）。
 
-    卖出信号（chen_xq_sell_signal = -1）：
-    1. 高位炸板：连板2板以上后炸板且不修复
-    2. 破位卖出：跌破MA10且放量
-    3. 情绪转弱：连续阴线且跌破MA5
-    4. 均线死叉：MA5下穿MA10
-
-    参数:
-        df: 包含OHLC、成交量、涨跌幅等数据的DataFrame
-        lookback: 回看周期，用于判断涨停历史
-
-    返回:
-        添加了 chen_xq_buy_signal 和 chen_xq_sell_signal 列的DataFrame
+    买入：强势涨停 / 回踩（lookback 内有过涨停）/ 二次启动 / 突破（真突破+1.5亿）。
+    卖出：高位炸板（当日跌幅>2%）/ 破位（跌幅>3%或两日破MA10）/ 情绪转弱（跌幅>2%）/ 死叉（RSI>=35）/ 大跌。
     """
     df = _ensure_ohlc(df)
 
@@ -517,17 +519,18 @@ def chen_xiaoqun_signal(df: pd.DataFrame, lookback: int = 10) -> pd.DataFrame:
     else:
         amount = df['Close'] * df[vol_col]
 
+    # RSI（用于不追高、不杀跌）
+    rsi = _compute_rsi_if_missing(df)
+
     # 初始化信号列
     df['chen_xq_buy_signal'] = 0
     df['chen_xq_sell_signal'] = 0
 
     # 识别涨停（放宽到9%，包含接近涨停的情况）
     is_limit_up = df[pchange_col] >= 9.0
-    is_strong_up = df[pchange_col] >= 7.0  # 强势上涨
 
     # 计算最近N天的涨停次数
     limit_up_count = is_limit_up.rolling(window=lookback).sum()
-    strong_up_count = is_strong_up.rolling(window=lookback).sum()
 
     # 计算连板高度（当前连续涨停天数）
     consecutive_limit_up = pd.Series(0, index=df.index)
@@ -537,107 +540,107 @@ def chen_xiaoqun_signal(df: pd.DataFrame, lookback: int = 10) -> pd.DataFrame:
         else:
             consecutive_limit_up.iloc[i] = 0
 
-    # === 买入信号（放宽条件）===
+    # === 买入信号（龙头战法优化：趋势+RSI 过滤，降低危险度）===
 
-    # 买入信号1：强势涨停（放宽成交额要求）
-    # 条件：涨停 + 成交额>1亿（降低门槛）+ 站上MA5
+    # 1. 强势涨停：核心龙头信号，不做趋势过滤
     strong_limit_up = (
-        is_limit_up &
-        (amount >= 100000000) &  # 成交额>1亿（从3亿降低）
-        (c >= ma5 * 0.98)  # 接近或站上MA5（允许2%容错）
+        is_limit_up
+        & (amount >= 100000000)
+        & (c >= ma5 * 0.98)
     )
 
-    # 买入信号2：回踩买点（优化逻辑）
-    # 条件：前5天内有强势上涨 + 当前回踩但不破MA10 + 成交量不萎缩
+    # 2. 回踩买点：要求 lookback 内有过涨停（真龙头回踩）+ 上升趋势 + RSI 不追高
     pullback_buy = (
-        (strong_up_count.shift(1) >= 1) &  # 前5天内有强势上涨（放宽条件）
-        (~is_limit_up) &  # 当前不是涨停
-        (c >= ma10 * 0.95) &  # 价格在MA10附近（放宽到5%容错）
-        (c <= ma5 * 1.02) &  # 在MA5附近或以下（允许小幅超过）
-        (df[vol_col] >= vol_ma5 * 0.5) &  # 成交量不萎缩（从70%降到50%）
-        (df[pchange_col] > -5)  # 回调幅度不超过5%（从3%放宽到5%）
+        (limit_up_count.shift(1) >= 1)  # 近期有过涨停
+        & (~is_limit_up)
+        & (c >= ma10 * 0.95)
+        & (c <= ma5 * 1.02)
+        & (df[vol_col] >= vol_ma5 * 0.5)
+        & (df[pchange_col] > -5)
+        & (ma5 > ma10)  # 短期上升趋势
+        & (c >= ma20 * 0.98)  # 在 MA20 上方或附近
+        & (rsi <= 65)  # 不追高
     )
 
-    # 买入信号3：二次启动（炸板修复）
-    # 条件：前1-2天有强势上涨但未涨停 + 今天重新站上MA5 + 放量
+    # 3. 二次启动：前日大涨未涨停 + 今日站上 MA5 放量 + 趋势与 RSI 合格
     prev_strong = (
-        (df[pchange_col].shift(1) >= 5) &  # 前一天涨幅>5%（从7%降低）
-        (df[pchange_col].shift(1) < 9.5)  # 但未涨停
+        (df[pchange_col].shift(1) >= 5) & (df[pchange_col].shift(1) < 9.5)
     )
     second_start = (
-        prev_strong &
-        (c > ma5) &  # 重新站上MA5
-        (df[pchange_col] > 2) &  # 今天涨幅>2%（从3%降低）
-        (df[vol_col] > vol_ma10 * 1.0) &  # 放量（从1.2倍降到1.0倍）
-        (amount >= 100000000)  # 成交额>1亿（从2亿降低）
+        prev_strong
+        & (c > ma5)
+        & (df[pchange_col] > 2)
+        & (df[vol_col] > vol_ma10 * 1.0)
+        & (amount >= 100000000)
+        & (ma5 > ma10)
+        & (c >= ma20 * 0.98)
+        & (rsi <= 65)
     )
 
-    # 买入信号4：突破买点（新增）
-    # 条件：放量突破前高 + 站上均线 + 涨幅适中
+    # 4. 突破买点：真突破（昨日收盘在 5 日高之下）+ 提高成交额与量能
     high_5d = df['High'].rolling(window=5).max().shift(1)
     breakthrough = (
-        (df['High'] > high_5d) &  # 突破前5天最高价
-        (c > ma5) &  # 站上MA5
-        (c > ma10) &  # 站上MA10
-        (df[pchange_col] >= 3) &  # 涨幅>=3%
-        (df[pchange_col] < 9.5) &  # 但未涨停
-        (df[vol_col] > vol_ma10 * 1.1) &  # 放量
-        (amount >= 100000000)  # 成交额>1亿
+        (df['High'] > high_5d)
+        & (c.shift(1) < high_5d * 0.998)  # 昨日收盘在 5 日高之下，今日真突破
+        & (c > ma5)
+        & (c > ma10)
+        & (df[pchange_col] >= 3)
+        & (df[pchange_col] < 9.5)
+        & (df[vol_col] > vol_ma10 * 1.2)
+        & (amount >= 150000000)  # 1.5 亿，提高龙头门槛
+        & (ma5 > ma10)
+        & (c >= ma20 * 0.98)
+        & (rsi <= 65)
     )
 
-    # 合并买入信号
     buy_signal = strong_limit_up | pullback_buy | second_start | breakthrough
     df.loc[buy_signal, 'chen_xq_buy_signal'] = 1
+    # 非涨停买时 RSI 超买则取消
+    df.loc[(df['chen_xq_buy_signal'] == 1) & (~strong_limit_up) & (rsi > 65), 'chen_xq_buy_signal'] = 0
 
-    # === 卖出信号（放宽条件）===
+    # === 卖出信号（增加确认、减少卖飞）===
 
-    # 卖出信号1：高位炸板不修复（降低连板要求）
-    # 条件：连板2板以上 + 今天炸板 + 跌破MA5
+    # 1. 高位炸板：连板后炸板且当日明显下跌（跌幅>2% 确认非假摔）
     high_failed_limit = (
-        (consecutive_limit_up.shift(1) >= 2) &  # 前一天连板2板以上（从3板降低）
-        (df[pchange_col] < 9.0) &  # 今天没涨停
-        (c < df['Open']) &  # 收盘<开盘（炸板）
-        (c < ma5 * 0.98)  # 跌破MA5（允许2%容错）
+        (consecutive_limit_up.shift(1) >= 2)
+        & (df[pchange_col] < 9.0)
+        & (c < df['Open'])
+        & (c < ma5 * 0.98)
+        & (df[pchange_col] < -2)  # 当日跌幅>2%，确认炸板
     )
 
-    # 卖出信号2：破位卖出（放宽条件）
-    # 条件：跌破MA10 + 放量或跌幅较大
+    # 2. 破位卖出：跌破 MA10 且（放量或跌幅>3%），或连续两日收在 MA10 下
     breakdown_sell = (
-        (c < ma10 * 0.98) &  # 跌破MA10（允许2%容错）
-        (c.shift(1) >= ma10 * 0.98) &  # 前一天还在MA10附近
-        (
-            (df[vol_col] > vol_ma10 * 1.3) |  # 放量（从1.5倍降到1.3倍）
-            (df[pchange_col] < -4)  # 或跌幅>4%（从3%放宽到4%）
+        (c < ma10 * 0.98)
+        & (
+            ((c.shift(1) >= ma10 * 0.98) & ((df[vol_col] > vol_ma10 * 1.3) | (df[pchange_col] < -3)))
+            | (c.shift(1) < ma10 * 0.98)  # 连续两日在 MA10 下
         )
     )
 
-    # 卖出信号3：情绪转弱（放宽条件）
-    # 条件：连续阴线 + 跌破MA5
+    # 3. 情绪转弱：连续阴线 + 跌破 MA5 + 当日跌幅>2%
     weak_sentiment = (
-        (c < df['Open']) &  # 今天阴线
-        (c.shift(1) < df['Open'].shift(1)) &  # 昨天也是阴线
-        (c < ma5 * 0.98) &  # 跌破MA5（允许2%容错）
-        (df[pchange_col] < -1)  # 今天下跌>1%（放宽条件）
+        (c < df['Open'])
+        & (c.shift(1) < df['Open'].shift(1))
+        & (c < ma5 * 0.98)
+        & (df[pchange_col] < -2)
     )
 
-    # 卖出信号4：均线死叉（保持原逻辑）
-    # 条件：MA5下穿MA10 + 价格跌破MA10
+    # 4. 均线死叉 + 价格跌破 MA10（RSI 超卖时不卖，减少卖飞）
     ma_death_cross = (
-        (ma5 < ma10) &
-        (ma5.shift(1) >= ma10.shift(1)) &  # MA5刚下穿MA10
-        (c < ma10 * 0.98)  # 跌破MA10（允许2%容错）
+        (ma5 < ma10)
+        & (ma5.shift(1) >= ma10.shift(1))
+        & (c < ma10 * 0.98)
+        & (rsi >= 35)
     )
 
-    # 卖出信号5：大幅下跌（新增）
-    # 条件：单日跌幅>6% + 跌破MA5
-    sharp_drop = (
-        (df[pchange_col] < -6) &  # 单日跌幅>6%
-        (c < ma5)  # 跌破MA5
-    )
+    # 5. 大幅下跌
+    sharp_drop = (df[pchange_col] < -6) & (c < ma5)
 
-    # 合并卖出信号
     sell_signal = high_failed_limit | breakdown_sell | weak_sentiment | ma_death_cross | sharp_drop
     df.loc[sell_signal, 'chen_xq_sell_signal'] = -1
+    # RSI 超卖时不卖
+    df.loc[(df['chen_xq_sell_signal'] == -1) & (rsi < 35), 'chen_xq_sell_signal'] = 0
 
     # 统计信号数量（用于调试）
     buy_count = (df['chen_xq_buy_signal'] == 1).sum()

@@ -353,10 +353,20 @@ export interface BacktestParams {
   initial_capital?: number;
   /** 信号阈值，默认1 */
   signal_threshold?: number;
+  /** 策略模式：basic | momentum_three_line | chen_xiaoqun */
+  strategy_mode?: string;
+  /** 是否启用顺势/RSI 胜率过滤 */
+  use_win_rate_filter?: boolean;
+  /** 是否按 ATR+信号强度动态仓位 */
+  use_position_size?: boolean;
   /** 是否启用 AI 建议（权重 10%-20%） */
   use_ai_signal?: boolean;
   /** AI 建议权重，限制在 0.1～0.2 */
   ai_signal_weight?: number;
+  /** 单边手续费率，如 0.0003 表示万三 */
+  commission_pct?: number;
+  /** 单边滑点率，如 0.001 表示 0.1% */
+  slippage_pct?: number;
 }
 
 /**
@@ -376,6 +386,45 @@ export interface SignalBreakdown {
 }
 
 /**
+ * 按信号类型统计：次数、胜率、收益贡献
+ */
+export interface SignalTypeStat {
+  count: number;
+  win_rate_pct: number;
+  return_contribution_pct: number;
+}
+
+/**
+ * 各信号类型胜率与盈利（普通=basic+medium_term，主要=动量三线+陈小群）
+ */
+export interface SignalTypeStats {
+  basic?: SignalTypeStat;
+  medium_term?: SignalTypeStat;
+  momentum?: SignalTypeStat;
+  chen_xiaoqun?: SignalTypeStat;
+  basic_combined?: SignalTypeStat;
+}
+
+/**
+ * 卖飞率统计：卖出后 N 日内涨幅超过阈值则计为卖飞
+ */
+export interface SellFlyStats {
+  sell_count: number;
+  sell_fly_count: number;
+  sell_fly_rate_pct: number;
+}
+
+/**
+ * 买入危险度统计：买入后 N 日内最大回撤
+ */
+export interface BuyDangerStats {
+  buy_count: number;
+  buy_danger_count: number;
+  buy_danger_rate_pct: number;
+  avg_max_drawdown_pct: number;
+}
+
+/**
  * 信号组合回测结果
  *
  * 包含回测期间的各项统计数据和信号构成
@@ -383,9 +432,9 @@ export interface SignalBreakdown {
 export interface BacktestResult {
   /** 股票代码 */
   code?: string;
-  /** 总交易次数 */
+  /** 总交易次数（按持仓日统计） */
   total_trades: number;
-  /** 胜率（百分比） */
+  /** 胜率（百分比，按持仓日） */
   win_rate_pct: number;
   /** 风险收益比 */
   risk_reward_ratio: number;
@@ -395,6 +444,16 @@ export interface BacktestResult {
   max_drawdown_pct: number;
   /** 最终资金 */
   final_capital: number;
+  /** 完整回合数（买→卖） */
+  round_trades?: number;
+  /** 回合胜率（百分比） */
+  round_win_rate_pct?: number;
+  /** 平均持仓天数 */
+  avg_holding_days?: number;
+  /** 年化夏普比率 */
+  sharpe_ratio?: number;
+  /** 年化收益率（百分比） */
+  annualized_return_pct?: number;
   /** 开始日期 */
   start_date?: string;
   /** 结束日期 */
@@ -403,6 +462,12 @@ export interface BacktestResult {
   error?: string;
   /** 信号构成统计 */
   signal_breakdown?: SignalBreakdown;
+  /** 按信号类型统计胜率与盈利（普通/动量三线/陈小群） */
+  signal_type_stats?: SignalTypeStats;
+  /** 卖飞率：卖出后 N 日内涨幅超过阈值的比例 */
+  sell_fly_stats?: SellFlyStats;
+  /** 买入危险度：买入后 N 日内回撤超过阈值的比例与平均最大回撤 */
+  buy_danger_stats?: BuyDangerStats;
 }
 
 /**
@@ -437,8 +502,13 @@ export const getStockBacktest = async (
       end_date: params.end_date,
       initial_capital: params.initial_capital ?? 100000,
       signal_threshold: params.signal_threshold ?? 1,
+      strategy_mode: params.strategy_mode ?? 'momentum_three_line',
+      use_win_rate_filter: params.use_win_rate_filter ?? true,
+      use_position_size: params.use_position_size ?? true,
       use_ai_signal: params.use_ai_signal ?? false,
-      ai_signal_weight: params.ai_signal_weight ?? 0.15
+      ai_signal_weight: params.ai_signal_weight ?? 0.15,
+      commission_pct: params.commission_pct ?? 0,
+      slippage_pct: params.slippage_pct ?? 0
     },
     timeout: 60000
   });

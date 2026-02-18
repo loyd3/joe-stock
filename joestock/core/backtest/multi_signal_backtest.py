@@ -31,9 +31,15 @@ from .ai_signal import get_ai_signal_series, clamp_ai_signal_weight
 
 logger = logging.getLogger(__name__)
 
-# 胜率过滤默认参数（顺势+RSI，提高胜率）
-WIN_RATE_RSI_BUY_MAX = 58
-WIN_RATE_RSI_SELL_MIN = 42
+# 胜率过滤默认参数（顺势+RSI，降低卖飞率与买入危险度）
+# 买入：RSI 不超过此值才买，避免追高接盘（58→55 更保守）
+WIN_RATE_RSI_BUY_MAX = 55
+# 卖出：RSI 不低于此值不卖，避免恐慌卖飞（42→38 更保守）
+WIN_RATE_RSI_SELL_MIN = 38
+# 普通买：收盘需明显在 MA20 上方才保留买信号（> ma20*1.01），降低抄底危险
+MA20_BUY_ABOVE_RATIO = 1.01
+# 卖：收盘需明显在 MA20 下方才保留卖信号（< ma20*0.99），或 RSI 已偏低，降低卖飞
+MA20_SELL_BELOW_RATIO = 0.99
 
 # 策略模式：basic=基本信号，momentum_three_line=动量三线买卖，chen_xiaoqun=陈小群龙头战法
 STRATEGY_BASIC = 'basic'
@@ -84,6 +90,11 @@ PATTERN_BEARISH_KEYS = frozenset([
 
 # AI 建议 -1/0/1 映射到 ±10，与 technical 同量级
 AI_SIGNAL_SCALE = 10.0
+
+# 卖飞率 / 买入危险度：观察卖出或买入后 N 日的价格表现
+LOOKFORWARD_DAYS = 5
+SELL_FLY_THRESHOLD_PCT = 5.0   # 卖出后 N 日内涨幅超过此比例计为「卖飞」
+BUY_DANGER_THRESHOLD_PCT = 5.0  # 买入后 N 日内回撤超过此比例计为「危险」
 
 
 def _get_signal_config(strategy_mode: str):
@@ -180,10 +191,15 @@ def _apply_trade_signal_and_filter(
         ma20 = df['Close'].rolling(window=20).mean()
         rsi = df.get('RSI', pd.Series(50.0, index=df.index)).fillna(50.0)
         vip_buy = (df.get('vip_retracement_signal', 0) > 0) if 'vip_retracement_signal' in df.columns else False
-        # 动量三线：VIP 回踩买点不因 MA20 过滤（回踩7日线可低于20日线）
-        buy_drop = (df['trade_signal'] == 1) & ~vip_buy & ((df['Close'] < ma20) | (rsi > WIN_RATE_RSI_BUY_MAX))
+        # 买入过滤（降低危险度）：普通买需收盘明显在 MA20 上方且 RSI 不超买；VIP 买点不因 MA20 过滤
+        buy_drop = (df['trade_signal'] == 1) & ~vip_buy & (
+            (df['Close'] < ma20 * MA20_BUY_ABOVE_RATIO) | (rsi > WIN_RATE_RSI_BUY_MAX)
+        )
         df.loc[buy_drop, 'trade_signal'] = 0
-        sell_drop = (df['trade_signal'] == -1) & ((df['Close'] > ma20) | (rsi < WIN_RATE_RSI_SELL_MIN))
+        # 卖出过滤（降低卖飞率）：仅当收盘明显低于 MA20 或 RSI 已偏低时才保留卖信号
+        sell_drop = (df['trade_signal'] == -1) & (
+            (df['Close'] > ma20 * MA20_SELL_BELOW_RATIO) & (rsi >= WIN_RATE_RSI_SELL_MIN)
+        )
         df.loc[sell_drop, 'trade_signal'] = 0
     # 技术形态融合：看跌形态日（两只乌鸦、三胞胎乌鸦等）不给出                             买信号；看涨形态日（晨星、吞噬等）不给出卖信号
     if 'pattern_adj' in df.columns:
@@ -432,8 +448,199 @@ def _prepare_ohlc_df(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _set_signal_type(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    为每根有交易信号的 K 线标注信号类型：basic（普通）、momentum（动量三线）、chen_xiaoqun（陈小群龙头）、medium_term（中期）。
+    与 get_signal_points 中的分类逻辑一致，用于按类型统计胜率与盈利。
+    """
+    df = df.copy()
+    df['signal_type'] = ''
+    sig = df.get('trade_signal', pd.Series(0, index=df.index)).fillna(0)
+    vip_col = df.get('vip_retracement_signal', pd.Series(0, index=df.index)).fillna(0)
+    mom_col = df.get('momentum_sell_signal', pd.Series(0, index=df.index)).fillna(0)
+    plat_col = df.get('platform_signal', pd.Series(0, index=df.index)).fillna(0)
+    ma_trend_col = df.get('ma_trend_signal', pd.Series(0, index=df.index)).fillna(0)
+    chen_xq_buy = df.get('chen_xq_buy_signal', pd.Series(0, index=df.index)).fillna(0)
+    chen_xq_sell = df.get('chen_xq_sell_signal', pd.Series(0, index=df.index)).fillna(0)
+
+    for i in df.index:
+        if sig.loc[i] == 0:
+            continue
+        if sig.loc[i] == 1:
+            has_chen = int(chen_xq_buy.loc[i] or 0) > 0
+            is_momentum = int(vip_col.loc[i] or 0) > 0
+            plat_val = int(plat_col.loc[i] or 0)
+            ma_tr_val = int(ma_trend_col.loc[i] or 0)
+            is_medium = not is_momentum and (plat_val > 0 or ma_tr_val > 0)
+            if has_chen:
+                df.loc[i, 'signal_type'] = 'chen_xiaoqun'
+            elif is_momentum:
+                df.loc[i, 'signal_type'] = 'momentum'
+            elif is_medium:
+                df.loc[i, 'signal_type'] = 'medium_term'
+            else:
+                df.loc[i, 'signal_type'] = 'basic'
+        else:
+            has_chen = int(chen_xq_sell.loc[i] or 0) < 0
+            is_momentum = int(mom_col.loc[i] or 0) < 0
+            plat_val = int(plat_col.loc[i] or 0)
+            ma_tr_val = int(ma_trend_col.loc[i] or 0)
+            is_medium = not is_momentum and (plat_val < 0 or ma_tr_val < 0)
+            if has_chen:
+                df.loc[i, 'signal_type'] = 'chen_xiaoqun'
+            elif is_momentum:
+                df.loc[i, 'signal_type'] = 'momentum'
+            elif is_medium:
+                df.loc[i, 'signal_type'] = 'medium_term'
+            else:
+                df.loc[i, 'signal_type'] = 'basic'
+    return df
+
+
+def _round_trip_trades(df: pd.DataFrame) -> Tuple[int, float, float]:
+    """
+    从持仓序列识别完整回合（买→卖），计算回合数、回合胜率、平均持仓天数。
+    position: 1=多头, 0=空仓（本策略仅做多，统计 0->1->0 的回合）。
+    回合收益：从 entry_bar 到 exit_bar 前一根的累计 strategy_returns（持仓区间）。
+    """
+    position = df['position'].fillna(0).astype(int)
+    entry_bar = (position == 1) & (position.shift(1).fillna(0).astype(int) == 0)
+    exit_bar = (position == 0) & (position.shift(1).fillna(0).astype(int) == 1)
+    entry_idxs = np.where(entry_bar)[0]
+    exit_idxs = np.where(exit_bar)[0]
+    if len(entry_idxs) == 0 or len(exit_idxs) == 0:
+        return 0, 0.0, 0.0
+    cum_returns = (1 + df['strategy_returns'].fillna(0)).cumprod()
+    round_pls: list = []
+    holding_days: list = []
+    exit_used = 0
+    for ei in entry_idxs:
+        for ej in range(exit_used, len(exit_idxs)):
+            if exit_idxs[ej] > ei:
+                ex = exit_idxs[ej]
+                # 持仓区间：entry_bar ei 到 exit_bar ex，实际收益来自 ei..ex-1
+                start_val = cum_returns.iloc[ei - 1] if ei > 0 else 1.0
+                end_val = cum_returns.iloc[ex - 1] if ex > 0 else start_val
+                pl = (end_val / start_val - 1.0) if start_val and start_val != 0 else 0.0
+                round_pls.append(pl)
+                holding_days.append(ex - ei)
+                exit_used = ej + 1
+                break
+        else:
+            pass
+    if not round_pls:
+        return 0, 0.0, 0.0
+    n_round = len(round_pls)
+    wins = sum(1 for p in round_pls if p > 0)
+    round_win_rate = 100.0 * wins / n_round
+    avg_holding = float(np.mean(holding_days)) if holding_days else 0.0
+    return n_round, round(round_win_rate, 2), round(avg_holding, 1)
+
+
+def _compute_sharpe_ratio(returns: pd.Series, risk_free_rate: float = 0.0, trading_days_per_year: int = 252) -> float:
+    """年化夏普比率；无收益或零波动时返回 0。"""
+    if returns.empty or len(returns) < 2:
+        return 0.0
+    excess = returns - risk_free_rate / trading_days_per_year
+    std = excess.std()
+    if std is None or np.isnan(std) or std <= 0:
+        return 0.0
+    mean = excess.mean()
+    if np.isnan(mean):
+        return 0.0
+    return float(mean / std * np.sqrt(trading_days_per_year))
+
+
+def _compute_sell_fly_and_buy_danger(
+    df: pd.DataFrame,
+    lookforward_days: int = LOOKFORWARD_DAYS,
+    sell_fly_threshold_pct: float = SELL_FLY_THRESHOLD_PCT,
+    buy_danger_threshold_pct: float = BUY_DANGER_THRESHOLD_PCT,
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """
+    卖飞率：卖出日后 N 日内最高价相对卖出日收盘的涨幅超过阈值，则计为该次「卖飞」。
+    买入危险度：买入日后 N 日内最低价相对买入日收盘的最大回撤；输出危险比例（回撤超过阈值的占比）与平均最大回撤(%)。
+    :return: (sell_fly_stats, buy_danger_stats)
+    """
+    sell_fly_stats = {'sell_count': 0, 'sell_fly_count': 0, 'sell_fly_rate_pct': 0.0}
+    buy_danger_stats = {
+        'buy_count': 0,
+        'buy_danger_count': 0,
+        'buy_danger_rate_pct': 0.0,
+        'avg_max_drawdown_pct': 0.0,
+    }
+    if len(df) < 2 or 'Close' not in df.columns or 'trade_signal' not in df.columns:
+        return sell_fly_stats, buy_danger_stats
+
+    close = df['Close'].values
+    high = df['High'].values if 'High' in df.columns else close
+    low = df['Low'].values if 'Low' in df.columns else close
+    sig = df['trade_signal'].fillna(0).astype(int).values
+    n_rows = len(df)
+
+    # 卖出：统计卖飞
+    sell_idxs = np.where(sig == -1)[0]
+    sell_fly_count = 0
+    for i in sell_idxs:
+        end = min(i + 1 + lookforward_days, n_rows)
+        if i + 1 >= end:
+            continue
+        future_high = float(np.max(high[i + 1:end]))
+        if close[i] <= 0:
+            continue
+        rise_pct = 100.0 * (future_high - close[i]) / close[i]
+        if rise_pct >= sell_fly_threshold_pct:
+            sell_fly_count += 1
+    sell_count = sum(1 for i in sell_idxs if i + 1 < n_rows)
+    sell_fly_stats['sell_count'] = sell_count
+    sell_fly_stats['sell_fly_count'] = sell_fly_count
+    sell_fly_stats['sell_fly_rate_pct'] = round(100.0 * sell_fly_count / sell_count, 2) if sell_count else 0.0
+
+    # 买入：统计危险比例与平均最大回撤
+    buy_idxs = np.where(sig == 1)[0]
+    danger_count = 0
+    max_drawdowns: list = []
+    for i in buy_idxs:
+        end = min(i + 1 + lookforward_days, n_rows)
+        if i + 1 >= end:
+            continue
+        future_low = float(np.min(low[i + 1:end]))
+        if close[i] <= 0:
+            continue
+        drawdown_pct = 100.0 * (close[i] - future_low) / close[i]
+        max_drawdowns.append(drawdown_pct)
+        if drawdown_pct >= buy_danger_threshold_pct:
+            danger_count += 1
+    buy_count = len([i for i in buy_idxs if i + 1 < n_rows])
+    buy_danger_stats['buy_count'] = buy_count
+    buy_danger_stats['buy_danger_count'] = danger_count
+    buy_danger_stats['buy_danger_rate_pct'] = round(100.0 * danger_count / buy_count, 2) if buy_count else 0.0
+    buy_danger_stats['avg_max_drawdown_pct'] = round(float(np.mean(max_drawdowns)), 2) if max_drawdowns else 0.0
+
+    return sell_fly_stats, buy_danger_stats
+
+
+def _stats_for_signal_type(
+    df: pd.DataFrame, next_return: pd.Series, valid: pd.Series, signal_type: str
+) -> Dict[str, Any]:
+    """按信号类型统计：交易次数、胜率、收益贡献（该类型信号对应下一日收益之和，近似贡献百分比）。"""
+    st = df.get('signal_type', pd.Series('', index=df.index))
+    valid_type = valid & (st == signal_type)
+    n = int(valid_type.sum())
+    if n == 0:
+        return {'count': 0, 'win_rate_pct': 0.0, 'return_contribution_pct': 0.0}
+    rets = next_return[valid_type]
+    win_rate = 100.0 * (rets > 0).sum() / n
+    contribution = float(100.0 * rets.sum())
+    return {
+        'count': n,
+        'win_rate_pct': round(win_rate, 2),
+        'return_contribution_pct': round(contribution, 2),
+    }
+
+
 def _compute_performance(df: pd.DataFrame, initial_capital: float) -> Dict[str, Any]:
-    """根据回测 DataFrame 计算胜率、盈亏比、总收益率、最大回撤、信号构成等。"""
+    """根据回测 DataFrame 计算胜率、盈亏比、总收益率、最大回撤、信号构成、按类型胜率/盈利、回合统计、夏普比率等。"""
     signal_mask = (df['trade_signal'] != 0)
     next_return = df['strategy_returns'].shift(-1)
     valid = signal_mask & next_return.notna()
@@ -447,6 +654,33 @@ def _compute_performance(df: pd.DataFrame, initial_capital: float) -> Dict[str, 
     momentum_sell = int((sell_mask & (df.get('momentum_sell_signal', 0) < 0)).sum())
     momentum_sell_step3 = int((sell_mask & (df.get('momentum_sell_signal', 0) == -3)).sum())
 
+    # 按信号类型统计：普通(basic+medium_term)、动量三线(momentum)、陈小群(chen_xiaoqun)
+    signal_type_stats = {}
+    for st in ('basic', 'medium_term', 'momentum', 'chen_xiaoqun'):
+        signal_type_stats[st] = _stats_for_signal_type(df, next_return, valid, st)
+    # 普通信号汇总：basic + medium_term
+    basic_n = signal_type_stats['basic']['count'] + signal_type_stats['medium_term']['count']
+    basic_wins = (
+        (valid & (df.get('signal_type', '') == 'basic') & (next_return > 0)).sum() +
+        (valid & (df.get('signal_type', '') == 'medium_term') & (next_return > 0)).sum()
+    )
+    basic_contrib = signal_type_stats['basic']['return_contribution_pct'] + signal_type_stats['medium_term']['return_contribution_pct']
+    signal_type_stats['basic_combined'] = {
+        'count': int(basic_n),
+        'win_rate_pct': round(100.0 * basic_wins / basic_n, 2) if basic_n else 0.0,
+        'return_contribution_pct': round(basic_contrib, 2),
+    }
+
+    # 回合统计（完整买→卖）
+    round_trades, round_win_rate_pct, avg_holding_days = _round_trip_trades(df)
+
+    # 卖飞率与买入危险度
+    sell_fly_stats, buy_danger_stats = _compute_sell_fly_and_buy_danger(df)
+
+    # 夏普比率（基于日 strategy_returns）
+    strategy_returns = df['strategy_returns'].dropna()
+    sharpe_ratio = _compute_sharpe_ratio(strategy_returns)
+
     if total_trades == 0:
         return {
             'total_trades': 0,
@@ -455,12 +689,19 @@ def _compute_performance(df: pd.DataFrame, initial_capital: float) -> Dict[str, 
             'total_return_pct': 0.0,
             'max_drawdown_pct': 0.0,
             'final_capital': initial_capital,
+            'round_trades': round_trades,
+            'round_win_rate_pct': round_win_rate_pct,
+            'avg_holding_days': avg_holding_days,
+            'sharpe_ratio': round(sharpe_ratio, 2),
             'signal_breakdown': {
                 'vip_buy_count': 0,
                 'vip_buy2_count': 0,
                 'momentum_sell_count': 0,
                 'momentum_sell_step3_count': 0,
             },
+            'signal_type_stats': signal_type_stats,
+            'sell_fly_stats': sell_fly_stats,
+            'buy_danger_stats': buy_danger_stats,
         }
     profitable_returns = next_return[valid & (next_return > 0)]
     losing_returns = next_return[valid & (next_return < 0)]
@@ -484,6 +725,11 @@ def _compute_performance(df: pd.DataFrame, initial_capital: float) -> Dict[str, 
         drawdown_pct = 100.0 * (capital / rolling_max - 1.0)
         max_drawdown_pct = float(drawdown_pct.min())
 
+    # 年化收益率（按回测天数折算）
+    days = (pd.to_datetime(df['Date'].max()) - pd.to_datetime(df['Date'].min())).days if 'Date' in df.columns and len(df) else 1
+    years = max(days / 365.0, 1e-6)
+    annualized_return_pct = ((1 + total_return_pct / 100.0) ** (1 / years) - 1) * 100.0 if years else 0.0
+
     return {
         'total_trades': total_trades,
         'win_rate_pct': round(win_rate_pct, 2),
@@ -491,12 +737,20 @@ def _compute_performance(df: pd.DataFrame, initial_capital: float) -> Dict[str, 
         'total_return_pct': round(total_return_pct, 2),
         'max_drawdown_pct': round(max_drawdown_pct, 2),
         'final_capital': round(final_capital, 2),
+        'round_trades': round_trades,
+        'round_win_rate_pct': round_win_rate_pct,
+        'avg_holding_days': avg_holding_days,
+        'sharpe_ratio': round(sharpe_ratio, 2),
+        'annualized_return_pct': round(annualized_return_pct, 2),
         'signal_breakdown': {
             'vip_buy_count': vip_buy,
             'vip_buy2_count': vip_buy2,
             'momentum_sell_count': momentum_sell,
             'momentum_sell_step3_count': momentum_sell_step3,
         },
+        'signal_type_stats': signal_type_stats,
+        'sell_fly_stats': sell_fly_stats,
+        'buy_danger_stats': buy_danger_stats,
     }
 
 
@@ -513,6 +767,8 @@ def multi_signal_backtest(
     use_position_size: bool = True,
     use_ai_signal: bool = True,
     ai_signal_weight: float = 0.15,
+    commission_pct: float = 0.0,
+    slippage_pct: float = 0.0,
 ) -> Tuple[Dict[str, Any], pd.DataFrame]:
     """
     多信号组合回测（含中长期信号加权 + 顺势/RSI 过滤 + AI 建议，提高胜率）。
@@ -528,6 +784,8 @@ def multi_signal_backtest(
     :param use_position_size: 是否按建议仓位权重计算收益（True 时用 ATR+信号强度给出的买入量建议参与收益率计算）。
     :param use_ai_signal: 是否在信号中融入 AI 建议（权重 10%-20%）。
     :param ai_signal_weight: AI 建议权重，将被限制在 0.1~0.2。
+    :param commission_pct: 单边手续费率（如 0.0003 表示万三），入场/出场各扣一次。
+    :param slippage_pct: 单边滑点率（如 0.001 表示 0.1%），入场/出场各扣一次。
     :return: (performance_dict, backtest_df)
     """
     if df is None:
@@ -572,6 +830,7 @@ def multi_signal_backtest(
         ai_signal_weight=clamp_ai_signal_weight(ai_signal_weight),
         code=code,
     )
+    df = _set_signal_type(df)
 
     # 次日执行：position = trade_signal.shift(1)，当日收盘信号→次日持仓
     df['position'] = df['trade_signal'].shift(1).fillna(0).astype(int)
@@ -587,6 +846,16 @@ def multi_signal_backtest(
         df['suggested_weight'] = 0.0
         df['entry_weight'] = 1.0
         df['strategy_returns'] = (df['position'] * df['returns']).fillna(0)
+
+    # 可选：手续费+滑点（在入场/出场 bar 上扣除单边成本）
+    if commission_pct > 0 or slippage_pct > 0:
+        cost_per_side = commission_pct + slippage_pct
+        pos = df['position'].fillna(0).astype(int)
+        entry_bar = (pos == 1) & (pos.shift(1).fillna(0).astype(int) == 0)
+        exit_bar = (pos == 0) & (pos.shift(1).fillna(0).astype(int) == 1)
+        trade_cost = ((entry_bar | exit_bar).astype(float) * cost_per_side).reindex(df.index).fillna(0)
+        df['strategy_returns'] = (df['strategy_returns'] - trade_cost).fillna(0)
+
     df['cumulative_returns'] = (1 + df['strategy_returns']).cumprod()
     df['capital'] = initial_capital * df['cumulative_returns']
 

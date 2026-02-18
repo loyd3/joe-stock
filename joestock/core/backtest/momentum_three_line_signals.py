@@ -15,11 +15,9 @@ def vip_retracement_signal(df: pd.DataFrame,
                            ma7_period: int = 7, ma13_period: int = 13, ma40_period: int = 40,
                            retrace_tolerance: float = 0.05) -> pd.DataFrame:
     """
-    【动量三线买卖 - 买入】VIP 分批买策略：7/13/40 均线系统，回踩7日线买入。
-    放宽判定：大致在相应位置即可（提高 retrace_tolerance）。
-    - 买点1：金叉当日或近期，价格在40日线附近或上方
-    - 买点2（权重最高）：金叉后首次回踩7日线附近
-    - 买点3：再次回踩7日线附近
+    【动量三线买卖 - 买入】VIP 分批买策略：7/13/40 均线系统，回踩7日线买入。优化版。
+    - 买点1：金叉当日且价格在40日线附近或上方，且 MA13>MA40 或 MA13 向上（减少下跌中假金叉）。
+    - 买点2/3：金叉后回踩7日线附近，且回踩日非大跌（跌幅>-3%）、趋势多头。
     """
     df = _ensure_ohlc(df)
     c = df['Close']
@@ -29,28 +27,32 @@ def vip_retracement_signal(df: pd.DataFrame,
     ma40 = c.rolling(window=ma40_period).mean()
     df['vip_retracement_signal'] = 0
 
+    ma13_up = ma13 > ma13.shift(1)
+    trend_ok = (ma13 > ma40) | ma13_up
+
     golden_cross = (ma7 > ma13) & (ma7.shift(1) <= ma13.shift(1))
-    # 回踩7日线（放宽）：价格在7日线附近即可，低点或收盘触及均可
     near_ma7 = (c >= ma7 * (1 - retrace_tolerance)) & (c <= ma7 * (1 + retrace_tolerance * 1.5))
     touch_ma7 = (low <= ma7 * (1 + retrace_tolerance)) | near_ma7
     retrace = (
-        touch_ma7 &
-        (c > ma40 * (1 - retrace_tolerance)) &  # 大致在40日线上方
-        (ma7 > ma13)
+        touch_ma7
+        & (c > ma40 * (1 - retrace_tolerance))
+        & (ma7 > ma13)
+        & trend_ok
     )
+    pct_chg = c.pct_change() * 100
+    not_big_down = (pct_chg > -3.0) | (pct_chg.isna())
+    retrace = retrace & not_big_down
+
     group_id = golden_cross.cumsum()
     retrace_num = retrace.astype(int).groupby(group_id).cumsum()
 
-    # 买点1：金叉当日或金叉后价格站上40日线附近
-    buy1 = golden_cross & (c > ma40 * (1 - retrace_tolerance))
-    # 买点2/3：回踩7日线附近
+    buy1 = golden_cross & (c > ma40 * (1 - retrace_tolerance)) & trend_ok
     buy2 = retrace & (retrace_num == 1)
     buy3 = retrace & (retrace_num == 2)
 
     df.loc[buy1, 'vip_retracement_signal'] = 1
-    df.loc[buy2, 'vip_retracement_signal'] = 2   # 买点2权重最高
+    df.loc[buy2, 'vip_retracement_signal'] = 2
     df.loc[buy3, 'vip_retracement_signal'] = 1
-    # 购买周期标识：买点1/2/3，用于图表清晰展示
     df['vip_buy_point'] = 0
     df.loc[buy1, 'vip_buy_point'] = 1
     df.loc[buy2, 'vip_buy_point'] = 2
@@ -63,12 +65,10 @@ def momentum_three_line_sell_signal(df: pd.DataFrame,
                                    ma7_period: int = 7, ma13_period: int = 13,
                                    ma40_period: int = 40) -> pd.DataFrame:
     """
-    计算动量三线卖出信号（分三步）。
-    
-    1. 第一步：30分钟级别7和13线死叉，且日线13线向上（预防性卖出）。
-       若无 30 分钟数据，退而求其次使用日线 7/13 死叉。
-    2. 第二步：价格跌破 13日均线。
-    3. 第三步：价格跌破 13日和40日均线通道的 1/2 处（黑线）。
+    计算动量三线卖出信号（分三步）。优化版：增加确认，减少假破位卖飞。
+    1. 第一步：30分钟死叉且日线收盘已低于MA7（已实现）。
+    2. 第二步：收盘跌破 MA13，且（昨日已破 MA13 或 当日跌幅>0.5%），确认有效跌破。
+    3. 第三步：收盘跌破通道中线，且明显低于（< 中线×0.998）或当日收阴，确认清仓。
     """
     if 'ma7' not in df.columns:
         df['ma7'] = df['Close'].rolling(window=ma7_period).mean()
@@ -114,18 +114,34 @@ def momentum_three_line_sell_signal(df: pd.DataFrame,
             # logging.warning(f"DEBUG: df_30m does not have 'date' or '时间' column. columns: {df_30m.columns.tolist()}")
             df['death_cross_30m'] = False
         
-        # 条件：30分钟死叉 且 日线13日线向上
-        ma13_up = df['ma13'] > df['ma13'].shift(1)
-        step1 = df['death_cross_30m'] & ma13_up
+        # 条件：30分钟死叉 且 日线收盘已低于 MA7 才出 step1（降低卖飞：不因单日死叉就卖，需价格已破7日线）
+        close_below_ma7 = df['Close'] < df['ma7']
+        step1 = df['death_cross_30m'] & close_below_ma7
     else:
-        # 降级：日线级别 7/13 死叉
-        step1 = (df['ma7'] < df['ma13']) & (df['ma7'].shift(1) >= df['ma13'].shift(1))
+        # 降级：日线级别 7/13 死叉，且收盘已低于 MA7 才出 step1（减少卖飞）
+        death_cross_d = (df['ma7'] < df['ma13']) & (df['ma7'].shift(1) >= df['ma13'].shift(1))
+        step1 = death_cross_d & (df['Close'] < df['ma7'])
 
-    # --- 第二步：跌破 13 日均线 ---
-    step2 = (df['Close'] < df['ma13']) & (df['Close'].shift(1) >= df['ma13'].shift(1))
+    # --- 第二步：跌破 13 日均线，仅首次确认日或连续第二日跌破时触发 ---
+    close_below_ma13 = df['Close'] < df['ma13']
+    prev_below_ma13 = df['Close'].shift(1) < df['ma13'].shift(1)
+    prev_above_ma13 = df['Close'].shift(1) >= df['ma13'].shift(1)
+    two_days_ago_above = df['Close'].shift(2) >= df['ma13'].shift(2)
+    pct_chg = df['Close'].pct_change() * 100
+    step2 = close_below_ma13 & (
+        (prev_above_ma13 & ((df['Close'] < df['Open']) | (pct_chg < -0.5)))  # 昨日在上、今日跌破且收阴或跌>0.5%
+        | (prev_below_ma13 & two_days_ago_above)  # 连续第二日在 MA13 下（昨日已破、前日在上）
+    )
 
-    # --- 第三步：跌破通道中线（黑线） ---
-    step3 = (df['Close'] < df['ma_mid_channel']) & (df['Close'].shift(1) >= df['ma_mid_channel'].shift(1))
+    # --- 第三步：跌破通道中线，增加确认（明显低于或收阴）---
+    below_mid = df['Close'] < df['ma_mid_channel']
+    step3 = below_mid & (
+        (df['Close'].shift(1) >= df['ma_mid_channel'].shift(1))
+        & (
+            (df['Close'] < df['ma_mid_channel'] * 0.998)  # 明显低于中线
+            | (df['Close'] < df['Open'])  # 或当日收阴
+        )
+    )
 
     # 标记信号：卖出步骤 1, 2, 3
     # 注意：为了兼容 apply_cycle_logic，这里仍使用负数标记
@@ -193,13 +209,13 @@ def add_momentum_three_line_signals(df: pd.DataFrame,
                                     df_30m: Optional[pd.DataFrame] = None,
                                     ma7_period: int = 7, ma13_period: int = 13,
                                     ma40_period: int = 40,
-                                    retrace_tolerance: float = 0.02) -> pd.DataFrame:
+                                    retrace_tolerance: float = 0.015) -> pd.DataFrame:
     """
-    叠加动量三线买卖 signals：VIP 分批买 + 动量三线卖出。
-    参考图片描述的三个步骤：
-    1. 30分钟级别7/13死叉（预警卖出）
-    2. 跌破日线13日均线（减仓卖出）
-    3. 跌破13日和40日均线通道的1/2处（清仓卖出）
+    叠加动量三线买卖 signals：VIP 分批买 + 动量三线卖出。优化版。
+    - 买：金叉/回踩均加趋势过滤（MA13>MA40 或 MA13 向上），回踩日非大跌（>-3%）。
+    - 卖 step1：30 分钟死叉且日线收盘已破 MA7。
+    - 卖 step2：跌破 MA13 且（首次跌破日收阴或跌>0.5%，或连续第二日跌破）才触发。
+    - 卖 step3：跌破通道中线且（明显低于中线或收阴）才触发。
     """
     df = vip_retracement_signal(df, ma7_period, ma13_period, ma40_period, retrace_tolerance)
     df = momentum_three_line_sell_signal(df, df_30m, ma7_period, ma13_period, ma40_period)

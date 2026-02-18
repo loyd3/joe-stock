@@ -223,6 +223,47 @@
           <el-descriptions-item label="总收益率(%)">{{ backtestResult.total_return_pct }}</el-descriptions-item>
           <el-descriptions-item label="最大回撤(%)">{{ backtestResult.max_drawdown_pct }}</el-descriptions-item>
           <el-descriptions-item label="最终资金">{{ backtestResult.final_capital }}</el-descriptions-item>
+          <template v-if="backtestResult.round_trades != null">
+            <el-descriptions-item label="完整回合数">{{ backtestResult.round_trades }}</el-descriptions-item>
+            <el-descriptions-item label="回合胜率(%)">{{ backtestResult.round_win_rate_pct ?? '-' }}</el-descriptions-item>
+            <el-descriptions-item label="平均持仓(天)">{{ backtestResult.avg_holding_days ?? '-' }}</el-descriptions-item>
+          </template>
+          <template v-if="backtestResult.sharpe_ratio != null">
+            <el-descriptions-item label="年化夏普">{{ backtestResult.sharpe_ratio }}</el-descriptions-item>
+          </template>
+          <template v-if="backtestResult.annualized_return_pct != null">
+            <el-descriptions-item label="年化收益率(%)">{{ backtestResult.annualized_return_pct }}</el-descriptions-item>
+          </template>
+          <template v-if="backtestResult.sell_fly_stats?.sell_count">
+            <el-descriptions-item label="卖飞率">
+              {{ backtestResult.sell_fly_stats.sell_fly_count }} / {{ backtestResult.sell_fly_stats.sell_count }} 次 = {{ backtestResult.sell_fly_stats.sell_fly_rate_pct }}%
+            </el-descriptions-item>
+          </template>
+          <template v-if="backtestResult.buy_danger_stats?.buy_count">
+            <el-descriptions-item label="买入危险度">
+              危险比例 {{ backtestResult.buy_danger_stats.buy_danger_rate_pct }}%（{{ backtestResult.buy_danger_stats.buy_danger_count }}/{{ backtestResult.buy_danger_stats.buy_count }}），平均最大回撤 {{ backtestResult.buy_danger_stats.avg_max_drawdown_pct }}%
+            </el-descriptions-item>
+          </template>
+          <template v-if="backtestResult.signal_type_stats">
+            <el-descriptions-item label="普通信号（次数/胜率/收益贡献）">
+              <template v-if="backtestResult.signal_type_stats.basic_combined">
+                {{ backtestResult.signal_type_stats.basic_combined.count }} 次 / {{ backtestResult.signal_type_stats.basic_combined.win_rate_pct }}% / {{ backtestResult.signal_type_stats.basic_combined.return_contribution_pct }}%
+              </template>
+              <span v-else>—</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="动量三线（次数/胜率/收益贡献）">
+              <template v-if="backtestResult.signal_type_stats.momentum?.count">
+                {{ backtestResult.signal_type_stats.momentum.count }} 次 / {{ backtestResult.signal_type_stats.momentum.win_rate_pct }}% / {{ backtestResult.signal_type_stats.momentum.return_contribution_pct }}%
+              </template>
+              <span v-else>—</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="陈小群龙头（次数/胜率/收益贡献）">
+              <template v-if="backtestResult.signal_type_stats.chen_xiaoqun?.count">
+                {{ backtestResult.signal_type_stats.chen_xiaoqun.count }} 次 / {{ backtestResult.signal_type_stats.chen_xiaoqun.win_rate_pct }}% / {{ backtestResult.signal_type_stats.chen_xiaoqun.return_contribution_pct }}%
+              </template>
+              <span v-else>—</span>
+            </el-descriptions-item>
+          </template>
           <template v-if="backtestResult.signal_breakdown">
             <el-descriptions-item label="VIP 买入">{{ backtestResult.signal_breakdown.vip_buy_count }} 次</el-descriptions-item>
             <el-descriptions-item label="VIP 买点2（大仓位）">{{ backtestResult.signal_breakdown.vip_buy2_count }} 次</el-descriptions-item>
@@ -230,7 +271,7 @@
             <el-descriptions-item label="清仓信号（破通道中线）">{{ backtestResult.signal_breakdown.momentum_sell_step3_count }} 次</el-descriptions-item>
           </template>
         </el-descriptions>
-        <p class="backtest-tip">策略：以 VIP 分批买（7/13/40 回踩7日线，买点2大仓位）+ 动量三线卖出（7/13死叉、跌破13日线、跌破通道中线）为主，辅以 6 类基础信号与中长期信号 + AI 建议（权重 10%-20%），顺势/RSI 过滤，仅供参考。</p>
+        <p class="backtest-tip">策略：以 VIP 分批买（7/13/40 回踩7日线，买点2大仓位）+ 动量三线卖出（7/13死叉、跌破13日线、跌破通道中线）为主，辅以 6 类基础信号与中长期信号 + AI 建议（权重 10%-20%），顺势/RSI 过滤。上表「普通信号」为基本+中期信号胜率与盈利，「动量三线」「陈小群龙头」为主要策略统计，仅供参考。</p>
       </template>
     </el-dialog>
 
