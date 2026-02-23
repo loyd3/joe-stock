@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 提问
+    url: https://github.com/loyd3/joe-stock/discussions
+    about: 请使用 Discussions 进行一般性问题交流
