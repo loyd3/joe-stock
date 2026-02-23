@@ -2,9 +2,11 @@
 
 <div align="center">
 
+[![CI](https://github.com/loyd3/joe-stock/actions/workflows/ci.yml/badge.svg)](https://github.com/loyd3/joe-stock/actions)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Python](https://img.shields.io/badge/Python-3.8%2B-green)](https://python.org)
 [![Vue.js](https://img.shields.io/badge/Vue.js-3.x-green)](https://vuejs.org)
+[![CodeQL](https://github.com/loyd3/joe-stock/actions/workflows/codeql.yml/badge.svg)](https://github.com/loyd3/joe-stock/actions)
 
 **数据抓取 · 技术指标 · 策略选股 · 回测验证 · 自动交易**
 
